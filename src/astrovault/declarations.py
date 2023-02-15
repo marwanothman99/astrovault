@@ -1,0 +1,46 @@
+"""Declared vocabularies: statuses, kinds, and allowed transitions.
+
+One home for every closed set of values the domain accepts. Domain modules
+validate against these tuples and the CLI builds its choices from them, so
+help text and validation can never drift apart.
+"""
+
+from __future__ import annotations
+
+SITE_STATUSES = ("active", "maintenance", "decommissioned")
+SITE_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("maintenance", "decommissioned"),
+    "maintenance": ("active", "decommissioned"),
+    "decommissioned": (),
+}
+
+MOUNT_TYPES = ("equatorial", "alt-azimuth", "fork", "german-equatorial", "transit")
+TELESCOPE_STATUSES = ("operational", "maintenance", "offline", "decommissioned")
+TELESCOPE_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "operational": ("maintenance", "offline", "decommissioned"),
+    "maintenance": ("operational", "offline", "decommissioned"),
+    "offline": ("operational", "maintenance", "decommissioned"),
+    "decommissioned": (),
+}
+
+INSTRUMENT_KINDS = (
+    "imager",
+    "spectrograph",
+    "photometer",
+    "polarimeter",
+    "coronagraph",
+    "interferometer",
+    "radio-receiver",
+    "lidar",
+)
+INSTRUMENT_STATUSES = ("available", "mounted", "maintenance", "retired")
+INSTRUMENT_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "available": ("mounted", "maintenance", "retired"),
+    "mounted": ("available", "maintenance"),
+    "maintenance": ("available", "retired"),
+    "retired": (),
+}
+
+INSTITUTION_STATUSES = ("active", "suspended", "closed")
+INVESTIGATOR_ROLES = ("principal-investigator", "co-investigator", "observer", "student")
+INVESTIGATOR_STATUSES = ("active", "suspended", "departed")
