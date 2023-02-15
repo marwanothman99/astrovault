@@ -1,0 +1,192 @@
+"""SQLite persistence: connection, migrations, transactions, audit.
+
+One transaction boundary per multi-row write: domain code opens
+:meth:`Store.transaction`, which issues ``BEGIN IMMEDIATE`` so check-then-
+write rules re-read inside the write lock. Nested calls join the outer
+transaction instead of committing early. The database file is created
+with ``0600`` permissions.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+from astrovault.errors import EnvironmentProblemError, NotFoundError
+from astrovault.schema import LATEST_VERSION, MIGRATIONS
+from astrovault.validation import format_datetime, require_actor, utc_now
+
+Row = dict[str, Any]
+
+
+class Store:
+    """A single SQLite database holding the whole observatory network."""
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+        self._conn: sqlite3.Connection | None = None
+        self._depth = 0
+
+    def connect(self) -> sqlite3.Connection:
+        if self._conn is not None:
+            return self._conn
+        try:
+            if str(self.path) != ":memory:":
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                existed = self.path.exists()
+                conn = sqlite3.connect(str(self.path), isolation_level=None)
+                if not existed:
+                    os.chmod(self.path, 0o600)
+            else:
+                conn = sqlite3.connect(":memory:", isolation_level=None)
+        except (OSError, sqlite3.Error) as exc:
+            raise EnvironmentProblemError(
+                f"cannot open database {self.path}: {exc}", code="database_unusable"
+            ) from exc
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.execute("PRAGMA busy_timeout = 5000")
+        self._conn = conn
+        self._migrate()
+        return conn
+
+    def close(self) -> None:
+        if self._conn is not None:
+            self._conn.close()
+            self._conn = None
+            self._depth = 0
+
+    def __enter__(self) -> Store:
+        self.connect()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    @property
+    def conn(self) -> sqlite3.Connection:
+        return self.connect()
+
+    def schema_version(self) -> int:
+        row = self.conn.execute(
+            "SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations"
+        ).fetchone()
+        return int(row["v"])
+
+    def _migrate(self) -> None:
+        conn = self._conn
+        assert conn is not None  # noqa: S101 - internal invariant
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations ("
+            "version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
+        )
+        applied = {
+            int(r["version"]) for r in conn.execute("SELECT version FROM schema_migrations")
+        }
+        expected = list(range(1, LATEST_VERSION + 1))
+        if sorted(applied) != expected[: len(applied)]:
+            raise EnvironmentProblemError(
+                f"schema migrations are not contiguous: applied {sorted(applied)}",
+                code="schema_not_contiguous",
+            )
+        for version, statements in MIGRATIONS:
+            if version in applied:
+                continue
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                for statement in statements:
+                    conn.execute(statement)
+                conn.execute(
+                    "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+                    (version, format_datetime(utc_now())),
+                )
+                conn.execute("COMMIT")
+            except sqlite3.Error as exc:
+                conn.execute("ROLLBACK")
+                raise EnvironmentProblemError(
+                    f"migration {version} failed: {exc}", code="migration_failed"
+                ) from exc
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        """Join-or-begin write transaction; only the outermost commits."""
+        conn = self.conn
+        if self._depth > 0:
+            self._depth += 1
+            try:
+                yield conn
+            finally:
+                self._depth -= 1
+            return
+        conn.execute("BEGIN IMMEDIATE")
+        self._depth = 1
+        try:
+            yield conn
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+        else:
+            conn.execute("COMMIT")
+        finally:
+            self._depth = 0
+
+    def query(self, sql: str, params: Sequence[Any] = ()) -> list[Row]:
+        return [dict(row) for row in self.conn.execute(sql, tuple(params)).fetchall()]
+
+    def query_one(self, sql: str, params: Sequence[Any] = ()) -> Row | None:
+        row = self.conn.execute(sql, tuple(params)).fetchone()
+        return dict(row) if row is not None else None
+
+    def fetch(self, table: str, code: str, label: str) -> Row:
+        """Fetch one row by code from an allowlisted table or raise NotFound."""
+        if table not in _CODE_TABLES:
+            raise EnvironmentProblemError(f"unknown table {table!r}", code="unknown_table")
+        row = self.query_one(f"SELECT * FROM {table} WHERE code = ?", (code,))  # noqa: S608
+        if row is None:
+            raise NotFoundError(f"{label} not found: {code}", code=f"{label}_not_found")
+        return row
+
+    def exists(self, table: str, code: str) -> bool:
+        if table not in _CODE_TABLES:
+            raise EnvironmentProblemError(f"unknown table {table!r}", code="unknown_table")
+        row = self.query_one(f"SELECT 1 AS ok FROM {table} WHERE code = ?", (code,))  # noqa: S608
+        return row is not None
+
+    def audit(
+        self,
+        actor: str,
+        action: str,
+        entity: str,
+        entity_id: str,
+        detail: Mapping[str, Any] | None = None,
+    ) -> None:
+        """Record one mutation. Must run inside the mutation's transaction."""
+        self.conn.execute(
+            "INSERT INTO audit_log(actor, action, entity, entity_id, detail, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                require_actor(actor),
+                action,
+                entity,
+                entity_id,
+                json.dumps(dict(detail or {}), sort_keys=True),
+                format_datetime(utc_now()),
+            ),
+        )
+
+
+_CODE_TABLES = frozenset(
+    {"sites", "telescopes", "instruments", "institutions", "investigators"}
+)
+
+
+def register_code_table(table: str) -> None:
+    """Allow a later migration's code-keyed table into fetch/exists."""
+    global _CODE_TABLES
+    _CODE_TABLES = _CODE_TABLES | {table}
