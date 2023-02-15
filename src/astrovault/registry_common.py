@@ -71,11 +71,9 @@ def list_rows(
     params: dict[str, object] = {"status": status, "pattern": pattern}
     for index, value in enumerate(extra_params):
         params[f"extra{index}"] = value
-    total_row = store.query_one(
-        f"SELECT COUNT(*) AS n FROM {table} {where}",  # noqa: S608
-        tuple(params.values()),
-    )
-    # sqlite3 binds named placeholders from a mapping; keep one code path.
+    count = store.conn.execute(
+        f"SELECT COUNT(*) AS n FROM {table} {where}", params  # noqa: S608
+    ).fetchone()
     rows = [
         dict(row)
         for row in store.conn.execute(
@@ -83,7 +81,7 @@ def list_rows(
             {**params, "limit": limit, "offset": offset},
         ).fetchall()
     ]
-    total = int(total_row["n"]) if total_row else 0
+    total = int(count["n"])
     return rows, total
 
 
