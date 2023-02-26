@@ -76,16 +76,19 @@ def list_instruments(
     if status is not None:
         status = require_choice(status, INSTRUMENT_STATUSES, "status")
     return list_rows(
-        store, "instruments", status=status, search=search,
-        search_columns=("code", "name", "detector"), limit=limit, offset=offset,
+        store,
+        "instruments",
+        status=status,
+        search=search,
+        search_columns=("code", "name", "detector"),
+        limit=limit,
+        offset=offset,
         extra_where="AND (:extra0 IS NULL OR telescope_code = :extra0)",
         extra_params=(telescope_code,),
     )
 
 
-def mount_instrument(
-    store: Store, *, actor: str, code: str, telescope_code: str
-) -> Row:
+def mount_instrument(store: Store, *, actor: str, code: str, telescope_code: str) -> Row:
     actor = require_actor(actor)
     code = require_code(code)
     telescope_code = require_code(telescope_code, "telescope_code")
@@ -112,8 +115,7 @@ def mount_instrument(
             "updated_at = ? WHERE code = ?",
             (telescope_code, now_text(), code),
         )
-        store.audit(actor, "instrument.mount", "instrument", code,
-                    {"telescope": telescope_code})
+        store.audit(actor, "instrument.mount", "instrument", code, {"telescope": telescope_code})
         return store.fetch("instruments", code, "instrument")
 
 
@@ -133,14 +135,11 @@ def unmount_instrument(store: Store, *, actor: str, code: str) -> Row:
             "updated_at = ? WHERE code = ?",
             (now_text(), code),
         )
-        store.audit(actor, "instrument.unmount", "instrument", code,
-                    {"telescope": previous})
+        store.audit(actor, "instrument.unmount", "instrument", code, {"telescope": previous})
         return store.fetch("instruments", code, "instrument")
 
 
-def set_instrument_maintenance(
-    store: Store, *, actor: str, code: str, in_maintenance: bool
-) -> Row:
+def set_instrument_maintenance(store: Store, *, actor: str, code: str, in_maintenance: bool) -> Row:
     actor = require_actor(actor)
     code = require_code(code)
     target = "maintenance" if in_maintenance else "available"
@@ -154,8 +153,7 @@ def set_instrument_maintenance(
         if instrument["status"] == "retired":
             raise StateError(f"instrument {code} is retired", code="instrument_retired")
         if instrument["status"] == target:
-            raise StateError(f"instrument {code} is already {target}",
-                             code="already_in_state")
+            raise StateError(f"instrument {code} is already {target}", code="already_in_state")
         store.conn.execute(
             "UPDATE instruments SET status = ?, updated_at = ? WHERE code = ?",
             (target, now_text(), code),

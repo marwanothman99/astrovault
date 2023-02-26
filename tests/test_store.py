@@ -19,23 +19,21 @@ def test_migrations_apply_and_reopen(tmp_path) -> None:  # type: ignore[no-untyp
 
 
 def test_transaction_rolls_back_on_error(store: Store) -> None:
-    with pytest.raises(RuntimeError):
-        with store.transaction():
-            store.conn.execute(
-                "INSERT INTO institutions(code, name, created_at, updated_at) "
-                "VALUES ('x-inst', 'X', 't', 't')"
+    with pytest.raises(RuntimeError), store.transaction():
+        store.conn.execute(
+            "INSERT INTO institutions(code, name, created_at, updated_at) "
+            "VALUES ('x-inst', 'X', 't', 't')"
             )
             raise RuntimeError("crash mid-write")
     assert store.query_one("SELECT code FROM institutions WHERE code = 'x-inst'") is None
 
 
 def test_nested_transaction_joins_outer(store: Store) -> None:
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError), store.transaction():
         with store.transaction():
-            with store.transaction():
-                store.conn.execute(
-                    "INSERT INTO institutions(code, name, created_at, updated_at) "
-                    "VALUES ('y-inst', 'Y', 't', 't')"
+            store.conn.execute(
+                "INSERT INTO institutions(code, name, created_at, updated_at) "
+                "VALUES ('y-inst', 'Y', 't', 't')"
                 )
             raise RuntimeError("outer fails after inner succeeded")
     assert not store.exists("institutions", "y-inst")
@@ -49,6 +47,5 @@ def test_fetch_missing_raises_typed(store: Store) -> None:
 
 
 def test_audit_requires_actor(store: Store) -> None:
-    with store.transaction():
-        with pytest.raises(ValidationError):
-            store.audit("", "create", "site", "s1")
+    with store.transaction(), pytest.raises(ValidationError):
+        store.audit("", "create", "site", "s1")

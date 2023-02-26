@@ -61,9 +61,7 @@ def list_rows(
             raise ValidationError(f"cannot search {column!r}", code="unknown_column")
     limit, offset = page_bounds(limit, offset)
     pattern = f"%{escape_like(search)}%" if search else None
-    search_sql = " OR ".join(
-        f"{column} LIKE :pattern ESCAPE '\\'" for column in search_columns
-    )
+    search_sql = " OR ".join(f"{column} LIKE :pattern ESCAPE '\\'" for column in search_columns)
     where = (
         f"WHERE (:status IS NULL OR status = :status) "
         f"AND (:pattern IS NULL OR ({search_sql})) {extra_where}"
@@ -72,7 +70,8 @@ def list_rows(
     for index, value in enumerate(extra_params):
         params[f"extra{index}"] = value
     count = store.conn.execute(
-        f"SELECT COUNT(*) AS n FROM {table} {where}", params  # noqa: S608
+        f"SELECT COUNT(*) AS n FROM {table} {where}",  # noqa: S608
+        params,
     ).fetchone()
     rows = [
         dict(row)
@@ -85,9 +84,7 @@ def list_rows(
     return rows, total
 
 
-_LIST_TABLES = frozenset(
-    {"sites", "telescopes", "instruments", "institutions", "investigators"}
-)
+_LIST_TABLES = frozenset({"sites", "telescopes", "instruments", "institutions", "investigators"})
 _SEARCH_COLUMNS = frozenset({"code", "name", "full_name", "email", "country", "detector"})
 
 

@@ -29,7 +29,8 @@ def list_audit(
     )
     params = {"actor": actor, "entity": entity, "entity_id": entity_id}
     count = store.conn.execute(
-        f"SELECT COUNT(*) AS n FROM audit_log {where}", params  # noqa: S608
+        f"SELECT COUNT(*) AS n FROM audit_log {where}",  # noqa: S608
+        params,
     ).fetchone()
     rows = [
         dict(row)

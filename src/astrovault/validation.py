@@ -62,8 +62,9 @@ def require_code(value: str | None, field: str = "code") -> str:
 def require_email(value: str | None, field: str = "email") -> str:
     text = require_text(value, field, max_length=254)
     if not _EMAIL_RE.match(text):
-        raise ValidationError(f"{field} is not a valid email address: {text!r}",
-                              code="invalid_email")
+        raise ValidationError(
+            f"{field} is not a valid email address: {text!r}", code="invalid_email"
+        )
     return text
 
 
@@ -87,7 +88,7 @@ def require_int(value: int | None, field: str, *, minimum: int, maximum: int) ->
 
 
 def require_float(value: float | None, field: str, *, minimum: float, maximum: float) -> float:
-    if value is None or isinstance(value, bool) or not isinstance(value, (int, float)):
+    if value is None or isinstance(value, bool) or not isinstance(value, int | float):
         raise ValidationError(f"{field} must be a number", code="invalid_number")
     number = float(value)
     if number != number or number in (float("inf"), float("-inf")):
@@ -138,8 +139,9 @@ def parse_money_cents(value: str | None, field: str = "amount") -> int:
     try:
         amount = Decimal(text)
     except InvalidOperation:
-        raise ValidationError(f"{field} is not a valid amount: {text!r}",
-                              code="invalid_amount") from None
+        raise ValidationError(
+            f"{field} is not a valid amount: {text!r}", code="invalid_amount"
+        ) from None
     if not amount.is_finite():
         raise ValidationError(f"{field} must be finite: {text!r}", code="invalid_amount")
     cents = amount * 100

@@ -69,8 +69,13 @@ def list_sites(
     if status is not None:
         status = require_choice(status, SITE_STATUSES, "status")
     return list_rows(
-        store, "sites", status=status, search=search,
-        search_columns=("code", "name", "country"), limit=limit, offset=offset,
+        store,
+        "sites",
+        status=status,
+        search=search,
+        search_columns=("code", "name", "country"),
+        limit=limit,
+        offset=offset,
     )
 
 
@@ -96,6 +101,5 @@ def set_site_status(store: Store, *, actor: str, code: str, status: str) -> Row:
             "UPDATE sites SET status = ?, updated_at = ? WHERE code = ?",
             (status, now_text(), code),
         )
-        store.audit(actor, "site.status", "site", code,
-                    {"from": site["status"], "to": status})
+        store.audit(actor, "site.status", "site", code, {"from": site["status"], "to": status})
         return store.fetch("sites", code, "site")

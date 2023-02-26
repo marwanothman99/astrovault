@@ -33,8 +33,9 @@ def create_telescope(
     actor = require_actor(actor)
     code = require_code(code)
     site_code = require_code(site_code, "site_code")
-    commissioned = parse_date(commissioned_on, "commissioned_on").isoformat() \
-        if commissioned_on else None
+    commissioned = (
+        parse_date(commissioned_on, "commissioned_on").isoformat() if commissioned_on else None
+    )
     values = (
         code,
         site_code,
@@ -81,9 +82,15 @@ def list_telescopes(
         status = require_choice(status, TELESCOPE_STATUSES, "status")
     extra = "AND (:extra0 IS NULL OR site_code = :extra0)"
     return list_rows(
-        store, "telescopes", status=status, search=search,
-        search_columns=("code", "name"), limit=limit, offset=offset,
-        extra_where=extra, extra_params=(site_code,),
+        store,
+        "telescopes",
+        status=status,
+        search=search,
+        search_columns=("code", "name"),
+        limit=limit,
+        offset=offset,
+        extra_where=extra,
+        extra_params=(site_code,),
     )
 
 
@@ -108,6 +115,11 @@ def set_telescope_status(store: Store, *, actor: str, code: str, status: str) ->
             "UPDATE telescopes SET status = ?, updated_at = ? WHERE code = ?",
             (status, now_text(), code),
         )
-        store.audit(actor, "telescope.status", "telescope", code,
-                    {"from": telescope["status"], "to": status})
+        store.audit(
+            actor,
+            "telescope.status",
+            "telescope",
+            code,
+            {"from": telescope["status"], "to": status},
+        )
         return store.fetch("telescopes", code, "telescope")

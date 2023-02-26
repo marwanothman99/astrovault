@@ -65,8 +65,13 @@ def list_institutions(
     if status is not None:
         status = require_choice(status, INSTITUTION_STATUSES, "status")
     return list_rows(
-        store, "institutions", status=status, search=search,
-        search_columns=("code", "name", "country"), limit=limit, offset=offset,
+        store,
+        "institutions",
+        status=status,
+        search=search,
+        search_columns=("code", "name", "country"),
+        limit=limit,
+        offset=offset,
     )
 
 
@@ -79,14 +84,18 @@ def set_institution_status(store: Store, *, actor: str, code: str, status: str) 
         if institution["status"] == "closed" and status != "closed":
             raise StateError(f"institution {code} is closed", code="institution_closed")
         if institution["status"] == status:
-            raise StateError(f"institution {code} is already {status}",
-                             code="already_in_state")
+            raise StateError(f"institution {code} is already {status}", code="already_in_state")
         store.conn.execute(
             "UPDATE institutions SET status = ?, updated_at = ? WHERE code = ?",
             (status, now_text(), code),
         )
-        store.audit(actor, "institution.status", "institution", code,
-                    {"from": institution["status"], "to": status})
+        store.audit(
+            actor,
+            "institution.status",
+            "institution",
+            code,
+            {"from": institution["status"], "to": status},
+        )
         return store.fetch("institutions", code, "institution")
 
 
@@ -119,9 +128,7 @@ def create_investigator(
                 "investigators can only join active institutions",
                 code="institution_not_active",
             )
-        duplicate = store.query_one(
-            "SELECT code FROM investigators WHERE email = ?", (values[3],)
-        )
+        duplicate = store.query_one("SELECT code FROM investigators WHERE email = ?", (values[3],))
         if duplicate is not None:
             raise ConflictError(
                 f"email {values[3]} already belongs to investigator {duplicate['code']}",
@@ -133,8 +140,13 @@ def create_investigator(
             "status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)",
             (*values, stamp, stamp),
         )
-        store.audit(actor, "investigator.create", "investigator", code,
-                    {"institution": institution_code, "role": values[4]})
+        store.audit(
+            actor,
+            "investigator.create",
+            "investigator",
+            code,
+            {"institution": institution_code, "role": values[4]},
+        )
         return store.fetch("investigators", code, "investigator")
 
 
@@ -154,8 +166,13 @@ def list_investigators(
     if status is not None:
         status = require_choice(status, INVESTIGATOR_STATUSES, "status")
     return list_rows(
-        store, "investigators", status=status, search=search,
-        search_columns=("code", "full_name", "email"), limit=limit, offset=offset,
+        store,
+        "investigators",
+        status=status,
+        search=search,
+        search_columns=("code", "full_name", "email"),
+        limit=limit,
+        offset=offset,
         extra_where="AND (:extra0 IS NULL OR institution_code = :extra0)",
         extra_params=(institution_code,),
     )
@@ -168,12 +185,16 @@ def set_investigator_status(store: Store, *, actor: str, code: str, status: str)
     with store.transaction():
         investigator = store.fetch("investigators", code, "investigator")
         if investigator["status"] == status:
-            raise StateError(f"investigator {code} is already {status}",
-                             code="already_in_state")
+            raise StateError(f"investigator {code} is already {status}", code="already_in_state")
         store.conn.execute(
             "UPDATE investigators SET status = ?, updated_at = ? WHERE code = ?",
             (status, now_text(), code),
         )
-        store.audit(actor, "investigator.status", "investigator", code,
-                    {"from": investigator["status"], "to": status})
+        store.audit(
+            actor,
+            "investigator.status",
+            "investigator",
+            code,
+            {"from": investigator["status"], "to": status},
+        )
         return store.fetch("investigators", code, "investigator")

@@ -86,9 +86,7 @@ class Store:
             "CREATE TABLE IF NOT EXISTS schema_migrations ("
             "version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
         )
-        applied = {
-            int(r["version"]) for r in conn.execute("SELECT version FROM schema_migrations")
-        }
+        applied = {int(r["version"]) for r in conn.execute("SELECT version FROM schema_migrations")}
         expected = list(range(1, LATEST_VERSION + 1))
         if sorted(applied) != expected[: len(applied)]:
             raise EnvironmentProblemError(
@@ -181,9 +179,7 @@ class Store:
         )
 
 
-_CODE_TABLES = frozenset(
-    {"sites", "telescopes", "instruments", "institutions", "investigators"}
-)
+_CODE_TABLES = frozenset({"sites", "telescopes", "instruments", "institutions", "investigators"})
 
 
 def register_code_table(table: str) -> None:
