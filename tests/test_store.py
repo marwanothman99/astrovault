@@ -23,8 +23,8 @@ def test_transaction_rolls_back_on_error(store: Store) -> None:
         store.conn.execute(
             "INSERT INTO institutions(code, name, created_at, updated_at) "
             "VALUES ('x-inst', 'X', 't', 't')"
-            )
-            raise RuntimeError("crash mid-write")
+        )
+        raise RuntimeError("crash mid-write")
     assert store.query_one("SELECT code FROM institutions WHERE code = 'x-inst'") is None
 
 
@@ -34,8 +34,8 @@ def test_nested_transaction_joins_outer(store: Store) -> None:
             store.conn.execute(
                 "INSERT INTO institutions(code, name, created_at, updated_at) "
                 "VALUES ('y-inst', 'Y', 't', 't')"
-                )
-            raise RuntimeError("outer fails after inner succeeded")
+            )
+        raise RuntimeError("outer fails after inner succeeded")
     assert not store.exists("institutions", "y-inst")
 
 
