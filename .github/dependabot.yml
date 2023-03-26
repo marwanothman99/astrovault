@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    # Dependency date cap: nothing released after December 2024. Ranges in
+    # pyproject.toml are capped at the last pre-2025 line; ignore anything
+    # beyond those caps until the policy cap moves.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
