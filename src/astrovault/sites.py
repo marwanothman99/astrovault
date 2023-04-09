@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from astrovault.declarations import SITE_STATUSES, SITE_TRANSITIONS
 from astrovault.errors import ConflictError
-from astrovault.registry_common import check_transition, ensure_absent, list_rows, now_text
+from astrovault.registry_common import ensure_absent, list_rows, now_text, set_status
 from astrovault.store import Row, Store
 from astrovault.validation import (
     optional_text,
@@ -79,27 +79,31 @@ def list_sites(
     )
 
 
-def set_site_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
-    status = require_choice(status, SITE_STATUSES, "status")
-    with store.transaction():
-        site = store.fetch("sites", code, "site")
-        check_transition(str(site["status"]), status, SITE_TRANSITIONS, "site")
-        if status == "decommissioned":
-            live = store.query_one(
-                "SELECT COUNT(*) AS n FROM telescopes WHERE site_code = ? "
-                "AND status != 'decommissioned'",
-                (code,),
-            )
-            if live and int(live["n"]) > 0:
-                raise ConflictError(
-                    f"site {code} still hosts {live['n']} non-decommissioned telescope(s)",
-                    code="site_has_live_telescopes",
-                )
-        store.conn.execute(
-            "UPDATE sites SET status = ?, updated_at = ? WHERE code = ?",
-            (status, now_text(), code),
+def _guard_site_decommission(store: Store, site: Row, status: str) -> None:
+    if status != "decommissioned":
+        return
+    live = store.query_one(
+        "SELECT COUNT(*) AS n FROM telescopes WHERE site_code = ? "
+        "AND status != 'decommissioned'",
+        (site["code"],),
+    )
+    if live and int(live["n"]) > 0:
+        raise ConflictError(
+            f"site {site['code']} still hosts {live['n']} non-decommissioned telescope(s)",
+            code="site_has_live_telescopes",
         )
-        store.audit(actor, "site.status", "site", code, {"from": site["status"], "to": status})
-        return store.fetch("sites", code, "site")
+
+
+def set_site_status(store: Store, *, actor: str, code: str, status: str) -> Row:
+    return set_status(
+        store,
+        actor=actor,
+        table="sites",
+        label="site",
+        code=code,
+        status=status,
+        statuses=SITE_STATUSES,
+        transitions=SITE_TRANSITIONS,
+        audit_action="site.status",
+        guard=_guard_site_decommission,
+    )

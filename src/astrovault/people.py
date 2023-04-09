@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from astrovault.declarations import (
     INSTITUTION_STATUSES,
+    INSTITUTION_TRANSITIONS,
     INVESTIGATOR_ROLES,
     INVESTIGATOR_STATUSES,
+    INVESTIGATOR_TRANSITIONS,
 )
-from astrovault.errors import ConflictError, StateError
-from astrovault.registry_common import ensure_absent, list_rows, now_text
+from astrovault.errors import ConflictError
+from astrovault.registry_common import ensure_absent, list_rows, now_text, set_status
 from astrovault.store import Row, Store
 from astrovault.validation import (
     optional_text,
@@ -76,27 +78,17 @@ def list_institutions(
 
 
 def set_institution_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
-    status = require_choice(status, INSTITUTION_STATUSES, "status")
-    with store.transaction():
-        institution = store.fetch("institutions", code, "institution")
-        if institution["status"] == "closed" and status != "closed":
-            raise StateError(f"institution {code} is closed", code="institution_closed")
-        if institution["status"] == status:
-            raise StateError(f"institution {code} is already {status}", code="already_in_state")
-        store.conn.execute(
-            "UPDATE institutions SET status = ?, updated_at = ? WHERE code = ?",
-            (status, now_text(), code),
-        )
-        store.audit(
-            actor,
-            "institution.status",
-            "institution",
-            code,
-            {"from": institution["status"], "to": status},
-        )
-        return store.fetch("institutions", code, "institution")
+    return set_status(
+        store,
+        actor=actor,
+        table="institutions",
+        label="institution",
+        code=code,
+        status=status,
+        statuses=INSTITUTION_STATUSES,
+        transitions=INSTITUTION_TRANSITIONS,
+        audit_action="institution.status",
+    )
 
 
 def create_investigator(
@@ -179,22 +171,14 @@ def list_investigators(
 
 
 def set_investigator_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
-    status = require_choice(status, INVESTIGATOR_STATUSES, "status")
-    with store.transaction():
-        investigator = store.fetch("investigators", code, "investigator")
-        if investigator["status"] == status:
-            raise StateError(f"investigator {code} is already {status}", code="already_in_state")
-        store.conn.execute(
-            "UPDATE investigators SET status = ?, updated_at = ? WHERE code = ?",
-            (status, now_text(), code),
-        )
-        store.audit(
-            actor,
-            "investigator.status",
-            "investigator",
-            code,
-            {"from": investigator["status"], "to": status},
-        )
-        return store.fetch("investigators", code, "investigator")
+    return set_status(
+        store,
+        actor=actor,
+        table="investigators",
+        label="investigator",
+        code=code,
+        status=status,
+        statuses=INVESTIGATOR_STATUSES,
+        transitions=INVESTIGATOR_TRANSITIONS,
+        audit_action="investigator.status",
+    )

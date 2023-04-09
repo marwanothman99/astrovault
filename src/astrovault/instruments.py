@@ -7,9 +7,9 @@ unmounting is its own audited step so the physical history stays honest.
 
 from __future__ import annotations
 
-from astrovault.declarations import INSTRUMENT_KINDS, INSTRUMENT_STATUSES
+from astrovault.declarations import INSTRUMENT_KINDS, INSTRUMENT_STATUSES, INSTRUMENT_TRANSITIONS
 from astrovault.errors import ConflictError, StateError
-from astrovault.registry_common import ensure_absent, list_rows, now_text
+from astrovault.registry_common import ensure_absent, list_rows, now_text, set_status
 from astrovault.store import Row, Store
 from astrovault.validation import (
     optional_text,
@@ -139,24 +139,26 @@ def unmount_instrument(store: Store, *, actor: str, code: str) -> Row:
         return store.fetch("instruments", code, "instrument")
 
 
-def set_instrument_maintenance(store: Store, *, actor: str, code: str, in_maintenance: bool) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
-    target = "maintenance" if in_maintenance else "available"
-    with store.transaction():
-        instrument = store.fetch("instruments", code, "instrument")
-        if instrument["status"] == "mounted":
-            raise ConflictError(
-                f"instrument {code} is mounted; unmount before maintenance changes",
-                code="instrument_mounted",
-            )
-        if instrument["status"] == "retired":
-            raise StateError(f"instrument {code} is retired", code="instrument_retired")
-        if instrument["status"] == target:
-            raise StateError(f"instrument {code} is already {target}", code="already_in_state")
-        store.conn.execute(
-            "UPDATE instruments SET status = ?, updated_at = ? WHERE code = ?",
-            (target, now_text(), code),
+def _guard_instrument_not_mounted(store: Store, instrument: Row, status: str) -> None:
+    del store, status
+    if instrument["status"] == "mounted":
+        raise ConflictError(
+            f"instrument {instrument['code']} is mounted; unmount before maintenance changes",
+            code="instrument_mounted",
         )
-        store.audit(actor, "instrument.maintenance", "instrument", code, {"to": target})
-        return store.fetch("instruments", code, "instrument")
+
+
+def set_instrument_maintenance(store: Store, *, actor: str, code: str, in_maintenance: bool) -> Row:
+    """Toggle maintenance through the declared instrument transitions."""
+    return set_status(
+        store,
+        actor=actor,
+        table="instruments",
+        label="instrument",
+        code=code,
+        status="maintenance" if in_maintenance else "available",
+        statuses=INSTRUMENT_STATUSES,
+        transitions=INSTRUMENT_TRANSITIONS,
+        audit_action="instrument.maintenance",
+        guard=_guard_instrument_not_mounted,
+    )

@@ -42,5 +42,16 @@ INSTRUMENT_TRANSITIONS: dict[str, tuple[str, ...]] = {
 }
 
 INSTITUTION_STATUSES = ("active", "suspended", "closed")
+INSTITUTION_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("suspended", "closed"),
+    "suspended": ("active", "closed"),
+    "closed": (),
+}
+
 INVESTIGATOR_ROLES = ("principal-investigator", "co-investigator", "observer", "student")
 INVESTIGATOR_STATUSES = ("active", "suspended", "departed")
+INVESTIGATOR_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("suspended", "departed"),
+    "suspended": ("active", "departed"),
+    "departed": (),
+}
