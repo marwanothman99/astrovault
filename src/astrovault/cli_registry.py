@@ -1,24 +1,17 @@
-"""CLI surface for sites, telescopes, instruments, institutions, people."""
+"""CLI surface for sites, telescopes, and instruments."""
 
 from __future__ import annotations
 
-import argparse
 from typing import Any
 
 from astrovault import instruments, sites, telescopes
+from astrovault.cli_common import add_list_command, add_show_command, add_status_command
 from astrovault.declarations import (
     INSTRUMENT_KINDS,
     MOUNT_TYPES,
     SITE_STATUSES,
     TELESCOPE_STATUSES,
 )
-
-
-def _page(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--limit", type=int, default=100)
-    parser.add_argument("--offset", type=int, default=0)
-    parser.add_argument("--search", default=None)
-    parser.add_argument("--status", default=None)
 
 
 def register_registry(subparsers: Any) -> None:
@@ -58,32 +51,18 @@ def _sites(subparsers: Any) -> None:
             "row",
         ),
     )
-    show = group.add_parser("show", help="show one site")
-    show.add_argument("code")
-    show.set_defaults(
-        mutating=False, handler=lambda store, a: (sites.get_site(store, a.code), "row")
-    )
-    listing = group.add_parser("list", help="list sites")
-    _page(listing)
-    listing.set_defaults(
-        mutating=False,
-        handler=lambda store, a: (
+    add_show_command(group, "site", sites.get_site)
+    add_list_command(
+        group,
+        "sites",
+        lambda store, a: (
             sites.list_sites(
                 store, status=a.status, search=a.search, limit=a.limit, offset=a.offset
             ),
             "rows",
         ),
     )
-    status = group.add_parser("status", help="change a site status")
-    status.add_argument("code")
-    status.add_argument("status", choices=SITE_STATUSES)
-    status.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            sites.set_site_status(store, actor=a.actor, code=a.code, status=a.status),
-            "row",
-        ),
-    )
+    add_status_command(group, "site", SITE_STATUSES, sites.set_site_status)
 
 
 def _telescopes(subparsers: Any) -> None:
@@ -117,17 +96,11 @@ def _telescopes(subparsers: Any) -> None:
             "row",
         ),
     )
-    show = group.add_parser("show", help="show one telescope")
-    show.add_argument("code")
-    show.set_defaults(
-        mutating=False, handler=lambda store, a: (telescopes.get_telescope(store, a.code), "row")
-    )
-    listing = group.add_parser("list", help="list telescopes")
-    _page(listing)
-    listing.add_argument("--site", default=None, dest="site_code")
-    listing.set_defaults(
-        mutating=False,
-        handler=lambda store, a: (
+    add_show_command(group, "telescope", telescopes.get_telescope)
+    listing = add_list_command(
+        group,
+        "telescopes",
+        lambda store, a: (
             telescopes.list_telescopes(
                 store,
                 status=a.status,
@@ -139,16 +112,8 @@ def _telescopes(subparsers: Any) -> None:
             "rows",
         ),
     )
-    status = group.add_parser("status", help="change a telescope status")
-    status.add_argument("code")
-    status.add_argument("status", choices=TELESCOPE_STATUSES)
-    status.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            telescopes.set_telescope_status(store, actor=a.actor, code=a.code, status=a.status),
-            "row",
-        ),
-    )
+    listing.add_argument("--site", default=None, dest="site_code")
+    add_status_command(group, "telescope", TELESCOPE_STATUSES, telescopes.set_telescope_status)
 
 
 def _instruments(subparsers: Any) -> None:
@@ -178,18 +143,11 @@ def _instruments(subparsers: Any) -> None:
             "row",
         ),
     )
-    show = group.add_parser("show", help="show one instrument")
-    show.add_argument("code")
-    show.set_defaults(
-        mutating=False,
-        handler=lambda store, a: (instruments.get_instrument(store, a.code), "row"),
-    )
-    listing = group.add_parser("list", help="list instruments")
-    _page(listing)
-    listing.add_argument("--telescope", default=None, dest="telescope_code")
-    listing.set_defaults(
-        mutating=False,
-        handler=lambda store, a: (
+    add_show_command(group, "instrument", instruments.get_instrument)
+    listing = add_list_command(
+        group,
+        "instruments",
+        lambda store, a: (
             instruments.list_instruments(
                 store,
                 status=a.status,
@@ -201,6 +159,7 @@ def _instruments(subparsers: Any) -> None:
             "rows",
         ),
     )
+    listing.add_argument("--telescope", default=None, dest="telescope_code")
     mount = group.add_parser("mount", help="mount an instrument on a telescope")
     mount.add_argument("code")
     mount.add_argument("--telescope", required=True, dest="telescope_code")
