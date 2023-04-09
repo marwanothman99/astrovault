@@ -83,8 +83,7 @@ def list_instruments(
         search_columns=("code", "name", "detector"),
         limit=limit,
         offset=offset,
-        extra_where="AND (:extra0 IS NULL OR telescope_code = :extra0)",
-        extra_params=(telescope_code,),
+        equality=("telescope_code", telescope_code),
     )
 
 

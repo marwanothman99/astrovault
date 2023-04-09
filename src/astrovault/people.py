@@ -165,8 +165,7 @@ def list_investigators(
         search_columns=("code", "full_name", "email"),
         limit=limit,
         offset=offset,
-        extra_where="AND (:extra0 IS NULL OR institution_code = :extra0)",
-        extra_params=(institution_code,),
+        equality=("institution_code", institution_code),
     )
 
 

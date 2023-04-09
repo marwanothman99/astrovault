@@ -180,9 +180,3 @@ class Store:
 
 
 _CODE_TABLES = frozenset({"sites", "telescopes", "instruments", "institutions", "investigators"})
-
-
-def register_code_table(table: str) -> None:
-    """Allow a later migration's code-keyed table into fetch/exists."""
-    global _CODE_TABLES
-    _CODE_TABLES = _CODE_TABLES | {table}

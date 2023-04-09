@@ -80,7 +80,6 @@ def list_telescopes(
 ) -> tuple[list[Row], int]:
     if status is not None:
         status = require_choice(status, TELESCOPE_STATUSES, "status")
-    extra = "AND (:extra0 IS NULL OR site_code = :extra0)"
     return list_rows(
         store,
         "telescopes",
@@ -89,8 +88,7 @@ def list_telescopes(
         search_columns=("code", "name"),
         limit=limit,
         offset=offset,
-        extra_where=extra,
-        extra_params=(site_code,),
+        equality=("site_code", site_code),
     )
 
 
