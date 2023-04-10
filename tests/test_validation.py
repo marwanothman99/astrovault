@@ -3,13 +3,19 @@ import pytest
 from astrovault.errors import AstrovaultError, ValidationError
 from astrovault.validation import (
     escape_like,
+    format_datetime,
     format_money,
+    optional_text,
     parse_date,
     parse_datetime,
     parse_money_cents,
     require_actor,
+    require_choice,
     require_code,
     require_email,
+    require_float,
+    require_int,
+    require_text,
 )
 
 
@@ -58,16 +64,6 @@ def test_escape_like_and_error_dict() -> None:
 
 
 def test_more_validation_branches() -> None:
-    from astrovault.validation import (
-        format_datetime,
-        optional_text,
-        parse_datetime,
-        require_choice,
-        require_float,
-        require_int,
-        require_text,
-    )
-
     assert optional_text(None, "notes") == ""
     assert require_text(" x ", "name") == "x"
     with pytest.raises(ValidationError):
