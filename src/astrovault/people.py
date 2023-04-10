@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sqlite3
+
 from astrovault.declarations import (
     INSTITUTION_STATUSES,
     INSTITUTION_TRANSITIONS,
@@ -127,11 +129,21 @@ def create_investigator(
                 code="email_taken",
             )
         stamp = now_text()
-        store.conn.execute(
-            "INSERT INTO investigators(code, institution_code, full_name, email, role, "
-            "status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)",
-            (*values, stamp, stamp),
-        )
+        try:
+            store.conn.execute(
+                "INSERT INTO investigators(code, institution_code, full_name, email, role, "
+                "status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)",
+                (*values, stamp, stamp),
+            )
+        except sqlite3.IntegrityError as exc:
+            # The pre-check above cannot close the race with a concurrent
+            # writer; the UNIQUE constraint is the real arbiter.
+            if "email" not in str(exc):
+                raise
+            raise ConflictError(
+                f"email {values[3]} already belongs to another investigator",
+                code="email_taken",
+            ) from exc
         store.audit(
             actor,
             "investigator.create",
