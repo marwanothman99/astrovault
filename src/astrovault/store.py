@@ -49,11 +49,18 @@ class Store:
                 f"cannot open database {self.path}: {exc}", code="database_unusable"
             ) from exc
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        conn.execute("PRAGMA journal_mode = WAL")
-        conn.execute("PRAGMA busy_timeout = 5000")
         self._conn = conn
-        self._migrate()
+        try:
+            conn.execute("PRAGMA foreign_keys = ON")
+            conn.execute("PRAGMA journal_mode = WAL")
+            conn.execute("PRAGMA busy_timeout = 5000")
+            self._migrate()
+        except BaseException:
+            # Never cache a half-initialised connection: a failed migration
+            # must not leave a usable-looking store behind for the next call.
+            conn.close()
+            self._conn = None
+            raise
         return conn
 
     def close(self) -> None:
