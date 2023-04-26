@@ -47,4 +47,4 @@ jobs:
       - name: Duplication gate
         run: python tools/duplication.py src tests
       - name: Dependency audit
-        run: uv run pip-audit --strict || uv run pip-audit
+        run: uv run pip-audit --strict
