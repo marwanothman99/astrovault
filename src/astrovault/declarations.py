@@ -55,3 +55,43 @@ INVESTIGATOR_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "suspended": ("active", "departed"),
     "departed": (),
 }
+
+# --- Observing cycles, proposals, review, and time allocation ---
+
+CYCLE_STATUSES = ("draft", "open", "review", "closed")
+CYCLE_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "draft": ("open", "closed"),
+    "open": ("review", "closed"),
+    "review": ("closed",),
+    "closed": (),
+}
+
+SCIENCE_CATEGORIES = (
+    "exoplanets",
+    "stellar",
+    "galactic",
+    "extragalactic",
+    "cosmology",
+    "solar-system",
+    "transients",
+    "gravitational-waves",
+)
+
+PROPOSAL_STATUSES = ("draft", "submitted", "under_review", "accepted", "rejected", "withdrawn")
+PROPOSAL_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "draft": ("submitted", "withdrawn"),
+    "submitted": ("under_review", "accepted", "rejected", "withdrawn"),
+    "under_review": ("accepted", "rejected", "withdrawn"),
+    "accepted": (),
+    "rejected": (),
+    "withdrawn": (),
+}
+
+REVIEW_RECOMMENDATIONS = ("accept", "accept-with-conditions", "revise", "reject")
+
+ALLOCATION_STATUSES = ("awarded", "declined", "expired")
+ALLOCATION_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "awarded": ("declined", "expired"),
+    "declined": (),
+    "expired": (),
+}

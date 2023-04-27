@@ -143,6 +143,18 @@ def list_rows(
     return rows, int(count["n"])
 
 
-_LIST_TABLES = frozenset({"sites", "telescopes", "instruments", "institutions", "investigators"})
-_SEARCH_COLUMNS = frozenset({"code", "name", "full_name", "email", "country", "detector"})
-_EQUALITY_COLUMNS = frozenset({"site_code", "telescope_code", "institution_code"})
+_LIST_TABLES = frozenset(
+    {
+        "sites",
+        "telescopes",
+        "instruments",
+        "institutions",
+        "investigators",
+        "observing_cycles",
+        "proposals",
+    }
+)
+_SEARCH_COLUMNS = frozenset({"code", "name", "full_name", "email", "country", "detector", "title"})
+_EQUALITY_COLUMNS = frozenset(
+    {"site_code", "telescope_code", "institution_code", "cycle_code", "pi_code"}
+)

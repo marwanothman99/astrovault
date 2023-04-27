@@ -186,4 +186,14 @@ class Store:
         )
 
 
-_CODE_TABLES = frozenset({"sites", "telescopes", "instruments", "institutions", "investigators"})
+_CODE_TABLES = frozenset(
+    {
+        "sites",
+        "telescopes",
+        "instruments",
+        "institutions",
+        "investigators",
+        "observing_cycles",
+        "proposals",
+    }
+)
