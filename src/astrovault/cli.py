@@ -12,6 +12,7 @@ import argparse
 import os
 import sqlite3
 import sys
+import time
 from collections.abc import Callable, Sequence
 from typing import Any
 
@@ -22,8 +23,10 @@ from astrovault.cli_proposals import register_proposals
 from astrovault.cli_registry import register_registry
 from astrovault.errors import AstrovaultError
 from astrovault.health import health
+from astrovault.metrics import metrics
 from astrovault.render import render_json, render_row, render_rows
 from astrovault.store import Row, Store
+from astrovault.structured_log import log_event, logging_enabled
 from astrovault.validation import require_actor
 
 # A handler returns (payload, kind) where kind is "row", "rows", or "data".
@@ -38,11 +41,21 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--db", default=None, help="SQLite database path")
     parser.add_argument("--actor", default=None, help="actor recorded in the audit trail")
     parser.add_argument("--json", action="store_true", help="emit JSON instead of text")
+    parser.add_argument(
+        "--log-json",
+        action="store_true",
+        help="log command start/finish as JSON lines on stderr (or ASTROVAULT_LOG_JSON=1)",
+    )
     parser.add_argument("--version", action="version", version=f"astrovault {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     health_parser = subparsers.add_parser("health", help="report version and record counts")
     health_parser.set_defaults(handler=_health, mutating=False)
+
+    metrics_parser = subparsers.add_parser(
+        "metrics", help="record counts by status for the main entities"
+    )
+    metrics_parser.set_defaults(handler=_metrics, mutating=False)
 
     register_registry(subparsers)
     register_people(subparsers)
@@ -53,6 +66,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _health(store: Store, args: argparse.Namespace) -> tuple[Any, str]:
     return health(store), "data"
+
+
+def _metrics(store: Store, args: argparse.Namespace) -> tuple[Any, str]:
+    return metrics(store), "data"
 
 
 def _emit(payload: Any, kind: str, as_json: bool) -> None:
@@ -78,6 +95,22 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     db_path = args.db or os.environ.get("ASTROVAULT_DB") or "astrovault.db"
     handler: Handler = args.handler
+    command = args.command
+    action = getattr(args, "action", None)
+    if action:
+        command = f"{command} {action}"
+    log = logging_enabled(bool(args.log_json))
+    started = time.monotonic()
+    if log:
+        log_event("command_start", command=command)
+    exit_code = _run(args, db_path, handler)
+    if log:
+        duration_ms = round((time.monotonic() - started) * 1000, 3)
+        log_event("command_finish", command=command, exit_code=exit_code, duration_ms=duration_ms)
+    return exit_code
+
+
+def _run(args: argparse.Namespace, db_path: str, handler: Handler) -> int:
     try:
         if args.mutating:
             args.actor = require_actor(args.actor or os.environ.get("ASTROVAULT_ACTOR"))

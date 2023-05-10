@@ -12,7 +12,12 @@ def health(store: Store) -> dict[str, object]:
         "SELECT (SELECT COUNT(*) FROM sites) AS sites, "
         "(SELECT COUNT(*) FROM telescopes) AS telescopes, "
         "(SELECT COUNT(*) FROM instruments) AS instruments, "
-        "(SELECT COUNT(*) FROM investigators) AS investigators"
+        "(SELECT COUNT(*) FROM investigators) AS investigators, "
+        "(SELECT COUNT(*) FROM institutions) AS institutions, "
+        "(SELECT COUNT(*) FROM observing_cycles) AS cycles, "
+        "(SELECT COUNT(*) FROM proposals) AS proposals, "
+        "(SELECT COUNT(*) FROM reviews) AS reviews, "
+        "(SELECT COUNT(*) FROM allocations) AS allocations"
     )
     return {
         "status": "ok",
