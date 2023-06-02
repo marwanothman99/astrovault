@@ -180,3 +180,17 @@ MIGRATIONS: tuple[Migration, ...] = (
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]
+
+# Tables keyed by a stable ``code`` primary key. This is the one allowlist
+# the store and list queries consult before interpolating a table name.
+CODE_TABLES = frozenset(
+    {
+        "sites",
+        "telescopes",
+        "instruments",
+        "institutions",
+        "investigators",
+        "observing_cycles",
+        "proposals",
+    }
+)

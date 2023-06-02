@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from astrovault.errors import EnvironmentProblemError, NotFoundError
-from astrovault.schema import LATEST_VERSION, MIGRATIONS
+from astrovault.schema import CODE_TABLES, LATEST_VERSION, MIGRATIONS
 from astrovault.validation import format_datetime, require_actor, utc_now
 
 Row = dict[str, Any]
@@ -150,7 +150,7 @@ class Store:
 
     def fetch(self, table: str, code: str, label: str) -> Row:
         """Fetch one row by code from an allowlisted table or raise NotFound."""
-        if table not in _CODE_TABLES:
+        if table not in CODE_TABLES:
             raise EnvironmentProblemError(f"unknown table {table!r}", code="unknown_table")
         row = self.query_one(f"SELECT * FROM {table} WHERE code = ?", (code,))  # noqa: S608
         if row is None:
@@ -158,7 +158,7 @@ class Store:
         return row
 
     def exists(self, table: str, code: str) -> bool:
-        if table not in _CODE_TABLES:
+        if table not in CODE_TABLES:
             raise EnvironmentProblemError(f"unknown table {table!r}", code="unknown_table")
         row = self.query_one(f"SELECT 1 AS ok FROM {table} WHERE code = ?", (code,))  # noqa: S608
         return row is not None
@@ -184,16 +184,3 @@ class Store:
                 format_datetime(utc_now()),
             ),
         )
-
-
-_CODE_TABLES = frozenset(
-    {
-        "sites",
-        "telescopes",
-        "instruments",
-        "institutions",
-        "investigators",
-        "observing_cycles",
-        "proposals",
-    }
-)

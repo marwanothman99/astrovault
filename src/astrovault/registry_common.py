@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from astrovault.errors import ConflictError, StateError, ValidationError
+from astrovault.schema import CODE_TABLES
 from astrovault.store import Row, Store
 from astrovault.validation import (
     escape_like,
@@ -109,7 +110,7 @@ def list_rows(
     A ``None`` value means "no filter", matching the nullable status/search
     parameters. No caller can inject a raw SQL fragment.
     """
-    if table not in _LIST_TABLES:
+    if table not in CODE_TABLES:
         raise ValidationError(f"cannot list {table!r}", code="unknown_table")
     for column in search_columns:
         if column not in _SEARCH_COLUMNS:
@@ -180,17 +181,6 @@ def list_entities(
     )
 
 
-_LIST_TABLES = frozenset(
-    {
-        "sites",
-        "telescopes",
-        "instruments",
-        "institutions",
-        "investigators",
-        "observing_cycles",
-        "proposals",
-    }
-)
 _SEARCH_COLUMNS = frozenset({"code", "name", "full_name", "email", "country", "detector", "title"})
 _EQUALITY_COLUMNS = frozenset(
     {"site_code", "telescope_code", "institution_code", "cycle_code", "pi_code"}

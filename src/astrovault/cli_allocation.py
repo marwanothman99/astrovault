@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import allocations, reviews
-from astrovault.cli_common import add_limit_offset
+from astrovault.cli_common import add_limit_offset, limit_offset
 from astrovault.declarations import ALLOCATION_STATUSES, REVIEW_RECOMMENDATIONS
 
 
@@ -45,7 +45,7 @@ def _reviews(subparsers: Any) -> None:
     listing.set_defaults(
         mutating=False,
         handler=lambda store, a: (
-            reviews.list_reviews(store, a.proposal_code, limit=a.limit, offset=a.offset),
+            reviews.list_reviews(store, a.proposal_code, **limit_offset(a)),
             "rows",
         ),
     )
@@ -85,8 +85,7 @@ def _allocations(subparsers: Any) -> None:
                 proposal_code=a.proposal_code,
                 telescope_code=a.telescope_code,
                 status=a.status,
-                limit=a.limit,
-                offset=a.offset,
+                **limit_offset(a),
             ),
             "rows",
         ),

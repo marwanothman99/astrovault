@@ -32,6 +32,10 @@ def add_page_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--status", default=None)
 
 
+def limit_offset(args: argparse.Namespace) -> dict[str, int]:
+    return {"limit": args.limit, "offset": args.offset}
+
+
 def page_from_args(args: argparse.Namespace) -> Page:
     return Page(status=args.status, search=args.search, limit=args.limit, offset=args.offset)
 

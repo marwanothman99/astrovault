@@ -11,6 +11,7 @@ from astrovault.cli_common import (
     add_list_command,
     add_show_command,
     add_status_command,
+    limit_offset,
     page_from_args,
 )
 from astrovault.declarations import (
@@ -118,8 +119,7 @@ def _audit(subparsers: Any) -> None:
                 actor=a.actor_filter,
                 entity=a.entity,
                 entity_id=a.entity_id,
-                limit=a.limit,
-                offset=a.offset,
+                **limit_offset(a),
             ),
             "rows",
         ),
