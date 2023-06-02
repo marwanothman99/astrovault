@@ -19,6 +19,19 @@ from astrovault.store import Store
 from tests.conftest import ACTOR
 
 
+def file_review(
+    store: Store, reviewer: str, score: float = 8.0, recommendation: str = "accept"
+) -> dict:
+    return add_review(
+        store,
+        actor=ACTOR,
+        proposal_code="prop-1",
+        reviewer_code=reviewer,
+        score=score,
+        recommendation=recommendation,
+    )
+
+
 def seed_people(store: Store) -> None:
     create_institution(store, actor=ACTOR, code="astro-inst", name="Astronomy Institute")
     for code, role in (
@@ -209,25 +222,11 @@ def test_decide_requires_review_quorum(store: Store) -> None:
         decide_proposal(store, actor=ACTOR, code="prop-1", decision="accepted")
     assert caught.value.code == "cycle_not_in_review"
     set_cycle_status(store, actor=ACTOR, code="cycle-2027a", status="review")
-    add_review(
-        store,
-        actor=ACTOR,
-        proposal_code="prop-1",
-        reviewer_code="rev-1",
-        score=8.0,
-        recommendation="accept",
-    )
+    file_review(store, "rev-1", score=8.0, recommendation="accept")
     with pytest.raises(ConflictError) as caught:  # one review short of quorum
         decide_proposal(store, actor=ACTOR, code="prop-1", decision="accepted")
     assert caught.value.code == "insufficient_reviews"
-    add_review(
-        store,
-        actor=ACTOR,
-        proposal_code="prop-1",
-        reviewer_code="rev-2",
-        score=7.5,
-        recommendation="accept-with-conditions",
-    )
+    file_review(store, "rev-2", score=7.5, recommendation="accept-with-conditions")
     decided = decide_proposal(store, actor=ACTOR, code="prop-1", decision="accepted")
     assert decided["status"] == "accepted" and decided["decided_at"]
     with pytest.raises(StateError):  # accepted is terminal
