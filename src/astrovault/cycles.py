@@ -11,12 +11,11 @@ from __future__ import annotations
 
 from astrovault.declarations import CYCLE_STATUSES, CYCLE_TRANSITIONS
 from astrovault.errors import ValidationError
-from astrovault.registry_common import ensure_absent, list_rows, now_text, set_status
+from astrovault.registry_common import Page, ensure_absent, list_entities, now_text, set_status
 from astrovault.store import Row, Store
 from astrovault.validation import (
     parse_date,
     require_actor,
-    require_choice,
     require_code,
     require_float,
     require_int,
@@ -74,24 +73,13 @@ def get_cycle(store: Store, code: str) -> Row:
     return store.fetch("observing_cycles", require_code(code), "cycle")
 
 
-def list_cycles(
-    store: Store,
-    *,
-    status: str | None = None,
-    search: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    if status is not None:
-        status = require_choice(status, CYCLE_STATUSES, "status")
-    return list_rows(
+def list_cycles(store: Store, page: Page | None = None) -> tuple[list[Row], int]:
+    return list_entities(
         store,
         "observing_cycles",
-        status=status,
-        search=search,
+        statuses=CYCLE_STATUSES,
         search_columns=("code", "name"),
-        limit=limit,
-        offset=offset,
+        page=page,
     )
 
 

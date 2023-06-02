@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import allocations, reviews
+from astrovault.cli_common import add_limit_offset
 from astrovault.declarations import ALLOCATION_STATUSES, REVIEW_RECOMMENDATIONS
 
 
@@ -40,8 +41,7 @@ def _reviews(subparsers: Any) -> None:
     )
     listing = group.add_parser("list", help="list reviews for a proposal")
     listing.add_argument("--proposal", required=True, dest="proposal_code")
-    listing.add_argument("--limit", type=int, default=100)
-    listing.add_argument("--offset", type=int, default=0)
+    add_limit_offset(listing)
     listing.set_defaults(
         mutating=False,
         handler=lambda store, a: (
@@ -76,8 +76,7 @@ def _allocations(subparsers: Any) -> None:
     listing.add_argument("--proposal", default=None, dest="proposal_code")
     listing.add_argument("--telescope", default=None, dest="telescope_code")
     listing.add_argument("--status", default=None, choices=ALLOCATION_STATUSES)
-    listing.add_argument("--limit", type=int, default=100)
-    listing.add_argument("--offset", type=int, default=0)
+    add_limit_offset(listing)
     listing.set_defaults(
         mutating=False,
         handler=lambda store, a: (

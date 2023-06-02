@@ -5,7 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import cycles, proposals
-from astrovault.cli_common import add_list_command, add_show_command, add_status_command
+from astrovault.cli_common import (
+    add_list_command,
+    add_show_command,
+    add_status_command,
+    page_from_args,
+)
 from astrovault.declarations import CYCLE_STATUSES, SCIENCE_CATEGORIES
 from astrovault.proposals import DECISIONS
 
@@ -49,9 +54,7 @@ def _cycles(subparsers: Any) -> None:
         group,
         "cycles",
         lambda store, a: (
-            cycles.list_cycles(
-                store, status=a.status, search=a.search, limit=a.limit, offset=a.offset
-            ),
+            cycles.list_cycles(store, page=page_from_args(a)),
             "rows",
         ),
     )
@@ -93,13 +96,7 @@ def _proposals(subparsers: Any) -> None:
         "proposals",
         lambda store, a: (
             proposals.list_proposals(
-                store,
-                status=a.status,
-                cycle_code=a.cycle_code,
-                pi_code=a.pi_code,
-                search=a.search,
-                limit=a.limit,
-                offset=a.offset,
+                store, cycle_code=a.cycle_code, pi_code=a.pi_code, page=page_from_args(a)
             ),
             "rows",
         ),

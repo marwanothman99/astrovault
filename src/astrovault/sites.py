@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from astrovault.declarations import SITE_STATUSES, SITE_TRANSITIONS
 from astrovault.errors import ConflictError
-from astrovault.registry_common import ensure_absent, list_rows, now_text, set_status
+from astrovault.registry_common import Page, ensure_absent, list_entities, now_text, set_status
 from astrovault.store import Row, Store
 from astrovault.validation import (
     optional_text,
     require_actor,
-    require_choice,
     require_code,
     require_float,
     require_text,
@@ -58,24 +57,13 @@ def get_site(store: Store, code: str) -> Row:
     return store.fetch("sites", require_code(code), "site")
 
 
-def list_sites(
-    store: Store,
-    *,
-    status: str | None = None,
-    search: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    if status is not None:
-        status = require_choice(status, SITE_STATUSES, "status")
-    return list_rows(
+def list_sites(store: Store, page: Page | None = None) -> tuple[list[Row], int]:
+    return list_entities(
         store,
         "sites",
-        status=status,
-        search=search,
+        statuses=SITE_STATUSES,
         search_columns=("code", "name", "country"),
-        limit=limit,
-        offset=offset,
+        page=page,
     )
 
 

@@ -13,6 +13,7 @@ from astrovault.proposals import (
     submit_proposal,
     withdraw_proposal,
 )
+from astrovault.registry_common import Page
 from astrovault.reviews import add_review
 from astrovault.store import Store
 from tests.conftest import ACTOR
@@ -102,7 +103,7 @@ def test_cycle_validation_and_lifecycle(store: Store) -> None:
     set_cycle_status(store, actor=ACTOR, code="cycle-2027a", status="closed")
     with pytest.raises(StateError):
         set_cycle_status(store, actor=ACTOR, code="cycle-2027a", status="open")
-    rows, total = list_cycles(store, status="closed", search="2027")
+    rows, total = list_cycles(store, Page(status="closed", search="2027"))
     assert total == 1 and rows[0]["code"] == "cycle-2027a"
     with pytest.raises(NotFoundError) as caught:
         get_cycle(store, "nowhere")
@@ -136,7 +137,7 @@ def test_proposal_creation_rules(store: Store) -> None:
     set_investigator_status(store, actor=ACTOR, code="pi-1", status="active")
     seed_proposal(store)
     assert get_proposal(store, "prop-1")["status"] == "draft"
-    rows, total = list_proposals(store, cycle_code="cycle-2027a", search="Exoplanet")
+    rows, total = list_proposals(store, cycle_code="cycle-2027a", page=Page(search="Exoplanet"))
     assert total == 1 and rows[0]["code"] == "prop-1"
     rows, total = list_proposals(store, pi_code="pi-1")
     assert total == 1

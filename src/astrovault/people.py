@@ -12,7 +12,7 @@ from astrovault.declarations import (
     INVESTIGATOR_TRANSITIONS,
 )
 from astrovault.errors import ConflictError
-from astrovault.registry_common import ensure_absent, list_rows, now_text, set_status
+from astrovault.registry_common import Page, ensure_absent, list_entities, now_text, set_status
 from astrovault.store import Row, Store
 from astrovault.validation import (
     optional_text,
@@ -58,24 +58,13 @@ def get_institution(store: Store, code: str) -> Row:
     return store.fetch("institutions", require_code(code), "institution")
 
 
-def list_institutions(
-    store: Store,
-    *,
-    status: str | None = None,
-    search: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    if status is not None:
-        status = require_choice(status, INSTITUTION_STATUSES, "status")
-    return list_rows(
+def list_institutions(store: Store, page: Page | None = None) -> tuple[list[Row], int]:
+    return list_entities(
         store,
         "institutions",
-        status=status,
-        search=search,
+        statuses=INSTITUTION_STATUSES,
         search_columns=("code", "name", "country"),
-        limit=limit,
-        offset=offset,
+        page=page,
     )
 
 
@@ -159,24 +148,14 @@ def get_investigator(store: Store, code: str) -> Row:
 
 
 def list_investigators(
-    store: Store,
-    *,
-    status: str | None = None,
-    institution_code: str | None = None,
-    search: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    store: Store, *, institution_code: str | None = None, page: Page | None = None
 ) -> tuple[list[Row], int]:
-    if status is not None:
-        status = require_choice(status, INVESTIGATOR_STATUSES, "status")
-    return list_rows(
+    return list_entities(
         store,
         "investigators",
-        status=status,
-        search=search,
+        statuses=INVESTIGATOR_STATUSES,
         search_columns=("code", "full_name", "email"),
-        limit=limit,
-        offset=offset,
+        page=page,
         equality=("institution_code", institution_code),
     )
 

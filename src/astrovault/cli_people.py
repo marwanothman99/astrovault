@@ -6,7 +6,13 @@ from typing import Any
 
 from astrovault import people
 from astrovault.audit import list_audit
-from astrovault.cli_common import add_list_command, add_show_command, add_status_command
+from astrovault.cli_common import (
+    add_limit_offset,
+    add_list_command,
+    add_show_command,
+    add_status_command,
+    page_from_args,
+)
 from astrovault.declarations import (
     INSTITUTION_STATUSES,
     INVESTIGATOR_ROLES,
@@ -48,9 +54,7 @@ def _institutions(subparsers: Any) -> None:
         group,
         "institutions",
         lambda store, a: (
-            people.list_institutions(
-                store, status=a.status, search=a.search, limit=a.limit, offset=a.offset
-            ),
+            people.list_institutions(store, page=page_from_args(a)),
             "rows",
         ),
     )
@@ -88,12 +92,7 @@ def _investigators(subparsers: Any) -> None:
         "investigators",
         lambda store, a: (
             people.list_investigators(
-                store,
-                status=a.status,
-                institution_code=a.institution_code,
-                search=a.search,
-                limit=a.limit,
-                offset=a.offset,
+                store, institution_code=a.institution_code, page=page_from_args(a)
             ),
             "rows",
         ),
@@ -110,8 +109,7 @@ def _audit(subparsers: Any) -> None:
     listing.add_argument("--actor-filter", default=None, dest="actor_filter")
     listing.add_argument("--entity", default=None)
     listing.add_argument("--entity-id", default=None, dest="entity_id")
-    listing.add_argument("--limit", type=int, default=100)
-    listing.add_argument("--offset", type=int, default=0)
+    add_limit_offset(listing)
     listing.set_defaults(
         mutating=False,
         handler=lambda store, a: (

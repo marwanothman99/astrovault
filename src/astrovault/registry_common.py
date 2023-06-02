@@ -8,6 +8,7 @@ and never issues a query per row.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from astrovault.errors import ConflictError, StateError, ValidationError
 from astrovault.store import Row, Store
@@ -141,6 +142,42 @@ def list_rows(
         ).fetchall()
     ]
     return rows, int(count["n"])
+
+
+@dataclass(frozen=True)
+class Page:
+    """One list request: status/search filters plus validated paging."""
+
+    status: str | None = None
+    search: str | None = None
+    limit: int = 100
+    offset: int = 0
+
+
+def list_entities(
+    store: Store,
+    table: str,
+    *,
+    statuses: tuple[str, ...],
+    search_columns: tuple[str, ...],
+    page: Page | None = None,
+    equality: tuple[str, object] | None = None,
+) -> tuple[list[Row], int]:
+    """Validate the status filter, then list: the shared list-endpoint shape."""
+    page = page or Page()
+    status = page.status
+    if status is not None:
+        status = require_choice(status, statuses, "status")
+    return list_rows(
+        store,
+        table,
+        status=status,
+        search=page.search,
+        search_columns=search_columns,
+        limit=page.limit,
+        offset=page.offset,
+        equality=equality,
+    )
 
 
 _LIST_TABLES = frozenset(

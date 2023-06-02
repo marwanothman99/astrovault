@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from astrovault.declarations import INSTRUMENT_KINDS, INSTRUMENT_STATUSES, INSTRUMENT_TRANSITIONS
 from astrovault.errors import ConflictError, StateError
-from astrovault.registry_common import ensure_absent, list_rows, now_text, set_status
+from astrovault.registry_common import Page, ensure_absent, list_entities, now_text, set_status
 from astrovault.store import Row, Store
 from astrovault.validation import (
     optional_text,
@@ -65,24 +65,14 @@ def get_instrument(store: Store, code: str) -> Row:
 
 
 def list_instruments(
-    store: Store,
-    *,
-    status: str | None = None,
-    telescope_code: str | None = None,
-    search: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    store: Store, *, telescope_code: str | None = None, page: Page | None = None
 ) -> tuple[list[Row], int]:
-    if status is not None:
-        status = require_choice(status, INSTRUMENT_STATUSES, "status")
-    return list_rows(
+    return list_entities(
         store,
         "instruments",
-        status=status,
-        search=search,
+        statuses=INSTRUMENT_STATUSES,
         search_columns=("code", "name", "detector"),
-        limit=limit,
-        offset=offset,
+        page=page,
         equality=("telescope_code", telescope_code),
     )
 

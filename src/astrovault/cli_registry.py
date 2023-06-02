@@ -5,7 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import instruments, sites, telescopes
-from astrovault.cli_common import add_list_command, add_show_command, add_status_command
+from astrovault.cli_common import (
+    add_list_command,
+    add_show_command,
+    add_status_command,
+    page_from_args,
+)
 from astrovault.declarations import (
     INSTRUMENT_KINDS,
     MOUNT_TYPES,
@@ -56,9 +61,7 @@ def _sites(subparsers: Any) -> None:
         group,
         "sites",
         lambda store, a: (
-            sites.list_sites(
-                store, status=a.status, search=a.search, limit=a.limit, offset=a.offset
-            ),
+            sites.list_sites(store, page=page_from_args(a)),
             "rows",
         ),
     )
@@ -101,14 +104,7 @@ def _telescopes(subparsers: Any) -> None:
         group,
         "telescopes",
         lambda store, a: (
-            telescopes.list_telescopes(
-                store,
-                status=a.status,
-                site_code=a.site_code,
-                search=a.search,
-                limit=a.limit,
-                offset=a.offset,
-            ),
+            telescopes.list_telescopes(store, site_code=a.site_code, page=page_from_args(a)),
             "rows",
         ),
     )
@@ -149,12 +145,7 @@ def _instruments(subparsers: Any) -> None:
         "instruments",
         lambda store, a: (
             instruments.list_instruments(
-                store,
-                status=a.status,
-                telescope_code=a.telescope_code,
-                search=a.search,
-                limit=a.limit,
-                offset=a.offset,
+                store, telescope_code=a.telescope_code, page=page_from_args(a)
             ),
             "rows",
         ),

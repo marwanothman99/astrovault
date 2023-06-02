@@ -18,7 +18,7 @@ import sqlite3
 
 from astrovault.declarations import PROPOSAL_STATUSES, PROPOSAL_TRANSITIONS, SCIENCE_CATEGORIES
 from astrovault.errors import ConflictError, StateError, ValidationError
-from astrovault.registry_common import check_transition, ensure_absent, list_rows, now_text
+from astrovault.registry_common import Page, check_transition, ensure_absent, list_entities, now_text
 from astrovault.store import Row, Store
 from astrovault.validation import (
     optional_text,
@@ -103,33 +103,25 @@ def get_proposal(store: Store, code: str) -> Row:
 def list_proposals(
     store: Store,
     *,
-    status: str | None = None,
     cycle_code: str | None = None,
     pi_code: str | None = None,
-    search: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    page: Page | None = None,
 ) -> tuple[list[Row], int]:
-    if status is not None:
-        status = require_choice(status, PROPOSAL_STATUSES, "status")
-    if pi_code is not None:
-        # One typed equality filter per list query; cycle wins when both are
-        # given, so refuse the ambiguous combination instead of ignoring one.
-        if cycle_code is not None:
-            raise ValidationError(
-                "filter proposals by cycle or by pi, not both", code="ambiguous_filter"
-            )
-        equality: tuple[str, object] = ("pi_code", pi_code)
-    else:
-        equality = ("cycle_code", cycle_code)
-    return list_rows(
+    if pi_code is not None and cycle_code is not None:
+        # One typed equality filter per list query; refuse the ambiguous
+        # combination instead of silently ignoring one filter.
+        raise ValidationError(
+            "filter proposals by cycle or by pi, not both", code="ambiguous_filter"
+        )
+    equality: tuple[str, object] = (
+        ("pi_code", pi_code) if pi_code is not None else ("cycle_code", cycle_code)
+    )
+    return list_entities(
         store,
         "proposals",
-        status=status,
-        search=search,
+        statuses=PROPOSAL_STATUSES,
         search_columns=("code", "title"),
-        limit=limit,
-        offset=offset,
+        page=page,
         equality=equality,
     )
 

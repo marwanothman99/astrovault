@@ -12,6 +12,7 @@ import argparse
 from collections.abc import Callable
 from typing import Any
 
+from astrovault.registry_common import Page
 from astrovault.store import Row, Store
 
 Getter = Callable[[Store, str], Row]
@@ -19,12 +20,20 @@ StatusSetter = Callable[..., Row]
 ListHandler = Callable[[Store, argparse.Namespace], tuple[Any, str]]
 
 
-def add_page_arguments(parser: argparse.ArgumentParser) -> None:
-    """The paging/search/status arguments every list command accepts."""
+def add_limit_offset(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--limit", type=int, default=100)
     parser.add_argument("--offset", type=int, default=0)
+
+
+def add_page_arguments(parser: argparse.ArgumentParser) -> None:
+    """The paging/search/status arguments every list command accepts."""
+    add_limit_offset(parser)
     parser.add_argument("--search", default=None)
     parser.add_argument("--status", default=None)
+
+
+def page_from_args(args: argparse.Namespace) -> Page:
+    return Page(status=args.status, search=args.search, limit=args.limit, offset=args.offset)
 
 
 def add_show_command(group: Any, noun: str, getter: Getter) -> None:
