@@ -9,12 +9,20 @@ Astrovault is layered so each rule has exactly one home:
    migrations, transactions, and the audit write. The database file is
    created `0600`; foreign keys are on; WAL mode with a busy timeout.
 3. **Domain** (`sites.py`, `telescopes.py`, `instruments.py`, `people.py`,
-   and later subsystems) — validation, cross-entity rules, conflict
-   detection, and state transitions. Domain functions take the store and a
-   required actor for mutations, and return plain row dictionaries.
+   `cycles.py`, `proposals.py`, `reviews.py`, `allocations.py`) —
+   validation, cross-entity rules, conflict detection, and state
+   transitions. Domain functions take the store and a required actor for
+   mutations, and return plain row dictionaries. Status changes all flow
+   through one `registry_common.set_status` helper driven by the declared
+   transition tables, with guard callbacks for cross-entity vetoes
+   (decommissioning a site that still hosts telescopes, and so on).
 4. **CLI** (`cli.py`, `cli_*.py`) — parse, call, format. Handlers contain no
-   business rules. `render.py` formats rows as text or JSON and derives
-   nothing.
+   business rules. `cli_common.py` registers the repeated
+   show/list/status shapes; `render.py` formats rows as text or JSON and
+   derives nothing.
+5. **Observability** (`structured_log.py`, `metrics.py`, `health.py`) —
+   opt-in JSON-lines command logging, set-based counts by status, and the
+   health report. Logging never includes actor, paths, or record contents.
 
 ## Transactions
 
@@ -42,5 +50,19 @@ invalid-state, and permission failures exit 1. The CLI prints
 
 List endpoints are set-based: nullable bound filter parameters, escaped
 LIKE search, and a separate `COUNT(*)` for the total, with validated
-limit/offset paging. No query runs inside a loop over rows, and aggregates
-are computed by SQL rather than by loading tables into Python.
+limit/offset paging. The one extra list filter is a typed
+`(column, value)` equality pair checked against a static column allowlist
+with the value always bound — callers cannot pass raw SQL fragments, and
+table/column identifiers only ever come from the allowlist frozensets.
+No query runs inside a loop over rows, and aggregates (allocation sums,
+review counts, metrics) are computed by SQL rather than by loading tables
+into Python.
+
+## Proposal round rules
+
+Segregation of duties and the allocation cap are the two rules that must
+hold under concurrency, so both re-read inside `BEGIN IMMEDIATE`: a review
+checks the reviewer against the PI and co-investigator list, and an award
+re-sums awarded hours before inserting. The database backs them up with a
+unique `(proposal, reviewer)` constraint and CHECK constraints on hours
+and scores.

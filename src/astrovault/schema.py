@@ -99,6 +99,98 @@ MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX audit_actor_idx ON audit_log(actor, created_at)",
         ),
     ),
+    (
+        2,
+        (
+            """
+            CREATE TABLE observing_cycles (
+                code TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                starts_on TEXT NOT NULL,
+                ends_on TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'draft',
+                min_reviews INTEGER NOT NULL DEFAULT 2,
+                max_requested_hours REAL NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                CHECK (ends_on >= starts_on),
+                CHECK (min_reviews >= 1),
+                CHECK (max_requested_hours > 0)
+            )
+            """,
+            """
+            CREATE TABLE proposals (
+                code TEXT PRIMARY KEY,
+                cycle_code TEXT NOT NULL REFERENCES observing_cycles(code),
+                pi_code TEXT NOT NULL REFERENCES investigators(code),
+                title TEXT NOT NULL,
+                abstract TEXT NOT NULL DEFAULT '',
+                science_category TEXT NOT NULL,
+                requested_hours REAL NOT NULL,
+                status TEXT NOT NULL DEFAULT 'draft',
+                submitted_at TEXT,
+                decided_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                CHECK (requested_hours > 0)
+            )
+            """,
+            "CREATE INDEX proposals_cycle_idx ON proposals(cycle_code, status)",
+            "CREATE INDEX proposals_pi_idx ON proposals(pi_code)",
+            """
+            CREATE TABLE proposal_co_investigators (
+                proposal_code TEXT NOT NULL REFERENCES proposals(code),
+                investigator_code TEXT NOT NULL REFERENCES investigators(code),
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (proposal_code, investigator_code)
+            )
+            """,
+            "CREATE INDEX co_investigators_person_idx "
+            "ON proposal_co_investigators(investigator_code)",
+            """
+            CREATE TABLE reviews (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                proposal_code TEXT NOT NULL REFERENCES proposals(code),
+                reviewer_code TEXT NOT NULL REFERENCES investigators(code),
+                score REAL NOT NULL,
+                recommendation TEXT NOT NULL,
+                comment TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                UNIQUE (proposal_code, reviewer_code),
+                CHECK (score >= 0 AND score <= 10)
+            )
+            """,
+            "CREATE INDEX reviews_proposal_idx ON reviews(proposal_code)",
+            """
+            CREATE TABLE allocations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                proposal_code TEXT NOT NULL REFERENCES proposals(code),
+                telescope_code TEXT NOT NULL REFERENCES telescopes(code),
+                allocated_hours REAL NOT NULL,
+                status TEXT NOT NULL DEFAULT 'awarded',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                CHECK (allocated_hours > 0)
+            )
+            """,
+            "CREATE INDEX allocations_proposal_idx ON allocations(proposal_code, status)",
+            "CREATE INDEX allocations_telescope_idx ON allocations(telescope_code, status)",
+        ),
+    ),
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]
+
+# Tables keyed by a stable ``code`` primary key. This is the one allowlist
+# the store and list queries consult before interpolating a table name.
+CODE_TABLES = frozenset(
+    {
+        "sites",
+        "telescopes",
+        "instruments",
+        "institutions",
+        "investigators",
+        "observing_cycles",
+        "proposals",
+    }
+)

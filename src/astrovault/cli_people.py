@@ -6,7 +6,14 @@ from typing import Any
 
 from astrovault import people
 from astrovault.audit import list_audit
-from astrovault.cli_registry import _page
+from astrovault.cli_common import (
+    add_limit_offset,
+    add_list_command,
+    add_show_command,
+    add_status_command,
+    limit_offset,
+    page_from_args,
+)
 from astrovault.declarations import (
     INSTITUTION_STATUSES,
     INVESTIGATOR_ROLES,
@@ -43,32 +50,16 @@ def _institutions(subparsers: Any) -> None:
             "row",
         ),
     )
-    show = group.add_parser("show", help="show one institution")
-    show.add_argument("code")
-    show.set_defaults(
-        mutating=False, handler=lambda store, a: (people.get_institution(store, a.code), "row")
-    )
-    listing = group.add_parser("list", help="list institutions")
-    _page(listing)
-    listing.set_defaults(
-        mutating=False,
-        handler=lambda store, a: (
-            people.list_institutions(
-                store, status=a.status, search=a.search, limit=a.limit, offset=a.offset
-            ),
+    add_show_command(group, "institution", people.get_institution)
+    add_list_command(
+        group,
+        "institutions",
+        lambda store, a: (
+            people.list_institutions(store, page=page_from_args(a)),
             "rows",
         ),
     )
-    status = group.add_parser("status", help="change an institution status")
-    status.add_argument("code")
-    status.add_argument("status", choices=INSTITUTION_STATUSES)
-    status.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            people.set_institution_status(store, actor=a.actor, code=a.code, status=a.status),
-            "row",
-        ),
-    )
+    add_status_command(group, "institution", INSTITUTION_STATUSES, people.set_institution_status)
 
 
 def _investigators(subparsers: Any) -> None:
@@ -96,39 +87,19 @@ def _investigators(subparsers: Any) -> None:
             "row",
         ),
     )
-    show = group.add_parser("show", help="show one investigator")
-    show.add_argument("code")
-    show.set_defaults(
-        mutating=False,
-        handler=lambda store, a: (people.get_investigator(store, a.code), "row"),
-    )
-    listing = group.add_parser("list", help="list investigators")
-    _page(listing)
-    listing.add_argument("--institution", default=None, dest="institution_code")
-    listing.set_defaults(
-        mutating=False,
-        handler=lambda store, a: (
+    add_show_command(group, "investigator", people.get_investigator)
+    listing = add_list_command(
+        group,
+        "investigators",
+        lambda store, a: (
             people.list_investigators(
-                store,
-                status=a.status,
-                institution_code=a.institution_code,
-                search=a.search,
-                limit=a.limit,
-                offset=a.offset,
+                store, institution_code=a.institution_code, page=page_from_args(a)
             ),
             "rows",
         ),
     )
-    status = group.add_parser("status", help="change an investigator status")
-    status.add_argument("code")
-    status.add_argument("status", choices=INVESTIGATOR_STATUSES)
-    status.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            people.set_investigator_status(store, actor=a.actor, code=a.code, status=a.status),
-            "row",
-        ),
-    )
+    listing.add_argument("--institution", default=None, dest="institution_code")
+    add_status_command(group, "investigator", INVESTIGATOR_STATUSES, people.set_investigator_status)
 
 
 def _audit(subparsers: Any) -> None:
@@ -139,8 +110,7 @@ def _audit(subparsers: Any) -> None:
     listing.add_argument("--actor-filter", default=None, dest="actor_filter")
     listing.add_argument("--entity", default=None)
     listing.add_argument("--entity-id", default=None, dest="entity_id")
-    listing.add_argument("--limit", type=int, default=100)
-    listing.add_argument("--offset", type=int, default=0)
+    add_limit_offset(listing)
     listing.set_defaults(
         mutating=False,
         handler=lambda store, a: (
@@ -149,8 +119,7 @@ def _audit(subparsers: Any) -> None:
                 actor=a.actor_filter,
                 entity=a.entity,
                 entity_id=a.entity_id,
-                limit=a.limit,
-                offset=a.offset,
+                **limit_offset(a),
             ),
             "rows",
         ),

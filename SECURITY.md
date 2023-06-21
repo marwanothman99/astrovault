@@ -11,10 +11,11 @@ accordingly, and treat the audit trail as a record of claimed actors.
 
 ## Database and backups
 
-The SQLite database is created with `0600` permissions. Backups produced by
-Astrovault are written with the same restriction. Keep backups on encrypted
-storage; they contain the full operational record, including investigator
-contact details.
+The SQLite database is created with `0600` permissions. Astrovault has no
+built-in backup command yet (it is on the roadmap); copy the database file
+yourself and keep copies on encrypted storage with the same restriction —
+they contain the full operational record, including investigator contact
+details.
 
 ## Input handling
 
@@ -38,7 +39,11 @@ Every library, direct and transitive, must be released December 2024 or
 earlier. Ranges are capped at the last pre-2025 release line,
 `[tool.uv] exclude-newer = "2024-12-31"` is enforced, the lockfile is
 committed, and CI installs with `uv sync --locked` and audits with
-pip-audit. The runtime itself has zero third-party dependencies, so the
-shipped attack surface is the Python standard library and SQLite. The cap
-means some later upstream fixes are deliberately not taken; that trade-off
-is policy, reviewed when the cap is moved.
+`pip-audit --strict` (no non-failing fallback). The runtime itself has zero
+third-party dependencies, so the shipped attack surface is the Python
+standard library and SQLite. The cap means some later upstream fixes are
+deliberately not taken; that trade-off is policy, reviewed when the cap is
+moved. As of v0.2.0 the strict audit reports known vulnerabilities in the
+frozen dev-only dependency set whose fix versions all postdate the cap, so
+the CI audit step is expected red until the freeze is revisited — that is
+the honest signal, recorded rather than silenced.

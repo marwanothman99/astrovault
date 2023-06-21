@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from astrovault.declarations import MOUNT_TYPES, TELESCOPE_STATUSES, TELESCOPE_TRANSITIONS
 from astrovault.errors import ConflictError
-from astrovault.registry_common import check_transition, ensure_absent, list_rows, now_text
+from astrovault.registry_common import Page, ensure_absent, list_entities, now_text, set_status
 from astrovault.store import Row, Store
 from astrovault.validation import (
     optional_text,
@@ -70,56 +70,42 @@ def get_telescope(store: Store, code: str) -> Row:
 
 
 def list_telescopes(
-    store: Store,
-    *,
-    status: str | None = None,
-    site_code: str | None = None,
-    search: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    store: Store, *, site_code: str | None = None, page: Page | None = None
 ) -> tuple[list[Row], int]:
-    if status is not None:
-        status = require_choice(status, TELESCOPE_STATUSES, "status")
-    extra = "AND (:extra0 IS NULL OR site_code = :extra0)"
-    return list_rows(
+    return list_entities(
         store,
         "telescopes",
-        status=status,
-        search=search,
+        statuses=TELESCOPE_STATUSES,
         search_columns=("code", "name"),
-        limit=limit,
-        offset=offset,
-        extra_where=extra,
-        extra_params=(site_code,),
+        page=page,
+        equality=("site_code", site_code),
     )
 
 
+def _guard_telescope_decommission(store: Store, telescope: Row, status: str) -> None:
+    if status != "decommissioned":
+        return
+    mounted = store.query_one(
+        "SELECT COUNT(*) AS n FROM instruments WHERE telescope_code = ?",
+        (telescope["code"],),
+    )
+    if mounted and int(mounted["n"]) > 0:
+        raise ConflictError(
+            f"telescope {telescope['code']} still has {mounted['n']} instrument(s) mounted",
+            code="telescope_has_instruments",
+        )
+
+
 def set_telescope_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
-    status = require_choice(status, TELESCOPE_STATUSES, "status")
-    with store.transaction():
-        telescope = store.fetch("telescopes", code, "telescope")
-        check_transition(str(telescope["status"]), status, TELESCOPE_TRANSITIONS, "telescope")
-        if status == "decommissioned":
-            mounted = store.query_one(
-                "SELECT COUNT(*) AS n FROM instruments WHERE telescope_code = ?",
-                (code,),
-            )
-            if mounted and int(mounted["n"]) > 0:
-                raise ConflictError(
-                    f"telescope {code} still has {mounted['n']} instrument(s) mounted",
-                    code="telescope_has_instruments",
-                )
-        store.conn.execute(
-            "UPDATE telescopes SET status = ?, updated_at = ? WHERE code = ?",
-            (status, now_text(), code),
-        )
-        store.audit(
-            actor,
-            "telescope.status",
-            "telescope",
-            code,
-            {"from": telescope["status"], "to": status},
-        )
-        return store.fetch("telescopes", code, "telescope")
+    return set_status(
+        store,
+        actor=actor,
+        table="telescopes",
+        label="telescope",
+        code=code,
+        status=status,
+        statuses=TELESCOPE_STATUSES,
+        transitions=TELESCOPE_TRANSITIONS,
+        audit_action="telescope.status",
+        guard=_guard_telescope_decommission,
+    )

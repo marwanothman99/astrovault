@@ -49,3 +49,20 @@ def test_fetch_missing_raises_typed(store: Store) -> None:
 def test_audit_requires_actor(store: Store) -> None:
     with store.transaction(), pytest.raises(ValidationError):
         store.audit("", "create", "site", "s1")
+
+
+def test_failed_migration_leaves_no_cached_connection(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    import astrovault.store as store_module
+    from astrovault.errors import EnvironmentProblemError
+
+    monkeypatch.setattr(store_module, "MIGRATIONS", ((1, ("CREATE TABLE broken (",)),))
+    monkeypatch.setattr(store_module, "LATEST_VERSION", 1)
+    store = Store(tmp_path / "broken.db")
+    with pytest.raises(EnvironmentProblemError) as caught:
+        store.connect()
+    assert caught.value.code == "migration_failed"
+    assert store._conn is None
+    # A retry re-attempts (and re-fails) instead of reusing the dead handle.
+    with pytest.raises(EnvironmentProblemError):
+        store.connect()
+    assert store._conn is None

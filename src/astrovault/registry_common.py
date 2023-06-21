@@ -7,9 +7,25 @@ and never issues a query per row.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
+
 from astrovault.errors import ConflictError, StateError, ValidationError
+from astrovault.schema import CODE_TABLES
 from astrovault.store import Row, Store
-from astrovault.validation import escape_like, format_datetime, require_int, utc_now
+from astrovault.validation import (
+    escape_like,
+    format_datetime,
+    require_actor,
+    require_choice,
+    require_code,
+    require_int,
+    utc_now,
+)
+
+# A guard re-reads related state inside the write transaction and raises a
+# typed error to veto a status change (for example, live child records).
+StatusGuard = Callable[[Store, Row, str], None]
 
 MAX_PAGE_SIZE = 500
 
@@ -34,6 +50,41 @@ def check_transition(
         )
 
 
+def set_status(
+    store: Store,
+    *,
+    actor: str,
+    table: str,
+    label: str,
+    code: str,
+    status: str,
+    statuses: tuple[str, ...],
+    transitions: dict[str, tuple[str, ...]],
+    audit_action: str,
+    guard: StatusGuard | None = None,
+) -> Row:
+    """Move one code-keyed record through its declared lifecycle.
+
+    The single implementation behind every entity's status command: validate,
+    re-read inside the write transaction, check the declared transition, run
+    the optional cross-entity guard, update, and audit — atomically.
+    """
+    actor = require_actor(actor)
+    code = require_code(code)
+    status = require_choice(status, statuses, "status")
+    with store.transaction():
+        row = store.fetch(table, code, label)
+        check_transition(str(row["status"]), status, transitions, label)
+        if guard is not None:
+            guard(store, row, status)
+        store.conn.execute(
+            f"UPDATE {table} SET status = ?, updated_at = ? WHERE code = ?",  # noqa: S608
+            (status, now_text(), code),
+        )
+        store.audit(actor, audit_action, label, code, {"from": row["status"], "to": status})
+        return store.fetch(table, code, label)
+
+
 def page_bounds(limit: int, offset: int) -> tuple[int, int]:
     return (
         require_int(limit, "limit", minimum=1, maximum=MAX_PAGE_SIZE),
@@ -50,25 +101,36 @@ def list_rows(
     search_columns: tuple[str, ...],
     limit: int,
     offset: int,
-    extra_where: str = "",
-    extra_params: tuple[object, ...] = (),
+    equality: tuple[str, object] | None = None,
 ) -> tuple[list[Row], int]:
-    """Return one page plus the total matching count for an allowlisted table."""
-    if table not in _LIST_TABLES:
+    """Return one page plus the total matching count for an allowlisted table.
+
+    ``equality`` is a typed ``(column, value)`` filter: the column must be on
+    the static allowlist and the value is always bound, never interpolated.
+    A ``None`` value means "no filter", matching the nullable status/search
+    parameters. No caller can inject a raw SQL fragment.
+    """
+    if table not in CODE_TABLES:
         raise ValidationError(f"cannot list {table!r}", code="unknown_table")
     for column in search_columns:
         if column not in _SEARCH_COLUMNS:
             raise ValidationError(f"cannot search {column!r}", code="unknown_column")
+    equality_column, equality_value = equality if equality is not None else (None, None)
+    if equality_column is not None and equality_column not in _EQUALITY_COLUMNS:
+        raise ValidationError(f"cannot filter by {equality_column!r}", code="unknown_column")
     limit, offset = page_bounds(limit, offset)
     pattern = f"%{escape_like(search)}%" if search else None
     search_sql = " OR ".join(f"{column} LIKE :pattern ESCAPE '\\'" for column in search_columns)
+    equality_sql = (
+        f"AND (:equality IS NULL OR {equality_column} = :equality)"
+        if equality_column is not None
+        else ""
+    )
     where = (
         f"WHERE (:status IS NULL OR status = :status) "
-        f"AND (:pattern IS NULL OR ({search_sql})) {extra_where}"
+        f"AND (:pattern IS NULL OR ({search_sql})) {equality_sql}"
     )
-    params: dict[str, object] = {"status": status, "pattern": pattern}
-    for index, value in enumerate(extra_params):
-        params[f"extra{index}"] = value
+    params: dict[str, object] = {"status": status, "pattern": pattern, "equality": equality_value}
     count = store.conn.execute(
         f"SELECT COUNT(*) AS n FROM {table} {where}",  # noqa: S608
         params,
@@ -80,14 +142,46 @@ def list_rows(
             {**params, "limit": limit, "offset": offset},
         ).fetchall()
     ]
-    total = int(count["n"])
-    return rows, total
+    return rows, int(count["n"])
 
 
-_LIST_TABLES = frozenset({"sites", "telescopes", "instruments", "institutions", "investigators"})
-_SEARCH_COLUMNS = frozenset({"code", "name", "full_name", "email", "country", "detector"})
+@dataclass(frozen=True)
+class Page:
+    """One list request: status/search filters plus validated paging."""
+
+    status: str | None = None
+    search: str | None = None
+    limit: int = 100
+    offset: int = 0
 
 
-def register_list_table(table: str) -> None:
-    global _LIST_TABLES
-    _LIST_TABLES = _LIST_TABLES | {table}
+def list_entities(
+    store: Store,
+    table: str,
+    *,
+    statuses: tuple[str, ...],
+    search_columns: tuple[str, ...],
+    page: Page | None = None,
+    equality: tuple[str, object] | None = None,
+) -> tuple[list[Row], int]:
+    """Validate the status filter, then list: the shared list-endpoint shape."""
+    page = page or Page()
+    status = page.status
+    if status is not None:
+        status = require_choice(status, statuses, "status")
+    return list_rows(
+        store,
+        table,
+        status=status,
+        search=page.search,
+        search_columns=search_columns,
+        limit=page.limit,
+        offset=page.offset,
+        equality=equality,
+    )
+
+
+_SEARCH_COLUMNS = frozenset({"code", "name", "full_name", "email", "country", "detector", "title"})
+_EQUALITY_COLUMNS = frozenset(
+    {"site_code", "telescope_code", "institution_code", "cycle_code", "pi_code"}
+)

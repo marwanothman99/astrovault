@@ -38,3 +38,32 @@ each mutation.
 Schema migrations apply automatically and atomically on first open after an
 upgrade. Take a file copy of the database before upgrading across a major
 version; migrations are append-only and are not rolled back automatically.
+
+## Proposal rounds
+
+A round is driven entirely through the CLI, in this order:
+
+```bash
+astrovault cycle create cycle-2027a --name 2027A --starts-on 2027-02-01 \
+  --ends-on 2027-07-31 --min-reviews 2 --max-requested-hours 100
+astrovault cycle status cycle-2027a open        # proposals may submit
+astrovault proposal submit prop-1
+astrovault cycle status cycle-2027a review      # reviews and decisions
+astrovault review add --proposal prop-1 --reviewer rev-1 --score 9 \
+  --recommendation accept
+astrovault proposal decide prop-1 accepted      # needs the review quorum
+astrovault allocation award --proposal prop-1 --telescope tel-1 --hours 30
+astrovault cycle status cycle-2027a closed
+```
+
+Every step is audited; `astrovault audit list --entity proposal
+--entity-id prop-1` reconstructs one proposal's whole history.
+
+## Logging and metrics
+
+Pass `--log-json` or set `ASTROVAULT_LOG_JSON=1` for one JSON object per
+command start/finish on stderr (command, exit code, duration in
+milliseconds). Actor identities, database paths, and record contents are
+never logged. `astrovault metrics` prints counts by status for the main
+entities plus review and audit totals, suitable for scraping into a
+dashboard; `astrovault health` remains the lightweight liveness probe.

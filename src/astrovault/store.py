@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from astrovault.errors import EnvironmentProblemError, NotFoundError
-from astrovault.schema import LATEST_VERSION, MIGRATIONS
+from astrovault.schema import CODE_TABLES, LATEST_VERSION, MIGRATIONS
 from astrovault.validation import format_datetime, require_actor, utc_now
 
 Row = dict[str, Any]
@@ -49,11 +49,18 @@ class Store:
                 f"cannot open database {self.path}: {exc}", code="database_unusable"
             ) from exc
         conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        conn.execute("PRAGMA journal_mode = WAL")
-        conn.execute("PRAGMA busy_timeout = 5000")
         self._conn = conn
-        self._migrate()
+        try:
+            conn.execute("PRAGMA foreign_keys = ON")
+            conn.execute("PRAGMA journal_mode = WAL")
+            conn.execute("PRAGMA busy_timeout = 5000")
+            self._migrate()
+        except BaseException:
+            # Never cache a half-initialised connection: a failed migration
+            # must not leave a usable-looking store behind for the next call.
+            conn.close()
+            self._conn = None
+            raise
         return conn
 
     def close(self) -> None:
@@ -143,7 +150,7 @@ class Store:
 
     def fetch(self, table: str, code: str, label: str) -> Row:
         """Fetch one row by code from an allowlisted table or raise NotFound."""
-        if table not in _CODE_TABLES:
+        if table not in CODE_TABLES:
             raise EnvironmentProblemError(f"unknown table {table!r}", code="unknown_table")
         row = self.query_one(f"SELECT * FROM {table} WHERE code = ?", (code,))  # noqa: S608
         if row is None:
@@ -151,7 +158,7 @@ class Store:
         return row
 
     def exists(self, table: str, code: str) -> bool:
-        if table not in _CODE_TABLES:
+        if table not in CODE_TABLES:
             raise EnvironmentProblemError(f"unknown table {table!r}", code="unknown_table")
         row = self.query_one(f"SELECT 1 AS ok FROM {table} WHERE code = ?", (code,))  # noqa: S608
         return row is not None
@@ -177,12 +184,3 @@ class Store:
                 format_datetime(utc_now()),
             ),
         )
-
-
-_CODE_TABLES = frozenset({"sites", "telescopes", "instruments", "institutions", "investigators"})
-
-
-def register_code_table(table: str) -> None:
-    """Allow a later migration's code-keyed table into fetch/exists."""
-    global _CODE_TABLES
-    _CODE_TABLES = _CODE_TABLES | {table}

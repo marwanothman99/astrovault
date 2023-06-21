@@ -27,26 +27,24 @@ def require_actor(actor: str | None) -> str:
     return actor.strip()
 
 
-def require_text(value: str | None, field: str, *, max_length: int = 500) -> str:
-    if value is None or not value.strip():
-        raise ValidationError(f"{field} must not be blank", code="blank_field")
-    text = value.strip()
+def _check_length(text: str, field: str, max_length: int) -> str:
     if len(text) > max_length:
         raise ValidationError(
             f"{field} must be at most {max_length} characters", code="field_too_long"
         )
     return text
+
+
+def require_text(value: str | None, field: str, *, max_length: int = 500) -> str:
+    if value is None or not value.strip():
+        raise ValidationError(f"{field} must not be blank", code="blank_field")
+    return _check_length(value.strip(), field, max_length)
 
 
 def optional_text(value: str | None, field: str, *, max_length: int = 2000) -> str:
     if value is None:
         return ""
-    text = value.strip()
-    if len(text) > max_length:
-        raise ValidationError(
-            f"{field} must be at most {max_length} characters", code="field_too_long"
-        )
-    return text
+    return _check_length(value.strip(), field, max_length)
 
 
 def require_code(value: str | None, field: str = "code") -> str:

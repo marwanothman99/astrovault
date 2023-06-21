@@ -8,6 +8,7 @@ from astrovault.instruments import (
     unmount_instrument,
 )
 from astrovault.people import create_institution, create_investigator, list_investigators
+from astrovault.registry_common import Page
 from astrovault.sites import create_site, list_sites, set_site_status
 from astrovault.store import Store
 from astrovault.telescopes import create_telescope, set_telescope_status
@@ -54,9 +55,9 @@ def test_site_validation_and_duplicate(store: Store) -> None:
             longitude_deg=0.0,
             elevation_m=0.0,
         )
-    rows, total = list_sites(store, search="Cerro")
+    rows, total = list_sites(store, Page(search="Cerro"))
     assert total == 1 and rows[0]["code"] == "cerro-alto"
-    rows, total = list_sites(store, search="%")
+    rows, total = list_sites(store, Page(search="%"))
     assert total == 0  # LIKE wildcards are escaped, not patterns
 
 
