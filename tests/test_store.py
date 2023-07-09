@@ -66,3 +66,16 @@ def test_failed_migration_leaves_no_cached_connection(tmp_path, monkeypatch) -> 
     with pytest.raises(EnvironmentProblemError):
         store.connect()
     assert store._conn is None
+
+
+def test_preexisting_loose_database_is_tightened(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    path = tmp_path / "restored.db"
+    path.touch()
+    os.chmod(path, 0o644)
+    with Store(path) as store:
+        assert store.schema_version() == LATEST_VERSION
+        assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+        for suffix in ("-wal", "-shm"):
+            sidecar = tmp_path / f"restored.db{suffix}"
+            if sidecar.exists():
+                assert stat.S_IMODE(os.stat(sidecar).st_mode) == 0o600

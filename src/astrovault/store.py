@@ -38,10 +38,10 @@ class Store:
         try:
             if str(self.path) != ":memory:":
                 self.path.parent.mkdir(parents=True, exist_ok=True)
-                existed = self.path.exists()
                 conn = sqlite3.connect(str(self.path), isolation_level=None)
-                if not existed:
-                    os.chmod(self.path, 0o600)
+                # Tighten unconditionally: a database restored from backup or
+                # copied with loose permissions must not stay world-readable.
+                os.chmod(self.path, 0o600)
             else:
                 conn = sqlite3.connect(":memory:", isolation_level=None)
         except (OSError, sqlite3.Error) as exc:
@@ -54,6 +54,7 @@ class Store:
             conn.execute("PRAGMA foreign_keys = ON")
             conn.execute("PRAGMA journal_mode = WAL")
             conn.execute("PRAGMA busy_timeout = 5000")
+            self._tighten_sidecars()
             self._migrate()
         except BaseException:
             # Never cache a half-initialised connection: a failed migration
@@ -62,6 +63,15 @@ class Store:
             self._conn = None
             raise
         return conn
+
+    def _tighten_sidecars(self) -> None:
+        """WAL/journal sidecars hold the same data; keep them ``0600`` too."""
+        if str(self.path) == ":memory:":
+            return
+        for suffix in ("-wal", "-shm", "-journal"):
+            sidecar = Path(f"{self.path}{suffix}")
+            if sidecar.exists():
+                os.chmod(sidecar, 0o600)
 
     def close(self) -> None:
         if self._conn is not None:

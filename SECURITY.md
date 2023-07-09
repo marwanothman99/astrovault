@@ -11,7 +11,9 @@ accordingly, and treat the audit trail as a record of claimed actors.
 
 ## Database and backups
 
-The SQLite database is created with `0600` permissions. Astrovault has no
+The SQLite database is kept at `0600` permissions: opening a pre-existing
+file with looser permissions (for example a restored backup) tightens it
+and its WAL/journal sidecars to `0600` rather than using it as found. Astrovault has no
 built-in backup command yet (it is on the roadmap); copy the database file
 yourself and keep copies on encrypted storage with the same restriction —
 they contain the full operational record, including investigator contact
