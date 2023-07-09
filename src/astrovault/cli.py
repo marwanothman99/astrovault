@@ -29,8 +29,11 @@ from astrovault.store import Row, Store
 from astrovault.structured_log import log_event, logging_enabled
 from astrovault.validation import require_actor
 
-# A handler returns (payload, kind) where kind is "row", "rows", or "data".
-Handler = Callable[[Store, argparse.Namespace], tuple[Any, str]]
+# A handler returns (payload, kind) where kind is "row", "rows", or "data",
+# optionally with a third element: the exit code for a negative-but-answered
+# result (a degraded health report exits 1 while still printing its payload).
+HandlerResult = tuple[Any, str] | tuple[Any, str, int]
+Handler = Callable[[Store, argparse.Namespace], HandlerResult]
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -64,8 +67,9 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _health(store: Store, args: argparse.Namespace) -> tuple[Any, str]:
-    return health(store), "data"
+def _health(store: Store, args: argparse.Namespace) -> HandlerResult:
+    report = health(store)
+    return report, "data", 0 if report["status"] == "ok" else 1
 
 
 def _metrics(store: Store, args: argparse.Namespace) -> tuple[Any, str]:
@@ -115,7 +119,9 @@ def _run(args: argparse.Namespace, db_path: str, handler: Handler) -> int:
         if args.mutating:
             args.actor = require_actor(args.actor or os.environ.get("ASTROVAULT_ACTOR"))
         with Store(db_path) as store:
-            payload, kind = handler(store, args)
+            result = handler(store, args)
+            payload, kind = result[0], result[1]
+            exit_code = result[2] if len(result) > 2 else 0
     except AstrovaultError as error:
         if args.json:
             print(render_json(error.as_dict()), file=sys.stderr)
@@ -126,7 +132,7 @@ def _run(args: argparse.Namespace, db_path: str, handler: Handler) -> int:
         print(f"error [environment_error]: {error}", file=sys.stderr)
         return 2
     _emit(payload, kind, bool(args.json))
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":
