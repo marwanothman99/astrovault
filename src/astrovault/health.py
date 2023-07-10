@@ -23,6 +23,7 @@ _COUNT_TABLES = (
     ("proposals", "proposals"),
     ("reviews", "reviews"),
     ("allocations", "allocations"),
+    ("targets", "targets"),
 )
 
 

@@ -19,6 +19,7 @@ _ENTITIES = (
     ("cycle", "observing_cycles"),
     ("proposal", "proposals"),
     ("allocation", "allocations"),
+    ("target", "targets"),
 )
 
 

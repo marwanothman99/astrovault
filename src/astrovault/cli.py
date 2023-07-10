@@ -18,6 +18,7 @@ from typing import Any
 
 from astrovault import __version__
 from astrovault.cli_allocation import register_allocation
+from astrovault.cli_observing import register_observing
 from astrovault.cli_people import register_people
 from astrovault.cli_proposals import register_proposals
 from astrovault.cli_registry import register_registry
@@ -64,6 +65,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_people(subparsers)
     register_proposals(subparsers)
     register_allocation(subparsers)
+    register_observing(subparsers)
     return parser
 
 

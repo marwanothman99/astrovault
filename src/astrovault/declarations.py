@@ -95,3 +95,23 @@ ALLOCATION_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "declined": (),
     "expired": (),
 }
+
+
+# --- Targets and observing runs ---
+
+TARGET_OBJECT_TYPES = (
+    "star",
+    "galaxy",
+    "nebula",
+    "cluster",
+    "planet",
+    "asteroid",
+    "comet",
+    "supernova",
+    "other",
+)
+TARGET_STATUSES = ("active", "retired")
+TARGET_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("retired",),
+    "retired": ("active",),
+}

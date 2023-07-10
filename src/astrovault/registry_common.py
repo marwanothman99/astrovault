@@ -181,7 +181,9 @@ def list_entities(
     )
 
 
-_SEARCH_COLUMNS = frozenset({"code", "name", "full_name", "email", "country", "detector", "title"})
+_SEARCH_COLUMNS = frozenset(
+    {"code", "name", "full_name", "email", "country", "detector", "title", "catalogue"}
+)
 _EQUALITY_COLUMNS = frozenset(
-    {"site_code", "telescope_code", "institution_code", "cycle_code", "pi_code"}
+    {"site_code", "telescope_code", "institution_code", "cycle_code", "pi_code", "object_type"}
 )
