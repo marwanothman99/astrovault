@@ -1,4 +1,4 @@
-"""CLI surface for sites, telescopes, and instruments."""
+"""CLI surface for sites, telescopes, and instruments (declarations only)."""
 
 from __future__ import annotations
 
@@ -6,10 +6,12 @@ from typing import Any
 
 from astrovault import instruments, sites, telescopes
 from astrovault.cli_common import (
-    add_list_command,
-    add_show_command,
-    add_status_command,
-    page_from_args,
+    Command,
+    add_group,
+    arg,
+    list_command,
+    show_command,
+    status_command,
 )
 from astrovault.declarations import (
     INSTRUMENT_KINDS,
@@ -20,167 +22,97 @@ from astrovault.declarations import (
 
 
 def register_registry(subparsers: Any) -> None:
-    _sites(subparsers)
-    _telescopes(subparsers)
-    _instruments(subparsers)
-
-
-def _sites(subparsers: Any) -> None:
-    group = subparsers.add_parser("site", help="observatory sites").add_subparsers(
-        dest="action", required=True
-    )
-    create = group.add_parser("create", help="register a site")
-    create.add_argument("code")
-    create.add_argument("--name", required=True)
-    create.add_argument("--latitude", type=float, required=True, dest="latitude_deg")
-    create.add_argument("--longitude", type=float, required=True, dest="longitude_deg")
-    create.add_argument("--elevation-m", type=float, required=True, dest="elevation_m")
-    create.add_argument("--country", default="")
-    create.add_argument("--timezone", default="UTC")
-    create.add_argument("--notes", default="")
-    create.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            sites.create_site(
-                store,
-                actor=a.actor,
-                code=a.code,
-                name=a.name,
-                latitude_deg=a.latitude_deg,
-                longitude_deg=a.longitude_deg,
-                elevation_m=a.elevation_m,
-                country=a.country,
-                timezone=a.timezone,
-                notes=a.notes,
+    add_group(
+        subparsers,
+        "site",
+        "observatory sites",
+        Command(
+            "create",
+            "register a site",
+            sites.create_site,
+            args=(
+                arg("code"),
+                arg("--name", required=True),
+                arg("--latitude", type=float, required=True, dest="latitude_deg"),
+                arg("--longitude", type=float, required=True, dest="longitude_deg"),
+                arg("--elevation-m", type=float, required=True, dest="elevation_m"),
+                arg("--country", default=""),
+                arg("--timezone", default="UTC"),
+                arg("--notes", default=""),
             ),
-            "row",
         ),
+        show_command("site", sites.get_site),
+        list_command("sites", sites.list_sites),
+        status_command("site", SITE_STATUSES, sites.set_site_status),
     )
-    add_show_command(group, "site", sites.get_site)
-    add_list_command(
-        group,
-        "sites",
-        lambda store, a: (
-            sites.list_sites(store, page=page_from_args(a)),
-            "rows",
-        ),
-    )
-    add_status_command(group, "site", SITE_STATUSES, sites.set_site_status)
-
-
-def _telescopes(subparsers: Any) -> None:
-    group = subparsers.add_parser("telescope", help="telescopes").add_subparsers(
-        dest="action", required=True
-    )
-    create = group.add_parser("create", help="register a telescope")
-    create.add_argument("code")
-    create.add_argument("--site", required=True, dest="site_code")
-    create.add_argument("--name", required=True)
-    create.add_argument("--aperture-m", type=float, required=True, dest="aperture_m")
-    create.add_argument("--focal-ratio", type=float, required=True, dest="focal_ratio")
-    create.add_argument("--mount", required=True, choices=MOUNT_TYPES, dest="mount_type")
-    create.add_argument("--commissioned-on", default=None, dest="commissioned_on")
-    create.add_argument("--notes", default="")
-    create.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            telescopes.create_telescope(
-                store,
-                actor=a.actor,
-                code=a.code,
-                site_code=a.site_code,
-                name=a.name,
-                aperture_m=a.aperture_m,
-                focal_ratio=a.focal_ratio,
-                mount_type=a.mount_type,
-                commissioned_on=a.commissioned_on,
-                notes=a.notes,
-            ),
-            "row",
-        ),
-    )
-    add_show_command(group, "telescope", telescopes.get_telescope)
-    listing = add_list_command(
-        group,
+    add_group(
+        subparsers,
+        "telescope",
         "telescopes",
-        lambda store, a: (
-            telescopes.list_telescopes(store, site_code=a.site_code, page=page_from_args(a)),
-            "rows",
-        ),
-    )
-    listing.add_argument("--site", default=None, dest="site_code")
-    add_status_command(group, "telescope", TELESCOPE_STATUSES, telescopes.set_telescope_status)
-
-
-def _instruments(subparsers: Any) -> None:
-    group = subparsers.add_parser("instrument", help="instruments").add_subparsers(
-        dest="action", required=True
-    )
-    create = group.add_parser("create", help="register an instrument")
-    create.add_argument("code")
-    create.add_argument("--name", required=True)
-    create.add_argument("--kind", required=True, choices=INSTRUMENT_KINDS)
-    create.add_argument("--detector", default="")
-    create.add_argument("--pixel-scale", type=float, default=None, dest="pixel_scale_arcsec")
-    create.add_argument("--notes", default="")
-    create.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            instruments.create_instrument(
-                store,
-                actor=a.actor,
-                code=a.code,
-                name=a.name,
-                kind=a.kind,
-                detector=a.detector,
-                pixel_scale_arcsec=a.pixel_scale_arcsec,
-                notes=a.notes,
+        Command(
+            "create",
+            "register a telescope",
+            telescopes.create_telescope,
+            args=(
+                arg("code"),
+                arg("--site", required=True, dest="site_code"),
+                arg("--name", required=True),
+                arg("--aperture-m", type=float, required=True, dest="aperture_m"),
+                arg("--focal-ratio", type=float, required=True, dest="focal_ratio"),
+                arg("--mount", required=True, choices=MOUNT_TYPES, dest="mount_type"),
+                arg("--commissioned-on", default=None, dest="commissioned_on"),
+                arg("--notes", default=""),
             ),
-            "row",
         ),
+        show_command("telescope", telescopes.get_telescope),
+        list_command(
+            "telescopes",
+            telescopes.list_telescopes,
+            extra_args=(arg("--site", default=None, dest="site_code"),),
+            fields={"site_code": "site_code"},
+        ),
+        status_command("telescope", TELESCOPE_STATUSES, telescopes.set_telescope_status),
     )
-    add_show_command(group, "instrument", instruments.get_instrument)
-    listing = add_list_command(
-        group,
+    add_group(
+        subparsers,
+        "instrument",
         "instruments",
-        lambda store, a: (
-            instruments.list_instruments(
-                store, telescope_code=a.telescope_code, page=page_from_args(a)
+        Command(
+            "create",
+            "register an instrument",
+            instruments.create_instrument,
+            args=(
+                arg("code"),
+                arg("--name", required=True),
+                arg("--kind", required=True, choices=INSTRUMENT_KINDS),
+                arg("--detector", default=""),
+                arg("--pixel-scale", type=float, default=None, dest="pixel_scale_arcsec"),
+                arg("--notes", default=""),
             ),
-            "rows",
         ),
-    )
-    listing.add_argument("--telescope", default=None, dest="telescope_code")
-    mount = group.add_parser("mount", help="mount an instrument on a telescope")
-    mount.add_argument("code")
-    mount.add_argument("--telescope", required=True, dest="telescope_code")
-    mount.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            instruments.mount_instrument(
-                store, actor=a.actor, code=a.code, telescope_code=a.telescope_code
-            ),
-            "row",
+        show_command("instrument", instruments.get_instrument),
+        list_command(
+            "instruments",
+            instruments.list_instruments,
+            extra_args=(arg("--telescope", default=None, dest="telescope_code"),),
+            fields={"telescope_code": "telescope_code"},
         ),
-    )
-    unmount = group.add_parser("unmount", help="unmount an instrument")
-    unmount.add_argument("code")
-    unmount.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            instruments.unmount_instrument(store, actor=a.actor, code=a.code),
-            "row",
+        Command(
+            "mount",
+            "mount an instrument on a telescope",
+            instruments.mount_instrument,
+            args=(arg("code"), arg("--telescope", required=True, dest="telescope_code")),
         ),
-    )
-    maintenance = group.add_parser("maintenance", help="toggle maintenance state")
-    maintenance.add_argument("code")
-    maintenance.add_argument("--on", action="store_true", dest="in_maintenance")
-    maintenance.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            instruments.set_instrument_maintenance(
-                store, actor=a.actor, code=a.code, in_maintenance=a.in_maintenance
-            ),
-            "row",
+        Command(
+            "unmount",
+            "unmount an instrument",
+            instruments.unmount_instrument,
+            args=(arg("code"),),
+        ),
+        Command(
+            "maintenance",
+            "toggle maintenance state",
+            instruments.set_instrument_maintenance,
+            args=(arg("code"), arg("--on", action="store_true", dest="in_maintenance")),
         ),
     )
