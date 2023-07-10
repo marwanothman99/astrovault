@@ -45,7 +45,7 @@ def register_allocation(subparsers: Any) -> None:
             args=(
                 arg("--proposal", required=True, dest="proposal_code"),
                 arg("--telescope", required=True, dest="telescope_code"),
-                arg("--hours", type=float, required=True, dest="allocated_hours"),
+                arg("--hours", required=True, dest="allocated_hours"),
             ),
         ),
         paged_command(

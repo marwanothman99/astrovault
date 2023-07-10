@@ -61,6 +61,7 @@ def register_registry(subparsers: Any) -> None:
                 arg("--focal-ratio", type=float, required=True, dest="focal_ratio"),
                 arg("--mount", required=True, choices=MOUNT_TYPES, dest="mount_type"),
                 arg("--commissioned-on", default=None, dest="commissioned_on"),
+                arg("--hourly-rate", default=None, dest="hourly_rate"),
                 arg("--notes", default=""),
             ),
         ),

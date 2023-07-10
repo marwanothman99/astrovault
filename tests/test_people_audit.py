@@ -79,7 +79,7 @@ def test_audit_listing_and_filters(store: Store) -> None:
     rows, total = list_audit(store)
     assert total == 2
     assert rows[0]["action"] == "telescope.create"
-    assert rows[0]["detail"] == {"site": "cerro-alto"}
+    assert rows[0]["detail"] == {"site": "cerro-alto", "hourly_rate_cents": 0}
     rows, total = list_audit(store, entity="site", entity_id="cerro-alto")
     assert total == 1 and rows[0]["actor"] == ACTOR
     rows, total = list_audit(store, actor="nobody")

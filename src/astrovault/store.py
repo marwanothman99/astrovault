@@ -113,20 +113,38 @@ class Store:
         for version, statements in MIGRATIONS:
             if version in applied:
                 continue
-            conn.execute("BEGIN IMMEDIATE")
+            # Table-rebuild migrations need foreign keys off (the pragma is
+            # a no-op inside a transaction, so toggle it around the BEGIN)
+            # and a foreign_key_check before commit: the documented SQLite
+            # procedure for changing a table's shape.
+            conn.execute("PRAGMA foreign_keys = OFF")
             try:
-                for statement in statements:
-                    conn.execute(statement)
-                conn.execute(
-                    "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
-                    (version, format_datetime(utc_now())),
-                )
-                conn.execute("COMMIT")
+                conn.execute("BEGIN IMMEDIATE")
+                try:
+                    for statement in statements:
+                        conn.execute(statement)
+                    violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+                    if violations:
+                        raise EnvironmentProblemError(
+                            f"migration {version} left {len(violations)} "
+                            "foreign key violation(s)",
+                            code="migration_fk_violation",
+                        )
+                    conn.execute(
+                        "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+                        (version, format_datetime(utc_now())),
+                    )
+                    conn.execute("COMMIT")
+                except BaseException:
+                    if conn.in_transaction:
+                        conn.execute("ROLLBACK")
+                    raise
             except sqlite3.Error as exc:
-                conn.execute("ROLLBACK")
                 raise EnvironmentProblemError(
                     f"migration {version} failed: {exc}", code="migration_failed"
                 ) from exc
+            finally:
+                conn.execute("PRAGMA foreign_keys = ON")
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:

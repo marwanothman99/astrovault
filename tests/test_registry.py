@@ -27,7 +27,7 @@ def seed_site(store: Store) -> None:
     )
 
 
-def seed_telescope(store: Store) -> None:
+def seed_telescope(store: Store, *, hourly_rate: str | None = None) -> None:
     seed_site(store)
     create_telescope(
         store,
@@ -38,6 +38,7 @@ def seed_telescope(store: Store) -> None:
         aperture_m=2.2,
         focal_ratio=8.0,
         mount_type="equatorial",
+        hourly_rate=hourly_rate,
     )
 
 
@@ -154,3 +155,33 @@ def test_mutations_are_audited(store: Store) -> None:
         ("telescope.create", "tel-1"),
     ]
     assert all(r["actor"] == ACTOR for r in rows)
+
+
+def test_telescope_hourly_rate_parsing(store: Store) -> None:
+    seed_site(store)
+    telescope = create_telescope(
+        store,
+        actor=ACTOR,
+        code="tel-9",
+        site_code="cerro-alto",
+        name="Priced",
+        aperture_m=1.0,
+        focal_ratio=8.0,
+        mount_type="fork",
+        hourly_rate="85.50",
+    )
+    assert telescope["hourly_rate_cents"] == 8550
+    for bad, code in (("10.001", "fractional_cents"), ("-5", "out_of_range")):
+        with pytest.raises(ValidationError) as caught:
+            create_telescope(
+                store,
+                actor=ACTOR,
+                code="tel-x",
+                site_code="cerro-alto",
+                name="Bad",
+                aperture_m=1.0,
+                focal_ratio=8.0,
+                mount_type="fork",
+                hourly_rate=bad,
+            )
+        assert caught.value.code == code

@@ -39,8 +39,8 @@ def submitted_in_review(store: Store) -> None:
     set_cycle_status(store, actor=ACTOR, code="cycle-2027a", status="review")
 
 
-def accepted_proposal(store: Store) -> None:
-    seed_telescope(store)
+def accepted_proposal(store: Store, *, hourly_rate: str | None = None) -> None:
+    seed_telescope(store, hourly_rate=hourly_rate)
     submitted_in_review(store)
     file_review(store, "rev-1", score=9.0, recommendation="accept")
     decide_proposal(store, actor=ACTOR, code="prop-1", decision="accepted")
@@ -104,25 +104,25 @@ def test_review_rules_and_first_review_transition(store: Store) -> None:
 def test_allocation_cap_arithmetic(store: Store) -> None:
     accepted_proposal(store)  # requested 40h on tel-1's network
     first = award_allocation(
-        store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours=25.0
+        store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="25"
     )
     assert first["status"] == "awarded"
     with pytest.raises(ConflictError) as caught:  # 25 + 20 > 40 requested
         award_allocation(
-            store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours=20.0
+            store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="20"
         )
     assert caught.value.code == "allocation_exceeds_requested"
     second = award_allocation(
-        store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours=15.0
+        store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="15"
     )
-    assert second["allocated_hours"] == 15.0  # exactly at the cap is allowed
+    assert second["allocated_minutes"] == 900  # exactly at the cap is allowed
     declined = decline_allocation(store, actor=ACTOR, allocation_id=int(second["id"]))
     assert declined["status"] == "declined"
     with pytest.raises(StateError):  # declined is terminal
         decline_allocation(store, actor=ACTOR, allocation_id=int(second["id"]))
     # Declining freed 15h, so a fresh 15h award fits again.
     third = award_allocation(
-        store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours=15.0
+        store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="15"
     )
     expired = expire_allocation(store, actor=ACTOR, allocation_id=int(third["id"]))
     assert expired["status"] == "expired"
@@ -140,7 +140,7 @@ def test_allocation_requires_accepted_and_live_telescope(store: Store) -> None:
     submitted_in_review(store)
     with pytest.raises(StateError) as caught:  # not yet accepted
         award_allocation(
-            store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours=5.0
+            store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="5"
         )
     assert caught.value.code == "proposal_not_accepted"
     file_review(store, "rev-1", score=9.0, recommendation="accept")
@@ -148,10 +148,40 @@ def test_allocation_requires_accepted_and_live_telescope(store: Store) -> None:
     set_telescope_status(store, actor=ACTOR, code="tel-1", status="decommissioned")
     with pytest.raises(ConflictError) as caught:
         award_allocation(
-            store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours=5.0
+            store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="5"
         )
     assert caught.value.code == "telescope_decommissioned"
     with pytest.raises(ValidationError):  # non-positive award
         award_allocation(
-            store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours=0.0
+            store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="0"
         )
+
+
+def test_allocation_estimated_cost_from_telescope_rate(store: Store) -> None:
+    accepted_proposal(store, hourly_rate="120.00")
+    award = award_allocation(
+        store,
+        actor=ACTOR,
+        proposal_code="prop-1",
+        telescope_code="tel-1",
+        allocated_hours="1.5",
+    )
+    assert award["allocated_minutes"] == 90
+    assert award["hourly_rate_cents"] == 12000
+    assert award["estimated_cost_cents"] == 18000
+    assert award["estimated_cost"] == "180.00"
+    rows, _total = list_allocations(store, proposal_code="prop-1")
+    assert rows[0]["estimated_cost_cents"] == 18000
+
+
+def test_fractional_minutes_refused(store: Store) -> None:
+    accepted_proposal(store)
+    with pytest.raises(ValidationError) as caught:
+        award_allocation(
+            store,
+            actor=ACTOR,
+            proposal_code="prop-1",
+            telescope_code="tel-1",
+            allocated_hours="0.01",
+        )
+    assert caught.value.code == "fractional_minutes"

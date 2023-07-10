@@ -22,14 +22,15 @@ from astrovault.registry_common import Page, check_transition, ensure_absent, li
 from astrovault.store import Row, Store
 from astrovault.validation import (
     optional_text,
+    parse_hours_to_minutes,
     require_actor,
     require_choice,
     require_code,
-    require_float,
+    require_int,
     require_text,
 )
 
-MAX_REQUESTED_HOURS = 100_000.0
+MAX_REQUESTED_MINUTES = 100_000 * 60
 DECISIONS = ("accepted", "rejected")
 
 
@@ -42,7 +43,7 @@ def create_proposal(
     pi_code: str,
     title: str,
     science_category: str,
-    requested_hours: float,
+    requested_hours: str | int,
     abstract: str = "",
 ) -> Row:
     actor = require_actor(actor)
@@ -56,8 +57,11 @@ def create_proposal(
         require_text(title, "title", max_length=300),
         optional_text(abstract, "abstract", max_length=10_000),
         require_choice(science_category, SCIENCE_CATEGORIES, "science_category"),
-        require_float(
-            requested_hours, "requested_hours", minimum=0.01, maximum=MAX_REQUESTED_HOURS
+        require_int(
+            parse_hours_to_minutes(requested_hours, "requested_hours"),
+            "requested_minutes",
+            minimum=1,
+            maximum=MAX_REQUESTED_MINUTES,
         ),
     )
     with store.transaction():
@@ -77,16 +81,16 @@ def create_proposal(
                 f"principal investigator {pi_code} is {pi['status']}",
                 code="pi_not_active",
             )
-        if values[6] > float(cycle["max_requested_hours"]):
+        if values[6] > int(cycle["max_requested_minutes"]):
             raise ValidationError(
-                f"requested_hours {values[6]} exceeds cycle cap "
-                f"{cycle['max_requested_hours']} for {cycle_code}",
+                f"requested {values[6]} minutes exceeds cycle cap "
+                f"{cycle['max_requested_minutes']} minutes for {cycle_code}",
                 code="exceeds_cycle_cap",
             )
         stamp = now_text()
         store.conn.execute(
             "INSERT INTO proposals(code, cycle_code, pi_code, title, abstract, "
-            "science_category, requested_hours, status, created_at, updated_at) "
+            "science_category, requested_minutes, status, created_at, updated_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)",
             (*values, stamp, stamp),
         )

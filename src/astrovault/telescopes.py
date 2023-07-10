@@ -1,4 +1,9 @@
-"""Telescopes hosted at sites, with aperture and mount rules."""
+"""Telescopes hosted at sites, with aperture, mount, and charging rules.
+
+``hourly_rate`` is a decimal USD amount parsed exactly into integer cents;
+the default (no rate given) is 0, meaning the telescope is not charged for.
+Allocations and observing runs price their minutes against this rate.
+"""
 
 from __future__ import annotations
 
@@ -9,12 +14,16 @@ from astrovault.store import Row, Store
 from astrovault.validation import (
     optional_text,
     parse_date,
+    parse_money_cents,
     require_actor,
     require_choice,
     require_code,
     require_float,
+    require_int,
     require_text,
 )
+
+MAX_HOURLY_RATE_CENTS = 10_000_000  # $100,000 per hour
 
 
 def create_telescope(
@@ -28,6 +37,7 @@ def create_telescope(
     focal_ratio: float,
     mount_type: str,
     commissioned_on: str | None = None,
+    hourly_rate: str | None = None,
     notes: str = "",
 ) -> Row:
     actor = require_actor(actor)
@@ -44,6 +54,12 @@ def create_telescope(
         require_float(focal_ratio, "focal_ratio", minimum=0.5, maximum=100.0),
         require_choice(mount_type, MOUNT_TYPES, "mount_type"),
         commissioned,
+        require_int(
+            parse_money_cents(hourly_rate, "hourly_rate") if hourly_rate is not None else 0,
+            "hourly_rate_cents",
+            minimum=0,
+            maximum=MAX_HOURLY_RATE_CENTS,
+        ),
         optional_text(notes, "notes"),
     )
     with store.transaction():
@@ -57,11 +73,18 @@ def create_telescope(
         stamp = now_text()
         store.conn.execute(
             "INSERT INTO telescopes(code, site_code, name, aperture_m, focal_ratio, "
-            "mount_type, status, commissioned_on, notes, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, 'operational', ?, ?, ?, ?)",
+            "mount_type, status, commissioned_on, hourly_rate_cents, notes, "
+            "created_at, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, 'operational', ?, ?, ?, ?, ?)",
             (*values, stamp, stamp),
         )
-        store.audit(actor, "telescope.create", "telescope", code, {"site": site_code})
+        store.audit(
+            actor,
+            "telescope.create",
+            "telescope",
+            code,
+            {"site": site_code, "hourly_rate_cents": values[7]},
+        )
         return store.fetch("telescopes", code, "telescope")
 
 

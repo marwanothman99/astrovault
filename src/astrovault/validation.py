@@ -150,6 +150,49 @@ def parse_money_cents(value: str | None, field: str = "amount") -> int:
     return int(cents)
 
 
+def parse_hours_to_minutes(value: str | int | None, field: str = "hours") -> int:
+    """Parse decimal hours exactly into whole minutes.
+
+    Time is stored and compared as integer minutes everywhere; a value that
+    is not a whole number of minutes (``0.01`` hours) is refused rather than
+    rounded, and binary floats are refused outright because they cannot
+    represent most decimal hours exactly.
+    """
+    if isinstance(value, bool) or value is None or isinstance(value, float):
+        raise ValidationError(
+            f"{field} must be given as decimal hours text, not {type(value).__name__}",
+            code="invalid_hours",
+        )
+    if isinstance(value, int):
+        return value * 60
+    text = require_text(value, field, max_length=32)
+    try:
+        hours = Decimal(text)
+    except InvalidOperation:
+        raise ValidationError(
+            f"{field} is not a valid number of hours: {text!r}", code="invalid_hours"
+        ) from None
+    if not hours.is_finite():
+        raise ValidationError(f"{field} must be finite: {text!r}", code="invalid_hours")
+    minutes = hours * 60
+    if minutes != minutes.to_integral_value():
+        raise ValidationError(
+            f"{field} is not a whole number of minutes: {text!r}",
+            code="fractional_minutes",
+        )
+    return int(minutes)
+
+
+def estimated_cost_cents(minutes: int, hourly_rate_cents: int) -> int:
+    """Exact cost of ``minutes`` at an hourly rate, round-half-even to cents."""
+    product = minutes * hourly_rate_cents
+    sign = -1 if product < 0 else 1
+    quotient, remainder = divmod(abs(product), 60)
+    if 2 * remainder > 60 or (2 * remainder == 60 and quotient % 2 == 1):
+        quotient += 1
+    return sign * quotient
+
+
 def format_money(cents: int) -> str:
     sign = "-" if cents < 0 else ""
     whole, remainder = divmod(abs(cents), 100)
