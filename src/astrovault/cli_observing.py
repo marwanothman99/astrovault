@@ -4,16 +4,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from astrovault import targets
+from astrovault import runs, targets
 from astrovault.cli_common import (
     Command,
     add_group,
     arg,
     list_command,
+    paged_command,
     show_command,
     status_command,
 )
-from astrovault.declarations import TARGET_OBJECT_TYPES, TARGET_STATUSES
+from astrovault.declarations import RUN_STATUSES, TARGET_OBJECT_TYPES, TARGET_STATUSES
 
 
 def register_observing(subparsers: Any) -> None:
@@ -54,4 +55,48 @@ def register_observing(subparsers: Any) -> None:
             fields={"object_type": "object_type"},
         ),
         status_command("target", TARGET_STATUSES, targets.set_target_status),
+    )
+    _runs(subparsers)
+
+
+def _runs(subparsers: Any) -> None:
+    add_group(
+        subparsers,
+        "run",
+        "observing runs",
+        Command(
+            "create",
+            "schedule an observing run against an allocation",
+            runs.create_run,
+            args=(
+                arg("code"),
+                arg("--allocation", type=int, required=True, dest="allocation_id"),
+                arg("--telescope", required=True, dest="telescope_code"),
+                arg("--instrument", default=None, dest="instrument_code"),
+                arg("--observer", required=True, dest="observer_code"),
+                arg("--starts-at", required=True, dest="starts_at"),
+                arg("--ends-at", required=True, dest="ends_at"),
+                arg("--notes", default=""),
+            ),
+        ),
+        show_command("run", runs.get_run),
+        paged_command(
+            "list",
+            "list observing runs",
+            runs.list_runs,
+            args=(
+                arg("--status", default=None, choices=RUN_STATUSES),
+                arg("--telescope", default=None, dest="telescope_code"),
+                arg("--observer", default=None, dest="observer_code"),
+                arg("--allocation", type=int, default=None, dest="allocation_id"),
+                arg("--search", default=None),
+            ),
+            fields={
+                "status": "status",
+                "telescope_code": "telescope_code",
+                "observer_code": "observer_code",
+                "allocation_id": "allocation_id",
+                "search": "search",
+            },
+        ),
     )

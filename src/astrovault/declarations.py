@@ -115,3 +115,20 @@ TARGET_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "active": ("retired",),
     "retired": ("active",),
 }
+
+RUN_STATUSES = ("scheduled", "in_progress", "completed", "cancelled", "weather_lost")
+RUN_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "scheduled": ("in_progress", "cancelled", "weather_lost"),
+    "in_progress": ("completed", "cancelled", "weather_lost"),
+    "completed": (),
+    "cancelled": (),
+    "weather_lost": (),
+}
+
+RUN_TARGET_PRIORITIES = ("critical", "high", "normal", "low")
+RUN_TARGET_STATUSES = ("planned", "observed", "skipped")
+RUN_TARGET_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "planned": ("observed", "skipped"),
+    "observed": ("planned",),
+    "skipped": ("planned", "observed"),
+}

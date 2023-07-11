@@ -24,6 +24,7 @@ _COUNT_TABLES = (
     ("reviews", "reviews"),
     ("allocations", "allocations"),
     ("targets", "targets"),
+    ("runs", "observing_runs"),
 )
 
 
