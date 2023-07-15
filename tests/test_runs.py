@@ -101,8 +101,10 @@ def test_overlap_matrix(store: Store) -> None:
         ),
     ]
     for index, (overrides, code) in enumerate(cases):
+        merged = {**overlap, **overrides}
+        clash_allocation = int(merged.pop("allocation_id"))
         with pytest.raises(ConflictError) as caught:
-            book(store, allocation_id, code=f"clash-{index}", **{**overlap, **overrides})
+            book(store, clash_allocation, code=f"clash-{index}", **merged)
         assert caught.value.code == code
         assert "run-1" in caught.value.message  # names the clashing run
     # Adjacency (end == start) is not an overlap.
