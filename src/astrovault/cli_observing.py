@@ -99,4 +99,21 @@ def _runs(subparsers: Any) -> None:
                 "search": "search",
             },
         ),
+        Command("start", "start a scheduled run", runs.start_run, args=(arg("code"),)),
+        Command(
+            "complete",
+            "complete an in-progress run",
+            runs.complete_run,
+            args=(
+                arg("code"),
+                arg("--actual-minutes", type=int, default=None, dest="actual_minutes"),
+            ),
+        ),
+        Command("cancel", "cancel a run", runs.cancel_run, args=(arg("code"),)),
+        Command(
+            "weather-lost",
+            "mark a run lost to weather",
+            runs.weather_lost_run,
+            args=(arg("code"),),
+        ),
     )

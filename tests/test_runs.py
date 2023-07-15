@@ -4,7 +4,15 @@ from astrovault.allocations import award_allocation, decline_allocation
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.instruments import create_instrument, mount_instrument
 from astrovault.people import set_investigator_status
-from astrovault.runs import create_run, get_run, list_runs
+from astrovault.runs import (
+    cancel_run,
+    complete_run,
+    create_run,
+    get_run,
+    list_runs,
+    start_run,
+    weather_lost_run,
+)
 from astrovault.store import Store
 from astrovault.telescopes import create_telescope
 from tests.conftest import ACTOR
@@ -193,3 +201,77 @@ def test_run_window_validation(store: Store) -> None:
     )
     assert run["starts_at"] == f"{NIGHT}T20:00:00Z"
     assert run["duration_minutes"] == 1440
+
+
+def test_run_lifecycle(store: Store) -> None:
+    allocation_id = seed_network(store)
+    book(store, allocation_id)
+    with pytest.raises(StateError) as caught:  # cannot complete before starting
+        complete_run(store, actor=ACTOR, code="run-1")
+    assert caught.value.code == "invalid_transition"
+    assert start_run(store, actor=ACTOR, code="run-1")["status"] == "in_progress"
+    with pytest.raises(StateError):  # already started
+        start_run(store, actor=ACTOR, code="run-1")
+    completed = complete_run(store, actor=ACTOR, code="run-1", actual_minutes=150)
+    assert completed["status"] == "completed"
+    assert completed["actual_minutes"] == 150
+    for action in (start_run, cancel_run, weather_lost_run):
+        with pytest.raises(StateError):  # completed is terminal
+            action(store, actor=ACTOR, code="run-1")
+
+
+def test_actual_minutes_tolerance_and_accounting(store: Store) -> None:
+    allocation_id = seed_network(store, hours="2")  # 120 allocated minutes
+    book(store, allocation_id, ends_at=f"{NIGHT}T22:00:00Z")  # 120-minute run
+    start_run(store, actor=ACTOR, code="run-1")
+    with pytest.raises(ValidationError) as caught:  # beyond window + 60 tolerance
+        complete_run(store, actor=ACTOR, code="run-1", actual_minutes=181)
+    assert caught.value.code == "out_of_range"
+    with pytest.raises(ConflictError) as caught:  # within tolerance, over allocation
+        complete_run(store, actor=ACTOR, code="run-1", actual_minutes=150)
+    assert caught.value.code == "allocation_time_exceeded"
+    complete_run(store, actor=ACTOR, code="run-1", actual_minutes=60)
+    # Actual time consumed 60 of 120, so another 60 fits.
+    book(
+        store,
+        allocation_id,
+        code="run-2",
+        instrument_code=None,
+        observer_code="co-1",
+        starts_at="2027-03-02T20:00:00Z",
+        ends_at="2027-03-02T21:00:00Z",
+    )
+
+
+def test_cancel_and_weather_accounting(store: Store) -> None:
+    allocation_id = seed_network(store, hours="2")
+    book(store, allocation_id, ends_at=f"{NIGHT}T22:00:00Z")  # all 120 minutes
+    weather_lost_run(store, actor=ACTOR, code="run-1")
+    # Weather frees allocation time but the slot stays blocked.
+    with pytest.raises(ConflictError) as caught:
+        book(
+            store,
+            allocation_id,
+            code="run-2",
+            instrument_code=None,
+            observer_code="co-1",
+            ends_at=f"{NIGHT}T21:00:00Z",
+        )
+    assert caught.value.code == "telescope_overlap"
+    book(
+        store,
+        allocation_id,
+        code="run-3",
+        starts_at="2027-03-02T20:00:00Z",
+        ends_at="2027-03-02T22:00:00Z",
+    )
+    # Cancelling frees both the slot and the time: rebook identically.
+    cancel_run(store, actor=ACTOR, code="run-3")
+    rebooked = book(
+        store,
+        allocation_id,
+        code="run-4",
+        starts_at="2027-03-02T20:00:00Z",
+        ends_at="2027-03-02T22:00:00Z",
+    )
+    assert rebooked["status"] == "scheduled"
