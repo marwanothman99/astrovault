@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from astrovault import runs, targets
+from astrovault import run_targets, runs, targets
 from astrovault.cli_common import (
     Command,
     add_group,
@@ -14,7 +14,13 @@ from astrovault.cli_common import (
     show_command,
     status_command,
 )
-from astrovault.declarations import RUN_STATUSES, TARGET_OBJECT_TYPES, TARGET_STATUSES
+from astrovault.declarations import (
+    RUN_STATUSES,
+    RUN_TARGET_PRIORITIES,
+    RUN_TARGET_STATUSES,
+    TARGET_OBJECT_TYPES,
+    TARGET_STATUSES,
+)
 
 
 def register_observing(subparsers: Any) -> None:
@@ -115,5 +121,59 @@ def _runs(subparsers: Any) -> None:
             "mark a run lost to weather",
             runs.weather_lost_run,
             args=(arg("code"),),
+        ),
+        Command(
+            "add-target",
+            "plan a target on a scheduled run",
+            run_targets.add_run_target,
+            args=(
+                arg("code"),
+                arg("--target", required=True, dest="target_code"),
+                arg("--sequence", type=int, required=True),
+                arg("--planned-minutes", type=int, required=True, dest="planned_minutes"),
+                arg("--priority", default="normal", choices=RUN_TARGET_PRIORITIES),
+            ),
+            fields={
+                "run_code": "code",
+                "target_code": "target_code",
+                "sequence": "sequence",
+                "planned_minutes": "planned_minutes",
+                "priority": "priority",
+            },
+        ),
+        Command(
+            "remove-target",
+            "remove a target from a scheduled run's plan",
+            run_targets.remove_run_target,
+            args=(arg("code"), arg("--target", required=True, dest="target_code")),
+            fields={"run_code": "code", "target_code": "target_code"},
+        ),
+        Command(
+            "list-targets",
+            "list a run's target plan in sequence order",
+            run_targets.list_run_targets,
+            args=(arg("code"),),
+            fields={"run_code": "code"},
+            mutating=False,
+            kind="rows",
+        ),
+        Command(
+            "reorder-targets",
+            "reorder a scheduled run's target plan",
+            run_targets.reorder_run_targets,
+            args=(arg("code"), arg("--order", required=True, help="comma-separated target codes")),
+            fields={"run_code": "code", "order": "order"},
+            kind="rows",
+        ),
+        Command(
+            "mark-target",
+            "mark a planned target observed or skipped",
+            run_targets.mark_run_target,
+            args=(
+                arg("code"),
+                arg("--target", required=True, dest="target_code"),
+                arg("status", choices=RUN_TARGET_STATUSES),
+            ),
+            fields={"run_code": "code", "target_code": "target_code", "status": "status"},
         ),
     )
