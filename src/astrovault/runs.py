@@ -42,7 +42,7 @@ MAX_RUN_MINUTES = 24 * 60
 ACTUAL_TOLERANCE_MINUTES = 60
 # SQL duration of a stored run window, in whole minutes (windows are
 # minute-aligned by validation, so the +0.5 only absorbs float error).
-_DURATION_SQL = "CAST((julianday(ends_at) - julianday(starts_at)) * 1440 + 0.5 AS INTEGER)"
+DURATION_SQL = "CAST((julianday(r.ends_at) - julianday(r.starts_at)) * 1440 + 0.5 AS INTEGER)"
 
 
 def parse_window(starts_at: str, ends_at: str) -> tuple[datetime, datetime, int]:
@@ -94,11 +94,11 @@ def fetch_run(store: Store, code: str) -> Row:
 def consumed_minutes(store: Store, allocation_id: int, *, exclude_code: str | None = None) -> int:
     """Minutes an allocation has committed, per the accounting rules above."""
     row = store.query_one(
-        "SELECT COALESCE(SUM(CASE WHEN status = 'completed' "  # noqa: S608 - static SQL
-        f"THEN COALESCE(actual_minutes, {_DURATION_SQL}) ELSE {_DURATION_SQL} END), 0) "
-        "AS total FROM observing_runs WHERE allocation_id = ? "
-        "AND status IN ('scheduled', 'in_progress', 'completed') "
-        "AND (? IS NULL OR code != ?)",
+        "SELECT COALESCE(SUM(CASE WHEN r.status = 'completed' "  # noqa: S608
+        f"THEN COALESCE(r.actual_minutes, {DURATION_SQL}) ELSE {DURATION_SQL} END), 0) "
+        "AS total FROM observing_runs r WHERE r.allocation_id = ? "
+        "AND r.status IN ('scheduled', 'in_progress', 'completed') "
+        "AND (? IS NULL OR r.code != ?)",
         (allocation_id, exclude_code, exclude_code),
     )
     return int(row["total"]) if row else 0

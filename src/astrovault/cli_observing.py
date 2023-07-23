@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from astrovault import run_targets, runs, targets
+from astrovault import run_targets, runs, schedule, targets
 from astrovault.cli_common import (
     Command,
     add_group,
@@ -175,5 +175,17 @@ def _runs(subparsers: Any) -> None:
                 arg("status", choices=RUN_TARGET_STATUSES),
             ),
             fields={"run_code": "code", "target_code": "target_code", "status": "status"},
+        ),
+        Command(
+            "schedule",
+            "night schedule for a site on a UTC date",
+            schedule.night_schedule,
+            args=(
+                arg("--site", required=True, dest="site_code"),
+                arg("--date", required=True, dest="on_date"),
+            ),
+            fields={"site_code": "site_code", "on_date": "on_date"},
+            mutating=False,
+            kind="data",
         ),
     )
