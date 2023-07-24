@@ -5,8 +5,8 @@ import pytest
 
 from astrovault.cli import main
 from astrovault.errors import NotFoundError, ValidationError
+from astrovault.run_lifecycle import complete_run, start_run, weather_lost_run
 from astrovault.run_targets import add_run_target, mark_run_target
-from astrovault.runs import complete_run, start_run, weather_lost_run
 from astrovault.schedule import night_schedule
 from astrovault.store import Store
 from tests.conftest import ACTOR, run_cmd

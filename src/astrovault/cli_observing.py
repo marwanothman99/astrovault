@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from astrovault import run_targets, runs, schedule, targets
+from astrovault import run_lifecycle, run_targets, runs, schedule, targets
 from astrovault.cli_common import (
     Command,
     add_group,
@@ -105,21 +105,21 @@ def _runs(subparsers: Any) -> None:
                 "search": "search",
             },
         ),
-        Command("start", "start a scheduled run", runs.start_run, args=(arg("code"),)),
+        Command("start", "start a scheduled run", run_lifecycle.start_run, args=(arg("code"),)),
         Command(
             "complete",
             "complete an in-progress run",
-            runs.complete_run,
+            run_lifecycle.complete_run,
             args=(
                 arg("code"),
                 arg("--actual-minutes", type=int, default=None, dest="actual_minutes"),
             ),
         ),
-        Command("cancel", "cancel a run", runs.cancel_run, args=(arg("code"),)),
+        Command("cancel", "cancel a run", run_lifecycle.cancel_run, args=(arg("code"),)),
         Command(
             "weather-lost",
             "mark a run lost to weather",
-            runs.weather_lost_run,
+            run_lifecycle.weather_lost_run,
             args=(arg("code"),),
         ),
         Command(

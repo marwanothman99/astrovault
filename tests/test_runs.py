@@ -4,15 +4,13 @@ from astrovault.allocations import award_allocation, decline_allocation
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.instruments import create_instrument, mount_instrument
 from astrovault.people import set_investigator_status
-from astrovault.runs import (
+from astrovault.run_lifecycle import (
     cancel_run,
     complete_run,
-    create_run,
-    get_run,
-    list_runs,
     start_run,
     weather_lost_run,
 )
+from astrovault.runs import create_run, get_run, list_runs
 from astrovault.store import Store
 from astrovault.telescopes import create_telescope
 from tests.conftest import ACTOR

@@ -1,6 +1,7 @@
 import pytest
 
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
+from astrovault.run_lifecycle import start_run
 from astrovault.run_targets import (
     add_run_target,
     list_run_targets,
@@ -8,7 +9,6 @@ from astrovault.run_targets import (
     remove_run_target,
     reorder_run_targets,
 )
-from astrovault.runs import start_run
 from astrovault.store import Store
 from astrovault.targets import set_target_status
 from tests.conftest import ACTOR
