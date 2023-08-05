@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from astrovault import validation as v
 from astrovault.coordinates import (
     format_dec_sexagesimal,
     format_ra_sexagesimal,
@@ -21,14 +22,6 @@ from astrovault.declarations import TARGET_OBJECT_TYPES, TARGET_STATUSES, TARGET
 from astrovault.errors import ConflictError, ValidationError
 from astrovault.registry_common import Page, ensure_absent, list_entities, now_text, set_status
 from astrovault.store import Row, Store
-from astrovault.validation import (
-    optional_text,
-    require_actor,
-    require_choice,
-    require_code,
-    require_float,
-    require_text,
-)
 
 
 def _coordinate(
@@ -47,7 +40,7 @@ def _coordinate(
             code="ambiguous_coordinate" if degrees is not None else "coordinate_required",
         )
     value = parser(sexagesimal, field) if sexagesimal is not None else degrees
-    checked = require_float(value, f"{field}_deg", minimum=minimum, maximum=maximum)
+    checked = v.require_float(value, f"{field}_deg", minimum=minimum, maximum=maximum)
     if maximum_exclusive and checked >= maximum:
         raise ValidationError(
             f"{field}_deg must be below {maximum}: {checked}", code="out_of_range"
@@ -76,11 +69,11 @@ def create_target(
     catalogue: str = "",
     notes: str = "",
 ) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
+    actor = v.require_actor(actor)
+    code = v.require_code(code)
     values = (
         code,
-        require_text(name, "name"),
+        v.require_text(name, "name"),
         _coordinate(
             ra_deg,
             ra_sexagesimal,
@@ -99,13 +92,13 @@ def create_target(
             maximum=90.0,
         ),
         (
-            require_float(magnitude, "magnitude", minimum=-30.0, maximum=40.0)
+            v.require_float(magnitude, "magnitude", minimum=-30.0, maximum=40.0)
             if magnitude is not None
             else None
         ),
-        require_choice(object_type, TARGET_OBJECT_TYPES, "object_type"),
-        optional_text(catalogue, "catalogue", max_length=200),
-        optional_text(notes, "notes"),
+        v.require_choice(object_type, TARGET_OBJECT_TYPES, "object_type"),
+        v.optional_text(catalogue, "catalogue", max_length=200),
+        v.optional_text(notes, "notes"),
     )
     with store.transaction():
         ensure_absent(store, "targets", code, "target")
@@ -121,14 +114,14 @@ def create_target(
 
 
 def get_target(store: Store, code: str) -> Row:
-    return _enrich(store.fetch("targets", require_code(code), "target"))
+    return _enrich(store.fetch("targets", v.require_code(code), "target"))
 
 
 def list_targets(
     store: Store, *, object_type: str | None = None, page: Page | None = None
 ) -> tuple[list[Row], int]:
     if object_type is not None:
-        object_type = require_choice(object_type, TARGET_OBJECT_TYPES, "object_type")
+        object_type = v.require_choice(object_type, TARGET_OBJECT_TYPES, "object_type")
     rows, total = list_entities(
         store,
         "targets",

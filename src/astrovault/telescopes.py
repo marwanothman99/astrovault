@@ -132,3 +132,11 @@ def set_telescope_status(store: Store, *, actor: str, code: str, status: str) ->
         audit_action="telescope.status",
         guard=_guard_telescope_decommission,
     )
+
+
+def require_live_telescope(store: Store, code: str) -> Row:
+    """Fetch a telescope that may still take work, or raise a typed conflict."""
+    telescope = store.fetch("telescopes", code, "telescope")
+    if telescope["status"] == "decommissioned":
+        raise ConflictError(f"telescope {code} is decommissioned", code="telescope_decommissioned")
+    return telescope

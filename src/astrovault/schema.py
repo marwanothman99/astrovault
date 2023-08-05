@@ -188,22 +188,13 @@ MIGRATIONS: tuple[Migration, ...] = (
             # recorded. The store disables foreign keys around each
             # migration and verifies foreign_key_check before committing,
             # which is the documented SQLite table-rebuild procedure.
-            """
-            CREATE TABLE observing_cycles_new (
-                code TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                starts_on TEXT NOT NULL,
-                ends_on TEXT NOT NULL,
-                status TEXT NOT NULL DEFAULT 'draft',
-                min_reviews INTEGER NOT NULL DEFAULT 2,
-                max_requested_minutes INTEGER NOT NULL,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                CHECK (ends_on >= starts_on),
-                CHECK (min_reviews >= 1),
-                CHECK (max_requested_minutes > 0)
-            )
-            """,
+            "CREATE TABLE observing_cycles_new (code TEXT PRIMARY KEY, "
+            "name TEXT NOT NULL, starts_on TEXT NOT NULL, ends_on TEXT NOT NULL, "
+            "status TEXT NOT NULL DEFAULT 'draft', "
+            "min_reviews INTEGER NOT NULL DEFAULT 2, "
+            "max_requested_minutes INTEGER NOT NULL, created_at TEXT NOT NULL, "
+            "updated_at TEXT NOT NULL, CHECK (ends_on >= starts_on), "
+            "CHECK (min_reviews >= 1), CHECK (max_requested_minutes > 0))",
             "INSERT INTO observing_cycles_new(code, name, starts_on, ends_on, status, "
             "min_reviews, max_requested_minutes, created_at, updated_at) "
             "SELECT code, name, starts_on, ends_on, status, min_reviews, "
@@ -211,23 +202,14 @@ MIGRATIONS: tuple[Migration, ...] = (
             "FROM observing_cycles",
             "DROP TABLE observing_cycles",
             "ALTER TABLE observing_cycles_new RENAME TO observing_cycles",
-            """
-            CREATE TABLE proposals_new (
-                code TEXT PRIMARY KEY,
-                cycle_code TEXT NOT NULL REFERENCES observing_cycles(code),
-                pi_code TEXT NOT NULL REFERENCES investigators(code),
-                title TEXT NOT NULL,
-                abstract TEXT NOT NULL DEFAULT '',
-                science_category TEXT NOT NULL,
-                requested_minutes INTEGER NOT NULL,
-                status TEXT NOT NULL DEFAULT 'draft',
-                submitted_at TEXT,
-                decided_at TEXT,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                CHECK (requested_minutes > 0)
-            )
-            """,
+            "CREATE TABLE proposals_new (code TEXT PRIMARY KEY, "
+            "cycle_code TEXT NOT NULL REFERENCES observing_cycles(code), "
+            "pi_code TEXT NOT NULL REFERENCES investigators(code), "
+            "title TEXT NOT NULL, abstract TEXT NOT NULL DEFAULT '', "
+            "science_category TEXT NOT NULL, requested_minutes INTEGER NOT NULL, "
+            "status TEXT NOT NULL DEFAULT 'draft', submitted_at TEXT, "
+            "decided_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, "
+            "CHECK (requested_minutes > 0))",
             "INSERT INTO proposals_new(code, cycle_code, pi_code, title, abstract, "
             "science_category, requested_minutes, status, submitted_at, decided_at, "
             "created_at, updated_at) "
@@ -238,18 +220,12 @@ MIGRATIONS: tuple[Migration, ...] = (
             "ALTER TABLE proposals_new RENAME TO proposals",
             "CREATE INDEX proposals_cycle_idx ON proposals(cycle_code, status)",
             "CREATE INDEX proposals_pi_idx ON proposals(pi_code)",
-            """
-            CREATE TABLE allocations_new (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                proposal_code TEXT NOT NULL REFERENCES proposals(code),
-                telescope_code TEXT NOT NULL REFERENCES telescopes(code),
-                allocated_minutes INTEGER NOT NULL,
-                status TEXT NOT NULL DEFAULT 'awarded',
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                CHECK (allocated_minutes > 0)
-            )
-            """,
+            "CREATE TABLE allocations_new (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "proposal_code TEXT NOT NULL REFERENCES proposals(code), "
+            "telescope_code TEXT NOT NULL REFERENCES telescopes(code), "
+            "allocated_minutes INTEGER NOT NULL, "
+            "status TEXT NOT NULL DEFAULT 'awarded', created_at TEXT NOT NULL, "
+            "updated_at TEXT NOT NULL, CHECK (allocated_minutes > 0))",
             "INSERT INTO allocations_new(id, proposal_code, telescope_code, "
             "allocated_minutes, status, created_at, updated_at) "
             "SELECT id, proposal_code, telescope_code, "

@@ -26,6 +26,7 @@ from astrovault.declarations import RUN_STATUSES
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.registry_common import ensure_absent, now_text, page_bounds
 from astrovault.store import Row, Store
+from astrovault.telescopes import require_live_telescope
 from astrovault.validation import (
     escape_like,
     format_datetime,
@@ -162,12 +163,7 @@ def create_run(
                 f"{allocation['telescope_code']}, not {telescope_code}",
                 code="allocation_telescope_mismatch",
             )
-        telescope = store.fetch("telescopes", telescope_code, "telescope")
-        if telescope["status"] == "decommissioned":
-            raise ConflictError(
-                f"telescope {telescope_code} is decommissioned",
-                code="telescope_decommissioned",
-            )
+        require_live_telescope(store, telescope_code)
         observer = store.fetch("investigators", observer_code, "investigator")
         if observer["status"] != "active":
             raise ConflictError(

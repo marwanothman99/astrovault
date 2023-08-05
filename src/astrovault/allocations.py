@@ -19,6 +19,7 @@ from astrovault.declarations import ALLOCATION_STATUSES, ALLOCATION_TRANSITIONS
 from astrovault.errors import ConflictError, NotFoundError, StateError
 from astrovault.registry_common import check_transition, now_text, page_bounds
 from astrovault.store import Row, Store
+from astrovault.telescopes import require_live_telescope
 from astrovault.validation import (
     estimated_cost_cents,
     format_money,
@@ -66,12 +67,7 @@ def award_allocation(
                 "only accepted proposals receive time",
                 code="proposal_not_accepted",
             )
-        telescope = store.fetch("telescopes", telescope_code, "telescope")
-        if telescope["status"] == "decommissioned":
-            raise ConflictError(
-                f"telescope {telescope_code} is decommissioned",
-                code="telescope_decommissioned",
-            )
+        require_live_telescope(store, telescope_code)
         awarded = store.query_one(
             "SELECT COALESCE(SUM(allocated_minutes), 0) AS total FROM allocations "
             "WHERE proposal_code = ? AND status = 'awarded'",

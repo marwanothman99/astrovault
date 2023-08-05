@@ -4,17 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from astrovault import cli_common as cc
 from astrovault import people
 from astrovault.audit import list_audit
-from astrovault.cli_common import (
-    Command,
-    add_group,
-    arg,
-    list_command,
-    paged_command,
-    show_command,
-    status_command,
-)
 from astrovault.declarations import (
     INSTITUTION_STATUSES,
     INVESTIGATOR_ROLES,
@@ -23,62 +15,62 @@ from astrovault.declarations import (
 
 
 def register_people(subparsers: Any) -> None:
-    add_group(
+    cc.add_group(
         subparsers,
         "institution",
         "institutions",
-        Command(
+        cc.Command(
             "create",
             "register an institution",
             people.create_institution,
             args=(
-                arg("code"),
-                arg("--name", required=True),
-                arg("--country", default=""),
-                arg("--contact-email", default="", dest="contact_email"),
+                cc.arg("code"),
+                cc.arg("--name", required=True),
+                cc.arg("--country", default=""),
+                cc.arg("--contact-email", default="", dest="contact_email"),
             ),
         ),
-        show_command("institution", people.get_institution),
-        list_command("institutions", people.list_institutions),
-        status_command("institution", INSTITUTION_STATUSES, people.set_institution_status),
+        cc.show_command("institution", people.get_institution),
+        cc.list_command("institutions", people.list_institutions),
+        cc.status_command("institution", INSTITUTION_STATUSES, people.set_institution_status),
     )
-    add_group(
+    cc.add_group(
         subparsers,
         "investigator",
         "investigators",
-        Command(
+        cc.Command(
             "create",
             "register an investigator",
             people.create_investigator,
             args=(
-                arg("code"),
-                arg("--institution", required=True, dest="institution_code"),
-                arg("--name", required=True, dest="full_name"),
-                arg("--email", required=True),
-                arg("--role", default="co-investigator", choices=INVESTIGATOR_ROLES),
+                cc.arg("code"),
+                cc.arg("--institution", required=True, dest="institution_code"),
+                cc.arg("--name", required=True, dest="full_name"),
+                cc.arg("--email", required=True),
+                cc.arg("--role", default="co-investigator", choices=INVESTIGATOR_ROLES),
             ),
         ),
-        show_command("investigator", people.get_investigator),
-        list_command(
+        cc.show_command("investigator", people.get_investigator),
+        cc.list_command(
             "investigators",
             people.list_investigators,
-            extra_args=(arg("--institution", default=None, dest="institution_code"),),
+            extra_args=(cc.arg("--institution", default=None, dest="institution_code"),),
             fields={"institution_code": "institution_code"},
         ),
-        status_command("investigator", INVESTIGATOR_STATUSES, people.set_investigator_status),
+        cc.status_command("investigator", INVESTIGATOR_STATUSES, people.set_investigator_status),
     )
-    add_group(
+    cc.add_group(
         subparsers,
         "audit",
         "audit trail",
-        paged_command(
+        cc.paged_command(
             "list",
             "list audit entries, newest first",
             list_audit,
             args=(
-                arg("--actor-filter", default=None, dest="actor_filter"),
-                arg("--entity", default=None),
-                arg("--entity-id", default=None, dest="entity_id"),
+                cc.arg("--actor-filter", default=None, dest="actor_filter"),
+                cc.arg("--entity", default=None),
+                cc.arg("--entity-id", default=None, dest="entity_id"),
             ),
             fields={"actor": "actor_filter", "entity": "entity", "entity_id": "entity_id"},
         ),
