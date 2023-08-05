@@ -6,6 +6,34 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Catalogue targets with decimal-degree or sexagesimal coordinates, and
+  observing runs booked against allocations with telescope, instrument,
+  and observer conflict detection, ordered target plans, lifecycle
+  transitions with actual-minutes accounting, and a night schedule report
+  (schema migration 3), with `target` and `run` CLI groups.
+- Telescope hourly rates (`--hourly-rate`, exact integer cents);
+  allocations and runs report estimated cost priced from the rate.
+- Health verification: `integrity_check`, `foreign_key_check`, schema
+  currency, and journal mode, with a `degraded` status exiting 1.
+
+### Changed
+
+- Time is exact integer minutes everywhere: decimal hours are parsed with
+  `Decimal` and fractional minutes refused; migration 3 rebuilds the
+  float-hour columns away (backfill round-half-up) and the epsilon float
+  comparison is deleted.
+- CLI registration is declarative (`cli_common.Command` specs); the
+  repeated lambda plumbing in every command group is deleted.
+- Opening a pre-existing database file with loose permissions tightens it
+  (and its WAL/journal sidecars) to `0600`.
+
+### Fixed
+
+- Money helpers are wired to real charging instead of sitting unused, and
+  health no longer reports `ok` without checking anything.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

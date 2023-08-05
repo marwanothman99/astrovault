@@ -24,7 +24,9 @@ details.
 All SQL values are bound parameters. Identifiers (table and column names in
 list queries) come only from closed allowlists in the code. LIKE search text
 is escaped so wildcards match literally. Money is integer USD cents parsed
-exactly with `Decimal`; fractional cents are refused. Unknown fields,
+exactly with `Decimal`; fractional cents are refused, as are decimal hours
+that are not a whole number of minutes (time is stored as integer
+minutes). Unknown fields,
 invalid statuses, and unparseable dates fail with typed errors rather than
 being silently corrected.
 
