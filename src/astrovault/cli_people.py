@@ -4,16 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from astrovault import cli_common as cc
 from astrovault import people
 from astrovault.audit import list_audit
-from astrovault.cli_common import (
-    add_limit_offset,
-    add_list_command,
-    add_show_command,
-    add_status_command,
-    limit_offset,
-    page_from_args,
-)
 from astrovault.declarations import (
     INSTITUTION_STATUSES,
     INVESTIGATOR_ROLES,
@@ -22,105 +15,63 @@ from astrovault.declarations import (
 
 
 def register_people(subparsers: Any) -> None:
-    _institutions(subparsers)
-    _investigators(subparsers)
-    _audit(subparsers)
-
-
-def _institutions(subparsers: Any) -> None:
-    group = subparsers.add_parser("institution", help="institutions").add_subparsers(
-        dest="action", required=True
-    )
-    create = group.add_parser("create", help="register an institution")
-    create.add_argument("code")
-    create.add_argument("--name", required=True)
-    create.add_argument("--country", default="")
-    create.add_argument("--contact-email", default="", dest="contact_email")
-    create.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            people.create_institution(
-                store,
-                actor=a.actor,
-                code=a.code,
-                name=a.name,
-                country=a.country,
-                contact_email=a.contact_email,
-            ),
-            "row",
-        ),
-    )
-    add_show_command(group, "institution", people.get_institution)
-    add_list_command(
-        group,
+    cc.add_group(
+        subparsers,
+        "institution",
         "institutions",
-        lambda store, a: (
-            people.list_institutions(store, page=page_from_args(a)),
-            "rows",
-        ),
-    )
-    add_status_command(group, "institution", INSTITUTION_STATUSES, people.set_institution_status)
-
-
-def _investigators(subparsers: Any) -> None:
-    group = subparsers.add_parser("investigator", help="investigators").add_subparsers(
-        dest="action", required=True
-    )
-    create = group.add_parser("create", help="register an investigator")
-    create.add_argument("code")
-    create.add_argument("--institution", required=True, dest="institution_code")
-    create.add_argument("--name", required=True, dest="full_name")
-    create.add_argument("--email", required=True)
-    create.add_argument("--role", default="co-investigator", choices=INVESTIGATOR_ROLES)
-    create.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            people.create_investigator(
-                store,
-                actor=a.actor,
-                code=a.code,
-                institution_code=a.institution_code,
-                full_name=a.full_name,
-                email=a.email,
-                role=a.role,
+        cc.Command(
+            "create",
+            "register an institution",
+            people.create_institution,
+            args=(
+                cc.arg("code"),
+                cc.arg("--name", required=True),
+                cc.arg("--country", default=""),
+                cc.arg("--contact-email", default="", dest="contact_email"),
             ),
-            "row",
         ),
+        cc.show_command("institution", people.get_institution),
+        cc.list_command("institutions", people.list_institutions),
+        cc.status_command("institution", INSTITUTION_STATUSES, people.set_institution_status),
     )
-    add_show_command(group, "investigator", people.get_investigator)
-    listing = add_list_command(
-        group,
+    cc.add_group(
+        subparsers,
+        "investigator",
         "investigators",
-        lambda store, a: (
-            people.list_investigators(
-                store, institution_code=a.institution_code, page=page_from_args(a)
+        cc.Command(
+            "create",
+            "register an investigator",
+            people.create_investigator,
+            args=(
+                cc.arg("code"),
+                cc.arg("--institution", required=True, dest="institution_code"),
+                cc.arg("--name", required=True, dest="full_name"),
+                cc.arg("--email", required=True),
+                cc.arg("--role", default="co-investigator", choices=INVESTIGATOR_ROLES),
             ),
-            "rows",
         ),
+        cc.show_command("investigator", people.get_investigator),
+        cc.list_command(
+            "investigators",
+            people.list_investigators,
+            extra_args=(cc.arg("--institution", default=None, dest="institution_code"),),
+            fields={"institution_code": "institution_code"},
+        ),
+        cc.status_command("investigator", INVESTIGATOR_STATUSES, people.set_investigator_status),
     )
-    listing.add_argument("--institution", default=None, dest="institution_code")
-    add_status_command(group, "investigator", INVESTIGATOR_STATUSES, people.set_investigator_status)
-
-
-def _audit(subparsers: Any) -> None:
-    group = subparsers.add_parser("audit", help="audit trail").add_subparsers(
-        dest="action", required=True
-    )
-    listing = group.add_parser("list", help="list audit entries, newest first")
-    listing.add_argument("--actor-filter", default=None, dest="actor_filter")
-    listing.add_argument("--entity", default=None)
-    listing.add_argument("--entity-id", default=None, dest="entity_id")
-    add_limit_offset(listing)
-    listing.set_defaults(
-        mutating=False,
-        handler=lambda store, a: (
-            list_audit(
-                store,
-                actor=a.actor_filter,
-                entity=a.entity,
-                entity_id=a.entity_id,
-                **limit_offset(a),
+    cc.add_group(
+        subparsers,
+        "audit",
+        "audit trail",
+        cc.paged_command(
+            "list",
+            "list audit entries, newest first",
+            list_audit,
+            args=(
+                cc.arg("--actor-filter", default=None, dest="actor_filter"),
+                cc.arg("--entity", default=None),
+                cc.arg("--entity-id", default=None, dest="entity_id"),
             ),
-            "rows",
+            fields={"actor": "actor_filter", "entity": "entity", "entity_id": "entity_id"},
         ),
     )

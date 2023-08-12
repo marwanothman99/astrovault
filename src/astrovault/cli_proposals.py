@@ -1,151 +1,99 @@
-"""CLI surface for observing cycles and proposals."""
+"""CLI surface for observing cycles and proposals (declarations only)."""
 
 from __future__ import annotations
 
 from typing import Any
 
+from astrovault import cli_common as cc
 from astrovault import cycles, proposals
-from astrovault.cli_common import (
-    add_list_command,
-    add_show_command,
-    add_status_command,
-    page_from_args,
-)
 from astrovault.declarations import CYCLE_STATUSES, SCIENCE_CATEGORIES
 from astrovault.proposals import DECISIONS
 
 
 def register_proposals(subparsers: Any) -> None:
-    _cycles(subparsers)
-    _proposals(subparsers)
-
-
-def _cycles(subparsers: Any) -> None:
-    group = subparsers.add_parser("cycle", help="observing cycles").add_subparsers(
-        dest="action", required=True
-    )
-    create = group.add_parser("create", help="register an observing cycle")
-    create.add_argument("code")
-    create.add_argument("--name", required=True)
-    create.add_argument("--starts-on", required=True, dest="starts_on")
-    create.add_argument("--ends-on", required=True, dest="ends_on")
-    create.add_argument("--min-reviews", type=int, default=2, dest="min_reviews")
-    create.add_argument(
-        "--max-requested-hours", type=float, required=True, dest="max_requested_hours"
-    )
-    create.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            cycles.create_cycle(
-                store,
-                actor=a.actor,
-                code=a.code,
-                name=a.name,
-                starts_on=a.starts_on,
-                ends_on=a.ends_on,
-                min_reviews=a.min_reviews,
-                max_requested_hours=a.max_requested_hours,
+    cc.add_group(
+        subparsers,
+        "cycle",
+        "observing cycles",
+        cc.Command(
+            "create",
+            "register an observing cycle",
+            cycles.create_cycle,
+            args=(
+                cc.arg("code"),
+                cc.arg("--name", required=True),
+                cc.arg("--starts-on", required=True, dest="starts_on"),
+                cc.arg("--ends-on", required=True, dest="ends_on"),
+                cc.arg("--min-reviews", type=int, default=2, dest="min_reviews"),
+                cc.arg("--max-requested-hours", required=True, dest="max_requested_hours"),
             ),
-            "row",
         ),
+        cc.show_command("cycle", cycles.get_cycle),
+        cc.list_command("cycles", cycles.list_cycles),
+        cc.status_command("cycle", CYCLE_STATUSES, cycles.set_cycle_status),
     )
-    add_show_command(group, "cycle", cycles.get_cycle)
-    add_list_command(
-        group,
-        "cycles",
-        lambda store, a: (
-            cycles.list_cycles(store, page=page_from_args(a)),
-            "rows",
-        ),
-    )
-    add_status_command(group, "cycle", CYCLE_STATUSES, cycles.set_cycle_status)
-
-
-def _proposals(subparsers: Any) -> None:
-    group = subparsers.add_parser("proposal", help="observing proposals").add_subparsers(
-        dest="action", required=True
-    )
-    create = group.add_parser("create", help="draft a proposal")
-    create.add_argument("code")
-    create.add_argument("--cycle", required=True, dest="cycle_code")
-    create.add_argument("--pi", required=True, dest="pi_code")
-    create.add_argument("--title", required=True)
-    create.add_argument("--abstract", default="")
-    create.add_argument("--science-category", required=True, choices=SCIENCE_CATEGORIES)
-    create.add_argument("--requested-hours", type=float, required=True, dest="requested_hours")
-    create.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            proposals.create_proposal(
-                store,
-                actor=a.actor,
-                code=a.code,
-                cycle_code=a.cycle_code,
-                pi_code=a.pi_code,
-                title=a.title,
-                abstract=a.abstract,
-                science_category=a.science_category,
-                requested_hours=a.requested_hours,
+    cc.add_group(
+        subparsers,
+        "proposal",
+        "observing proposals",
+        cc.Command(
+            "create",
+            "draft a proposal",
+            proposals.create_proposal,
+            args=(
+                cc.arg("code"),
+                cc.arg("--cycle", required=True, dest="cycle_code"),
+                cc.arg("--pi", required=True, dest="pi_code"),
+                cc.arg("--title", required=True),
+                cc.arg("--abstract", default=""),
+                cc.arg(
+                    "--science-category",
+                    required=True,
+                    choices=SCIENCE_CATEGORIES,
+                    dest="science_category",
+                ),
+                cc.arg("--requested-hours", required=True, dest="requested_hours"),
             ),
-            "row",
         ),
-    )
-    add_show_command(group, "proposal", proposals.get_proposal)
-    listing = add_list_command(
-        group,
-        "proposals",
-        lambda store, a: (
-            proposals.list_proposals(
-                store, cycle_code=a.cycle_code, pi_code=a.pi_code, page=page_from_args(a)
+        cc.show_command("proposal", proposals.get_proposal),
+        cc.list_command(
+            "proposals",
+            proposals.list_proposals,
+            extra_args=(
+                cc.arg("--cycle", default=None, dest="cycle_code"),
+                cc.arg("--pi", default=None, dest="pi_code"),
             ),
-            "rows",
+            fields={"cycle_code": "cycle_code", "pi_code": "pi_code"},
         ),
-    )
-    listing.add_argument("--cycle", default=None, dest="cycle_code")
-    listing.add_argument("--pi", default=None, dest="pi_code")
-    submit = group.add_parser("submit", help="submit a draft proposal")
-    submit.add_argument("code")
-    submit.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            proposals.submit_proposal(store, actor=a.actor, code=a.code),
-            "row",
+        cc.Command(
+            "submit", "submit a draft proposal", proposals.submit_proposal, args=(cc.arg("code"),)
         ),
-    )
-    withdraw = group.add_parser("withdraw", help="withdraw a proposal")
-    withdraw.add_argument("code")
-    withdraw.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            proposals.withdraw_proposal(store, actor=a.actor, code=a.code),
-            "row",
+        cc.Command(
+            "withdraw", "withdraw a proposal", proposals.withdraw_proposal, args=(cc.arg("code"),)
         ),
-    )
-    decide = group.add_parser("decide", help="accept or reject a reviewed proposal")
-    decide.add_argument("code")
-    decide.add_argument("decision", choices=DECISIONS)
-    decide.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            proposals.decide_proposal(store, actor=a.actor, code=a.code, decision=a.decision),
-            "row",
+        cc.Command(
+            "decide",
+            "accept or reject a reviewed proposal",
+            proposals.decide_proposal,
+            args=(cc.arg("code"), cc.arg("decision", choices=DECISIONS)),
         ),
-    )
-    add_co = group.add_parser("add-co-investigator", help="add a co-investigator to a draft")
-    add_co.add_argument("code")
-    add_co.add_argument("--investigator", required=True, dest="investigator_code")
-    add_co.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            proposals.add_co_investigator(
-                store, actor=a.actor, proposal_code=a.code, investigator_code=a.investigator_code
+        cc.Command(
+            "add-co-investigator",
+            "add a co-investigator to a draft",
+            proposals.add_co_investigator,
+            args=(
+                cc.arg("code"),
+                cc.arg("--investigator", required=True, dest="investigator_code"),
             ),
-            "row",
+            fields={"proposal_code": "code", "investigator_code": "investigator_code"},
         ),
-    )
-    list_co = group.add_parser("list-co-investigators", help="list a proposal's co-investigators")
-    list_co.add_argument("code")
-    list_co.set_defaults(
-        mutating=False,
-        handler=lambda store, a: (proposals.list_co_investigators(store, a.code), "rows"),
+        cc.Command(
+            "list-co-investigators",
+            "list a proposal's co-investigators",
+            proposals.list_co_investigators,
+            args=(cc.arg("code"),),
+            fields={"proposal_code": "code"},
+            mutating=False,
+            kind="rows",
+        ),
     )

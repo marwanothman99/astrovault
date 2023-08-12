@@ -177,6 +177,130 @@ MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX allocations_telescope_idx ON allocations(telescope_code, status)",
         ),
     ),
+    (
+        3,
+        (
+            # Exact time: float hours become integer minutes. The three
+            # tables carrying hours are rebuilt (SQLite cannot retype a
+            # column in place); legacy values backfill with
+            # CAST(hours * 60 + 0.5 AS INTEGER), i.e. round-half-up on the
+            # stored positive float, the closest whole minute to what was
+            # recorded. The store disables foreign keys around each
+            # migration and verifies foreign_key_check before committing,
+            # which is the documented SQLite table-rebuild procedure.
+            "CREATE TABLE observing_cycles_new (code TEXT PRIMARY KEY, "
+            "name TEXT NOT NULL, starts_on TEXT NOT NULL, ends_on TEXT NOT NULL, "
+            "status TEXT NOT NULL DEFAULT 'draft', "
+            "min_reviews INTEGER NOT NULL DEFAULT 2, "
+            "max_requested_minutes INTEGER NOT NULL, created_at TEXT NOT NULL, "
+            "updated_at TEXT NOT NULL, CHECK (ends_on >= starts_on), "
+            "CHECK (min_reviews >= 1), CHECK (max_requested_minutes > 0))",
+            "INSERT INTO observing_cycles_new(code, name, starts_on, ends_on, status, "
+            "min_reviews, max_requested_minutes, created_at, updated_at) "
+            "SELECT code, name, starts_on, ends_on, status, min_reviews, "
+            "CAST(max_requested_hours * 60 + 0.5 AS INTEGER), created_at, updated_at "
+            "FROM observing_cycles",
+            "DROP TABLE observing_cycles",
+            "ALTER TABLE observing_cycles_new RENAME TO observing_cycles",
+            "CREATE TABLE proposals_new (code TEXT PRIMARY KEY, "
+            "cycle_code TEXT NOT NULL REFERENCES observing_cycles(code), "
+            "pi_code TEXT NOT NULL REFERENCES investigators(code), "
+            "title TEXT NOT NULL, abstract TEXT NOT NULL DEFAULT '', "
+            "science_category TEXT NOT NULL, requested_minutes INTEGER NOT NULL, "
+            "status TEXT NOT NULL DEFAULT 'draft', submitted_at TEXT, "
+            "decided_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, "
+            "CHECK (requested_minutes > 0))",
+            "INSERT INTO proposals_new(code, cycle_code, pi_code, title, abstract, "
+            "science_category, requested_minutes, status, submitted_at, decided_at, "
+            "created_at, updated_at) "
+            "SELECT code, cycle_code, pi_code, title, abstract, science_category, "
+            "CAST(requested_hours * 60 + 0.5 AS INTEGER), status, submitted_at, "
+            "decided_at, created_at, updated_at FROM proposals",
+            "DROP TABLE proposals",
+            "ALTER TABLE proposals_new RENAME TO proposals",
+            "CREATE INDEX proposals_cycle_idx ON proposals(cycle_code, status)",
+            "CREATE INDEX proposals_pi_idx ON proposals(pi_code)",
+            "CREATE TABLE allocations_new (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "proposal_code TEXT NOT NULL REFERENCES proposals(code), "
+            "telescope_code TEXT NOT NULL REFERENCES telescopes(code), "
+            "allocated_minutes INTEGER NOT NULL, "
+            "status TEXT NOT NULL DEFAULT 'awarded', created_at TEXT NOT NULL, "
+            "updated_at TEXT NOT NULL, CHECK (allocated_minutes > 0))",
+            "INSERT INTO allocations_new(id, proposal_code, telescope_code, "
+            "allocated_minutes, status, created_at, updated_at) "
+            "SELECT id, proposal_code, telescope_code, "
+            "CAST(allocated_hours * 60 + 0.5 AS INTEGER), status, created_at, "
+            "updated_at FROM allocations",
+            "DROP TABLE allocations",
+            "ALTER TABLE allocations_new RENAME TO allocations",
+            "CREATE INDEX allocations_proposal_idx ON allocations(proposal_code, status)",
+            "CREATE INDEX allocations_telescope_idx ON allocations(telescope_code, status)",
+            # Telescope charging: 0 means the telescope is not charged for.
+            "ALTER TABLE telescopes ADD COLUMN hourly_rate_cents "
+            "INTEGER NOT NULL DEFAULT 0 CHECK (hourly_rate_cents >= 0)",
+            # Targets and observing runs.
+            """
+            CREATE TABLE targets (
+                code TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                ra_deg REAL NOT NULL,
+                dec_deg REAL NOT NULL,
+                magnitude REAL,
+                object_type TEXT NOT NULL,
+                catalogue TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                notes TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                CHECK (ra_deg >= 0 AND ra_deg < 360),
+                CHECK (dec_deg >= -90 AND dec_deg <= 90),
+                CHECK (magnitude IS NULL OR (magnitude >= -30 AND magnitude <= 40))
+            )
+            """,
+            """
+            CREATE TABLE observing_runs (
+                code TEXT PRIMARY KEY,
+                allocation_id INTEGER NOT NULL REFERENCES allocations(id),
+                telescope_code TEXT NOT NULL REFERENCES telescopes(code),
+                instrument_code TEXT REFERENCES instruments(code),
+                observer_code TEXT NOT NULL REFERENCES investigators(code),
+                starts_at TEXT NOT NULL,
+                ends_at TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'scheduled',
+                actual_minutes INTEGER,
+                notes TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                CHECK (ends_at > starts_at),
+                CHECK (actual_minutes IS NULL OR actual_minutes >= 0)
+            )
+            """,
+            "CREATE INDEX runs_telescope_time_idx "
+            "ON observing_runs(telescope_code, starts_at, ends_at)",
+            "CREATE INDEX runs_instrument_time_idx "
+            "ON observing_runs(instrument_code, starts_at, ends_at)",
+            "CREATE INDEX runs_observer_time_idx "
+            "ON observing_runs(observer_code, starts_at, ends_at)",
+            "CREATE INDEX runs_allocation_idx ON observing_runs(allocation_id, status)",
+            """
+            CREATE TABLE run_targets (
+                run_code TEXT NOT NULL REFERENCES observing_runs(code),
+                target_code TEXT NOT NULL REFERENCES targets(code),
+                sequence INTEGER NOT NULL,
+                planned_minutes INTEGER NOT NULL,
+                priority TEXT NOT NULL DEFAULT 'normal',
+                status TEXT NOT NULL DEFAULT 'planned',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (run_code, target_code),
+                UNIQUE (run_code, sequence),
+                CHECK (sequence > 0),
+                CHECK (planned_minutes > 0)
+            )
+            """,
+            "CREATE INDEX run_targets_target_idx ON run_targets(target_code)",
+        ),
+    ),
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]
@@ -192,5 +316,7 @@ CODE_TABLES = frozenset(
         "investigators",
         "observing_cycles",
         "proposals",
+        "targets",
+        "observing_runs",
     }
 )

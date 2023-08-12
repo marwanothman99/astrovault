@@ -51,7 +51,7 @@ def seed_people(store: Store) -> None:
         )
 
 
-def seed_cycle(store: Store, *, min_reviews: int = 2, cap: float = 100.0) -> None:
+def seed_cycle(store: Store, *, min_reviews: int = 2, cap: str = "100") -> None:
     create_cycle(
         store,
         actor=ACTOR,
@@ -65,7 +65,7 @@ def seed_cycle(store: Store, *, min_reviews: int = 2, cap: float = 100.0) -> Non
 
 
 def seed_proposal(
-    store: Store, *, code: str = "prop-1", hours: float = 40.0, abstract: str = "We observe."
+    store: Store, *, code: str = "prop-1", hours: str = "40", abstract: str = "We observe."
 ) -> None:
     create_proposal(
         store,
@@ -93,7 +93,7 @@ def test_cycle_validation_and_lifecycle(store: Store) -> None:
             name="Bad",
             starts_on="2027-07-31",
             ends_on="2027-02-01",
-            max_requested_hours=10.0,
+            max_requested_hours="10",
         )
     assert caught.value.code == "invalid_date_range"
     with pytest.raises(ValidationError):
@@ -105,7 +105,7 @@ def test_cycle_validation_and_lifecycle(store: Store) -> None:
             starts_on="2027-02-01",
             ends_on="2027-07-31",
             min_reviews=0,
-            max_requested_hours=10.0,
+            max_requested_hours="10",
         )
     seed_cycle(store)
     assert get_cycle(store, "cycle-2027a")["status"] == "draft"
@@ -125,12 +125,12 @@ def test_cycle_validation_and_lifecycle(store: Store) -> None:
 
 def test_proposal_creation_rules(store: Store) -> None:
     seed_people(store)
-    seed_cycle(store, cap=50.0)
+    seed_cycle(store, cap="50")
     with pytest.raises(ValidationError) as caught:  # over the cycle cap
-        seed_proposal(store, hours=60.0)
+        seed_proposal(store, hours="60")
     assert caught.value.code == "exceeds_cycle_cap"
     with pytest.raises(ValidationError):  # non-positive hours
-        seed_proposal(store, hours=0.0)
+        seed_proposal(store, hours="0")
     with pytest.raises(ConflictError) as caught:  # co-investigator cannot lead
         create_proposal(
             store,
@@ -140,7 +140,7 @@ def test_proposal_creation_rules(store: Store) -> None:
             pi_code="co-1",
             title="X",
             science_category="stellar",
-            requested_hours=5.0,
+            requested_hours="5",
         )
     assert caught.value.code == "pi_role_required"
     set_investigator_status(store, actor=ACTOR, code="pi-1", status="suspended")

@@ -66,3 +66,82 @@ def test_failed_migration_leaves_no_cached_connection(tmp_path, monkeypatch) -> 
     with pytest.raises(EnvironmentProblemError):
         store.connect()
     assert store._conn is None
+
+
+def test_preexisting_loose_database_is_tightened(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    path = tmp_path / "restored.db"
+    path.touch()
+    os.chmod(path, 0o644)
+    with Store(path) as store:
+        assert store.schema_version() == LATEST_VERSION
+        assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+        for suffix in ("-wal", "-shm"):
+            sidecar = tmp_path / f"restored.db{suffix}"
+            if sidecar.exists():
+                assert stat.S_IMODE(os.stat(sidecar).st_mode) == 0o600
+
+
+def test_migration_3_backfills_minutes_and_rates(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A v0.2.0 database (float hours) upgrades to exact integer minutes."""
+    import astrovault.store as store_module
+    from astrovault.schema import MIGRATIONS
+
+    path = tmp_path / "legacy.db"
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:2])
+    monkeypatch.setattr(store_module, "LATEST_VERSION", 2)
+    with Store(path) as store:
+        conn = store.conn
+        conn.execute(
+            "INSERT INTO sites(code, name, latitude_deg, longitude_deg, elevation_m, "
+            "created_at, updated_at) VALUES ('s1', 'S', 0, 0, 0, 't', 't')"
+        )
+        conn.execute(
+            "INSERT INTO telescopes(code, site_code, name, aperture_m, focal_ratio, "
+            "mount_type, created_at, updated_at) "
+            "VALUES ('tel-1', 's1', 'T', 2.0, 8.0, 'equatorial', 't', 't')"
+        )
+        conn.execute(
+            "INSERT INTO institutions(code, name, created_at, updated_at) "
+            "VALUES ('inst-1', 'I', 't', 't')"
+        )
+        conn.execute(
+            "INSERT INTO investigators(code, institution_code, full_name, email, "
+            "created_at, updated_at) VALUES "
+            "('pi-1', 'inst-1', 'P', 'p@example.org', 't', 't')"
+        )
+        conn.execute(
+            "INSERT INTO observing_cycles(code, name, starts_on, ends_on, "
+            "max_requested_hours, created_at, updated_at) VALUES "
+            "('c1', 'C', '2027-01-01', '2027-06-30', 100.5, 't', 't')"
+        )
+        conn.execute(
+            "INSERT INTO proposals(code, cycle_code, pi_code, title, "
+            "science_category, requested_hours, created_at, updated_at) VALUES "
+            "('p1', 'c1', 'pi-1', 'T', 'stellar', 40.25, 't', 't')"
+        )
+        conn.execute(
+            "INSERT INTO allocations(proposal_code, telescope_code, "
+            "allocated_hours, created_at, updated_at) VALUES "
+            "('p1', 'tel-1', 10.5, 't', 't')"
+        )
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
+    monkeypatch.setattr(store_module, "LATEST_VERSION", 3)
+    with Store(path) as store:
+        assert store.schema_version() == 3
+        cycle = store.query_one("SELECT * FROM observing_cycles WHERE code = 'c1'")
+        assert cycle is not None and cycle["max_requested_minutes"] == 6030
+        assert "max_requested_hours" not in cycle  # float column is gone
+        proposal = store.query_one("SELECT * FROM proposals WHERE code = 'p1'")
+        assert proposal is not None and proposal["requested_minutes"] == 2415
+        allocation = store.query_one("SELECT * FROM allocations")
+        assert allocation is not None and allocation["allocated_minutes"] == 630
+        telescope = store.query_one("SELECT * FROM telescopes WHERE code = 'tel-1'")
+        assert telescope is not None and telescope["hourly_rate_cents"] == 0
+        for table in ("targets", "observing_runs", "run_targets"):
+            assert (
+                store.query_one(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+                    (table,),
+                )
+                is not None
+            )

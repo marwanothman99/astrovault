@@ -11,7 +11,9 @@ accordingly, and treat the audit trail as a record of claimed actors.
 
 ## Database and backups
 
-The SQLite database is created with `0600` permissions. Astrovault has no
+The SQLite database is kept at `0600` permissions: opening a pre-existing
+file with looser permissions (for example a restored backup) tightens it
+and its WAL/journal sidecars to `0600` rather than using it as found. Astrovault has no
 built-in backup command yet (it is on the roadmap); copy the database file
 yourself and keep copies on encrypted storage with the same restriction —
 they contain the full operational record, including investigator contact
@@ -22,7 +24,9 @@ details.
 All SQL values are bound parameters. Identifiers (table and column names in
 list queries) come only from closed allowlists in the code. LIKE search text
 is escaped so wildcards match literally. Money is integer USD cents parsed
-exactly with `Decimal`; fractional cents are refused. Unknown fields,
+exactly with `Decimal`; fractional cents are refused, as are decimal hours
+that are not a whole number of minutes (time is stored as integer
+minutes). Unknown fields,
 invalid statuses, and unparseable dates fail with typed errors rather than
 being silently corrected.
 

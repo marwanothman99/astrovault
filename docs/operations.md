@@ -12,13 +12,17 @@ export ASTROVAULT_ACTOR=ops-lead
 astrovault health
 ```
 
-`health` reports the product version, schema version, and headline record
-counts; it exits 0 only when the database opens and migrates cleanly, which
-makes it suitable as a container healthcheck.
+`health` verifies the database — `integrity_check`, `foreign_key_check`,
+schema currency, and journal mode — and reports headline record counts. It
+exits 0 when every check passes and 1 with status `degraded` (report still
+printed) when one fails, which makes it suitable as a container
+healthcheck.
 
 ## Permissions
 
-The database is created `0600`. Run Astrovault as a dedicated user, keep the
+The database is kept at `0600`: opening a restored or copied file with
+looser permissions tightens it and its WAL/journal sidecars on open. Run
+Astrovault as a dedicated user, keep the
 database directory private, and remember the actor is attribution, not
 authentication (see `SECURITY.md`).
 
@@ -45,7 +49,7 @@ A round is driven entirely through the CLI, in this order:
 
 ```bash
 astrovault cycle create cycle-2027a --name 2027A --starts-on 2027-02-01 \
-  --ends-on 2027-07-31 --min-reviews 2 --max-requested-hours 100
+  --ends-on 2027-07-31 --min-reviews 1 --max-requested-hours 100
 astrovault cycle status cycle-2027a open        # proposals may submit
 astrovault proposal submit prop-1
 astrovault cycle status cycle-2027a review      # reviews and decisions
@@ -57,7 +61,33 @@ astrovault cycle status cycle-2027a closed
 ```
 
 Every step is audited; `astrovault audit list --entity proposal
---entity-id prop-1` reconstructs one proposal's whole history.
+--entity-id prop-1` reconstructs one proposal's whole history. Hours are
+decimal text parsed exactly into minutes (`--hours 1.5`); fractional
+minutes are refused. Awards report `estimated_cost` priced from the
+telescope's `--hourly-rate` (0 = not charged).
+
+## Observing runs
+
+```bash
+astrovault target create m31 --name "Andromeda Galaxy" --object-type galaxy \
+  --ra 00:42:44.3 --dec=+41:16:09 --catalogue Messier
+astrovault run create run-1 --allocation 1 --telescope tel-1 \
+  --instrument cam-1 --observer pi-1 \
+  --starts-at 2027-03-01T20:00:00Z --ends-at 2027-03-01T23:00:00Z
+astrovault run add-target run-1 --target m31 --sequence 1 --planned-minutes 90
+astrovault run schedule --site cerro-alto --date 2027-03-01
+astrovault run start run-1
+astrovault run mark-target run-1 --target m31 observed
+astrovault run complete run-1 --actual-minutes 150
+```
+
+Booking refuses overlaps for the telescope, instrument, or observer
+(adjacency is fine), an instrument not mounted on the telescope, and any
+run that would overrun the allocation's minutes. `cancel` frees both the
+slot and the time; `weather-lost` frees the time but keeps the slot
+blocked. Completed runs consume their actual minutes against the
+allocation. The schedule report attributes runs to the UTC date they
+start on.
 
 ## Logging and metrics
 

@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from astrovault.cli import main
+from astrovault.health import health
 from astrovault.metrics import metrics
 from astrovault.store import Store
 from astrovault.structured_log import logging_enabled
@@ -68,3 +69,41 @@ def test_structured_logging_env_and_failure(
     assert logging_enabled(True) is True
     assert main(["--db", str(db), "health"]) == 0
     assert capsys.readouterr().err == ""
+
+
+def test_health_verifies_database(store: Store) -> None:
+    report = health(store)
+    assert report["status"] == "ok"
+    checks = report["checks"]
+    assert isinstance(checks, dict)
+    assert checks["integrity_check"] == "ok"
+    assert checks["foreign_key_violations"] == 0
+    assert checks["schema_current"] is True
+    assert checks["journal_mode"] == "wal"
+
+
+def test_health_degraded_on_foreign_key_violation(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+    db = tmp_path / "n.db"
+    with Store(db) as store:
+        store.conn.execute("PRAGMA foreign_keys = OFF")
+        store.conn.execute(
+            "INSERT INTO investigators(code, institution_code, full_name, email, role, "
+            "status, created_at, updated_at) VALUES "
+            "('ghost-1', 'no-such-inst', 'Ghost', 'g@example.org', 'observer', "
+            "'active', 't', 't')"
+        )
+        report = health(store)
+    assert report["status"] == "degraded"
+    checks = report["checks"]
+    assert isinstance(checks, dict) and checks["foreign_key_violations"] == 1
+    # The CLI still prints the report but exits 1.
+    assert main(["--db", str(db), "--json", "health"]) == 1
+    assert json.loads(capsys.readouterr().out)["status"] == "degraded"
+
+
+def test_health_degraded_on_schema_version_drift(store: Store) -> None:
+    store.conn.execute("INSERT INTO schema_migrations(version, applied_at) VALUES (99, 't')")
+    report = health(store)
+    assert report["status"] == "degraded"
+    checks = report["checks"]
+    assert isinstance(checks, dict) and checks["schema_current"] is False

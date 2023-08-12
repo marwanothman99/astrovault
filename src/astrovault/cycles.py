@@ -4,7 +4,8 @@ A cycle moves ``draft -> open -> review -> closed`` (it may also be closed
 early from draft or open). Proposals are submitted while the cycle is open,
 reviewed and decided while it is in review, and a closed cycle accepts no
 new proposals. ``min_reviews`` is the review quorum a decision requires and
-``max_requested_hours`` caps what any single proposal may ask for.
+``max_requested_hours`` caps what any single proposal may ask for. Hours
+are accepted as decimal text and stored as exact integer minutes.
 """
 
 from __future__ import annotations
@@ -15,15 +16,15 @@ from astrovault.registry_common import Page, ensure_absent, list_entities, now_t
 from astrovault.store import Row, Store
 from astrovault.validation import (
     parse_date,
+    parse_hours_to_minutes,
     require_actor,
     require_code,
-    require_float,
     require_int,
     require_text,
 )
 
 MAX_MIN_REVIEWS = 20
-MAX_CYCLE_HOURS = 100_000.0
+MAX_CYCLE_MINUTES = 100_000 * 60
 
 
 def create_cycle(
@@ -35,7 +36,7 @@ def create_cycle(
     starts_on: str,
     ends_on: str,
     min_reviews: int = 2,
-    max_requested_hours: float,
+    max_requested_hours: str | int,
 ) -> Row:
     actor = require_actor(actor)
     code = require_code(code)
@@ -52,8 +53,11 @@ def create_cycle(
         starts.isoformat(),
         ends.isoformat(),
         require_int(min_reviews, "min_reviews", minimum=1, maximum=MAX_MIN_REVIEWS),
-        require_float(
-            max_requested_hours, "max_requested_hours", minimum=0.01, maximum=MAX_CYCLE_HOURS
+        require_int(
+            parse_hours_to_minutes(max_requested_hours, "max_requested_hours"),
+            "max_requested_minutes",
+            minimum=1,
+            maximum=MAX_CYCLE_MINUTES,
         ),
     )
     with store.transaction():
@@ -61,7 +65,7 @@ def create_cycle(
         stamp = now_text()
         store.conn.execute(
             "INSERT INTO observing_cycles(code, name, starts_on, ends_on, status, "
-            "min_reviews, max_requested_hours, created_at, updated_at) "
+            "min_reviews, max_requested_minutes, created_at, updated_at) "
             "VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?)",
             (*values, stamp, stamp),
         )

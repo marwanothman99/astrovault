@@ -1,73 +1,156 @@
-"""Shared CLI registration helpers.
+"""Declarative CLI registration.
 
-Every entity group repeats the same show/list/status shapes; they are
-registered here once so the per-entity modules only declare what differs
-(create arguments, extra list filters, mount-style actions). Handlers keep
-the ``(payload, kind)`` contract documented in :mod:`astrovault.cli`.
+A command is declared once as a :class:`Command` spec — name, help, its
+arguments, and the domain function — and the handler plumbing (mapping the
+parsed namespace onto keyword arguments, injecting the actor for mutations,
+tagging the result kind) is generated here. Per-entity modules therefore
+contain declarations only: no repeated lambda blocks restating every field.
+
+Field mapping: by default each argument's ``dest`` is passed to the domain
+function under the same name. ``fields`` overrides that mapping
+(``{"proposal_code": "code"}`` reads ``args.code``), and ``derived`` computes
+a keyword from the whole namespace (for example the paging ``Page``).
 """
 
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from operator import attrgetter
 from typing import Any
 
 from astrovault.registry_common import Page
-from astrovault.store import Row, Store
-
-Getter = Callable[[Store, str], Row]
-StatusSetter = Callable[..., Row]
-ListHandler = Callable[[Store, argparse.Namespace], tuple[Any, str]]
+from astrovault.store import Store
 
 
-def add_limit_offset(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--limit", type=int, default=100)
-    parser.add_argument("--offset", type=int, default=0)
+@dataclass(frozen=True)
+class Arg:
+    """One argparse argument: its flags/positional name plus add_argument options."""
+
+    names: tuple[str, ...]
+    options: Mapping[str, Any] = field(default_factory=dict)
+
+    @property
+    def dest(self) -> str:
+        if "dest" in self.options:
+            return str(self.options["dest"])
+        for name in self.names:
+            if name.startswith("--"):
+                return name[2:].replace("-", "_")
+        return self.names[0]
 
 
-def add_page_arguments(parser: argparse.ArgumentParser) -> None:
-    """The paging/search/status arguments every list command accepts."""
-    add_limit_offset(parser)
-    parser.add_argument("--search", default=None)
-    parser.add_argument("--status", default=None)
+def arg(*names: str, **options: Any) -> Arg:
+    return Arg(names, options)
 
 
-def limit_offset(args: argparse.Namespace) -> dict[str, int]:
-    return {"limit": args.limit, "offset": args.offset}
+@dataclass(frozen=True)
+class Command:
+    """One CLI command bound to one domain function."""
+
+    name: str
+    help: str
+    func: Callable[..., Any]
+    args: tuple[Arg, ...] = ()
+    fields: Mapping[str, str] | None = None
+    derived: Mapping[str, Callable[[argparse.Namespace], Any]] = field(default_factory=dict)
+    mutating: bool = True
+    kind: str = "row"
+
+    def handler(self) -> Callable[[Store, argparse.Namespace], tuple[Any, str]]:
+        def handle(store: Store, namespace: argparse.Namespace) -> tuple[Any, str]:
+            mapping = self.fields
+            if mapping is None:
+                mapping = {item.dest: item.dest for item in self.args}
+            kwargs: dict[str, Any] = {
+                keyword: getattr(namespace, attribute) for keyword, attribute in mapping.items()
+            }
+            kwargs.update({keyword: derive(namespace) for keyword, derive in self.derived.items()})
+            if self.mutating:
+                kwargs["actor"] = namespace.actor
+            return self.func(store, **kwargs), self.kind
+
+        return handle
+
+
+def add_group(subparsers: Any, name: str, help_text: str, *commands: Command) -> None:
+    group = subparsers.add_parser(name, help=help_text).add_subparsers(dest="action", required=True)
+    for command in commands:
+        parser = group.add_parser(command.name, help=command.help)
+        for item in command.args:
+            parser.add_argument(*item.names, **item.options)
+        parser.set_defaults(mutating=command.mutating, handler=command.handler())
 
 
 def page_from_args(args: argparse.Namespace) -> Page:
     return Page(status=args.status, search=args.search, limit=args.limit, offset=args.offset)
 
 
-def add_show_command(group: Any, noun: str, getter: Getter) -> None:
-    show = group.add_parser("show", help=f"show one {noun}")
-    show.add_argument("code")
-    show.set_defaults(mutating=False, handler=lambda store, a: (getter(store, a.code), "row"))
+LIMIT_OFFSET_ARGS = (
+    arg("--limit", type=int, default=100),
+    arg("--offset", type=int, default=0),
+)
+PAGE_ARGS = (
+    *LIMIT_OFFSET_ARGS,
+    arg("--search", default=None),
+    arg("--status", default=None),
+)
+_LIMIT_OFFSET_DERIVED: dict[str, Callable[[argparse.Namespace], Any]] = {
+    "limit": attrgetter("limit"),
+    "offset": attrgetter("offset"),
+}
 
 
-def add_list_command(group: Any, noun: str, handler: ListHandler) -> argparse.ArgumentParser:
-    """Register a list command with page arguments; caller adds extra filters.
-
-    The handler is bound immediately, so extra ``add_argument`` calls on the
-    returned parser still land before parsing happens.
-    """
-    listing: argparse.ArgumentParser = group.add_parser("list", help=f"list {noun}")
-    add_page_arguments(listing)
-    listing.set_defaults(mutating=False, handler=handler)
-    return listing
+def show_command(noun: str, getter: Callable[..., Any]) -> Command:
+    return Command("show", f"show one {noun}", getter, args=(arg("code"),), mutating=False)
 
 
-def add_status_command(
-    group: Any, noun: str, statuses: tuple[str, ...], setter: StatusSetter
-) -> None:
-    status = group.add_parser("status", help=f"change a {noun} status")
-    status.add_argument("code")
-    status.add_argument("status", choices=statuses)
-    status.set_defaults(
-        mutating=True,
-        handler=lambda store, a: (
-            setter(store, actor=a.actor, code=a.code, status=a.status),
-            "row",
-        ),
+def status_command(noun: str, statuses: tuple[str, ...], setter: Callable[..., Any]) -> Command:
+    return Command(
+        "status",
+        f"change a {noun} status",
+        setter,
+        args=(arg("code"), arg("status", choices=statuses)),
+    )
+
+
+def list_command(
+    noun: str,
+    func: Callable[..., Any],
+    *,
+    extra_args: tuple[Arg, ...] = (),
+    fields: Mapping[str, str] | None = None,
+) -> Command:
+    """The paged list shape: --limit/--offset/--search/--status plus filters."""
+    return Command(
+        "list",
+        f"list {noun}",
+        func,
+        args=(*PAGE_ARGS, *extra_args),
+        fields=fields or {},
+        derived={"page": page_from_args},
+        mutating=False,
+        kind="rows",
+    )
+
+
+def paged_command(
+    name: str,
+    help_text: str,
+    func: Callable[..., Any],
+    *,
+    args: tuple[Arg, ...] = (),
+    fields: Mapping[str, str] | None = None,
+) -> Command:
+    """A read command taking --limit/--offset but no search/status page."""
+    return Command(
+        name,
+        help_text,
+        func,
+        args=(*args, *LIMIT_OFFSET_ARGS),
+        fields=fields or {},
+        derived=_LIMIT_OFFSET_DERIVED,
+        mutating=False,
+        kind="rows",
     )

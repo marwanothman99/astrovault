@@ -3,11 +3,13 @@ import pytest
 from astrovault.errors import AstrovaultError, ValidationError
 from astrovault.validation import (
     escape_like,
+    estimated_cost_cents,
     format_datetime,
     format_money,
     optional_text,
     parse_date,
     parse_datetime,
+    parse_hours_to_minutes,
     parse_money_cents,
     require_actor,
     require_choice,
@@ -89,3 +91,26 @@ def test_more_validation_branches() -> None:
         parse_money_cents("lots")
     with pytest.raises(ValidationError):
         parse_money_cents("NaN")
+
+
+def test_hours_parse_exactly_to_minutes() -> None:
+    assert parse_hours_to_minutes("1.5") == 90
+    assert parse_hours_to_minutes("0.1") == 6  # exact via Decimal, not float
+    assert parse_hours_to_minutes(2) == 120
+    assert parse_hours_to_minutes("40") == 2400
+    with pytest.raises(ValidationError) as caught:  # 0.01h is 0.6 minutes
+        parse_hours_to_minutes("0.01")
+    assert caught.value.code == "fractional_minutes"
+    assert caught.value.exit_code == 2
+    for bad in (1.5, True, None, "lots", "NaN", "inf"):
+        with pytest.raises(ValidationError):
+            parse_hours_to_minutes(bad)  # type: ignore[arg-type]
+
+
+def test_estimated_cost_rounds_half_even() -> None:
+    assert estimated_cost_cents(60, 12000) == 12000
+    assert estimated_cost_cents(90, 12000) == 18000
+    assert estimated_cost_cents(30, 101) == 50  # 50.5 -> even 50
+    assert estimated_cost_cents(90, 101) == 152  # 151.5 -> even 152
+    assert estimated_cost_cents(1, 100) == 2  # 1.666... -> 2
+    assert estimated_cost_cents(45, 0) == 0  # not charged
