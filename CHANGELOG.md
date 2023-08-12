@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
 ### Added
 
 - Catalogue targets with decimal-degree or sexagesimal coordinates, and
