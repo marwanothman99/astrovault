@@ -114,3 +114,43 @@ def test_estimated_cost_rounds_half_even() -> None:
     assert estimated_cost_cents(90, 101) == 152  # 151.5 -> even 152
     assert estimated_cost_cents(1, 100) == 2  # 1.666... -> 2
     assert estimated_cost_cents(45, 0) == 0  # not charged
+
+
+def test_seconds_and_milli_parse_exactly() -> None:
+    from astrovault.validation import format_milli, parse_decimal_milli, parse_seconds_to_milliseconds
+
+    assert parse_seconds_to_milliseconds("30") == 30_000
+    assert parse_seconds_to_milliseconds("0.5") == 500
+    assert parse_seconds_to_milliseconds(2) == 2000
+    with pytest.raises(ValidationError) as caught:
+        parse_seconds_to_milliseconds("0.0001")
+    assert caught.value.code == "fractional_milliseconds"
+    for bad in (0.5, True, None, "soon", "NaN"):
+        with pytest.raises(ValidationError):
+            parse_seconds_to_milliseconds(bad)  # type: ignore[arg-type]
+    assert parse_decimal_milli("1.25", "seeing_arcsec") == 1250
+    assert parse_decimal_milli("2", "airmass") == 2000
+    with pytest.raises(ValidationError) as caught:
+        parse_decimal_milli("1.0001", "airmass")
+    assert caught.value.code == "fractional_milli"
+    assert format_milli(30_000) == "30"
+    assert format_milli(500) == "0.5"
+    assert format_milli(1250) == "1.25"
+    assert format_milli(1) == "0.001"
+    assert format_milli(-1500) == "-1.5"
+    assert format_milli(0) == "0"
+
+
+def test_sha256_validation() -> None:
+    from astrovault.validation import is_sha256, require_sha256
+
+    digest = "a" * 64
+    assert require_sha256(digest.upper()) == digest  # normalised to lowercase
+    assert is_sha256(digest)
+    assert not is_sha256(digest.upper())
+    assert not is_sha256("xyz")
+    assert not is_sha256(None)
+    for bad in ("a" * 63, "g" * 64, "", None):
+        with pytest.raises(ValidationError) as caught:
+            require_sha256(bad)  # type: ignore[arg-type]
+        assert caught.value.code in ("invalid_checksum", "blank_field")

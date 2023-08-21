@@ -132,3 +132,71 @@ RUN_TARGET_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "observed": ("planned",),
     "skipped": ("planned", "observed"),
 }
+
+
+# --- Calibration, exposures, data products, and archive ---
+
+CALIBRATION_KINDS = ("bias", "dark", "flat", "arc", "standard-star", "twilight-flat")
+CALIBRATION_CADENCES = ("nightly", "weekly", "per-run", "on-demand")
+CALIBRATION_PLAN_STATUSES = ("active", "retired")
+CALIBRATION_PLAN_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("retired",),
+    "retired": ("active",),
+}
+
+CALIBRATION_FRAME_STATUSES = ("captured", "accepted", "rejected")
+CALIBRATION_FRAME_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "captured": ("accepted", "rejected"),
+    "accepted": ("rejected",),
+    "rejected": (),
+}
+
+# Filter names keep their conventional astronomical capitalisation; the
+# vocabulary is closed so a typo cannot invent a bandpass.
+EXPOSURE_FILTERS = (
+    "clear",
+    "U",
+    "B",
+    "V",
+    "R",
+    "I",
+    "g",
+    "r",
+    "i",
+    "z",
+    "H-alpha",
+    "OIII",
+    "SII",
+)
+READOUT_MODES = ("slow", "fast", "windowed", "binned-2x2", "binned-3x3")
+EXPOSURE_STATUSES = ("planned", "captured", "failed")
+EXPOSURE_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "planned": ("captured", "failed"),
+    "captured": (),
+    "failed": (),
+}
+
+PRODUCT_TYPES = (
+    "raw",
+    "reduced",
+    "calibrated",
+    "stack",
+    "spectrum",
+    "lightcurve",
+    "catalogue",
+)
+PRODUCT_STATUSES = ("produced", "validated", "archived", "withdrawn")
+PRODUCT_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "produced": ("validated", "withdrawn"),
+    "validated": ("archived", "withdrawn"),
+    "archived": ("withdrawn",),
+    "withdrawn": (),
+}
+
+ARCHIVE_MEDIA = ("disk", "tape", "cloud", "object-storage")
+ARCHIVE_LOCATION_STATUSES = ("active", "full", "retired")
+ARCHIVE_LOCATION_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("full", "retired"),
+    "full": ("active", "retired"),
+    "retired": (),
+}

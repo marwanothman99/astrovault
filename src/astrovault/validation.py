@@ -15,6 +15,7 @@ from astrovault.errors import ValidationError
 
 _CODE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
 def require_actor(actor: str | None) -> str:
@@ -131,21 +132,41 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def parse_money_cents(value: str | None, field: str = "amount") -> int:
-    """Parse a USD amount exactly into integer cents; refuse fractions of a cent."""
+def _decimal(value: str | int | None, field: str, code: str) -> Decimal:
+    """Exact decimal from text/int; binary floats are refused outright."""
+    if isinstance(value, bool) or value is None or isinstance(value, float):
+        raise ValidationError(
+            f"{field} must be given as decimal text, not {type(value).__name__}", code=code
+        )
+    if isinstance(value, int):
+        return Decimal(value)
     text = require_text(value, field, max_length=32)
     try:
-        amount = Decimal(text)
+        number = Decimal(text)
     except InvalidOperation:
         raise ValidationError(
-            f"{field} is not a valid amount: {text!r}", code="invalid_amount"
+            f"{field} is not a valid decimal number: {text!r}", code=code
         ) from None
-    if not amount.is_finite():
-        raise ValidationError(f"{field} must be finite: {text!r}", code="invalid_amount")
-    cents = amount * 100
+    if not number.is_finite():
+        raise ValidationError(f"{field} must be finite: {text!r}", code=code)
+    return number
+
+
+def _scaled(
+    value: str | int | None, field: str, factor: int, invalid: str, code: str, fraction: str
+) -> int:
+    scaled = _decimal(value, field, invalid) * factor
+    if scaled != scaled.to_integral_value():
+        raise ValidationError(f"{field} {fraction}: {value!r}", code=code)
+    return int(scaled)
+
+
+def parse_money_cents(value: str | None, field: str = "amount") -> int:
+    """Parse a USD amount exactly into integer cents; refuse fractions of a cent."""
+    cents = _decimal(value, field, "invalid_amount") * 100
     if cents != cents.to_integral_value():
         raise ValidationError(
-            f"{field} has a fraction of a cent: {text!r}", code="fractional_cents"
+            f"{field} has a fraction of a cent: {value!r}", code="fractional_cents"
         )
     return int(cents)
 
@@ -158,29 +179,65 @@ def parse_hours_to_minutes(value: str | int | None, field: str = "hours") -> int
     rounded, and binary floats are refused outright because they cannot
     represent most decimal hours exactly.
     """
-    if isinstance(value, bool) or value is None or isinstance(value, float):
+    return _scaled(
+        value, field, 60, "invalid_hours", "fractional_minutes", "is not a whole number of minutes"
+    )
+
+
+def parse_seconds_to_milliseconds(value: str | int | None, field: str = "seconds") -> int:
+    """Parse decimal seconds exactly into integer milliseconds.
+
+    Calibration exposure times are stored as integer milliseconds, so
+    ``0.5`` seconds is 500 and ``0.0001`` is refused, never rounded.
+    """
+    return _scaled(
+        value,
+        field,
+        1000,
+        "invalid_seconds",
+        "fractional_milliseconds",
+        "is not a whole number of milliseconds",
+    )
+
+
+def parse_decimal_milli(value: str | int | None, field: str) -> int:
+    """Parse a decimal quantity exactly into integer thousandths.
+
+    Seeing (arcseconds) and airmass are stored as milli-units so range
+    checks and reporting never involve binary floats.
+    """
+    return _scaled(
+        value,
+        field,
+        1000,
+        "invalid_decimal",
+        "fractional_milli",
+        "is not a whole number of thousandths",
+    )
+
+
+def format_milli(value: int) -> str:
+    """Format integer thousandths as trimmed decimal text (1250 -> '1.25')."""
+    sign = "-" if value < 0 else ""
+    whole, remainder = divmod(abs(value), 1000)
+    if remainder == 0:
+        return f"{sign}{whole}"
+    return f"{sign}{whole}.{remainder:03d}".rstrip("0")
+
+
+def require_sha256(value: str | None, field: str = "checksum_sha256") -> str:
+    """A SHA-256 checksum as 64 hex characters, normalised to lowercase."""
+    text = require_text(value, field, max_length=64)
+    if not _SHA256_RE.match(text):
         raise ValidationError(
-            f"{field} must be given as decimal hours text, not {type(value).__name__}",
-            code="invalid_hours",
+            f"{field} must be 64 hexadecimal characters: {text!r}", code="invalid_checksum"
         )
-    if isinstance(value, int):
-        return value * 60
-    text = require_text(value, field, max_length=32)
-    try:
-        hours = Decimal(text)
-    except InvalidOperation:
-        raise ValidationError(
-            f"{field} is not a valid number of hours: {text!r}", code="invalid_hours"
-        ) from None
-    if not hours.is_finite():
-        raise ValidationError(f"{field} must be finite: {text!r}", code="invalid_hours")
-    minutes = hours * 60
-    if minutes != minutes.to_integral_value():
-        raise ValidationError(
-            f"{field} is not a whole number of minutes: {text!r}",
-            code="fractional_minutes",
-        )
-    return int(minutes)
+    return text.lower()
+
+
+def is_sha256(value: object) -> bool:
+    """True when a stored value is already a normalised SHA-256 checksum."""
+    return isinstance(value, str) and bool(_SHA256_RE.match(value)) and value == value.lower()
 
 
 def estimated_cost_cents(minutes: int, hourly_rate_cents: int) -> int:
