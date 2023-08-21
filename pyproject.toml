@@ -69,4 +69,5 @@ branch = true
 
 [tool.coverage.report]
 fail_under = 98.2
+precision = 2
 show_missing = true
