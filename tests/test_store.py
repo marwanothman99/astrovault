@@ -124,7 +124,7 @@ def test_migration_3_backfills_minutes_and_rates(tmp_path, monkeypatch) -> None:
             "allocated_hours, created_at, updated_at) VALUES "
             "('p1', 'tel-1', 10.5, 't', 't')"
         )
-    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:3])
     monkeypatch.setattr(store_module, "LATEST_VERSION", 3)
     with Store(path) as store:
         assert store.schema_version() == 3
@@ -145,3 +145,44 @@ def test_migration_3_backfills_minutes_and_rates(tmp_path, monkeypatch) -> None:
                 )
                 is not None
             )
+
+
+def test_migration_4_upgrades_v03_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A v0.3.0 database (schema 3, with data) upgrades to schema 4 intact."""
+    import astrovault.store as store_module
+    from astrovault.schema import MIGRATIONS
+
+    path = tmp_path / "v03.db"
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:3])
+    monkeypatch.setattr(store_module, "LATEST_VERSION", 3)
+    with Store(path) as store:
+        store.conn.execute(
+            "INSERT INTO sites(code, name, latitude_deg, longitude_deg, elevation_m, "
+            "created_at, updated_at) VALUES ('s1', 'S', 0, 0, 0, 't', 't')"
+        )
+        store.conn.execute(
+            "INSERT INTO instruments(code, name, kind, created_at, updated_at) "
+            "VALUES ('cam-1', 'Camera', 'imager', 't', 't')"
+        )
+        assert store.schema_version() == 3
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
+    monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
+    with Store(path) as store:
+        assert store.schema_version() == 4 == LATEST_VERSION
+        site = store.query_one("SELECT code FROM sites WHERE code = 's1'")
+        assert site is not None  # pre-existing data survives the upgrade
+        for table in (
+            "calibration_plans",
+            "calibration_frames",
+            "exposures",
+            "data_products",
+            "archive_locations",
+        ):
+            assert (
+                store.query_one(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+                    (table,),
+                )
+                is not None
+            ), table
+        assert store.conn.execute("PRAGMA foreign_key_check").fetchall() == []
