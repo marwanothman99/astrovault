@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from astrovault.errors import ConflictError, StateError, ValidationError
+from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.schema import CODE_TABLES
 from astrovault.store import Row, Store
 from astrovault.validation import (
@@ -32,6 +32,20 @@ MAX_PAGE_SIZE = 500
 
 def now_text() -> str:
     return format_datetime(utc_now())
+
+
+# Tables keyed by an integer id rather than a stable code.
+_ID_TABLES = frozenset({"calibration_frames", "exposures"})
+
+
+def fetch_by_id(store: Store, table: str, row_id: int, label: str) -> Row:
+    """Fetch one id-keyed row from an allowlisted table or raise NotFound."""
+    if table not in _ID_TABLES:
+        raise ValidationError(f"cannot fetch from {table!r}", code="unknown_table")
+    row = store.query_one(f"SELECT * FROM {table} WHERE id = ?", (row_id,))  # noqa: S608
+    if row is None:
+        raise NotFoundError(f"{label} not found: {row_id}", code=f"{label}_not_found")
+    return row
 
 
 def ensure_absent(store: Store, table: str, code: str, label: str) -> None:
