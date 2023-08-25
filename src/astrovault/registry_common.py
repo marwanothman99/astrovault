@@ -102,35 +102,37 @@ def list_rows(
     limit: int,
     offset: int,
     equality: tuple[str, object] | None = None,
+    filters: tuple[tuple[str, object], ...] = (),
 ) -> tuple[list[Row], int]:
     """Return one page plus the total matching count for an allowlisted table.
 
-    ``equality`` is a typed ``(column, value)`` filter: the column must be on
-    the static allowlist and the value is always bound, never interpolated.
-    A ``None`` value means "no filter", matching the nullable status/search
-    parameters. No caller can inject a raw SQL fragment.
+    ``equality``/``filters`` are typed ``(column, value)`` pairs: columns
+    must be on the static allowlist and values are always bound, never
+    interpolated. A ``None`` value means "no filter", matching the nullable
+    status/search parameters. No caller can inject a raw SQL fragment.
     """
     if table not in CODE_TABLES:
         raise ValidationError(f"cannot list {table!r}", code="unknown_table")
     for column in search_columns:
         if column not in _SEARCH_COLUMNS:
             raise ValidationError(f"cannot search {column!r}", code="unknown_column")
-    equality_column, equality_value = equality if equality is not None else (None, None)
-    if equality_column is not None and equality_column not in _EQUALITY_COLUMNS:
-        raise ValidationError(f"cannot filter by {equality_column!r}", code="unknown_column")
+    pairs = ((equality,) if equality is not None else ()) + filters
+    for column, _value in pairs:
+        if column not in _EQUALITY_COLUMNS:
+            raise ValidationError(f"cannot filter by {column!r}", code="unknown_column")
     limit, offset = page_bounds(limit, offset)
     pattern = f"%{escape_like(search)}%" if search else None
     search_sql = " OR ".join(f"{column} LIKE :pattern ESCAPE '\\'" for column in search_columns)
-    equality_sql = (
-        f"AND (:equality IS NULL OR {equality_column} = :equality)"
-        if equality_column is not None
-        else ""
+    equality_sql = " ".join(
+        f"AND (:eq{index} IS NULL OR {column} = :eq{index})"
+        for index, (column, _value) in enumerate(pairs)
     )
     where = (
         f"WHERE (:status IS NULL OR status = :status) "
         f"AND (:pattern IS NULL OR ({search_sql})) {equality_sql}"
     )
-    params: dict[str, object] = {"status": status, "pattern": pattern, "equality": equality_value}
+    params: dict[str, object] = {"status": status, "pattern": pattern}
+    params.update({f"eq{index}": value for index, (_column, value) in enumerate(pairs)})
     count = store.conn.execute(
         f"SELECT COUNT(*) AS n FROM {table} {where}",  # noqa: S608
         params,
@@ -163,6 +165,7 @@ def list_entities(
     search_columns: tuple[str, ...],
     page: Page | None = None,
     equality: tuple[str, object] | None = None,
+    filters: tuple[tuple[str, object], ...] = (),
 ) -> tuple[list[Row], int]:
     """Validate the status filter, then list: the shared list-endpoint shape."""
     page = page or Page()
@@ -178,6 +181,7 @@ def list_entities(
         limit=page.limit,
         offset=page.offset,
         equality=equality,
+        filters=filters,
     )
 
 
