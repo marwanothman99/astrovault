@@ -107,3 +107,25 @@ def test_health_degraded_on_schema_version_drift(store: Store) -> None:
     assert report["status"] == "degraded"
     checks = report["checks"]
     assert isinstance(checks, dict) and checks["schema_current"] is False
+
+
+def test_metrics_and_health_cover_data_entities(store: Store) -> None:
+    from tests.test_archive_reports import seed_archive
+
+    seed_archive(store)  # 2 archived, 1 produced, 1 withdrawn; tape-1 holds 3000 bytes
+    result = metrics(store)
+    by_status = result["by_status"]
+    assert isinstance(by_status, dict)
+    assert by_status["product"] == {"archived": 2, "produced": 1, "withdrawn": 1}
+    assert by_status["exposure"] == {"captured": 1}
+    assert by_status["archive_location"] == {"active": 1}
+    assert by_status["calibration_plan"] == {}
+    assert result["archive_used_bytes"] == 3000
+    assert result["archive_capacity_bytes"] == 10_000_000
+    report = health(store)
+    counts = report["counts"]
+    assert isinstance(counts, dict)
+    assert counts["products"] == 4
+    assert counts["exposures"] == 1
+    assert counts["archive_locations"] == 1
+    assert counts["calibration_plans"] == 0

@@ -21,6 +21,11 @@ _ENTITIES = (
     ("allocation", "allocations"),
     ("target", "targets"),
     ("run", "observing_runs"),
+    ("calibration_plan", "calibration_plans"),
+    ("calibration_frame", "calibration_frames"),
+    ("exposure", "exposures"),
+    ("product", "data_products"),
+    ("archive_location", "archive_locations"),
 )
 
 
@@ -34,11 +39,16 @@ def metrics(store: Store) -> dict[str, object]:
         by_status[str(row["entity"])][str(row["status"])] = int(row["n"])
     totals = store.query_one(
         "SELECT (SELECT COUNT(*) FROM reviews) AS reviews, "
-        "(SELECT COUNT(*) FROM audit_log) AS audit_entries"
+        "(SELECT COUNT(*) FROM audit_log) AS audit_entries, "
+        "(SELECT COALESCE(SUM(used_bytes), 0) FROM archive_locations) AS archive_used_bytes, "
+        "(SELECT COALESCE(SUM(capacity_bytes), 0) FROM archive_locations) "
+        "AS archive_capacity_bytes"
     )
     return {
         "by_status": by_status,
         "totals": {label: sum(counts.values()) for label, counts in by_status.items()},
         "reviews": int(totals["reviews"]) if totals else 0,
         "audit_entries": int(totals["audit_entries"]) if totals else 0,
+        "archive_used_bytes": int(totals["archive_used_bytes"]) if totals else 0,
+        "archive_capacity_bytes": int(totals["archive_capacity_bytes"]) if totals else 0,
     }
