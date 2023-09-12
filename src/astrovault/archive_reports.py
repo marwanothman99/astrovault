@@ -15,10 +15,10 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import PRODUCT_STATUSES, PRODUCT_TYPES
 from astrovault.errors import ValidationError
-from astrovault.registry_common import page_bounds
 from astrovault.store import Row, Store
 
 
@@ -36,16 +36,11 @@ def archive_search(
     offset: int = 0,
 ) -> tuple[list[Row], int]:
     """Paged product search; the date range bounds product creation date."""
-    if target_code is not None:
-        target_code = v.require_code(target_code, "target_code")
-    if run_code is not None:
-        run_code = v.require_code(run_code, "run_code")
-    if location_code is not None:
-        location_code = v.require_code(location_code, "location_code")
-    if product_type is not None:
-        product_type = v.require_choice(product_type, PRODUCT_TYPES, "product_type")
-    if status is not None:
-        status = v.require_choice(status, PRODUCT_STATUSES, "status")
+    target_code = v.optional_code(target_code, "target_code")
+    run_code = v.optional_code(run_code, "run_code")
+    location_code = v.optional_code(location_code, "location_code")
+    product_type = v.optional_choice(product_type, PRODUCT_TYPES, "product_type")
+    status = v.optional_choice(status, PRODUCT_STATUSES, "status")
     start = v.parse_date(from_date, "from_date") if from_date else None
     end = v.parse_date(to_date, "to_date") if to_date else None
     if start is not None and end is not None and end < start:
@@ -53,39 +48,32 @@ def archive_search(
             f"to_date {end.isoformat()} is before from_date {start.isoformat()}",
             code="invalid_date_range",
         )
-    limit, offset = page_bounds(limit, offset)
-    where = (
-        "WHERE (:target IS NULL OR e.target_code = :target) "
-        "AND (:run IS NULL OR p.run_code = :run) "
-        "AND (:type IS NULL OR p.product_type = :type) "
-        "AND (:status IS NULL OR p.status = :status) "
-        "AND (:location IS NULL OR p.archive_location_code = :location) "
-        "AND (:from_ts IS NULL OR p.created_at >= :from_ts) "
-        "AND (:to_ts IS NULL OR p.created_at < :to_ts)"
+    return rc.paged_rows(
+        store,
+        select="p.*, e.target_code AS target_code",
+        from_sql="FROM data_products p LEFT JOIN exposures e ON e.id = p.exposure_id",
+        where=(
+            "WHERE (:target IS NULL OR e.target_code = :target) "
+            "AND (:run IS NULL OR p.run_code = :run) "
+            "AND (:type IS NULL OR p.product_type = :type) "
+            "AND (:status IS NULL OR p.status = :status) "
+            "AND (:location IS NULL OR p.archive_location_code = :location) "
+            "AND (:from_ts IS NULL OR p.created_at >= :from_ts) "
+            "AND (:to_ts IS NULL OR p.created_at < :to_ts)"
+        ),
+        params={
+            "target": target_code,
+            "run": run_code,
+            "type": product_type,
+            "status": status,
+            "location": location_code,
+            "from_ts": f"{start.isoformat()}T00:00:00Z" if start else None,
+            "to_ts": f"{(end + timedelta(days=1)).isoformat()}T00:00:00Z" if end else None,
+        },
+        order_by="p.created_at, p.code",
+        limit=limit,
+        offset=offset,
     )
-    params: dict[str, object] = {
-        "target": target_code,
-        "run": run_code,
-        "type": product_type,
-        "status": status,
-        "location": location_code,
-        "from_ts": f"{start.isoformat()}T00:00:00Z" if start else None,
-        "to_ts": f"{(end + timedelta(days=1)).isoformat()}T00:00:00Z" if end else None,
-    }
-    join = "FROM data_products p LEFT JOIN exposures e ON e.id = p.exposure_id"
-    count = store.conn.execute(
-        f"SELECT COUNT(*) AS n {join} {where}",
-        params,
-    ).fetchone()
-    rows = [
-        dict(row)
-        for row in store.conn.execute(
-            f"SELECT p.*, e.target_code AS target_code {join} {where} "
-            "ORDER BY p.created_at, p.code LIMIT :limit OFFSET :offset",
-            {**params, "limit": limit, "offset": offset},
-        ).fetchall()
-    ]
-    return rows, int(count["n"])
 
 
 def embargo_report(store: Store, *, on_date: str) -> dict[str, object]:

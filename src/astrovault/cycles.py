@@ -10,18 +10,11 @@ are accepted as decimal text and stored as exact integer minutes.
 
 from __future__ import annotations
 
+from astrovault import registry_common as rc
+from astrovault import validation as v
 from astrovault.declarations import CYCLE_STATUSES, CYCLE_TRANSITIONS
 from astrovault.errors import ValidationError
-from astrovault.registry_common import Page, ensure_absent, list_entities, now_text, set_status
 from astrovault.store import Row, Store
-from astrovault.validation import (
-    parse_date,
-    parse_hours_to_minutes,
-    require_actor,
-    require_code,
-    require_int,
-    require_text,
-)
 
 MAX_MIN_REVIEWS = 20
 MAX_CYCLE_MINUTES = 100_000 * 60
@@ -38,47 +31,44 @@ def create_cycle(
     min_reviews: int = 2,
     max_requested_hours: str | int,
 ) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
-    starts = parse_date(starts_on, "starts_on")
-    ends = parse_date(ends_on, "ends_on")
+    actor = v.require_actor(actor)
+    code = v.require_code(code)
+    starts = v.parse_date(starts_on, "starts_on")
+    ends = v.parse_date(ends_on, "ends_on")
     if ends < starts:
         raise ValidationError(
             f"ends_on {ends.isoformat()} is before starts_on {starts.isoformat()}",
             code="invalid_date_range",
         )
-    values = (
-        code,
-        require_text(name, "name"),
-        starts.isoformat(),
-        ends.isoformat(),
-        require_int(min_reviews, "min_reviews", minimum=1, maximum=MAX_MIN_REVIEWS),
-        require_int(
-            parse_hours_to_minutes(max_requested_hours, "max_requested_hours"),
+    values: dict[str, object] = {
+        "code": code,
+        "name": v.require_text(name, "name"),
+        "starts_on": starts.isoformat(),
+        "ends_on": ends.isoformat(),
+        "status": "draft",
+        "min_reviews": v.require_int(
+            min_reviews, "min_reviews", minimum=1, maximum=MAX_MIN_REVIEWS
+        ),
+        "max_requested_minutes": v.require_int(
+            v.parse_hours_to_minutes(max_requested_hours, "max_requested_hours"),
             "max_requested_minutes",
             minimum=1,
             maximum=MAX_CYCLE_MINUTES,
         ),
-    )
+    }
     with store.transaction():
-        ensure_absent(store, "observing_cycles", code, "cycle")
-        stamp = now_text()
-        store.conn.execute(
-            "INSERT INTO observing_cycles(code, name, starts_on, ends_on, status, "
-            "min_reviews, max_requested_minutes, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?)",
-            (*values, stamp, stamp),
-        )
-        store.audit(actor, "cycle.create", "cycle", code, {"name": values[1]})
+        rc.ensure_absent(store, "observing_cycles", code, "cycle")
+        rc.insert_row(store, "observing_cycles", values)
+        store.audit(actor, "cycle.create", "cycle", code, {"name": values["name"]})
         return store.fetch("observing_cycles", code, "cycle")
 
 
 def get_cycle(store: Store, code: str) -> Row:
-    return store.fetch("observing_cycles", require_code(code), "cycle")
+    return store.fetch("observing_cycles", v.require_code(code), "cycle")
 
 
-def list_cycles(store: Store, page: Page | None = None) -> tuple[list[Row], int]:
-    return list_entities(
+def list_cycles(store: Store, page: rc.Page | None = None) -> tuple[list[Row], int]:
+    return rc.list_entities(
         store,
         "observing_cycles",
         statuses=CYCLE_STATUSES,
@@ -88,7 +78,7 @@ def list_cycles(store: Store, page: Page | None = None) -> tuple[list[Row], int]
 
 
 def set_cycle_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    return set_status(
+    return rc.set_status(
         store,
         actor=actor,
         table="observing_cycles",

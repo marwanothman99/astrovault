@@ -7,21 +7,11 @@ Allocations and observing runs price their minutes against this rate.
 
 from __future__ import annotations
 
+from astrovault import registry_common as rc
+from astrovault import validation as v
 from astrovault.declarations import MOUNT_TYPES, TELESCOPE_STATUSES, TELESCOPE_TRANSITIONS
 from astrovault.errors import ConflictError
-from astrovault.registry_common import Page, ensure_absent, list_entities, now_text, set_status
 from astrovault.store import Row, Store
-from astrovault.validation import (
-    optional_text,
-    parse_date,
-    parse_money_cents,
-    require_actor,
-    require_choice,
-    require_code,
-    require_float,
-    require_int,
-    require_text,
-)
 
 MAX_HOURLY_RATE_CENTS = 10_000_000  # $100,000 per hour
 
@@ -40,62 +30,56 @@ def create_telescope(
     hourly_rate: str | None = None,
     notes: str = "",
 ) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
-    site_code = require_code(site_code, "site_code")
+    actor = v.require_actor(actor)
+    code = v.require_code(code)
+    site_code = v.require_code(site_code, "site_code")
     commissioned = (
-        parse_date(commissioned_on, "commissioned_on").isoformat() if commissioned_on else None
+        v.parse_date(commissioned_on, "commissioned_on").isoformat() if commissioned_on else None
     )
-    values = (
-        code,
-        site_code,
-        require_text(name, "name"),
-        require_float(aperture_m, "aperture_m", minimum=0.01, maximum=100.0),
-        require_float(focal_ratio, "focal_ratio", minimum=0.5, maximum=100.0),
-        require_choice(mount_type, MOUNT_TYPES, "mount_type"),
-        commissioned,
-        require_int(
-            parse_money_cents(hourly_rate, "hourly_rate") if hourly_rate is not None else 0,
+    values: dict[str, object] = {
+        "code": code,
+        "site_code": site_code,
+        "name": v.require_text(name, "name"),
+        "aperture_m": v.require_float(aperture_m, "aperture_m", minimum=0.01, maximum=100.0),
+        "focal_ratio": v.require_float(focal_ratio, "focal_ratio", minimum=0.5, maximum=100.0),
+        "mount_type": v.require_choice(mount_type, MOUNT_TYPES, "mount_type"),
+        "status": "operational",
+        "commissioned_on": commissioned,
+        "hourly_rate_cents": v.require_int(
+            v.parse_money_cents(hourly_rate, "hourly_rate") if hourly_rate is not None else 0,
             "hourly_rate_cents",
             minimum=0,
             maximum=MAX_HOURLY_RATE_CENTS,
         ),
-        optional_text(notes, "notes"),
-    )
+        "notes": v.optional_text(notes, "notes"),
+    }
     with store.transaction():
-        ensure_absent(store, "telescopes", code, "telescope")
+        rc.ensure_absent(store, "telescopes", code, "telescope")
         site = store.fetch("sites", site_code, "site")
         if site["status"] == "decommissioned":
             raise ConflictError(
                 f"site {site_code} is decommissioned and cannot host new telescopes",
                 code="site_decommissioned",
             )
-        stamp = now_text()
-        store.conn.execute(
-            "INSERT INTO telescopes(code, site_code, name, aperture_m, focal_ratio, "
-            "mount_type, status, commissioned_on, hourly_rate_cents, notes, "
-            "created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, 'operational', ?, ?, ?, ?, ?)",
-            (*values, stamp, stamp),
-        )
+        rc.insert_row(store, "telescopes", values)
         store.audit(
             actor,
             "telescope.create",
             "telescope",
             code,
-            {"site": site_code, "hourly_rate_cents": values[7]},
+            {"site": site_code, "hourly_rate_cents": values["hourly_rate_cents"]},
         )
         return store.fetch("telescopes", code, "telescope")
 
 
 def get_telescope(store: Store, code: str) -> Row:
-    return store.fetch("telescopes", require_code(code), "telescope")
+    return store.fetch("telescopes", v.require_code(code), "telescope")
 
 
 def list_telescopes(
-    store: Store, *, site_code: str | None = None, page: Page | None = None
+    store: Store, *, site_code: str | None = None, page: rc.Page | None = None
 ) -> tuple[list[Row], int]:
-    return list_entities(
+    return rc.list_entities(
         store,
         "telescopes",
         statuses=TELESCOPE_STATUSES,
@@ -109,8 +93,7 @@ def _guard_telescope_decommission(store: Store, telescope: Row, status: str) -> 
     if status != "decommissioned":
         return
     mounted = store.query_one(
-        "SELECT COUNT(*) AS n FROM instruments WHERE telescope_code = ?",
-        (telescope["code"],),
+        "SELECT COUNT(*) AS n FROM instruments WHERE telescope_code = ?", (telescope["code"],)
     )
     if mounted and int(mounted["n"]) > 0:
         raise ConflictError(
@@ -120,7 +103,7 @@ def _guard_telescope_decommission(store: Store, telescope: Row, status: str) -> 
 
 
 def set_telescope_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    return set_status(
+    return rc.set_status(
         store,
         actor=actor,
         table="telescopes",

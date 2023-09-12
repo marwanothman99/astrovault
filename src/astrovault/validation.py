@@ -67,6 +67,21 @@ def require_email(value: str | None, field: str = "email") -> str:
     return text
 
 
+def optional_code(value: str | None, field: str) -> str | None:
+    """Validate an optional code filter/reference; None stays None."""
+    return require_code(value, field) if value else None
+
+
+def optional_choice(value: str | None, choices: tuple[str, ...], field: str) -> str | None:
+    """Validate an optional vocabulary filter; None stays None."""
+    return require_choice(value, choices, field) if value is not None else None
+
+
+def optional_date(value: str | None, field: str) -> str | None:
+    """Validate an optional ISO date, returned as ISO text; None stays None."""
+    return parse_date(value, field).isoformat() if value else None
+
+
 def require_choice(value: str | None, choices: tuple[str, ...], field: str) -> str:
     text = require_text(value, field, max_length=64)
     if text not in choices:

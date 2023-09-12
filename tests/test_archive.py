@@ -146,3 +146,18 @@ def test_location_retire_guard_and_derived_from_withdrawn(store: Store) -> None:
             derived_from_code="raw-1",
         )
     assert caught.value.code == "parent_product_withdrawn"
+
+
+def test_location_manual_full_and_accounting_mismatch(store: Store) -> None:
+    seed_run_with_target(store)
+    location(store, capacity_bytes=1000)
+    full = set_archive_location_status(store, actor=ACTOR, code="tape-1", status="full")
+    assert full["status"] == "full"  # operator may reserve a location
+    set_archive_location_status(store, actor=ACTOR, code="tape-1", status="active")
+    validated(store, "raw-1", 600)
+    archive_product(store, actor=ACTOR, code="raw-1", location_code="tape-1")
+    with store.transaction():  # corrupt accounting below the product size
+        store.conn.execute("UPDATE archive_locations SET used_bytes = 10 WHERE code = 'tape-1'")
+    with pytest.raises(ConflictError) as caught:
+        withdraw_product(store, actor=ACTOR, code="raw-1")
+    assert caught.value.code == "archive_accounting_mismatch"

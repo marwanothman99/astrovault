@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.coordinates import (
     format_dec_sexagesimal,
@@ -20,7 +21,6 @@ from astrovault.coordinates import (
 )
 from astrovault.declarations import TARGET_OBJECT_TYPES, TARGET_STATUSES, TARGET_TRANSITIONS
 from astrovault.errors import ConflictError, ValidationError
-from astrovault.registry_common import Page, ensure_absent, list_entities, now_text, set_status
 from astrovault.store import Row, Store
 
 
@@ -71,10 +71,10 @@ def create_target(
 ) -> Row:
     actor = v.require_actor(actor)
     code = v.require_code(code)
-    values = (
-        code,
-        v.require_text(name, "name"),
-        _coordinate(
+    values: dict[str, object] = {
+        "code": code,
+        "name": v.require_text(name, "name"),
+        "ra_deg": _coordinate(
             ra_deg,
             ra_sexagesimal,
             field="ra",
@@ -83,7 +83,7 @@ def create_target(
             maximum=360.0,
             maximum_exclusive=True,
         ),
-        _coordinate(
+        "dec_deg": _coordinate(
             dec_deg,
             dec_sexagesimal,
             field="dec",
@@ -91,25 +91,20 @@ def create_target(
             minimum=-90.0,
             maximum=90.0,
         ),
-        (
+        "magnitude": (
             v.require_float(magnitude, "magnitude", minimum=-30.0, maximum=40.0)
             if magnitude is not None
             else None
         ),
-        v.require_choice(object_type, TARGET_OBJECT_TYPES, "object_type"),
-        v.optional_text(catalogue, "catalogue", max_length=200),
-        v.optional_text(notes, "notes"),
-    )
+        "object_type": v.require_choice(object_type, TARGET_OBJECT_TYPES, "object_type"),
+        "catalogue": v.optional_text(catalogue, "catalogue", max_length=200),
+        "status": "active",
+        "notes": v.optional_text(notes, "notes"),
+    }
     with store.transaction():
-        ensure_absent(store, "targets", code, "target")
-        stamp = now_text()
-        store.conn.execute(
-            "INSERT INTO targets(code, name, ra_deg, dec_deg, magnitude, object_type, "
-            "catalogue, status, notes, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
-            (*values, stamp, stamp),
-        )
-        store.audit(actor, "target.create", "target", code, {"object_type": values[5]})
+        rc.ensure_absent(store, "targets", code, "target")
+        rc.insert_row(store, "targets", values)
+        store.audit(actor, "target.create", "target", code, {"object_type": values["object_type"]})
         return _enrich(store.fetch("targets", code, "target"))
 
 
@@ -118,11 +113,11 @@ def get_target(store: Store, code: str) -> Row:
 
 
 def list_targets(
-    store: Store, *, object_type: str | None = None, page: Page | None = None
+    store: Store, *, object_type: str | None = None, page: rc.Page | None = None
 ) -> tuple[list[Row], int]:
     if object_type is not None:
         object_type = v.require_choice(object_type, TARGET_OBJECT_TYPES, "object_type")
-    rows, total = list_entities(
+    rows, total = rc.list_entities(
         store,
         "targets",
         statuses=TARGET_STATUSES,
@@ -151,7 +146,7 @@ def _guard_target_retire(store: Store, target: Row, status: str) -> None:
 
 
 def set_target_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    row = set_status(
+    row = rc.set_status(
         store,
         actor=actor,
         table="targets",

@@ -7,18 +7,11 @@ unmounting is its own audited step so the physical history stays honest.
 
 from __future__ import annotations
 
+from astrovault import registry_common as rc
+from astrovault import validation as v
 from astrovault.declarations import INSTRUMENT_KINDS, INSTRUMENT_STATUSES, INSTRUMENT_TRANSITIONS
 from astrovault.errors import ConflictError, StateError
-from astrovault.registry_common import Page, ensure_absent, list_entities, now_text, set_status
 from astrovault.store import Row, Store
-from astrovault.validation import (
-    optional_text,
-    require_actor,
-    require_choice,
-    require_code,
-    require_float,
-    require_text,
-)
 
 
 def create_instrument(
@@ -32,42 +25,38 @@ def create_instrument(
     pixel_scale_arcsec: float | None = None,
     notes: str = "",
 ) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
+    actor = v.require_actor(actor)
+    code = v.require_code(code)
     scale = (
-        require_float(pixel_scale_arcsec, "pixel_scale_arcsec", minimum=0.001, maximum=3600.0)
+        v.require_float(pixel_scale_arcsec, "pixel_scale_arcsec", minimum=0.001, maximum=3600.0)
         if pixel_scale_arcsec is not None
         else None
     )
-    values = (
-        code,
-        require_text(name, "name"),
-        require_choice(kind, INSTRUMENT_KINDS, "kind"),
-        optional_text(detector, "detector", max_length=200),
-        scale,
-        optional_text(notes, "notes"),
-    )
+    values: dict[str, object] = {
+        "code": code,
+        "telescope_code": None,
+        "name": v.require_text(name, "name"),
+        "kind": v.require_choice(kind, INSTRUMENT_KINDS, "kind"),
+        "detector": v.optional_text(detector, "detector", max_length=200),
+        "pixel_scale_arcsec": scale,
+        "status": "available",
+        "notes": v.optional_text(notes, "notes"),
+    }
     with store.transaction():
-        ensure_absent(store, "instruments", code, "instrument")
-        stamp = now_text()
-        store.conn.execute(
-            "INSERT INTO instruments(code, telescope_code, name, kind, detector, "
-            "pixel_scale_arcsec, status, notes, created_at, updated_at) "
-            "VALUES (?, NULL, ?, ?, ?, ?, 'available', ?, ?, ?)",
-            (*values, stamp, stamp),
-        )
-        store.audit(actor, "instrument.create", "instrument", code, {"kind": values[2]})
+        rc.ensure_absent(store, "instruments", code, "instrument")
+        rc.insert_row(store, "instruments", values)
+        store.audit(actor, "instrument.create", "instrument", code, {"kind": values["kind"]})
         return store.fetch("instruments", code, "instrument")
 
 
 def get_instrument(store: Store, code: str) -> Row:
-    return store.fetch("instruments", require_code(code), "instrument")
+    return store.fetch("instruments", v.require_code(code), "instrument")
 
 
 def list_instruments(
-    store: Store, *, telescope_code: str | None = None, page: Page | None = None
+    store: Store, *, telescope_code: str | None = None, page: rc.Page | None = None
 ) -> tuple[list[Row], int]:
-    return list_entities(
+    return rc.list_entities(
         store,
         "instruments",
         statuses=INSTRUMENT_STATUSES,
@@ -78,9 +67,9 @@ def list_instruments(
 
 
 def mount_instrument(store: Store, *, actor: str, code: str, telescope_code: str) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
-    telescope_code = require_code(telescope_code, "telescope_code")
+    actor = v.require_actor(actor)
+    code = v.require_code(code)
+    telescope_code = v.require_code(telescope_code, "telescope_code")
     with store.transaction():
         instrument = store.fetch("instruments", code, "instrument")
         telescope = store.fetch("telescopes", telescope_code, "telescope")
@@ -102,15 +91,15 @@ def mount_instrument(store: Store, *, actor: str, code: str, telescope_code: str
         store.conn.execute(
             "UPDATE instruments SET telescope_code = ?, status = 'mounted', "
             "updated_at = ? WHERE code = ?",
-            (telescope_code, now_text(), code),
+            (telescope_code, rc.now_text(), code),
         )
         store.audit(actor, "instrument.mount", "instrument", code, {"telescope": telescope_code})
         return store.fetch("instruments", code, "instrument")
 
 
 def unmount_instrument(store: Store, *, actor: str, code: str) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
+    actor = v.require_actor(actor)
+    code = v.require_code(code)
     with store.transaction():
         instrument = store.fetch("instruments", code, "instrument")
         if instrument["status"] != "mounted":
@@ -122,7 +111,7 @@ def unmount_instrument(store: Store, *, actor: str, code: str) -> Row:
         store.conn.execute(
             "UPDATE instruments SET telescope_code = NULL, status = 'available', "
             "updated_at = ? WHERE code = ?",
-            (now_text(), code),
+            (rc.now_text(), code),
         )
         store.audit(actor, "instrument.unmount", "instrument", code, {"telescope": previous})
         return store.fetch("instruments", code, "instrument")
@@ -139,7 +128,7 @@ def _guard_instrument_not_mounted(store: Store, instrument: Row, status: str) ->
 
 def set_instrument_maintenance(store: Store, *, actor: str, code: str, in_maintenance: bool) -> Row:
     """Toggle maintenance through the declared instrument transitions."""
-    return set_status(
+    return rc.set_status(
         store,
         actor=actor,
         table="instruments",

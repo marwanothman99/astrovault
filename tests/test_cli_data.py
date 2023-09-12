@@ -7,45 +7,29 @@ from astrovault.cli import main
 from tests.conftest import run_cmd, run_json
 from tests.test_calibration_frames import checksum
 
-SETUP = [
-    'site create cerro-alto --name "Cerro Alto" --latitude -30.2 --longitude -70.7 '
-    "--elevation-m 2200",
-    "telescope create tel-1 --site cerro-alto --name Reflector --aperture-m 2.2 "
-    "--focal-ratio 8 --mount equatorial",
-    "instrument create cam-1 --name Camera --kind imager",
-    "instrument mount cam-1 --telescope tel-1",
-    "institution create astro-inst --name Institute",
-    "investigator create pi-1 --institution astro-inst --name Pat "
-    "--email pat@example.org --role principal-investigator",
-    "investigator create rev-1 --institution astro-inst --name Rue "
-    "--email rue@example.org --role observer",
-    "cycle create cycle-2027a --name 2027A --starts-on 2027-02-01 "
-    "--ends-on 2027-07-31 --min-reviews 1 --max-requested-hours 100",
-    "cycle status cycle-2027a open",
-    "proposal create prop-1 --cycle cycle-2027a --pi pi-1 --title Transits "
-    "--abstract We-observe --science-category exoplanets --requested-hours 40",
-    "proposal submit prop-1",
-    "cycle status cycle-2027a review",
-    "review add --proposal prop-1 --reviewer rev-1 --score 9 --recommendation accept",
-    "proposal decide prop-1 accepted",
-    "allocation award --proposal prop-1 --telescope tel-1 --hours 10",
-    "target create m31 --name Andromeda --object-type galaxy --ra 00:42:44.3 --dec=+41:16:09",
-    "run create run-1 --allocation 1 --telescope tel-1 --instrument cam-1 "
-    "--observer pi-1 --starts-at 2027-03-01T20:00:00Z --ends-at 2027-03-01T23:00:00Z",
-    "run add-target run-1 --target m31 --sequence 1 --planned-minutes 90",
-]
 
-
-def seed_cli(db: Path) -> None:
-    for command in SETUP:
-        assert run_cmd(db, command) == 0, command
+def coverage(db: Path, capsys: pytest.CaptureFixture[str], *extra: str) -> tuple[int, dict]:
+    """Run calibration-plan coverage for 2027-03-01; return (exit, report)."""
+    code = main(
+        [
+            "--db",
+            str(db),
+            "--json",
+            "calibration-plan",
+            "coverage",
+            "--from",
+            "2027-03-01",
+            "--to",
+            "2027-03-01",
+            *extra,
+        ]
+    )
+    return code, json.loads(capsys.readouterr().out)
 
 
 def test_calibration_cli_and_coverage_exit_codes(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    db: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db = tmp_path / "n.db"
-    seed_cli(db)
     assert (
         run_cmd(
             db,
@@ -71,67 +55,18 @@ def test_calibration_cli_and_coverage_exit_codes(
     frames = run_json(db, capsys, "calibration-frame list --plan flat-nightly")
     assert frames["total"] == 2
     # Coverage deficit: report prints, exit 1.
-    assert (
-        main(
-            [
-                "--db",
-                str(db),
-                "--json",
-                "calibration-plan",
-                "coverage",
-                "--from",
-                "2027-03-01",
-                "--to",
-                "2027-03-01",
-            ]
-        )
-        == 1
-    )
-    report = json.loads(capsys.readouterr().out)
+    code, report = coverage(db, capsys)
+    assert code == 1
     assert report["deficit_count"] == 1
     assert report["deficits"][0]["deficit"] == 2
     assert run_cmd(db, "calibration-frame accept 1") == 0
     assert run_cmd(db, "calibration-frame reject 2 --reason cloud") == 0
     assert run_cmd(db, "calibration-frame reject 2 --reason again") == 1  # terminal
     capsys.readouterr()
-    assert (
-        main(
-            [
-                "--db",
-                str(db),
-                "--json",
-                "calibration-plan",
-                "coverage",
-                "--from",
-                "2027-03-01",
-                "--to",
-                "2027-03-01",
-                "--kind",
-                "flat",
-            ]
-        )
-        == 1  # one accepted of two required
-    )
-    capsys.readouterr()
+    assert coverage(db, capsys, "--kind", "flat")[0] == 1
     assert run_cmd(db, "calibration-plan status flat-nightly retired") == 0
     capsys.readouterr()
-    assert (
-        main(
-            [
-                "--db",
-                str(db),
-                "--json",
-                "calibration-plan",
-                "coverage",
-                "--from",
-                "2027-03-01",
-                "--to",
-                "2027-03-01",
-            ]
-        )
-        == 0  # retired plans are not reported
-    )
-    capsys.readouterr()
+    assert coverage(db, capsys)[0] == 0
     # Validation failure exits 2; unknown plan exits 1.
     assert (
         run_cmd(
@@ -146,10 +81,8 @@ def test_calibration_cli_and_coverage_exit_codes(
 
 
 def test_exposure_product_archive_cli_end_to_end(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    db: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db = tmp_path / "n.db"
-    seed_cli(db)
     assert (
         run_cmd(
             db,
@@ -189,8 +122,7 @@ def test_exposure_product_archive_cli_end_to_end(
     assert run_cmd(db, "product validate raw-1") == 0
     assert (
         run_cmd(
-            db,
-            "archive location-create tape-1 --name Tape --medium tape --capacity-bytes 1500",
+            db, "archive location-create tape-1 --name Tape --medium tape --capacity-bytes 1500"
         )
         == 0
     )

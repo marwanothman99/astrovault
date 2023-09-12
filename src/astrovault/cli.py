@@ -41,8 +41,7 @@ Handler = Callable[[Store, argparse.Namespace], HandlerResult]
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="astrovault",
-        description="Operations CLI for research observatory networks.",
+        prog="astrovault", description="Operations CLI for research observatory networks."
     )
     parser.add_argument("--db", default=None, help="SQLite database path")
     parser.add_argument("--actor", default=None, help="actor recorded in the audit trail")

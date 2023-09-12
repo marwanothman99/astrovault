@@ -93,15 +93,8 @@ def page_from_args(args: argparse.Namespace) -> Page:
     return Page(status=args.status, search=args.search, limit=args.limit, offset=args.offset)
 
 
-LIMIT_OFFSET_ARGS = (
-    arg("--limit", type=int, default=100),
-    arg("--offset", type=int, default=0),
-)
-PAGE_ARGS = (
-    *LIMIT_OFFSET_ARGS,
-    arg("--search", default=None),
-    arg("--status", default=None),
-)
+LIMIT_OFFSET_ARGS = (arg("--limit", type=int, default=100), arg("--offset", type=int, default=0))
+PAGE_ARGS = (*LIMIT_OFFSET_ARGS, arg("--search", default=None), arg("--status", default=None))
 _LIMIT_OFFSET_DERIVED: dict[str, Callable[[argparse.Namespace], Any]] = {
     "limit": attrgetter("limit"),
     "offset": attrgetter("offset"),

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import sqlite3
 
+from astrovault import registry_common as rc
+from astrovault import validation as v
 from astrovault.declarations import (
     INSTITUTION_STATUSES,
     INSTITUTION_TRANSITIONS,
@@ -12,54 +14,35 @@ from astrovault.declarations import (
     INVESTIGATOR_TRANSITIONS,
 )
 from astrovault.errors import ConflictError
-from astrovault.registry_common import Page, ensure_absent, list_entities, now_text, set_status
 from astrovault.store import Row, Store
-from astrovault.validation import (
-    optional_text,
-    require_actor,
-    require_choice,
-    require_code,
-    require_email,
-    require_text,
-)
 
 
 def create_institution(
-    store: Store,
-    *,
-    actor: str,
-    code: str,
-    name: str,
-    country: str = "",
-    contact_email: str = "",
+    store: Store, *, actor: str, code: str, name: str, country: str = "", contact_email: str = ""
 ) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
-    email = require_email(contact_email, "contact_email") if contact_email else ""
-    values = (
-        code,
-        require_text(name, "name"),
-        optional_text(country, "country", max_length=100),
-        email,
-    )
+    actor = v.require_actor(actor)
+    code = v.require_code(code)
+    email = v.require_email(contact_email, "contact_email") if contact_email else ""
+    values: dict[str, object] = {
+        "code": code,
+        "name": v.require_text(name, "name"),
+        "country": v.optional_text(country, "country", max_length=100),
+        "contact_email": email,
+        "status": "active",
+    }
     with store.transaction():
-        ensure_absent(store, "institutions", code, "institution")
-        stamp = now_text()
-        store.conn.execute(
-            "INSERT INTO institutions(code, name, country, contact_email, status, "
-            "created_at, updated_at) VALUES (?, ?, ?, ?, 'active', ?, ?)",
-            (*values, stamp, stamp),
-        )
-        store.audit(actor, "institution.create", "institution", code, {"name": values[1]})
+        rc.ensure_absent(store, "institutions", code, "institution")
+        rc.insert_row(store, "institutions", values)
+        store.audit(actor, "institution.create", "institution", code, {"name": values["name"]})
         return store.fetch("institutions", code, "institution")
 
 
 def get_institution(store: Store, code: str) -> Row:
-    return store.fetch("institutions", require_code(code), "institution")
+    return store.fetch("institutions", v.require_code(code), "institution")
 
 
-def list_institutions(store: Store, page: Page | None = None) -> tuple[list[Row], int]:
-    return list_entities(
+def list_institutions(store: Store, page: rc.Page | None = None) -> tuple[list[Row], int]:
+    return rc.list_entities(
         store,
         "institutions",
         statuses=INSTITUTION_STATUSES,
@@ -69,7 +52,7 @@ def list_institutions(store: Store, page: Page | None = None) -> tuple[list[Row]
 
 
 def set_institution_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    return set_status(
+    return rc.set_status(
         store,
         actor=actor,
         table="institutions",
@@ -92,18 +75,19 @@ def create_investigator(
     email: str,
     role: str = "co-investigator",
 ) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
-    institution_code = require_code(institution_code, "institution_code")
-    values = (
-        code,
-        institution_code,
-        require_text(full_name, "full_name", max_length=200),
-        require_email(email),
-        require_choice(role, INVESTIGATOR_ROLES, "role"),
-    )
+    actor = v.require_actor(actor)
+    code = v.require_code(code)
+    institution_code = v.require_code(institution_code, "institution_code")
+    values: dict[str, object] = {
+        "code": code,
+        "institution_code": institution_code,
+        "full_name": v.require_text(full_name, "full_name", max_length=200),
+        "email": v.require_email(email),
+        "role": v.require_choice(role, INVESTIGATOR_ROLES, "role"),
+        "status": "active",
+    }
     with store.transaction():
-        ensure_absent(store, "investigators", code, "investigator")
+        rc.ensure_absent(store, "investigators", code, "investigator")
         institution = store.fetch("institutions", institution_code, "institution")
         if institution["status"] != "active":
             raise ConflictError(
@@ -111,26 +95,23 @@ def create_investigator(
                 "investigators can only join active institutions",
                 code="institution_not_active",
             )
-        duplicate = store.query_one("SELECT code FROM investigators WHERE email = ?", (values[3],))
+        duplicate = store.query_one(
+            "SELECT code FROM investigators WHERE email = ?", (values["email"],)
+        )
         if duplicate is not None:
             raise ConflictError(
-                f"email {values[3]} already belongs to investigator {duplicate['code']}",
+                f"email {values['email']} already belongs to investigator {duplicate['code']}",
                 code="email_taken",
             )
-        stamp = now_text()
         try:
-            store.conn.execute(
-                "INSERT INTO investigators(code, institution_code, full_name, email, role, "
-                "status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'active', ?, ?)",
-                (*values, stamp, stamp),
-            )
+            rc.insert_row(store, "investigators", values)
         except sqlite3.IntegrityError as exc:
             # The pre-check above cannot close the race with a concurrent
             # writer; the UNIQUE constraint is the real arbiter.
             if "email" not in str(exc):
                 raise
             raise ConflictError(
-                f"email {values[3]} already belongs to another investigator",
+                f"email {values['email']} already belongs to another investigator",
                 code="email_taken",
             ) from exc
         store.audit(
@@ -138,19 +119,19 @@ def create_investigator(
             "investigator.create",
             "investigator",
             code,
-            {"institution": institution_code, "role": values[4]},
+            {"institution": institution_code, "role": values["role"]},
         )
         return store.fetch("investigators", code, "investigator")
 
 
 def get_investigator(store: Store, code: str) -> Row:
-    return store.fetch("investigators", require_code(code), "investigator")
+    return store.fetch("investigators", v.require_code(code), "investigator")
 
 
 def list_investigators(
-    store: Store, *, institution_code: str | None = None, page: Page | None = None
+    store: Store, *, institution_code: str | None = None, page: rc.Page | None = None
 ) -> tuple[list[Row], int]:
-    return list_entities(
+    return rc.list_entities(
         store,
         "investigators",
         statuses=INVESTIGATOR_STATUSES,
@@ -161,7 +142,7 @@ def list_investigators(
 
 
 def set_investigator_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    return set_status(
+    return rc.set_status(
         store,
         actor=actor,
         table="investigators",

@@ -4,12 +4,7 @@ from astrovault.allocations import award_allocation, decline_allocation
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.instruments import create_instrument, mount_instrument, unmount_instrument
 from astrovault.people import set_investigator_status
-from astrovault.run_lifecycle import (
-    cancel_run,
-    complete_run,
-    start_run,
-    weather_lost_run,
-)
+from astrovault.run_lifecycle import cancel_run, complete_run, start_run, weather_lost_run
 from astrovault.runs import create_run, get_run, list_runs
 from astrovault.store import Store
 from astrovault.telescopes import create_telescope, set_telescope_status
@@ -21,11 +16,7 @@ NIGHT = "2027-03-01"
 
 def seed_allocation(store: Store, *, hours: str = "10", telescope: str = "tel-1") -> int:
     award = award_allocation(
-        store,
-        actor=ACTOR,
-        proposal_code="prop-1",
-        telescope_code=telescope,
-        allocated_hours=hours,
+        store, actor=ACTOR, proposal_code="prop-1", telescope_code=telescope, allocated_hours=hours
     )
     return int(award["id"])
 
@@ -140,10 +131,7 @@ def test_allocation_accounting_at_booking(store: Store) -> None:
     book(store, allocation_id, ends_at=f"{NIGHT}T21:30:00Z")  # 90 minutes
     with pytest.raises(ConflictError) as caught:  # 90 + 60 > 120
         book_second(
-            store,
-            allocation_id,
-            starts_at=f"{NIGHT}T22:00:00Z",
-            ends_at=f"{NIGHT}T23:00:00Z",
+            store, allocation_id, starts_at=f"{NIGHT}T22:00:00Z", ends_at=f"{NIGHT}T23:00:00Z"
         )
     assert caught.value.code == "allocation_time_exceeded"
     exact = book(
@@ -239,10 +227,7 @@ def test_actual_minutes_tolerance_and_accounting(store: Store) -> None:
     complete_run(store, actor=ACTOR, code="run-1", actual_minutes=60)
     # Actual time consumed 60 of 120, so another 60 fits.
     book_second(
-        store,
-        allocation_id,
-        starts_at="2027-03-02T20:00:00Z",
-        ends_at="2027-03-02T21:00:00Z",
+        store, allocation_id, starts_at="2027-03-02T20:00:00Z", ends_at="2027-03-02T21:00:00Z"
     )
 
 
@@ -252,11 +237,7 @@ def test_cancel_and_weather_accounting(store: Store) -> None:
     weather_lost_run(store, actor=ACTOR, code="run-1")
     # Weather frees allocation time but the slot stays blocked.
     with pytest.raises(ConflictError) as caught:
-        book_second(
-            store,
-            allocation_id,
-            ends_at=f"{NIGHT}T21:00:00Z",
-        )
+        book_second(store, allocation_id, ends_at=f"{NIGHT}T21:00:00Z")
     assert caught.value.code == "telescope_overlap"
     book(
         store,
@@ -286,9 +267,6 @@ def test_run_on_decommissioned_telescope_and_list_filters(store: Store) -> None:
     set_telescope_status(store, actor=ACTOR, code="tel-1", status="decommissioned")
     with pytest.raises(ConflictError) as caught:
         book_second(
-            store,
-            allocation_id,
-            starts_at="2027-03-02T20:00:00Z",
-            ends_at="2027-03-02T21:00:00Z",
+            store, allocation_id, starts_at="2027-03-02T20:00:00Z", ends_at="2027-03-02T21:00:00Z"
         )
     assert caught.value.code == "telescope_decommissioned"

@@ -103,12 +103,7 @@ def test_concurrent_archiving_cannot_overrun_capacity(tmp_path: Path) -> None:
     with Store(db) as store:
         seed_run_with_target(store)
         create_archive_location(
-            store,
-            actor=ACTOR,
-            code="tape-1",
-            name="Tape",
-            medium="tape",
-            capacity_bytes=1500,
+            store, actor=ACTOR, code="tape-1", name="Tape", medium="tape", capacity_bytes=1500
         )
         for code in ("raw-1", "raw-2"):
             product(store, code, size_bytes=1000)  # either fits, both do not

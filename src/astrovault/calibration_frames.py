@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import (
     CALIBRATION_FRAME_STATUSES,
@@ -26,7 +27,6 @@ from astrovault.declarations import (
     CALIBRATION_KINDS,
 )
 from astrovault.errors import ConflictError, ValidationError
-from astrovault.registry_common import check_transition, fetch_by_id, now_text, page_bounds
 from astrovault.store import Row, Store
 
 MAX_COVERAGE_DAYS = 3660
@@ -45,7 +45,7 @@ def record_calibration_frame(
 ) -> Row:
     actor = v.require_actor(actor)
     plan_code = v.require_code(plan_code, "plan_code")
-    run_code = v.require_code(run_code, "run_code") if run_code else None
+    run_code = v.optional_code(run_code, "run_code")
     captured = v.parse_datetime(captured_at, "captured_at")
     file_path = v.require_text(file_path, "file_path", max_length=1000)
     checksum = v.require_sha256(checksum_sha256)
@@ -88,23 +88,19 @@ def record_calibration_frame(
                 f"checksum already recorded under plan {plan_code} as frame {duplicate['id']}",
                 code="calibration_frame_exists",
             )
-        stamp = now_text()
-        cursor = store.conn.execute(
-            "INSERT INTO calibration_frames(plan_code, run_code, captured_at, file_path, "
-            "checksum_sha256, status, quality_notes, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, 'captured', ?, ?, ?)",
-            (
-                plan_code,
-                run_code,
-                v.format_datetime(captured),
-                file_path,
-                checksum,
-                quality_notes,
-                stamp,
-                stamp,
-            ),
+        frame_id = rc.insert_row(
+            store,
+            "calibration_frames",
+            {
+                "plan_code": plan_code,
+                "run_code": run_code,
+                "captured_at": v.format_datetime(captured),
+                "file_path": file_path,
+                "checksum_sha256": checksum,
+                "status": "captured",
+                "quality_notes": quality_notes,
+            },
         )
-        frame_id = int(cursor.lastrowid or 0)
         store.audit(
             actor,
             "calibration_frame.record",
@@ -112,12 +108,12 @@ def record_calibration_frame(
             str(frame_id),
             {"plan": plan_code, "run": run_code},
         )
-        return fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
+        return rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
 
 
 def get_calibration_frame(store: Store, frame_id: int) -> Row:
     frame_id = v.require_int(frame_id, "frame_id", minimum=1, maximum=10**12)
-    return fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
+    return rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
 
 
 def list_calibration_frames(
@@ -129,32 +125,24 @@ def list_calibration_frames(
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[Row], int]:
-    if plan_code is not None:
-        plan_code = v.require_code(plan_code, "plan_code")
-    if run_code is not None:
-        run_code = v.require_code(run_code, "run_code")
-    if status is not None:
-        status = v.require_choice(status, CALIBRATION_FRAME_STATUSES, "status")
-    limit, offset = page_bounds(limit, offset)
-    where = (
-        "WHERE (:plan IS NULL OR plan_code = :plan) "
-        "AND (:run IS NULL OR run_code = :run) "
-        "AND (:status IS NULL OR status = :status)"
+    return rc.paged_rows(
+        store,
+        select="*",
+        from_sql="FROM calibration_frames",
+        where=(
+            "WHERE (:plan IS NULL OR plan_code = :plan) "
+            "AND (:run IS NULL OR run_code = :run) "
+            "AND (:status IS NULL OR status = :status)"
+        ),
+        params={
+            "plan": v.optional_code(plan_code, "plan_code"),
+            "run": v.optional_code(run_code, "run_code"),
+            "status": v.optional_choice(status, CALIBRATION_FRAME_STATUSES, "status"),
+        },
+        order_by="captured_at, id",
+        limit=limit,
+        offset=offset,
     )
-    params: dict[str, object] = {"plan": plan_code, "run": run_code, "status": status}
-    count = store.conn.execute(
-        f"SELECT COUNT(*) AS n FROM calibration_frames {where}",  # noqa: S608
-        params,
-    ).fetchone()
-    rows = [
-        dict(row)
-        for row in store.conn.execute(
-            f"SELECT * FROM calibration_frames {where} "  # noqa: S608
-            "ORDER BY captured_at, id LIMIT :limit OFFSET :offset",
-            {**params, "limit": limit, "offset": offset},
-        ).fetchall()
-    ]
-    return rows, int(count["n"])
 
 
 def _decide_frame(
@@ -166,15 +154,15 @@ def _decide_frame(
         reason = v.require_text(reason, "rejection_reason")
     notes = v.optional_text(notes, "quality_notes")
     with store.transaction():
-        frame = fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
-        check_transition(
+        frame = rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
+        rc.check_transition(
             str(frame["status"]), status, CALIBRATION_FRAME_TRANSITIONS, "calibration_frame"
         )
         store.conn.execute(
             "UPDATE calibration_frames SET status = ?, rejection_reason = ?, "
             "quality_notes = CASE WHEN ? != '' THEN ? ELSE quality_notes END, "
             "updated_at = ? WHERE id = ?",
-            (status, reason, notes, notes, now_text(), frame_id),
+            (status, reason, notes, notes, rc.now_text(), frame_id),
         )
         store.audit(
             actor,
@@ -183,7 +171,7 @@ def _decide_frame(
             str(frame_id),
             {"from": frame["status"], "reason": reason},
         )
-        return fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
+        return rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
 
 
 def accept_calibration_frame(
@@ -229,10 +217,8 @@ def calibration_coverage(
             f"exceeds {MAX_COVERAGE_DAYS} days",
             code="date_range_too_wide",
         )
-    if instrument_code is not None:
-        instrument_code = v.require_code(instrument_code, "instrument_code")
-    if kind is not None:
-        kind = v.require_choice(kind, CALIBRATION_KINDS, "kind")
+    instrument_code = v.optional_code(instrument_code, "instrument_code")
+    kind = v.optional_choice(kind, CALIBRATION_KINDS, "kind")
     rows = store.query(
         "SELECT p.code AS plan_code, p.instrument_code, p.kind, p.cadence, "
         "p.required_count, COUNT(f.id) AS accepted_count "

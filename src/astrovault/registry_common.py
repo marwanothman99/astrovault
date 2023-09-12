@@ -7,7 +7,8 @@ and never issues a query per row.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
@@ -46,6 +47,50 @@ def fetch_by_id(store: Store, table: str, row_id: int, label: str) -> Row:
     if row is None:
         raise NotFoundError(f"{label} not found: {row_id}", code=f"{label}_not_found")
     return row
+
+
+_COLUMN_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+_INSERT_TABLES = (
+    CODE_TABLES
+    | _ID_TABLES
+    | {
+        "allocations",
+        "proposal_co_investigators",
+        "reviews",
+        "run_targets",
+    }
+)
+
+
+def insert_row(
+    store: Store, table: str, values: Mapping[str, object], *, stamp_updated: bool = True
+) -> int:
+    """Insert one row from a column mapping; returns the rowid.
+
+    Table must be allowlisted and column names must be plain identifiers
+    written by domain code (never user input); every value is bound.
+    ``created_at``/``updated_at`` are stamped here unless supplied, so
+    creators do not each restate the timestamp plumbing.
+    """
+    if table not in _INSERT_TABLES:
+        raise ValidationError(f"cannot insert into {table!r}", code="unknown_table")
+    row = dict(values)
+    stamp = now_text()
+    row.setdefault("created_at", stamp)
+    if stamp_updated:
+        row.setdefault("updated_at", stamp)
+    columns = list(row)
+    for column in columns:
+        if not _COLUMN_RE.match(column):
+            raise ValidationError(f"cannot insert column {column!r}", code="unknown_column")
+    placeholders = ", ".join("?" for _ in columns)
+    cursor = store.conn.execute(
+        f"INSERT INTO {table}({', '.join(columns)}) VALUES ({placeholders})",  # noqa: S608
+        tuple(row[column] for column in columns),
+    )
+    return int(cursor.lastrowid or 0)
 
 
 def ensure_absent(store: Store, table: str, code: str, label: str) -> None:
@@ -155,6 +200,37 @@ def list_rows(
         dict(row)
         for row in store.conn.execute(
             f"SELECT * FROM {table} {where} ORDER BY code LIMIT :limit OFFSET :offset",  # noqa: S608
+            {**params, "limit": limit, "offset": offset},
+        ).fetchall()
+    ]
+    return rows, int(count["n"])
+
+
+def paged_rows(
+    store: Store,
+    *,
+    select: str,
+    from_sql: str,
+    where: str,
+    params: dict[str, object],
+    order_by: str,
+    limit: int,
+    offset: int,
+) -> tuple[list[Row], int]:
+    """One page plus total for a set-based list query.
+
+    ``select``/``from_sql``/``where``/``order_by`` are static SQL fragments
+    written by domain code (never user input); every value travels in the
+    bound ``params``. This is the shared count-then-page shape behind the
+    frame, exposure, and archive-search lists.
+    """
+    limit, offset = page_bounds(limit, offset)
+    count = store.conn.execute(f"SELECT COUNT(*) AS n {from_sql} {where}", params).fetchone()
+    rows = [
+        dict(row)
+        for row in store.conn.execute(
+            f"SELECT {select} {from_sql} {where} "
+            f"ORDER BY {order_by} LIMIT :limit OFFSET :offset",
             {**params, "limit": limit, "offset": offset},
         ).fetchall()
     ]

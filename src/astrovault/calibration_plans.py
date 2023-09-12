@@ -11,6 +11,7 @@ applies. Coverage against accepted frames lives in
 
 from __future__ import annotations
 
+from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import (
     CALIBRATION_CADENCES,
@@ -19,7 +20,6 @@ from astrovault.declarations import (
     CALIBRATION_PLAN_TRANSITIONS,
 )
 from astrovault.errors import ConflictError, ValidationError
-from astrovault.registry_common import Page, ensure_absent, list_entities, now_text, set_status
 from astrovault.store import Row, Store
 
 MAX_REQUIRED_COUNT = 10_000
@@ -33,8 +33,8 @@ def enrich_plan(row: Row) -> Row:
 
 
 def _validity(valid_from: str | None, valid_until: str | None) -> tuple[str | None, str | None]:
-    start = v.parse_date(valid_from, "valid_from").isoformat() if valid_from else None
-    end = v.parse_date(valid_until, "valid_until").isoformat() if valid_until else None
+    start = v.optional_date(valid_from, "valid_from")
+    end = v.optional_date(valid_until, "valid_until")
     if start is not None and end is not None and end < start:
         raise ValidationError(
             f"valid_until {end} is before valid_from {start}", code="invalid_date_range"
@@ -69,31 +69,28 @@ def create_calibration_plan(
     start, end = _validity(valid_from, valid_until)
     notes = v.optional_text(notes, "notes")
     with store.transaction():
-        ensure_absent(store, "calibration_plans", code, "calibration_plan")
+        rc.ensure_absent(store, "calibration_plans", code, "calibration_plan")
         instrument = store.fetch("instruments", instrument_code, "instrument")
         if instrument["status"] == "retired":
             raise ConflictError(
                 f"instrument {instrument_code} is retired; it takes no new calibration plans",
                 code="instrument_retired",
             )
-        stamp = now_text()
-        store.conn.execute(
-            "INSERT INTO calibration_plans(code, instrument_code, kind, cadence, "
-            "required_count, exposure_ms, status, valid_from, valid_until, notes, "
-            "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)",
-            (
-                code,
-                instrument_code,
-                kind,
-                cadence,
-                required_count,
-                exposure_ms,
-                start,
-                end,
-                notes,
-                stamp,
-                stamp,
-            ),
+        rc.insert_row(
+            store,
+            "calibration_plans",
+            {
+                "code": code,
+                "instrument_code": instrument_code,
+                "kind": kind,
+                "cadence": cadence,
+                "required_count": required_count,
+                "exposure_ms": exposure_ms,
+                "status": "active",
+                "valid_from": start,
+                "valid_until": end,
+                "notes": notes,
+            },
         )
         store.audit(
             actor,
@@ -114,13 +111,11 @@ def list_calibration_plans(
     *,
     instrument_code: str | None = None,
     kind: str | None = None,
-    page: Page | None = None,
+    page: rc.Page | None = None,
 ) -> tuple[list[Row], int]:
-    if instrument_code is not None:
-        instrument_code = v.require_code(instrument_code, "instrument_code")
-    if kind is not None:
-        kind = v.require_choice(kind, CALIBRATION_KINDS, "kind")
-    rows, total = list_entities(
+    instrument_code = v.optional_code(instrument_code, "instrument_code")
+    kind = v.optional_choice(kind, CALIBRATION_KINDS, "kind")
+    rows, total = rc.list_entities(
         store,
         "calibration_plans",
         statuses=CALIBRATION_PLAN_STATUSES,
@@ -132,7 +127,7 @@ def list_calibration_plans(
 
 
 def set_calibration_plan_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    row = set_status(
+    row = rc.set_status(
         store,
         actor=actor,
         table="calibration_plans",

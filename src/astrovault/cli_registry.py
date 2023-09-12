@@ -6,12 +6,7 @@ from typing import Any
 
 from astrovault import cli_common as cc
 from astrovault import instruments, sites, telescopes
-from astrovault.declarations import (
-    INSTRUMENT_KINDS,
-    MOUNT_TYPES,
-    SITE_STATUSES,
-    TELESCOPE_STATUSES,
-)
+from astrovault.declarations import INSTRUMENT_KINDS, MOUNT_TYPES, SITE_STATUSES, TELESCOPE_STATUSES
 
 
 def register_registry(subparsers: Any) -> None:

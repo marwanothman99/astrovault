@@ -17,10 +17,10 @@ withdrawing live in :mod:`astrovault.archive` because they move capacity.
 
 from __future__ import annotations
 
+from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import PRODUCT_STATUSES, PRODUCT_TRANSITIONS, PRODUCT_TYPES
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
-from astrovault.registry_common import Page, ensure_absent, list_entities, now_text, set_status
 from astrovault.store import Row, Store
 
 MAX_SIZE_BYTES = 10**15
@@ -41,8 +41,7 @@ def _check_lineage(store: Store, code: str, derived_from_code: str) -> None:
         depth += 1
         if depth > MAX_LINEAGE_DEPTH:
             raise ConflictError(
-                f"lineage chain exceeds {MAX_LINEAGE_DEPTH} products",
-                code="lineage_too_deep",
+                f"lineage chain exceeds {MAX_LINEAGE_DEPTH} products", code="lineage_too_deep"
             )
         parent = store.query_one(
             "SELECT derived_from_code FROM data_products WHERE code = ?", (current,)
@@ -79,15 +78,9 @@ def create_product(
     checksum = v.require_sha256(checksum_sha256)
     if exposure_id is not None:
         exposure_id = v.require_int(exposure_id, "exposure_id", minimum=1, maximum=10**12)
-    run_code = v.require_code(run_code, "run_code") if run_code else None
-    embargo = (
-        v.parse_date(proprietary_until, "proprietary_until").isoformat()
-        if proprietary_until
-        else None
-    )
-    derived_from_code = (
-        v.require_code(derived_from_code, "derived_from_code") if derived_from_code else None
-    )
+    run_code = v.optional_code(run_code, "run_code")
+    embargo = v.optional_date(proprietary_until, "proprietary_until")
+    derived_from_code = v.optional_code(derived_from_code, "derived_from_code")
     notes = v.optional_text(notes, "notes")
     if exposure_id is None and run_code is None:
         raise ValidationError(
@@ -104,7 +97,7 @@ def create_product(
             code="raw_product_has_parent",
         )
     with store.transaction():
-        ensure_absent(store, "data_products", code, "product")
+        rc.ensure_absent(store, "data_products", code, "product")
         if exposure_id is not None:
             exposure = store.query_one("SELECT * FROM exposures WHERE id = ?", (exposure_id,))
             if exposure is None:
@@ -127,30 +120,25 @@ def create_product(
                     code="parent_product_withdrawn",
                 )
             _check_lineage(store, code, derived_from_code)
-        stamp = now_text()
-        store.conn.execute(
-            "INSERT INTO data_products(code, exposure_id, run_code, product_type, "
-            "pipeline_name, pipeline_version, file_path, size_bytes, checksum_sha256, "
-            "status, proprietary_until, derived_from_code, created_by, notes, "
-            "created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'produced', ?, ?, ?, ?, ?, ?)",
-            (
-                code,
-                exposure_id,
-                run_code,
-                product_type,
-                pipeline_name,
-                pipeline_version,
-                file_path,
-                size_bytes,
-                checksum,
-                embargo,
-                derived_from_code,
-                actor,
-                notes,
-                stamp,
-                stamp,
-            ),
+        rc.insert_row(
+            store,
+            "data_products",
+            {
+                "code": code,
+                "exposure_id": exposure_id,
+                "run_code": run_code,
+                "product_type": product_type,
+                "pipeline_name": pipeline_name,
+                "pipeline_version": pipeline_version,
+                "file_path": file_path,
+                "size_bytes": size_bytes,
+                "checksum_sha256": checksum,
+                "status": "produced",
+                "proprietary_until": embargo,
+                "derived_from_code": derived_from_code,
+                "created_by": actor,
+                "notes": notes,
+            },
         )
         store.audit(
             actor,
@@ -171,13 +159,11 @@ def list_products(
     *,
     product_type: str | None = None,
     run_code: str | None = None,
-    page: Page | None = None,
+    page: rc.Page | None = None,
 ) -> tuple[list[Row], int]:
-    if product_type is not None:
-        product_type = v.require_choice(product_type, PRODUCT_TYPES, "product_type")
-    if run_code is not None:
-        run_code = v.require_code(run_code, "run_code")
-    return list_entities(
+    product_type = v.optional_choice(product_type, PRODUCT_TYPES, "product_type")
+    run_code = v.optional_code(run_code, "run_code")
+    return rc.list_entities(
         store,
         "data_products",
         statuses=PRODUCT_STATUSES,
@@ -189,7 +175,7 @@ def list_products(
 
 def validate_product(store: Store, *, actor: str, code: str) -> Row:
     """produced -> validated: the pipeline output passed quality checks."""
-    return set_status(
+    return rc.set_status(
         store,
         actor=actor,
         table="data_products",

@@ -143,3 +143,19 @@ def test_product_validate_and_access_embargo(store: Store) -> None:
     assert public["access"] == "public" and public["public"] is True
     product(store, "open-1")
     assert product_access(store, "open-1", on_date="2027-03-01")["public"] is True
+
+
+def test_lineage_depth_bound(store: Store, monkeypatch: pytest.MonkeyPatch) -> None:
+    import astrovault.products as products_module
+
+    seed_run_with_target(store)
+    product(store, "raw-1")
+    product(store, "cal-1", product_type="calibrated", derived_from_code="raw-1")
+    product(store, "stack-1", product_type="stack", derived_from_code="cal-1")
+    monkeypatch.setattr(products_module, "MAX_LINEAGE_DEPTH", 1)
+    with pytest.raises(ConflictError) as caught:
+        product_lineage(store, "stack-1")
+    assert caught.value.code == "lineage_too_deep"
+    with pytest.raises(ConflictError) as caught:
+        product(store, "cat-1", product_type="catalogue", derived_from_code="stack-1")
+    assert caught.value.code == "lineage_too_deep"

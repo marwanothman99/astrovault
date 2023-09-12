@@ -153,21 +153,7 @@ CALIBRATION_FRAME_TRANSITIONS: dict[str, tuple[str, ...]] = {
 
 # Filter names keep their conventional astronomical capitalisation; the
 # vocabulary is closed so a typo cannot invent a bandpass.
-EXPOSURE_FILTERS = (
-    "clear",
-    "U",
-    "B",
-    "V",
-    "R",
-    "I",
-    "g",
-    "r",
-    "i",
-    "z",
-    "H-alpha",
-    "OIII",
-    "SII",
-)
+EXPOSURE_FILTERS = ("clear", "U", "B", "V", "R", "I", "g", "r", "i", "z", "H-alpha", "OIII", "SII")
 READOUT_MODES = ("slow", "fast", "windowed", "binned-2x2", "binned-3x3")
 EXPOSURE_STATUSES = ("planned", "captured", "failed")
 EXPOSURE_TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -176,15 +162,7 @@ EXPOSURE_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "failed": (),
 }
 
-PRODUCT_TYPES = (
-    "raw",
-    "reduced",
-    "calibrated",
-    "stack",
-    "spectrum",
-    "lightcurve",
-    "catalogue",
-)
+PRODUCT_TYPES = ("raw", "reduced", "calibrated", "stack", "spectrum", "lightcurve", "catalogue")
 PRODUCT_STATUSES = ("produced", "validated", "archived", "withdrawn")
 PRODUCT_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "produced": ("validated", "withdrawn"),

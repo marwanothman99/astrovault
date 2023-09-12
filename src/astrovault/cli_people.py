@@ -7,11 +7,7 @@ from typing import Any
 from astrovault import cli_common as cc
 from astrovault import people
 from astrovault.audit import list_audit
-from astrovault.declarations import (
-    INSTITUTION_STATUSES,
-    INVESTIGATOR_ROLES,
-    INVESTIGATOR_STATUSES,
-)
+from astrovault.declarations import INSTITUTION_STATUSES, INVESTIGATOR_ROLES, INVESTIGATOR_STATUSES
 
 
 def register_people(subparsers: Any) -> None:

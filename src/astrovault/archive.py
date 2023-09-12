@@ -12,6 +12,7 @@ products currently in ``archived`` status (see the reconciliation in
 
 from __future__ import annotations
 
+from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import (
     ARCHIVE_LOCATION_STATUSES,
@@ -20,14 +21,6 @@ from astrovault.declarations import (
     PRODUCT_TRANSITIONS,
 )
 from astrovault.errors import ConflictError
-from astrovault.registry_common import (
-    Page,
-    check_transition,
-    ensure_absent,
-    list_entities,
-    now_text,
-    set_status,
-)
 from astrovault.store import Row, Store
 
 MAX_CAPACITY_BYTES = 10**18
@@ -57,13 +50,19 @@ def create_archive_location(
     )
     notes = v.optional_text(notes, "notes")
     with store.transaction():
-        ensure_absent(store, "archive_locations", code, "archive_location")
-        stamp = now_text()
-        store.conn.execute(
-            "INSERT INTO archive_locations(code, name, medium, capacity_bytes, "
-            "used_bytes, status, notes, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, 0, 'active', ?, ?, ?)",
-            (code, name, medium, capacity_bytes, notes, stamp, stamp),
+        rc.ensure_absent(store, "archive_locations", code, "archive_location")
+        rc.insert_row(
+            store,
+            "archive_locations",
+            {
+                "code": code,
+                "name": name,
+                "medium": medium,
+                "capacity_bytes": capacity_bytes,
+                "used_bytes": 0,
+                "status": "active",
+                "notes": notes,
+            },
         )
         store.audit(
             actor,
@@ -82,11 +81,10 @@ def get_archive_location(store: Store, code: str) -> Row:
 
 
 def list_archive_locations(
-    store: Store, *, medium: str | None = None, page: Page | None = None
+    store: Store, *, medium: str | None = None, page: rc.Page | None = None
 ) -> tuple[list[Row], int]:
-    if medium is not None:
-        medium = v.require_choice(medium, ARCHIVE_MEDIA, "medium")
-    rows, total = list_entities(
+    medium = v.optional_choice(medium, ARCHIVE_MEDIA, "medium")
+    rows, total = rc.list_entities(
         store,
         "archive_locations",
         statuses=ARCHIVE_LOCATION_STATUSES,
@@ -114,7 +112,7 @@ def _guard_location_retire(store: Store, location: Row, status: str) -> None:
 
 
 def set_archive_location_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    row = set_status(
+    row = rc.set_status(
         store,
         actor=actor,
         table="archive_locations",
@@ -136,7 +134,7 @@ def archive_product(store: Store, *, actor: str, code: str, location_code: str) 
     location_code = v.require_code(location_code, "location_code")
     with store.transaction():
         product = store.fetch("data_products", code, "product")
-        check_transition(str(product["status"]), "archived", PRODUCT_TRANSITIONS, "product")
+        rc.check_transition(str(product["status"]), "archived", PRODUCT_TRANSITIONS, "product")
         location = store.fetch("archive_locations", location_code, "archive_location")
         if location["status"] != "active":
             raise ConflictError(
@@ -153,7 +151,7 @@ def archive_product(store: Store, *, actor: str, code: str, location_code: str) 
                 f"{used + size} of {capacity} bytes ({capacity - used} free)",
                 code="archive_capacity_exceeded",
             )
-        stamp = now_text()
+        stamp = rc.now_text()
         new_used = used + size
         store.conn.execute(
             "UPDATE data_products SET status = 'archived', archive_location_code = ?, "
@@ -183,7 +181,7 @@ def withdraw_product(store: Store, *, actor: str, code: str, reason: str = "") -
     reason = v.optional_text(reason, "reason")
     with store.transaction():
         product = store.fetch("data_products", code, "product")
-        check_transition(str(product["status"]), "withdrawn", PRODUCT_TRANSITIONS, "product")
+        rc.check_transition(str(product["status"]), "withdrawn", PRODUCT_TRANSITIONS, "product")
         freed = 0
         location_code = product["archive_location_code"]
         if product["status"] == "archived" and location_code:
@@ -200,11 +198,11 @@ def withdraw_product(store: Store, *, actor: str, code: str, reason: str = "") -
                 "UPDATE archive_locations SET used_bytes = ?, "
                 "status = CASE WHEN status = 'full' THEN 'active' ELSE status END, "
                 "updated_at = ? WHERE code = ?",
-                (used - freed, now_text(), location_code),
+                (used - freed, rc.now_text(), location_code),
             )
         store.conn.execute(
             "UPDATE data_products SET status = 'withdrawn', updated_at = ? WHERE code = ?",
-            (now_text(), code),
+            (rc.now_text(), code),
         )
         store.audit(
             actor,

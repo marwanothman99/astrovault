@@ -15,12 +15,7 @@ from astrovault.errors import (
     ValidationError,
 )
 from astrovault.people import set_investigator_status
-from astrovault.proposals import (
-    add_co_investigator,
-    decide_proposal,
-    get_proposal,
-    submit_proposal,
-)
+from astrovault.proposals import add_co_investigator, decide_proposal, get_proposal, submit_proposal
 from astrovault.reviews import add_review, list_reviews
 from astrovault.store import Store
 from astrovault.telescopes import set_telescope_status
@@ -160,11 +155,7 @@ def test_allocation_requires_accepted_and_live_telescope(store: Store) -> None:
 def test_allocation_estimated_cost_from_telescope_rate(store: Store) -> None:
     accepted_proposal(store, hourly_rate="120.00")
     award = award_allocation(
-        store,
-        actor=ACTOR,
-        proposal_code="prop-1",
-        telescope_code="tel-1",
-        allocated_hours="1.5",
+        store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="1.5"
     )
     assert award["allocated_minutes"] == 90
     assert award["hourly_rate_cents"] == 12000

@@ -2,17 +2,11 @@
 
 from __future__ import annotations
 
+from astrovault import registry_common as rc
+from astrovault import validation as v
 from astrovault.declarations import SITE_STATUSES, SITE_TRANSITIONS
 from astrovault.errors import ConflictError
-from astrovault.registry_common import Page, ensure_absent, list_entities, now_text, set_status
 from astrovault.store import Row, Store
-from astrovault.validation import (
-    optional_text,
-    require_actor,
-    require_code,
-    require_float,
-    require_text,
-)
 
 
 def create_site(
@@ -28,37 +22,34 @@ def create_site(
     timezone: str = "UTC",
     notes: str = "",
 ) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
-    values = (
-        code,
-        require_text(name, "name"),
-        optional_text(country, "country", max_length=100),
-        require_float(latitude_deg, "latitude_deg", minimum=-90.0, maximum=90.0),
-        require_float(longitude_deg, "longitude_deg", minimum=-180.0, maximum=180.0),
-        require_float(elevation_m, "elevation_m", minimum=-500.0, maximum=9000.0),
-        require_text(timezone, "timezone", max_length=64),
-        optional_text(notes, "notes"),
-    )
+    actor = v.require_actor(actor)
+    code = v.require_code(code)
+    values: dict[str, object] = {
+        "code": code,
+        "name": v.require_text(name, "name"),
+        "country": v.optional_text(country, "country", max_length=100),
+        "latitude_deg": v.require_float(latitude_deg, "latitude_deg", minimum=-90.0, maximum=90.0),
+        "longitude_deg": v.require_float(
+            longitude_deg, "longitude_deg", minimum=-180.0, maximum=180.0
+        ),
+        "elevation_m": v.require_float(elevation_m, "elevation_m", minimum=-500.0, maximum=9000.0),
+        "timezone": v.require_text(timezone, "timezone", max_length=64),
+        "status": "active",
+        "notes": v.optional_text(notes, "notes"),
+    }
     with store.transaction():
-        ensure_absent(store, "sites", code, "site")
-        stamp = now_text()
-        store.conn.execute(
-            "INSERT INTO sites(code, name, country, latitude_deg, longitude_deg, "
-            "elevation_m, timezone, status, notes, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
-            (*values, stamp, stamp),
-        )
-        store.audit(actor, "site.create", "site", code, {"name": values[1]})
+        rc.ensure_absent(store, "sites", code, "site")
+        rc.insert_row(store, "sites", values)
+        store.audit(actor, "site.create", "site", code, {"name": values["name"]})
         return store.fetch("sites", code, "site")
 
 
 def get_site(store: Store, code: str) -> Row:
-    return store.fetch("sites", require_code(code), "site")
+    return store.fetch("sites", v.require_code(code), "site")
 
 
-def list_sites(store: Store, page: Page | None = None) -> tuple[list[Row], int]:
-    return list_entities(
+def list_sites(store: Store, page: rc.Page | None = None) -> tuple[list[Row], int]:
+    return rc.list_entities(
         store,
         "sites",
         statuses=SITE_STATUSES,
@@ -83,7 +74,7 @@ def _guard_site_decommission(store: Store, site: Row, status: str) -> None:
 
 
 def set_site_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    return set_status(
+    return rc.set_status(
         store,
         actor=actor,
         table="sites",

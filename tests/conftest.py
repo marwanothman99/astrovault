@@ -35,3 +35,47 @@ def run_json(db: Path, capsys: pytest.CaptureFixture[str], command: str) -> Any:
     """Run a read command with --json and return the parsed payload."""
     assert main(["--db", str(db), "--json", *shlex.split(command)]) == 0
     return json.loads(capsys.readouterr().out)
+
+
+# One CLI seed for a working network: site/telescope/instrument, people,
+# an accepted proposal with an allocation, a target, and run-1 with the
+# target planned. Shared so CLI tests do not each restate the setup.
+NETWORK_COMMANDS = (
+    SITE_CMD,
+    "telescope create tel-1 --site cerro-alto --name Reflector --aperture-m 2.2 "
+    "--focal-ratio 8 --mount equatorial --hourly-rate 120.00",
+    "instrument create cam-1 --name Camera --kind imager",
+    "instrument mount cam-1 --telescope tel-1",
+    "institution create astro-inst --name Institute",
+    "investigator create pi-1 --institution astro-inst --name Pat "
+    "--email pat@example.org --role principal-investigator",
+    "investigator create rev-1 --institution astro-inst --name Rue "
+    "--email rue@example.org --role observer",
+    "cycle create cycle-2027a --name 2027A --starts-on 2027-02-01 "
+    "--ends-on 2027-07-31 --min-reviews 1 --max-requested-hours 100",
+    "cycle status cycle-2027a open",
+    "proposal create prop-1 --cycle cycle-2027a --pi pi-1 --title Transits "
+    "--abstract We-observe --science-category exoplanets --requested-hours 40",
+    "proposal submit prop-1",
+    "cycle status cycle-2027a review",
+    "review add --proposal prop-1 --reviewer rev-1 --score 9 --recommendation accept",
+    "proposal decide prop-1 accepted",
+    "allocation award --proposal prop-1 --telescope tel-1 --hours 10",
+    "target create m31 --name Andromeda --object-type galaxy --ra 00:42:44.3 --dec=+41:16:09",
+    "run create run-1 --allocation 1 --telescope tel-1 --instrument cam-1 "
+    "--observer pi-1 --starts-at 2027-03-01T20:00:00Z --ends-at 2027-03-01T23:00:00Z",
+    "run add-target run-1 --target m31 --sequence 1 --planned-minutes 90 --priority high",
+)
+
+
+def seed_network_cli(db: Path) -> None:
+    for command in NETWORK_COMMANDS:
+        assert run_cmd(db, command) == 0, command
+
+
+@pytest.fixture()
+def db(tmp_path: Path) -> Path:
+    """A database seeded through the CLI with the shared network setup."""
+    db = tmp_path / "n.db"
+    seed_network_cli(db)
+    return db

@@ -110,3 +110,43 @@ def test_archive_verify_detects_corruption(store: Store) -> None:
     (entry,) = report["reconciliation"]  # type: ignore[union-attr]
     assert entry["used_bytes"] == 3007 and entry["archived_bytes"] == 3000
     assert entry["reconciled"] is False
+
+
+def test_archive_verify_frame_provenance_and_missing_parent(store: Store) -> None:
+    from astrovault.calibration_frames import record_calibration_frame
+    from astrovault.calibration_plans import create_calibration_plan
+    from tests.test_calibration_frames import checksum
+
+    seed_archive(store)
+    create_calibration_plan(
+        store,
+        actor=ACTOR,
+        code="flat-nightly",
+        instrument_code="cam-1",
+        kind="flat",
+        cadence="nightly",
+        required_count=1,
+        exposure_seconds="1",
+    )
+    record_calibration_frame(
+        store,
+        actor=ACTOR,
+        plan_code="flat-nightly",
+        captured_at="2027-03-01T19:00:00Z",
+        file_path="cal/flat.fits",
+        checksum_sha256=checksum(5),
+    )
+    store.conn.execute("PRAGMA foreign_keys = OFF")  # no-op inside a transaction
+    with store.transaction():
+        store.conn.execute("UPDATE calibration_frames SET checksum_sha256 = 'nope'")
+        store.conn.execute("UPDATE data_products SET run_code = 'run-9' WHERE code = 'raw-1'")
+        store.conn.execute(
+            "UPDATE data_products SET derived_from_code = 'ghost' WHERE code = 'stack-1'"
+        )
+    store.conn.execute("PRAGMA foreign_keys = ON")
+    report = archive_verify(store)
+    kinds = {(p["kind"], p["subject"]) for p in report["problems"]}  # type: ignore[union-attr]
+    assert ("checksum_format", "frame:1") in kinds
+    assert ("provenance_mismatch", "raw-1") in kinds
+    assert ("lineage_missing_parent", "stack-1") in kinds
+    assert report["checked"]["calibration_frames"] == 1  # type: ignore[index]

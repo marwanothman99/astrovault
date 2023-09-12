@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import (
     EXPOSURE_FILTERS,
@@ -30,7 +31,6 @@ from astrovault.declarations import (
     READOUT_MODES,
 )
 from astrovault.errors import ConflictError, StateError, ValidationError
-from astrovault.registry_common import check_transition, fetch_by_id, now_text, page_bounds
 from astrovault.store import Row, Store
 
 MAX_DURATION_SECONDS = 24 * 60 * 60
@@ -102,8 +102,7 @@ def create_exposure(
         run = store.fetch("observing_runs", run_code, "run")
         if run["status"] in ("cancelled", "weather_lost"):
             raise StateError(
-                f"run {run_code} is {run['status']}; it takes no exposures",
-                code="run_not_active",
+                f"run {run_code} is {run['status']}; it takes no exposures", code="run_not_active"
             )
         store.fetch("targets", target_code, "target")
         store.fetch("instruments", instrument_code, "instrument")
@@ -144,28 +143,23 @@ def create_exposure(
                 "overlapping this window",
                 code="exposure_overlap",
             )
-        stamp = now_text()
-        cursor = store.conn.execute(
-            "INSERT INTO exposures(run_code, target_code, instrument_code, started_at, "
-            "duration_seconds, filter_name, readout_mode, status, seeing_milli_arcsec, "
-            "airmass_milli, notes, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?)",
-            (
-                run_code,
-                target_code,
-                instrument_code,
-                v.format_datetime(started),
-                duration_seconds,
-                filter_name,
-                readout_mode,
-                seeing,
-                airmass_milli,
-                notes,
-                stamp,
-                stamp,
-            ),
+        exposure_id = rc.insert_row(
+            store,
+            "exposures",
+            {
+                "run_code": run_code,
+                "target_code": target_code,
+                "instrument_code": instrument_code,
+                "started_at": v.format_datetime(started),
+                "duration_seconds": duration_seconds,
+                "filter_name": filter_name,
+                "readout_mode": readout_mode,
+                "status": "planned",
+                "seeing_milli_arcsec": seeing,
+                "airmass_milli": airmass_milli,
+                "notes": notes,
+            },
         )
-        exposure_id = int(cursor.lastrowid or 0)
         store.audit(
             actor,
             "exposure.create",
@@ -173,12 +167,12 @@ def create_exposure(
             str(exposure_id),
             {"run": run_code, "target": target_code, "filter": filter_name},
         )
-        return enrich_exposure(fetch_by_id(store, "exposures", exposure_id, "exposure"))
+        return enrich_exposure(rc.fetch_by_id(store, "exposures", exposure_id, "exposure"))
 
 
 def get_exposure(store: Store, exposure_id: int) -> Row:
     exposure_id = v.require_int(exposure_id, "exposure_id", minimum=1, maximum=10**12)
-    return enrich_exposure(fetch_by_id(store, "exposures", exposure_id, "exposure"))
+    return enrich_exposure(rc.fetch_by_id(store, "exposures", exposure_id, "exposure"))
 
 
 def list_exposures(
@@ -191,40 +185,27 @@ def list_exposures(
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[Row], int]:
-    if run_code is not None:
-        run_code = v.require_code(run_code, "run_code")
-    if target_code is not None:
-        target_code = v.require_code(target_code, "target_code")
-    if instrument_code is not None:
-        instrument_code = v.require_code(instrument_code, "instrument_code")
-    if status is not None:
-        status = v.require_choice(status, EXPOSURE_STATUSES, "status")
-    limit, offset = page_bounds(limit, offset)
-    where = (
-        "WHERE (:run IS NULL OR run_code = :run) "
-        "AND (:target IS NULL OR target_code = :target) "
-        "AND (:instrument IS NULL OR instrument_code = :instrument) "
-        "AND (:status IS NULL OR status = :status)"
+    rows, total = rc.paged_rows(
+        store,
+        select="*",
+        from_sql="FROM exposures",
+        where=(
+            "WHERE (:run IS NULL OR run_code = :run) "
+            "AND (:target IS NULL OR target_code = :target) "
+            "AND (:instrument IS NULL OR instrument_code = :instrument) "
+            "AND (:status IS NULL OR status = :status)"
+        ),
+        params={
+            "run": v.optional_code(run_code, "run_code"),
+            "target": v.optional_code(target_code, "target_code"),
+            "instrument": v.optional_code(instrument_code, "instrument_code"),
+            "status": v.optional_choice(status, EXPOSURE_STATUSES, "status"),
+        },
+        order_by="started_at, id",
+        limit=limit,
+        offset=offset,
     )
-    params: dict[str, object] = {
-        "run": run_code,
-        "target": target_code,
-        "instrument": instrument_code,
-        "status": status,
-    }
-    count = store.conn.execute(
-        f"SELECT COUNT(*) AS n FROM exposures {where}",  # noqa: S608
-        params,
-    ).fetchone()
-    rows = [
-        enrich_exposure(dict(row))
-        for row in store.conn.execute(
-            f"SELECT * FROM exposures {where} "  # noqa: S608
-            "ORDER BY started_at, id LIMIT :limit OFFSET :offset",
-            {**params, "limit": limit, "offset": offset},
-        ).fetchall()
-    ]
-    return rows, int(count["n"])
+    return [enrich_exposure(row) for row in rows], total
 
 
 def _decide_exposure(
@@ -243,8 +224,8 @@ def _decide_exposure(
     airmass_milli = _airmass(airmass)
     notes = v.optional_text(notes, "notes")
     with store.transaction():
-        exposure = fetch_by_id(store, "exposures", exposure_id, "exposure")
-        check_transition(str(exposure["status"]), status, EXPOSURE_TRANSITIONS, "exposure")
+        exposure = rc.fetch_by_id(store, "exposures", exposure_id, "exposure")
+        rc.check_transition(str(exposure["status"]), status, EXPOSURE_TRANSITIONS, "exposure")
         run = store.fetch("observing_runs", str(exposure["run_code"]), "run")
         if run["status"] not in ("in_progress", "completed"):
             raise StateError(
@@ -257,7 +238,7 @@ def _decide_exposure(
             "seeing_milli_arcsec = COALESCE(?, seeing_milli_arcsec), "
             "airmass_milli = COALESCE(?, airmass_milli), "
             "notes = CASE WHEN ? != '' THEN ? ELSE notes END, updated_at = ? WHERE id = ?",
-            (status, seeing, airmass_milli, notes, notes, now_text(), exposure_id),
+            (status, seeing, airmass_milli, notes, notes, rc.now_text(), exposure_id),
         )
         store.audit(
             actor,
@@ -266,7 +247,7 @@ def _decide_exposure(
             str(exposure_id),
             {"from": exposure["status"], "run": run["code"]},
         )
-        return enrich_exposure(fetch_by_id(store, "exposures", exposure_id, "exposure"))
+        return enrich_exposure(rc.fetch_by_id(store, "exposures", exposure_id, "exposure"))
 
 
 def capture_exposure(

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 
-from astrovault.registry_common import page_bounds
+from astrovault import registry_common as rc
+from astrovault import validation as v
 from astrovault.store import Row, Store
-from astrovault.validation import optional_text
 
 
 def list_audit(
@@ -18,10 +18,10 @@ def list_audit(
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[Row], int]:
-    limit, offset = page_bounds(limit, offset)
-    actor = optional_text(actor, "actor", max_length=200) or None
-    entity = optional_text(entity, "entity", max_length=100) or None
-    entity_id = optional_text(entity_id, "entity_id", max_length=200) or None
+    limit, offset = rc.page_bounds(limit, offset)
+    actor = v.optional_text(actor, "actor", max_length=200) or None
+    entity = v.optional_text(entity, "entity", max_length=100) or None
+    entity_id = v.optional_text(entity_id, "entity_id", max_length=200) or None
     where = (
         "WHERE (:actor IS NULL OR actor = :actor) "
         "AND (:entity IS NULL OR entity = :entity) "
