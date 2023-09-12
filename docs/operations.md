@@ -89,6 +89,44 @@ blocked. Completed runs consume their actual minutes against the
 allocation. The schedule report attributes runs to the UTC date they
 start on.
 
+## Calibration, exposures, and the archive
+
+```bash
+astrovault calibration-plan create flat-nightly --instrument cam-1 \
+  --kind flat --cadence nightly --required-count 10 --exposure-seconds 2.5
+astrovault calibration-frame record --plan flat-nightly --run run-1 \
+  --captured-at 2027-03-01T19:00:00Z --file cal/flat-1.fits \
+  --checksum <64-hex-sha256>
+astrovault calibration-frame accept 1
+astrovault calibration-plan coverage --from 2027-03-01 --to 2027-03-01
+# exit 1 while any plan is short of its required accepted frames
+astrovault exposure create --run run-1 --target m31 --instrument cam-1 \
+  --started-at 2027-03-01T20:05:00Z --duration-seconds 600 --filter V \
+  --seeing-arcsec 1.25 --airmass 1.4
+astrovault run start run-1
+astrovault exposure capture 1
+astrovault product create raw-1 --type raw --pipeline ingest \
+  --pipeline-version 1.0 --file data/raw-1.fits --size-bytes 1000000 \
+  --checksum <64-hex-sha256> --exposure 1 --proprietary-until 2027-12-31
+astrovault product validate raw-1
+astrovault archive location-create tape-1 --name "Tape Library" \
+  --medium tape --capacity-bytes 1000000000000
+astrovault archive add raw-1 --location tape-1
+astrovault archive search --target m31 --status archived
+astrovault archive embargo --on 2027-06-01
+astrovault product access raw-1 --on 2027-06-01   # exit 1 while embargoed
+astrovault archive verify                        # exit 1 on any mismatch
+```
+
+Coverage, access, and verify are partial-answer commands: they always
+print the full report and use exit 1 for "deficit / embargoed / problems
+found", so cron and monitoring can alert on the exit code and read the
+report. Withdrawing an archived product (`product withdraw`) frees its
+bytes at the location immediately; the product row keeps the last
+location as history. Run `archive verify` after any manual database
+surgery — it reconciles capacity accounting, checksum format, lineage,
+and provenance, and names every mismatch.
+
 ## Logging and metrics
 
 Pass `--log-json` or set `ASTROVAULT_LOG_JSON=1` for one JSON object per
@@ -96,4 +134,5 @@ command start/finish on stderr (command, exit code, duration in
 milliseconds). Actor identities, database paths, and record contents are
 never logged. `astrovault metrics` prints counts by status for the main
 entities plus review and audit totals, suitable for scraping into a
-dashboard; `astrovault health` remains the lightweight liveness probe.
+dashboard, including exact archive used/capacity bytes; `astrovault health`
+remains the lightweight liveness probe.

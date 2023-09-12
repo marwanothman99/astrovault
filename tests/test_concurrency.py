@@ -91,3 +91,33 @@ def test_concurrent_run_booking_same_telescope_slot(tmp_path: Path) -> None:
     with Store(db) as store:
         rows = store.query("SELECT code FROM observing_runs WHERE status != 'cancelled'")
         assert len(rows) == 1
+
+
+def test_concurrent_archiving_cannot_overrun_capacity(tmp_path: Path) -> None:
+    from astrovault.archive import archive_product, create_archive_location, get_archive_location
+    from astrovault.products import validate_product
+    from tests.test_exposures import seed_run_with_target
+    from tests.test_products import product
+
+    db = tmp_path / "race.db"
+    with Store(db) as store:
+        seed_run_with_target(store)
+        create_archive_location(
+            store, actor=ACTOR, code="tape-1", name="Tape", medium="tape", capacity_bytes=1500
+        )
+        for code in ("raw-1", "raw-2"):
+            product(store, code, size_bytes=1000)  # either fits, both do not
+            validate_product(store, actor=ACTOR, code=code)
+
+    def archiving(code: str) -> Callable[[Store], object]:
+        return lambda store: archive_product(store, actor=ACTOR, code=code, location_code="tape-1")
+
+    results = race(db, [archiving("raw-1"), archiving("raw-2")])
+    successes = [r for r in results if isinstance(r, dict)]
+    conflicts = [r for r in results if isinstance(r, ConflictError)]
+    assert len(successes) == 1
+    assert len(conflicts) == 1
+    assert conflicts[0].code == "archive_capacity_exceeded"
+    with Store(db) as store:
+        here = get_archive_location(store, "tape-1")
+        assert here["used_bytes"] == 1000 and here["free_bytes"] == 500

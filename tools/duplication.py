@@ -65,9 +65,9 @@ def repeated_blocks(lines: list[tuple[pathlib.Path, int, str]], size: int = 6) -
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roots", nargs="+", type=pathlib.Path)
-    parser.add_argument("--max-duplicate-percent", type=float, default=36.5)
-    parser.add_argument("--max-filtered-percent", type=float, default=23.5)
-    parser.add_argument("--max-repeated-blocks", type=int, default=6)
+    parser.add_argument("--max-duplicate-percent", type=float, default=36.45)
+    parser.add_argument("--max-filtered-percent", type=float, default=23.2)
+    parser.add_argument("--max-repeated-blocks", type=int, default=4)
     args = parser.parse_args(argv)
 
     lines = collect_lines(args.roots)

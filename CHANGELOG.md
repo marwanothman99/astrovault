@@ -6,6 +6,30 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
+### Added
+
+- Calibration plans and frames with accept/reject quality review and a
+  coverage report (accepted vs required per instrument/kind, exit 1 on
+  deficit); exposures strictly inside run windows against planned
+  targets; data products with provenance, lineage, and proprietary
+  embargo access; archive locations with exact byte-capacity accounting,
+  archive search, embargo reporting, and integrity verification
+  (schema migration 4), with `calibration-plan`, `calibration-frame`,
+  `exposure`, `product`, and `archive` CLI groups. Metrics and health
+  cover the new entities.
+
+### Changed
+
+- Creators insert through one `insert_row` helper with named column
+  dicts (positional values tuples and hand-written INSERTs deleted);
+  set-based lists share `paged_rows`; optional filter validation is
+  shared (`optional_code`/`optional_choice`/`optional_date`); domain
+  modules import `registry_common` as `rc` and `validation` as `v`.
+  Exact decimal parsing (money, hours, seconds, milli quantities) shares
+  one `Decimal` helper.
+
 ## [0.3.0] - 2026-12-22
 
 ### Added

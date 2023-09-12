@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "astrovault"
-version = "0.3.0"
+version = "0.4.0"
 description = "Operations CLI for research observatory networks"
 readme = "README.md"
 license = { text = "MIT" }
@@ -68,6 +68,6 @@ source = ["astrovault"]
 branch = true
 
 [tool.coverage.report]
-fail_under = 98.2
+fail_under = 98.6
 precision = 2
 show_missing = true

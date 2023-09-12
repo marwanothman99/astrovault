@@ -301,6 +301,129 @@ MIGRATIONS: tuple[Migration, ...] = (
             "CREATE INDEX run_targets_target_idx ON run_targets(target_code)",
         ),
     ),
+    (
+        4,
+        (
+            # Calibration, exposures, data products, and archive. Exact
+            # units throughout: calibration exposure time is integer
+            # milliseconds, exposure duration integer seconds, seeing and
+            # airmass integer thousandths, sizes and capacities integer
+            # bytes. File references are paths/URIs only; the bytes live
+            # outside the database and checksums pin their identity.
+            """
+            CREATE TABLE calibration_plans (
+                code TEXT PRIMARY KEY,
+                instrument_code TEXT NOT NULL REFERENCES instruments(code),
+                kind TEXT NOT NULL,
+                cadence TEXT NOT NULL,
+                required_count INTEGER NOT NULL,
+                exposure_ms INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                valid_from TEXT,
+                valid_until TEXT,
+                notes TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                CHECK (required_count > 0),
+                CHECK (exposure_ms > 0),
+                CHECK (valid_from IS NULL OR valid_until IS NULL
+                       OR valid_until >= valid_from)
+            )
+            """,
+            "CREATE INDEX calibration_plans_instrument_idx "
+            "ON calibration_plans(instrument_code, kind, status)",
+            """
+            CREATE TABLE calibration_frames (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                plan_code TEXT NOT NULL REFERENCES calibration_plans(code),
+                run_code TEXT REFERENCES observing_runs(code),
+                captured_at TEXT NOT NULL,
+                file_path TEXT NOT NULL,
+                checksum_sha256 TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'captured',
+                quality_notes TEXT NOT NULL DEFAULT '',
+                rejection_reason TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """,
+            "CREATE INDEX calibration_frames_plan_idx "
+            "ON calibration_frames(plan_code, status, captured_at)",
+            "CREATE INDEX calibration_frames_run_idx ON calibration_frames(run_code)",
+            """
+            CREATE TABLE exposures (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                run_code TEXT NOT NULL REFERENCES observing_runs(code),
+                target_code TEXT NOT NULL REFERENCES targets(code),
+                instrument_code TEXT NOT NULL REFERENCES instruments(code),
+                started_at TEXT NOT NULL,
+                duration_seconds INTEGER NOT NULL,
+                filter_name TEXT NOT NULL,
+                readout_mode TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'planned',
+                seeing_milli_arcsec INTEGER,
+                airmass_milli INTEGER,
+                notes TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                CHECK (duration_seconds > 0),
+                CHECK (seeing_milli_arcsec IS NULL OR seeing_milli_arcsec > 0),
+                CHECK (airmass_milli IS NULL
+                       OR (airmass_milli >= 1000 AND airmass_milli <= 10000))
+            )
+            """,
+            "CREATE INDEX exposures_run_idx ON exposures(run_code, started_at)",
+            "CREATE INDEX exposures_target_idx ON exposures(target_code, status)",
+            "CREATE INDEX exposures_instrument_idx " "ON exposures(instrument_code, started_at)",
+            """
+            CREATE TABLE archive_locations (
+                code TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                medium TEXT NOT NULL,
+                capacity_bytes INTEGER NOT NULL,
+                used_bytes INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'active',
+                notes TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                CHECK (capacity_bytes > 0),
+                CHECK (used_bytes >= 0 AND used_bytes <= capacity_bytes)
+            )
+            """,
+            """
+            CREATE TABLE data_products (
+                code TEXT PRIMARY KEY,
+                exposure_id INTEGER REFERENCES exposures(id),
+                run_code TEXT REFERENCES observing_runs(code),
+                product_type TEXT NOT NULL,
+                pipeline_name TEXT NOT NULL,
+                pipeline_version TEXT NOT NULL,
+                file_path TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL,
+                checksum_sha256 TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'produced',
+                proprietary_until TEXT,
+                derived_from_code TEXT REFERENCES data_products(code),
+                archive_location_code TEXT REFERENCES archive_locations(code),
+                archived_at TEXT,
+                created_by TEXT NOT NULL,
+                notes TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                CHECK (size_bytes >= 0),
+                CHECK (derived_from_code IS NULL OR derived_from_code != code),
+                CHECK (status != 'archived' OR archive_location_code IS NOT NULL)
+            )
+            """,
+            "CREATE INDEX data_products_run_idx ON data_products(run_code, status)",
+            "CREATE INDEX data_products_exposure_idx ON data_products(exposure_id)",
+            "CREATE INDEX data_products_type_idx ON data_products(product_type, status)",
+            "CREATE INDEX data_products_derived_idx ON data_products(derived_from_code)",
+            "CREATE INDEX data_products_location_idx "
+            "ON data_products(archive_location_code, status)",
+            "CREATE INDEX data_products_embargo_idx " "ON data_products(proprietary_until, status)",
+        ),
+    ),
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]
@@ -318,5 +441,8 @@ CODE_TABLES = frozenset(
         "proposals",
         "targets",
         "observing_runs",
+        "calibration_plans",
+        "data_products",
+        "archive_locations",
     }
 )

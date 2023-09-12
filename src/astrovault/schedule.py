@@ -8,18 +8,18 @@ target-plan counts by outcome.
 
 from __future__ import annotations
 
+from astrovault import validation as v
 from astrovault.runs import DURATION_SQL, enrich_run
 from astrovault.store import Row, Store
-from astrovault.validation import parse_date, require_code
 
 _DAY_WHERE = "WHERE t.site_code = ? AND substr(r.starts_at, 1, 10) = ?"
 _DAY_JOIN = "FROM observing_runs r JOIN telescopes t ON t.code = r.telescope_code "
 
 
 def night_schedule(store: Store, *, site_code: str, on_date: str) -> dict[str, object]:
-    site_code = require_code(site_code, "site_code")
+    site_code = v.require_code(site_code, "site_code")
     store.fetch("sites", site_code, "site")
-    day = parse_date(on_date, "date").isoformat()
+    day = v.parse_date(on_date, "date").isoformat()
     rows = [
         enrich_run(dict(row))
         for row in store.conn.execute(

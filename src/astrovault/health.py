@@ -25,6 +25,11 @@ _COUNT_TABLES = (
     ("allocations", "allocations"),
     ("targets", "targets"),
     ("runs", "observing_runs"),
+    ("calibration_plans", "calibration_plans"),
+    ("calibration_frames", "calibration_frames"),
+    ("exposures", "exposures"),
+    ("products", "data_products"),
+    ("archive_locations", "archive_locations"),
 )
 
 

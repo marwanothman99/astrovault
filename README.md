@@ -7,10 +7,15 @@ for time; observing cycles with proposals, co-investigators, peer review
 under segregation of duties, and telescope time allocation capped at each
 proposal's requested time; catalogue targets with sexagesimal coordinates;
 observing runs booked against allocations with telescope, instrument, and
-observer conflict detection; night schedule reports; a full audit trail;
-verified health and metrics reporting; and opt-in structured JSON logging.
-Time is exact throughout: hours enter as decimal text and are stored and
-compared as integer minutes, and telescope charging is integer cents.
+observer conflict detection; night schedule reports; calibration plans and
+frames with coverage reporting; exposures taken inside run windows; data
+products with lineage and proprietary embargoes; an archive with exact
+byte-capacity accounting, search, and integrity verification; a full audit
+trail; verified health and metrics reporting; and opt-in structured JSON
+logging. Time is exact throughout: hours enter as decimal text and are
+stored and compared as integer minutes, calibration exposure seconds as
+integer milliseconds, seeing/airmass as integer thousandths, sizes and
+capacities as integer bytes, and telescope charging is integer cents.
 
 It is a single-file-database tool: one SQLite database holds the whole
 network, every mutation is audited with a required actor, and every command
@@ -19,10 +24,10 @@ speaks both human text and JSON with a strict exit-code contract
 
 ### Roadmap (not yet built)
 
-Planned subsystems, in rough order: calibration, data products and
-archive, maintenance and safety, visitor programs, allocation credits and
-invoicing, import/export, backup/restore, and reporting. Nothing in this
-list exists yet; the sections below describe only shipped behaviour.
+Planned subsystems, in rough order: maintenance and safety, visitor
+programs, allocation credits and invoicing, import/export, backup/restore,
+and reporting. Nothing in this list exists yet; the sections below
+describe only shipped behaviour.
 
 ## Quick start
 
@@ -62,6 +67,14 @@ uv run astrovault run create run-1 --allocation 1 --telescope tel-1 \
   --starts-at 2027-03-01T20:00:00Z --ends-at 2027-03-01T23:00:00Z
 uv run astrovault run add-target run-1 --target m31 --sequence 1 --planned-minutes 90
 uv run astrovault run schedule --site cerro-alto --date 2027-03-01
+uv run astrovault calibration-plan create flat-nightly --instrument cam-1 \
+  --kind flat --cadence nightly --required-count 10 --exposure-seconds 2.5
+uv run astrovault calibration-plan coverage --from 2027-03-01 --to 2027-03-01
+uv run astrovault exposure create --run run-1 --target m31 --instrument cam-1 \
+  --started-at 2027-03-01T20:05:00Z --duration-seconds 600 --filter V
+uv run astrovault archive location-create tape-1 --name "Tape Library" \
+  --medium tape --capacity-bytes 1000000000000
+uv run astrovault archive verify
 uv run astrovault health
 uv run astrovault metrics
 uv run astrovault --json site list
@@ -127,6 +140,47 @@ never the actor, database path, or record contents.
 - **Night schedule** (`run schedule --site CODE --date YYYY-MM-DD`) lists a
   site's runs starting that UTC date with scheduled/completed minute and
   target-outcome totals.
+- **Calibration plans** declare, per instrument, a frame kind
+  (`bias`/`dark`/`flat`/`arc`/`standard-star`/`twilight-flat`), cadence,
+  required accepted-frame count, and exact exposure time (decimal seconds
+  stored as integer milliseconds), with an optional validity window.
+  **Calibration frames** record a file reference plus SHA-256 checksum
+  against a plan (optionally tied to a run, whose instrument must match);
+  the same checksum twice under one plan is refused. Frames are accepted
+  or rejected (rejection needs a reason; an accepted frame may still be
+  rejected later). `calibration-plan coverage --from D --to D` reports
+  accepted frames vs required per active plan and **exits 1 while any
+  plan is in deficit** — the full report still prints.
+- **Exposures** are integrations inside a run: the window must lie
+  strictly inside the run window (no tolerance, no clipping), the target
+  must be on the run's target plan, the instrument must be the run's
+  booked instrument, and non-failed exposures on one instrument may not
+  overlap. Filters and readout modes are declared vocabularies; duration
+  is integer seconds, seeing/airmass exact integer thousandths. Marking
+  an exposure captured/failed requires the run to be in progress or
+  completed.
+- **Data products** record provenance (exposure and/or run, which must
+  agree; the run is derived from the exposure when omitted), pipeline
+  name/version, file reference, exact byte size, SHA-256 checksum, an
+  optional `proprietary_until` embargo date, and the creating actor.
+  `derived_from` lineage refuses self-reference, raw parents, and
+  withdrawn parents, and is depth-bounded and cycle-checked.
+  `product access CODE --on DATE` reports public vs embargoed and
+  **exits 1 while embargoed**; a withdrawn product is a typed error
+  (also exit 1). Lifecycle: `produced -> validated -> archived ->
+  withdrawn`.
+- **Archive locations** (disk/tape/cloud/object-storage) track exact
+  byte capacity: archiving a validated product re-reads capacity inside
+  the transaction and refuses overflow; filling a location marks it
+  `full`, withdrawing an archived product frees its bytes. Locations
+  holding archived products cannot retire. `archive search` filters by
+  target/run/type/status/location/creation date; `archive embargo`
+  counts public vs embargoed vs withdrawn products and bytes;
+  `archive verify` reconciles checksum format, status consistency,
+  provenance agreement, lineage cycles, and per-location used bytes
+  against the archived sum, **exiting 1 on any problem**. Files are
+  references only — verify checks the database against itself, it does
+  not re-hash external bytes.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list`.
@@ -146,6 +200,11 @@ never the actor, database path, or record contents.
 | `allocation` | `award`, `list`, `decline`, `expire` |
 | `target` | `create`, `show`, `list`, `status` |
 | `run` | `create`, `show`, `list`, `start`, `complete`, `cancel`, `weather-lost`, `add-target`, `remove-target`, `list-targets`, `reorder-targets`, `mark-target`, `schedule` |
+| `calibration-plan` | `create`, `show`, `list`, `status`, `coverage` (exit 1 on deficit) |
+| `calibration-frame` | `record`, `show`, `list`, `accept`, `reject` |
+| `exposure` | `create`, `show`, `list`, `capture`, `fail` |
+| `product` | `create`, `show`, `list`, `validate`, `withdraw`, `lineage`, `access` (exit 1 while embargoed) |
+| `archive` | `location-create`, `location-show`, `location-list`, `location-status`, `add`, `search`, `embargo`, `verify` (exit 1 on problems) |
 | `audit` | `list` |
 | (top level) | `health`, `metrics` |
 

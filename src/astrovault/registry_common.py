@@ -7,10 +7,11 @@ and never issues a query per row.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from astrovault.errors import ConflictError, StateError, ValidationError
+from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.schema import CODE_TABLES
 from astrovault.store import Row, Store
 from astrovault.validation import (
@@ -32,6 +33,64 @@ MAX_PAGE_SIZE = 500
 
 def now_text() -> str:
     return format_datetime(utc_now())
+
+
+# Tables keyed by an integer id rather than a stable code.
+_ID_TABLES = frozenset({"calibration_frames", "exposures"})
+
+
+def fetch_by_id(store: Store, table: str, row_id: int, label: str) -> Row:
+    """Fetch one id-keyed row from an allowlisted table or raise NotFound."""
+    if table not in _ID_TABLES:
+        raise ValidationError(f"cannot fetch from {table!r}", code="unknown_table")
+    row = store.query_one(f"SELECT * FROM {table} WHERE id = ?", (row_id,))  # noqa: S608
+    if row is None:
+        raise NotFoundError(f"{label} not found: {row_id}", code=f"{label}_not_found")
+    return row
+
+
+_COLUMN_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+_INSERT_TABLES = (
+    CODE_TABLES
+    | _ID_TABLES
+    | {
+        "allocations",
+        "proposal_co_investigators",
+        "reviews",
+        "run_targets",
+    }
+)
+
+
+def insert_row(
+    store: Store, table: str, values: Mapping[str, object], *, stamp_updated: bool = True
+) -> int:
+    """Insert one row from a column mapping; returns the rowid.
+
+    Table must be allowlisted and column names must be plain identifiers
+    written by domain code (never user input); every value is bound.
+    ``created_at``/``updated_at`` are stamped here unless supplied, so
+    creators do not each restate the timestamp plumbing.
+    """
+    if table not in _INSERT_TABLES:
+        raise ValidationError(f"cannot insert into {table!r}", code="unknown_table")
+    row = dict(values)
+    stamp = now_text()
+    row.setdefault("created_at", stamp)
+    if stamp_updated:
+        row.setdefault("updated_at", stamp)
+    columns = list(row)
+    for column in columns:
+        if not _COLUMN_RE.match(column):
+            raise ValidationError(f"cannot insert column {column!r}", code="unknown_column")
+    placeholders = ", ".join("?" for _ in columns)
+    cursor = store.conn.execute(
+        f"INSERT INTO {table}({', '.join(columns)}) VALUES ({placeholders})",  # noqa: S608
+        tuple(row[column] for column in columns),
+    )
+    return int(cursor.lastrowid or 0)
 
 
 def ensure_absent(store: Store, table: str, code: str, label: str) -> None:
@@ -102,35 +161,37 @@ def list_rows(
     limit: int,
     offset: int,
     equality: tuple[str, object] | None = None,
+    filters: tuple[tuple[str, object], ...] = (),
 ) -> tuple[list[Row], int]:
     """Return one page plus the total matching count for an allowlisted table.
 
-    ``equality`` is a typed ``(column, value)`` filter: the column must be on
-    the static allowlist and the value is always bound, never interpolated.
-    A ``None`` value means "no filter", matching the nullable status/search
-    parameters. No caller can inject a raw SQL fragment.
+    ``equality``/``filters`` are typed ``(column, value)`` pairs: columns
+    must be on the static allowlist and values are always bound, never
+    interpolated. A ``None`` value means "no filter", matching the nullable
+    status/search parameters. No caller can inject a raw SQL fragment.
     """
     if table not in CODE_TABLES:
         raise ValidationError(f"cannot list {table!r}", code="unknown_table")
     for column in search_columns:
         if column not in _SEARCH_COLUMNS:
             raise ValidationError(f"cannot search {column!r}", code="unknown_column")
-    equality_column, equality_value = equality if equality is not None else (None, None)
-    if equality_column is not None and equality_column not in _EQUALITY_COLUMNS:
-        raise ValidationError(f"cannot filter by {equality_column!r}", code="unknown_column")
+    pairs = ((equality,) if equality is not None else ()) + filters
+    for column, _value in pairs:
+        if column not in _EQUALITY_COLUMNS:
+            raise ValidationError(f"cannot filter by {column!r}", code="unknown_column")
     limit, offset = page_bounds(limit, offset)
     pattern = f"%{escape_like(search)}%" if search else None
     search_sql = " OR ".join(f"{column} LIKE :pattern ESCAPE '\\'" for column in search_columns)
-    equality_sql = (
-        f"AND (:equality IS NULL OR {equality_column} = :equality)"
-        if equality_column is not None
-        else ""
+    equality_sql = " ".join(
+        f"AND (:eq{index} IS NULL OR {column} = :eq{index})"
+        for index, (column, _value) in enumerate(pairs)
     )
     where = (
         f"WHERE (:status IS NULL OR status = :status) "
         f"AND (:pattern IS NULL OR ({search_sql})) {equality_sql}"
     )
-    params: dict[str, object] = {"status": status, "pattern": pattern, "equality": equality_value}
+    params: dict[str, object] = {"status": status, "pattern": pattern}
+    params.update({f"eq{index}": value for index, (_column, value) in enumerate(pairs)})
     count = store.conn.execute(
         f"SELECT COUNT(*) AS n FROM {table} {where}",  # noqa: S608
         params,
@@ -139,6 +200,37 @@ def list_rows(
         dict(row)
         for row in store.conn.execute(
             f"SELECT * FROM {table} {where} ORDER BY code LIMIT :limit OFFSET :offset",  # noqa: S608
+            {**params, "limit": limit, "offset": offset},
+        ).fetchall()
+    ]
+    return rows, int(count["n"])
+
+
+def paged_rows(
+    store: Store,
+    *,
+    select: str,
+    from_sql: str,
+    where: str,
+    params: dict[str, object],
+    order_by: str,
+    limit: int,
+    offset: int,
+) -> tuple[list[Row], int]:
+    """One page plus total for a set-based list query.
+
+    ``select``/``from_sql``/``where``/``order_by`` are static SQL fragments
+    written by domain code (never user input); every value travels in the
+    bound ``params``. This is the shared count-then-page shape behind the
+    frame, exposure, and archive-search lists.
+    """
+    limit, offset = page_bounds(limit, offset)
+    count = store.conn.execute(f"SELECT COUNT(*) AS n {from_sql} {where}", params).fetchone()
+    rows = [
+        dict(row)
+        for row in store.conn.execute(
+            f"SELECT {select} {from_sql} {where} "
+            f"ORDER BY {order_by} LIMIT :limit OFFSET :offset",
             {**params, "limit": limit, "offset": offset},
         ).fetchall()
     ]
@@ -163,6 +255,7 @@ def list_entities(
     search_columns: tuple[str, ...],
     page: Page | None = None,
     equality: tuple[str, object] | None = None,
+    filters: tuple[tuple[str, object], ...] = (),
 ) -> tuple[list[Row], int]:
     """Validate the status filter, then list: the shared list-endpoint shape."""
     page = page or Page()
@@ -178,12 +271,36 @@ def list_entities(
         limit=page.limit,
         offset=page.offset,
         equality=equality,
+        filters=filters,
     )
 
 
 _SEARCH_COLUMNS = frozenset(
-    {"code", "name", "full_name", "email", "country", "detector", "title", "catalogue"}
+    {
+        "code",
+        "name",
+        "full_name",
+        "email",
+        "country",
+        "detector",
+        "title",
+        "catalogue",
+        "pipeline_name",
+        "file_path",
+    }
 )
 _EQUALITY_COLUMNS = frozenset(
-    {"site_code", "telescope_code", "institution_code", "cycle_code", "pi_code", "object_type"}
+    {
+        "site_code",
+        "telescope_code",
+        "institution_code",
+        "cycle_code",
+        "pi_code",
+        "object_type",
+        "instrument_code",
+        "kind",
+        "product_type",
+        "run_code",
+        "medium",
+    }
 )

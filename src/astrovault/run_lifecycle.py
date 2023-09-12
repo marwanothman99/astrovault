@@ -8,40 +8,32 @@ with the actual figure replacing the planned duration.
 
 from __future__ import annotations
 
+from astrovault import registry_common as rc
+from astrovault import validation as v
 from astrovault.allocations import fetch_allocation
 from astrovault.declarations import RUN_TRANSITIONS
 from astrovault.errors import ConflictError
-from astrovault.registry_common import check_transition, now_text
 from astrovault.runs import consumed_minutes, fetch_run
 from astrovault.store import Row, Store
-from astrovault.validation import require_actor, require_code, require_int
 
 # A completed run may overrun its window by up to an hour of actual time.
 ACTUAL_TOLERANCE_MINUTES = 60
 
 
 def _transition(
-    store: Store,
-    *,
-    actor: str,
-    code: str,
-    target: str,
-    actual_minutes: int | None = None,
+    store: Store, *, actor: str, code: str, target: str, actual_minutes: int | None = None
 ) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
+    actor = v.require_actor(actor)
+    code = v.require_code(code)
     with store.transaction():
         run = fetch_run(store, code)
-        check_transition(str(run["status"]), target, RUN_TRANSITIONS, "run")
+        rc.check_transition(str(run["status"]), target, RUN_TRANSITIONS, "run")
         detail: dict[str, object] = {"from": run["status"], "to": target}
         if target == "completed":
             duration = int(run["duration_minutes"])
             actual = duration if actual_minutes is None else actual_minutes
-            actual = require_int(
-                actual,
-                "actual_minutes",
-                minimum=0,
-                maximum=duration + ACTUAL_TOLERANCE_MINUTES,
+            actual = v.require_int(
+                actual, "actual_minutes", minimum=0, maximum=duration + ACTUAL_TOLERANCE_MINUTES
             )
             allocation = fetch_allocation(store, int(run["allocation_id"]))
             others = consumed_minutes(store, int(run["allocation_id"]), exclude_code=code)
@@ -56,12 +48,12 @@ def _transition(
             store.conn.execute(
                 "UPDATE observing_runs SET status = ?, actual_minutes = ?, "
                 "updated_at = ? WHERE code = ?",
-                (target, actual, now_text(), code),
+                (target, actual, rc.now_text(), code),
             )
         else:
             store.conn.execute(
                 "UPDATE observing_runs SET status = ?, updated_at = ? WHERE code = ?",
-                (target, now_text(), code),
+                (target, rc.now_text(), code),
             )
         store.audit(actor, f"run.{target}", "run", code, detail)
         return fetch_run(store, code)

@@ -21,22 +21,13 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from astrovault import registry_common as rc
+from astrovault import validation as v
 from astrovault.allocations import fetch_allocation, with_cost
 from astrovault.declarations import RUN_STATUSES
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
-from astrovault.registry_common import ensure_absent, now_text, page_bounds
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
-from astrovault.validation import (
-    escape_like,
-    format_datetime,
-    optional_text,
-    parse_datetime,
-    require_actor,
-    require_choice,
-    require_code,
-    require_int,
-)
 
 MAX_RUN_MINUTES = 24 * 60
 # SQL duration of a stored run window, in whole minutes (windows are
@@ -46,32 +37,31 @@ DURATION_SQL = "CAST((julianday(r.ends_at) - julianday(r.starts_at)) * 1440 + 0.
 
 def parse_window(starts_at: str, ends_at: str) -> tuple[datetime, datetime, int]:
     """Validate a run window: minute-aligned, positive, at most 24 hours."""
-    starts = parse_datetime(starts_at, "starts_at")
-    ends = parse_datetime(ends_at, "ends_at")
+    starts = v.parse_datetime(starts_at, "starts_at")
+    ends = v.parse_datetime(ends_at, "ends_at")
     for label, moment in (("starts_at", starts), ("ends_at", ends)):
         if moment.second or moment.microsecond:
             raise ValidationError(
-                f"{label} must be aligned to a whole minute: {format_datetime(moment)}",
+                f"{label} must be aligned to a whole minute: {v.format_datetime(moment)}",
                 code="datetime_not_minute_aligned",
             )
     minutes = int((ends - starts).total_seconds()) // 60
     if minutes <= 0:
         raise ValidationError(
-            f"ends_at {format_datetime(ends)} must be after starts_at "
-            f"{format_datetime(starts)}",
+            f"ends_at {v.format_datetime(ends)} must be after starts_at "
+            f"{v.format_datetime(starts)}",
             code="invalid_time_window",
         )
     if minutes > MAX_RUN_MINUTES:
         raise ValidationError(
-            f"a run may last at most {MAX_RUN_MINUTES} minutes: {minutes}",
-            code="run_too_long",
+            f"a run may last at most {MAX_RUN_MINUTES} minutes: {minutes}", code="run_too_long"
         )
     return starts, ends, minutes
 
 
 def enrich_run(row: Row) -> Row:
-    starts = parse_datetime(str(row["starts_at"]), "starts_at")
-    ends = parse_datetime(str(row["ends_at"]), "ends_at")
+    starts = v.parse_datetime(str(row["starts_at"]), "starts_at")
+    ends = v.parse_datetime(str(row["ends_at"]), "ends_at")
     row["duration_minutes"] = int((ends - starts).total_seconds()) // 60
     return with_cost(row)
 
@@ -104,13 +94,7 @@ def consumed_minutes(store: Store, allocation_id: int, *, exclude_code: str | No
 
 
 def _check_overlap(
-    store: Store,
-    *,
-    column: str,
-    value: str,
-    label: str,
-    starts_text: str,
-    ends_text: str,
+    store: Store, *, column: str, value: str, label: str, starts_text: str, ends_text: str
 ) -> None:
     # ``column`` comes only from the static tuple in create_run.
     clash = store.query_one(
@@ -139,17 +123,19 @@ def create_run(
     instrument_code: str | None = None,
     notes: str = "",
 ) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
-    allocation_id = require_int(allocation_id, "allocation_id", minimum=1, maximum=10**12)
-    telescope_code = require_code(telescope_code, "telescope_code")
-    observer_code = require_code(observer_code, "observer_code")
-    instrument_code = require_code(instrument_code, "instrument_code") if instrument_code else None
+    actor = v.require_actor(actor)
+    code = v.require_code(code)
+    allocation_id = v.require_int(allocation_id, "allocation_id", minimum=1, maximum=10**12)
+    telescope_code = v.require_code(telescope_code, "telescope_code")
+    observer_code = v.require_code(observer_code, "observer_code")
+    instrument_code = (
+        v.require_code(instrument_code, "instrument_code") if instrument_code else None
+    )
     starts, ends, minutes = parse_window(starts_at, ends_at)
-    starts_text, ends_text = format_datetime(starts), format_datetime(ends)
-    notes = optional_text(notes, "notes")
+    starts_text, ends_text = v.format_datetime(starts), v.format_datetime(ends)
+    notes = v.optional_text(notes, "notes")
     with store.transaction():
-        ensure_absent(store, "observing_runs", code, "run")
+        rc.ensure_absent(store, "observing_runs", code, "run")
         allocation = fetch_allocation(store, allocation_id)
         if allocation["status"] != "awarded":
             raise StateError(
@@ -167,8 +153,7 @@ def create_run(
         observer = store.fetch("investigators", observer_code, "investigator")
         if observer["status"] != "active":
             raise ConflictError(
-                f"observer {observer_code} is {observer['status']}",
-                code="observer_not_active",
+                f"observer {observer_code} is {observer['status']}", code="observer_not_active"
             )
         if instrument_code is not None:
             instrument = store.fetch("instruments", instrument_code, "instrument")
@@ -201,23 +186,20 @@ def create_run(
                 f"{consumed + minutes} of {allocated} allocated minutes",
                 code="allocation_time_exceeded",
             )
-        stamp = now_text()
-        store.conn.execute(
-            "INSERT INTO observing_runs(code, allocation_id, telescope_code, "
-            "instrument_code, observer_code, starts_at, ends_at, status, notes, "
-            "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?)",
-            (
-                code,
-                allocation_id,
-                telescope_code,
-                instrument_code,
-                observer_code,
-                starts_text,
-                ends_text,
-                notes,
-                stamp,
-                stamp,
-            ),
+        rc.insert_row(
+            store,
+            "observing_runs",
+            {
+                "code": code,
+                "allocation_id": allocation_id,
+                "telescope_code": telescope_code,
+                "instrument_code": instrument_code,
+                "observer_code": observer_code,
+                "starts_at": starts_text,
+                "ends_at": ends_text,
+                "status": "scheduled",
+                "notes": notes,
+            },
         )
         store.audit(
             actor,
@@ -235,7 +217,7 @@ def create_run(
 
 
 def get_run(store: Store, code: str) -> Row:
-    return fetch_run(store, require_code(code))
+    return fetch_run(store, v.require_code(code))
 
 
 def list_runs(
@@ -250,14 +232,14 @@ def list_runs(
     offset: int = 0,
 ) -> tuple[list[Row], int]:
     if status is not None:
-        status = require_choice(status, RUN_STATUSES, "status")
+        status = v.require_choice(status, RUN_STATUSES, "status")
     if telescope_code is not None:
-        telescope_code = require_code(telescope_code, "telescope_code")
+        telescope_code = v.require_code(telescope_code, "telescope_code")
     if observer_code is not None:
-        observer_code = require_code(observer_code, "observer_code")
+        observer_code = v.require_code(observer_code, "observer_code")
     if allocation_id is not None:
-        allocation_id = require_int(allocation_id, "allocation_id", minimum=1, maximum=10**12)
-    limit, offset = page_bounds(limit, offset)
+        allocation_id = v.require_int(allocation_id, "allocation_id", minimum=1, maximum=10**12)
+    limit, offset = rc.page_bounds(limit, offset)
     where = (
         "WHERE (:status IS NULL OR r.status = :status) "
         "AND (:telescope IS NULL OR r.telescope_code = :telescope) "
@@ -271,7 +253,7 @@ def list_runs(
         "telescope": telescope_code,
         "observer": observer_code,
         "allocation": allocation_id,
-        "pattern": f"%{escape_like(search)}%" if search else None,
+        "pattern": f"%{v.escape_like(search)}%" if search else None,
     }
     count = store.conn.execute(
         f"SELECT COUNT(*) AS n FROM observing_runs r {where}",  # noqa: S608

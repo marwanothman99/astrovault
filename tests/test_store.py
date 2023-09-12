@@ -8,6 +8,14 @@ from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
 
 
+def assert_tables_exist(store: Store, tables: tuple[str, ...]) -> None:
+    for table in tables:
+        row = store.query_one(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)
+        )
+        assert row is not None, table
+
+
 def test_migrations_apply_and_reopen(tmp_path) -> None:  # type: ignore[no-untyped-def]
     path = tmp_path / "db.sqlite3"
     with Store(path) as store:
@@ -124,7 +132,7 @@ def test_migration_3_backfills_minutes_and_rates(tmp_path, monkeypatch) -> None:
             "allocated_hours, created_at, updated_at) VALUES "
             "('p1', 'tel-1', 10.5, 't', 't')"
         )
-    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:3])
     monkeypatch.setattr(store_module, "LATEST_VERSION", 3)
     with Store(path) as store:
         assert store.schema_version() == 3
@@ -137,11 +145,55 @@ def test_migration_3_backfills_minutes_and_rates(tmp_path, monkeypatch) -> None:
         assert allocation is not None and allocation["allocated_minutes"] == 630
         telescope = store.query_one("SELECT * FROM telescopes WHERE code = 'tel-1'")
         assert telescope is not None and telescope["hourly_rate_cents"] == 0
-        for table in ("targets", "observing_runs", "run_targets"):
-            assert (
-                store.query_one(
-                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
-                    (table,),
-                )
-                is not None
-            )
+        assert_tables_exist(store, ("targets", "observing_runs", "run_targets"))
+
+
+def test_migration_4_upgrades_v03_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A v0.3.0 database (schema 3, with data) upgrades to schema 4 intact."""
+    import astrovault.store as store_module
+    from astrovault.schema import MIGRATIONS
+
+    path = tmp_path / "v03.db"
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:3])
+    monkeypatch.setattr(store_module, "LATEST_VERSION", 3)
+    with Store(path) as store:
+        store.conn.execute(
+            "INSERT INTO sites(code, name, latitude_deg, longitude_deg, elevation_m, "
+            "created_at, updated_at) VALUES ('s1', 'S', 0, 0, 0, 't', 't')"
+        )
+        store.conn.execute(
+            "INSERT INTO instruments(code, name, kind, created_at, updated_at) "
+            "VALUES ('cam-1', 'Camera', 'imager', 't', 't')"
+        )
+        assert store.schema_version() == 3
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
+    monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
+    with Store(path) as store:
+        assert store.schema_version() == 4 == LATEST_VERSION
+        site = store.query_one("SELECT code FROM sites WHERE code = 's1'")
+        assert site is not None  # pre-existing data survives the upgrade
+        assert_tables_exist(
+            store,
+            (
+                "calibration_plans",
+                "calibration_frames",
+                "exposures",
+                "data_products",
+                "archive_locations",
+            ),
+        )
+        assert store.conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_registry_helpers_reject_unknown_identifiers(store: Store) -> None:
+    from astrovault.registry_common import fetch_by_id, insert_row
+
+    with pytest.raises(ValidationError) as caught:
+        fetch_by_id(store, "sites", 1, "site")
+    assert caught.value.code == "unknown_table"
+    with pytest.raises(ValidationError) as caught:
+        insert_row(store, "audit_log", {"actor": "x"})
+    assert caught.value.code == "unknown_table"
+    with pytest.raises(ValidationError) as caught:
+        insert_row(store, "sites", {"code; DROP TABLE sites": "x"})
+    assert caught.value.code == "unknown_column"

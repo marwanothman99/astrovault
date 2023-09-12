@@ -13,19 +13,29 @@ Astrovault is layered so each rule has exactly one home:
 3. **Domain** (`sites.py`, `telescopes.py`, `instruments.py`, `people.py`,
    `cycles.py`, `proposals.py`, `reviews.py`, `allocations.py`,
    `targets.py`, `coordinates.py`, `runs.py`, `run_lifecycle.py`,
-   `run_targets.py`, `schedule.py`) —
+   `run_targets.py`, `schedule.py`, `calibration_plans.py`,
+   `calibration_frames.py`, `exposures.py`, `products.py`, `archive.py`,
+   `archive_reports.py`) —
    validation, cross-entity rules, conflict detection, and state
    transitions. Domain functions take the store and a required actor for
    mutations, and return plain row dictionaries. Status changes all flow
    through one `registry_common.set_status` helper driven by the declared
    transition tables, with guard callbacks for cross-entity vetoes
    (decommissioning a site that still hosts telescopes, and so on).
+   Domain modules import `registry_common` as `rc` and `validation` as
+   `v`; creators insert through `rc.insert_row` (allowlisted table and
+   columns, bound values, timestamp stamping) with named column dicts,
+   and set-based lists share `rc.paged_rows` / `rc.list_entities`.
 4. **CLI** (`cli.py`, `cli_*.py`) — parse, call, format. Handlers contain no
    business rules. Commands are declared as `cli_common.Command` specs
    (name, help, arguments, domain function, field mapping) and the handler
    plumbing is generated once in `cli_common.py`; per-entity modules hold
    declarations only. A handler returns `(payload, kind)` and may add an
-   exit code for a negative-but-answered result (degraded health).
+   exit code for a negative-but-answered result (degraded health); a
+   `Command` may also declare `exit_code=` derived from the payload for
+   partial-answer reports (calibration coverage deficits, embargoed
+   product access, failed archive verification), which print in full and
+   exit 1.
    `render.py` formats rows as text or JSON and derives nothing.
 5. **Observability** (`structured_log.py`, `metrics.py`, `health.py`) —
    opt-in JSON-lines command logging, set-based counts by status, and a
@@ -105,3 +115,34 @@ and weather-lost runs nothing. Completing a run re-checks the cap with the
 actual figure. Target plans change only while a run is scheduled; outcomes
 are marked while it is in progress. The night schedule aggregates one
 site's UTC date set-based in SQL.
+
+## Calibration, exposure, product, and archive rules
+
+Calibration exposure seconds parse exactly into integer milliseconds
+(`parse_seconds_to_milliseconds`); seeing and airmass into integer
+thousandths (`parse_decimal_milli`); sizes and capacities are integer
+bytes. Checksums are 64-hex SHA-256, normalised to lowercase at record
+time so verification can flag any stored value that is not.
+
+Frames record only against active plans, inside the plan validity window,
+with a run instrument matching the plan; duplicate checksums under one
+plan conflict. Coverage is one set-based `LEFT JOIN` over active plans
+whose validity overlaps the range, counting accepted frames captured in
+range against `required_count`.
+
+Exposures re-read the run inside the write transaction: window strictly
+inside the run window, target on the run plan, instrument equal to the
+run's booked instrument, and no overlap with non-failed exposures on that
+instrument (epoch-second arithmetic in SQL, adjacency allowed).
+Capture/fail requires the run in progress or completed.
+
+Products enforce provenance agreement (exposure's run vs stated run),
+lineage rules (no self-reference, no raw parents, no withdrawn parents,
+depth-bounded cycle-checked ancestor walk), and embargo access by date.
+Archiving re-reads location capacity inside `BEGIN IMMEDIATE` and refuses
+`used + size > capacity` with exact byte counts; a two-writer race test
+pins that concurrent archiving cannot jointly overrun. Withdrawing an
+archived product frees its bytes in the same transaction. Archive
+verification reconciles checksum format, status/location consistency,
+provenance agreement, lineage missing parents and cycles, and each
+location's `used_bytes` against the sum of its archived product sizes.

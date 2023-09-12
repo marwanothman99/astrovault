@@ -16,19 +16,11 @@ from __future__ import annotations
 
 import sqlite3
 
+from astrovault import registry_common as rc
+from astrovault import validation as v
 from astrovault.declarations import PROPOSAL_STATUSES, PROPOSAL_TRANSITIONS, SCIENCE_CATEGORIES
 from astrovault.errors import ConflictError, StateError, ValidationError
-from astrovault.registry_common import Page, check_transition, ensure_absent, list_entities, now_text
 from astrovault.store import Row, Store
-from astrovault.validation import (
-    optional_text,
-    parse_hours_to_minutes,
-    require_actor,
-    require_choice,
-    require_code,
-    require_int,
-    require_text,
-)
 
 MAX_REQUESTED_MINUTES = 100_000 * 60
 DECISIONS = ("accepted", "rejected")
@@ -46,26 +38,30 @@ def create_proposal(
     requested_hours: str | int,
     abstract: str = "",
 ) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
-    cycle_code = require_code(cycle_code, "cycle_code")
-    pi_code = require_code(pi_code, "pi_code")
-    values = (
-        code,
-        cycle_code,
-        pi_code,
-        require_text(title, "title", max_length=300),
-        optional_text(abstract, "abstract", max_length=10_000),
-        require_choice(science_category, SCIENCE_CATEGORIES, "science_category"),
-        require_int(
-            parse_hours_to_minutes(requested_hours, "requested_hours"),
-            "requested_minutes",
-            minimum=1,
-            maximum=MAX_REQUESTED_MINUTES,
-        ),
+    actor = v.require_actor(actor)
+    code = v.require_code(code)
+    cycle_code = v.require_code(cycle_code, "cycle_code")
+    pi_code = v.require_code(pi_code, "pi_code")
+    requested_minutes = v.require_int(
+        v.parse_hours_to_minutes(requested_hours, "requested_hours"),
+        "requested_minutes",
+        minimum=1,
+        maximum=MAX_REQUESTED_MINUTES,
     )
+    values: dict[str, object] = {
+        "code": code,
+        "cycle_code": cycle_code,
+        "pi_code": pi_code,
+        "title": v.require_text(title, "title", max_length=300),
+        "abstract": v.optional_text(abstract, "abstract", max_length=10_000),
+        "science_category": v.require_choice(
+            science_category, SCIENCE_CATEGORIES, "science_category"
+        ),
+        "requested_minutes": requested_minutes,
+        "status": "draft",
+    }
     with store.transaction():
-        ensure_absent(store, "proposals", code, "proposal")
+        rc.ensure_absent(store, "proposals", code, "proposal")
         cycle = store.fetch("observing_cycles", cycle_code, "cycle")
         if cycle["status"] == "closed":
             raise StateError(f"cycle {cycle_code} is closed", code="cycle_closed")
@@ -78,22 +74,15 @@ def create_proposal(
             )
         if pi["status"] != "active":
             raise ConflictError(
-                f"principal investigator {pi_code} is {pi['status']}",
-                code="pi_not_active",
+                f"principal investigator {pi_code} is {pi['status']}", code="pi_not_active"
             )
-        if values[6] > int(cycle["max_requested_minutes"]):
+        if requested_minutes > int(cycle["max_requested_minutes"]):
             raise ValidationError(
-                f"requested {values[6]} minutes exceeds cycle cap "
+                f"requested {requested_minutes} minutes exceeds cycle cap "
                 f"{cycle['max_requested_minutes']} minutes for {cycle_code}",
                 code="exceeds_cycle_cap",
             )
-        stamp = now_text()
-        store.conn.execute(
-            "INSERT INTO proposals(code, cycle_code, pi_code, title, abstract, "
-            "science_category, requested_minutes, status, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)",
-            (*values, stamp, stamp),
-        )
+        rc.insert_row(store, "proposals", values)
         store.audit(
             actor, "proposal.create", "proposal", code, {"cycle": cycle_code, "pi": pi_code}
         )
@@ -101,7 +90,7 @@ def create_proposal(
 
 
 def get_proposal(store: Store, code: str) -> Row:
-    return store.fetch("proposals", require_code(code), "proposal")
+    return store.fetch("proposals", v.require_code(code), "proposal")
 
 
 def list_proposals(
@@ -109,7 +98,7 @@ def list_proposals(
     *,
     cycle_code: str | None = None,
     pi_code: str | None = None,
-    page: Page | None = None,
+    page: rc.Page | None = None,
 ) -> tuple[list[Row], int]:
     if pi_code is not None and cycle_code is not None:
         # One typed equality filter per list query; refuse the ambiguous
@@ -120,7 +109,7 @@ def list_proposals(
     equality: tuple[str, object] = (
         ("pi_code", pi_code) if pi_code is not None else ("cycle_code", cycle_code)
     )
-    return list_entities(
+    return rc.list_entities(
         store,
         "proposals",
         statuses=PROPOSAL_STATUSES,
@@ -133,9 +122,9 @@ def list_proposals(
 def add_co_investigator(
     store: Store, *, actor: str, proposal_code: str, investigator_code: str
 ) -> Row:
-    actor = require_actor(actor)
-    proposal_code = require_code(proposal_code, "proposal_code")
-    investigator_code = require_code(investigator_code, "investigator_code")
+    actor = v.require_actor(actor)
+    proposal_code = v.require_code(proposal_code, "proposal_code")
+    investigator_code = v.require_code(investigator_code, "investigator_code")
     with store.transaction():
         proposal = store.fetch("proposals", proposal_code, "proposal")
         if proposal["status"] != "draft":
@@ -156,10 +145,11 @@ def add_co_investigator(
                 code="investigator_not_active",
             )
         try:
-            store.conn.execute(
-                "INSERT INTO proposal_co_investigators(proposal_code, investigator_code, "
-                "created_at) VALUES (?, ?, ?)",
-                (proposal_code, investigator_code, now_text()),
+            rc.insert_row(
+                store,
+                "proposal_co_investigators",
+                {"proposal_code": proposal_code, "investigator_code": investigator_code},
+                stamp_updated=False,
             )
         except sqlite3.IntegrityError as exc:
             raise ConflictError(
@@ -183,7 +173,7 @@ def add_co_investigator(
 
 
 def list_co_investigators(store: Store, proposal_code: str) -> tuple[list[Row], int]:
-    proposal_code = require_code(proposal_code, "proposal_code")
+    proposal_code = v.require_code(proposal_code, "proposal_code")
     store.fetch("proposals", proposal_code, "proposal")
     rows = store.query(
         "SELECT c.proposal_code, c.investigator_code, i.full_name, i.email, i.role, "
@@ -196,11 +186,11 @@ def list_co_investigators(store: Store, proposal_code: str) -> tuple[list[Row], 
 
 
 def submit_proposal(store: Store, *, actor: str, code: str) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
+    actor = v.require_actor(actor)
+    code = v.require_code(code)
     with store.transaction():
         proposal = store.fetch("proposals", code, "proposal")
-        check_transition(str(proposal["status"]), "submitted", PROPOSAL_TRANSITIONS, "proposal")
+        rc.check_transition(str(proposal["status"]), "submitted", PROPOSAL_TRANSITIONS, "proposal")
         cycle = store.fetch("observing_cycles", str(proposal["cycle_code"]), "cycle")
         if cycle["status"] != "open":
             raise StateError(
@@ -212,7 +202,7 @@ def submit_proposal(store: Store, *, actor: str, code: str) -> Row:
                 f"proposal {code} has a blank abstract and cannot be submitted",
                 code="abstract_required",
             )
-        stamp = now_text()
+        stamp = rc.now_text()
         store.conn.execute(
             "UPDATE proposals SET status = 'submitted', submitted_at = ?, updated_at = ? "
             "WHERE code = ?",
@@ -223,26 +213,26 @@ def submit_proposal(store: Store, *, actor: str, code: str) -> Row:
 
 
 def withdraw_proposal(store: Store, *, actor: str, code: str) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
+    actor = v.require_actor(actor)
+    code = v.require_code(code)
     with store.transaction():
         proposal = store.fetch("proposals", code, "proposal")
-        check_transition(str(proposal["status"]), "withdrawn", PROPOSAL_TRANSITIONS, "proposal")
+        rc.check_transition(str(proposal["status"]), "withdrawn", PROPOSAL_TRANSITIONS, "proposal")
         store.conn.execute(
             "UPDATE proposals SET status = 'withdrawn', updated_at = ? WHERE code = ?",
-            (now_text(), code),
+            (rc.now_text(), code),
         )
         store.audit(actor, "proposal.withdraw", "proposal", code, {"from": proposal["status"]})
         return store.fetch("proposals", code, "proposal")
 
 
 def decide_proposal(store: Store, *, actor: str, code: str, decision: str) -> Row:
-    actor = require_actor(actor)
-    code = require_code(code)
-    decision = require_choice(decision, DECISIONS, "decision")
+    actor = v.require_actor(actor)
+    code = v.require_code(code)
+    decision = v.require_choice(decision, DECISIONS, "decision")
     with store.transaction():
         proposal = store.fetch("proposals", code, "proposal")
-        check_transition(str(proposal["status"]), decision, PROPOSAL_TRANSITIONS, "proposal")
+        rc.check_transition(str(proposal["status"]), decision, PROPOSAL_TRANSITIONS, "proposal")
         cycle = store.fetch("observing_cycles", str(proposal["cycle_code"]), "cycle")
         if cycle["status"] != "review":
             raise StateError(
@@ -259,7 +249,7 @@ def decide_proposal(store: Store, *, actor: str, code: str, decision: str) -> Ro
                 f"cycle {cycle['code']} requires at least {cycle['min_reviews']}",
                 code="insufficient_reviews",
             )
-        stamp = now_text()
+        stamp = rc.now_text()
         store.conn.execute(
             "UPDATE proposals SET status = ?, decided_at = ?, updated_at = ? WHERE code = ?",
             (decision, stamp, stamp, code),
