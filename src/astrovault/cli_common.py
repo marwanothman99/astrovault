@@ -57,9 +57,12 @@ class Command:
     derived: Mapping[str, Callable[[argparse.Namespace], Any]] = field(default_factory=dict)
     mutating: bool = True
     kind: str = "row"
+    # For negative-but-answered reports (coverage deficits, failed verify,
+    # embargoed access): derive the exit code from the payload.
+    exit_code: Callable[[Any], int] | None = None
 
-    def handler(self) -> Callable[[Store, argparse.Namespace], tuple[Any, str]]:
-        def handle(store: Store, namespace: argparse.Namespace) -> tuple[Any, str]:
+    def handler(self) -> Callable[[Store, argparse.Namespace], tuple[Any, ...]]:
+        def handle(store: Store, namespace: argparse.Namespace) -> tuple[Any, ...]:
             mapping = self.fields
             if mapping is None:
                 mapping = {item.dest: item.dest for item in self.args}
@@ -69,7 +72,10 @@ class Command:
             kwargs.update({keyword: derive(namespace) for keyword, derive in self.derived.items()})
             if self.mutating:
                 kwargs["actor"] = namespace.actor
-            return self.func(store, **kwargs), self.kind
+            payload = self.func(store, **kwargs)
+            if self.exit_code is not None:
+                return payload, self.kind, self.exit_code(payload)
+            return payload, self.kind
 
         return handle
 
@@ -121,10 +127,11 @@ def list_command(
     *,
     extra_args: tuple[Arg, ...] = (),
     fields: Mapping[str, str] | None = None,
+    name: str = "list",
 ) -> Command:
     """The paged list shape: --limit/--offset/--search/--status plus filters."""
     return Command(
-        "list",
+        name,
         f"list {noun}",
         func,
         args=(*PAGE_ARGS, *extra_args),
@@ -154,3 +161,13 @@ def paged_command(
         mutating=False,
         kind="rows",
     )
+
+
+def exit_if(key: str) -> Callable[[Any], int]:
+    """Exit 1 when the payload's ``key`` is truthy (a partial answer)."""
+    return lambda payload: 1 if payload[key] else 0
+
+
+def exit_unless(key: str) -> Callable[[Any], int]:
+    """Exit 1 when the payload's ``key`` is falsy (a partial answer)."""
+    return lambda payload: 0 if payload[key] else 1
