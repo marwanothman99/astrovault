@@ -154,3 +154,21 @@ def test_sha256_validation() -> None:
         with pytest.raises(ValidationError) as caught:
             require_sha256(bad)  # type: ignore[arg-type]
         assert caught.value.code in ("invalid_checksum", "blank_field")
+
+
+def test_decimal_tenths_exact() -> None:
+    from astrovault.validation import format_tenths, parse_decimal_tenths
+
+    assert parse_decimal_tenths("12.5", "wind") == 125
+    assert parse_decimal_tenths("-3", "temperature") == -30
+    assert parse_decimal_tenths(7, "pressure") == 70
+    assert format_tenths(125) == "12.5"
+    assert format_tenths(-30) == "-3"
+    assert format_tenths(5) == "0.5"
+    assert format_tenths(-5) == "-0.5"
+    assert format_tenths(0) == "0"
+    with pytest.raises(ValidationError) as caught:
+        parse_decimal_tenths("12.55", "wind")
+    assert caught.value.code == "fractional_tenths"
+    with pytest.raises(ValidationError):
+        parse_decimal_tenths(1.5, "wind")  # type: ignore[arg-type]

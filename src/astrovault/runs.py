@@ -25,7 +25,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.allocations import fetch_allocation, with_cost
 from astrovault.declarations import RUN_STATUSES
-from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
+from astrovault.errors import ConflictError, NotFoundError, StateError
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 
@@ -37,26 +37,9 @@ DURATION_SQL = "CAST((julianday(r.ends_at) - julianday(r.starts_at)) * 1440 + 0.
 
 def parse_window(starts_at: str, ends_at: str) -> tuple[datetime, datetime, int]:
     """Validate a run window: minute-aligned, positive, at most 24 hours."""
-    starts = v.parse_datetime(starts_at, "starts_at")
-    ends = v.parse_datetime(ends_at, "ends_at")
-    for label, moment in (("starts_at", starts), ("ends_at", ends)):
-        if moment.second or moment.microsecond:
-            raise ValidationError(
-                f"{label} must be aligned to a whole minute: {v.format_datetime(moment)}",
-                code="datetime_not_minute_aligned",
-            )
-    minutes = int((ends - starts).total_seconds()) // 60
-    if minutes <= 0:
-        raise ValidationError(
-            f"ends_at {v.format_datetime(ends)} must be after starts_at "
-            f"{v.format_datetime(starts)}",
-            code="invalid_time_window",
-        )
-    if minutes > MAX_RUN_MINUTES:
-        raise ValidationError(
-            f"a run may last at most {MAX_RUN_MINUTES} minutes: {minutes}", code="run_too_long"
-        )
-    return starts, ends, minutes
+    return v.parse_time_window(
+        starts_at, ends_at, max_minutes=MAX_RUN_MINUTES, noun="run", too_long_code="run_too_long"
+    )
 
 
 def enrich_run(row: Row) -> Row:
