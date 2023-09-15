@@ -60,6 +60,9 @@ _INSERT_TABLES = (
         "proposal_co_investigators",
         "reviews",
         "run_targets",
+        "environmental_readings",
+        "site_conditions",
+        "asset_maintenance_config",
     }
 )
 
@@ -287,6 +290,9 @@ _SEARCH_COLUMNS = frozenset(
         "catalogue",
         "pipeline_name",
         "file_path",
+        "description",
+        "reason",
+        "scope_code",
     }
 )
 _EQUALITY_COLUMNS = frozenset(
@@ -302,5 +308,10 @@ _EQUALITY_COLUMNS = frozenset(
         "product_type",
         "run_code",
         "medium",
+        "scope_type",
+        "scope_code",
+        "severity",
+        "interlock_type",
+        "assigned_to",
     }
 )
