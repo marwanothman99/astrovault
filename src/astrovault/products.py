@@ -68,8 +68,7 @@ def create_product(
     derived_from_code: str | None = None,
     notes: str = "",
 ) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     product_type = v.require_choice(product_type, PRODUCT_TYPES, "product_type")
     pipeline_name = v.require_text(pipeline_name, "pipeline_name", max_length=200)
     pipeline_version = v.require_text(pipeline_version, "pipeline_version", max_length=64)

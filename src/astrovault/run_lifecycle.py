@@ -23,8 +23,7 @@ ACTUAL_TOLERANCE_MINUTES = 60
 def _transition(
     store: Store, *, actor: str, code: str, target: str, actual_minutes: int | None = None
 ) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     with store.transaction():
         run = fetch_run(store, code)
         rc.check_transition(str(run["status"]), target, RUN_TRANSITIONS, "run")

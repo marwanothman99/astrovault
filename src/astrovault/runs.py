@@ -106,8 +106,7 @@ def create_run(
     instrument_code: str | None = None,
     notes: str = "",
 ) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     allocation_id = v.require_int(allocation_id, "allocation_id", minimum=1, maximum=10**12)
     telescope_code = v.require_code(telescope_code, "telescope_code")
     observer_code = v.require_code(observer_code, "observer_code")

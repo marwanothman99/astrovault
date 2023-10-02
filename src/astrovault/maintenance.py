@@ -12,6 +12,8 @@ cancelling a window frees its asset immediately.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from astrovault import registry_common as rc
 from astrovault import safety_common as sc
 from astrovault import validation as v
@@ -32,41 +34,53 @@ def _enrich(row: Row) -> Row:
     return row
 
 
-def insert_maintenance_window(
-    store: Store,
-    *,
-    actor: str,
-    code: str,
-    scope_type: str,
-    scope_code: str,
-    kind: str,
-    starts_text: str,
-    ends_text: str,
-    description: str = "",
-    assigned_to: str | None = None,
-    blocks_scheduling: bool = True,
-    status: str = "planned",
-) -> Row:
+@dataclass(frozen=True)
+class WindowSpec:
+    """One validated maintenance window, ready to insert in a transaction."""
+
+    code: str
+    scope_type: str
+    scope_code: str
+    kind: str
+    starts_text: str
+    ends_text: str
+    description: str = ""
+    assigned_to: str | None = None
+    blocks_scheduling: bool = True
+    status: str = "planned"
+
+    @property
+    def label(self) -> str:
+        return sc.scope_label(self.scope_type, self.scope_code)
+
+
+def insert_maintenance_window(store: Store, *, actor: str, spec: WindowSpec) -> Row:
     """Insert one validated window inside the caller's transaction.
 
     Shared by window creation and incident escalation, so overlap and
     scope rules cannot diverge between the two paths.
     """
-    rc.ensure_absent(store, "maintenance_windows", code, "maintenance_window")
-    sc.require_scope_asset(store, scope_type, scope_code)
-    if assigned_to is not None:
-        store.fetch("investigators", assigned_to, "investigator")
+    rc.ensure_absent(store, "maintenance_windows", spec.code, "maintenance_window")
+    sc.require_scope_asset(store, spec.scope_type, spec.scope_code)
+    if spec.assigned_to is not None:
+        store.fetch("investigators", spec.assigned_to, "investigator")
     clash = store.query_one(
         "SELECT code, starts_at, ends_at FROM maintenance_windows "  # noqa: S608
         "WHERE scope_type = ? AND scope_code = ? "
         f"AND status IN ({', '.join('?' for _ in MAINTENANCE_LIVE_STATUSES)}) "
         "AND starts_at < ? AND ends_at > ? ORDER BY starts_at LIMIT 1",
-        (scope_type, scope_code, *MAINTENANCE_LIVE_STATUSES, ends_text, starts_text),
+        (
+            spec.scope_type,
+            spec.scope_code,
+            *MAINTENANCE_LIVE_STATUSES,
+            spec.ends_text,
+            spec.starts_text,
+        ),
     )
     if clash is not None:
         raise ConflictError(
             f"maintenance window {clash['code']} ({clash['starts_at']} to "
-            f"{clash['ends_at']}) already covers {sc.scope_label(scope_type, scope_code)} "
+            f"{clash['ends_at']}) already covers {spec.label} "
             "in that period",
             code="maintenance_window_overlap",
         )
@@ -74,26 +88,26 @@ def insert_maintenance_window(
         store,
         "maintenance_windows",
         {
-            "code": code,
-            "scope_type": scope_type,
-            "scope_code": scope_code,
-            "kind": kind,
-            "status": status,
-            "starts_at": starts_text,
-            "ends_at": ends_text,
-            "description": description,
-            "assigned_to": assigned_to,
-            "blocks_scheduling": 1 if blocks_scheduling else 0,
+            "code": spec.code,
+            "scope_type": spec.scope_type,
+            "scope_code": spec.scope_code,
+            "kind": spec.kind,
+            "status": spec.status,
+            "starts_at": spec.starts_text,
+            "ends_at": spec.ends_text,
+            "description": spec.description,
+            "assigned_to": spec.assigned_to,
+            "blocks_scheduling": 1 if spec.blocks_scheduling else 0,
         },
     )
     store.audit(
         actor,
         "maintenance.create",
         "maintenance_window",
-        code,
-        {"scope": f"{scope_type}:{scope_code}", "kind": kind, "status": status},
+        spec.code,
+        {"scope": f"{spec.scope_type}:{spec.scope_code}", "kind": spec.kind, "status": spec.status},
     )
-    return _enrich(store.fetch("maintenance_windows", code, "maintenance_window"))
+    return _enrich(store.fetch("maintenance_windows", spec.code, "maintenance_window"))
 
 
 def create_maintenance_window(
@@ -110,8 +124,7 @@ def create_maintenance_window(
     assigned_to: str | None = None,
     blocks_scheduling: bool = True,
 ) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     scope_type, scope_code = sc.parse_scope(scope_type, scope_code)
     kind = v.require_choice(kind, MAINTENANCE_KINDS, "kind")
     starts, ends, _minutes = v.parse_time_window(
@@ -126,15 +139,17 @@ def create_maintenance_window(
         window = insert_maintenance_window(
             store,
             actor=actor,
-            code=code,
-            scope_type=scope_type,
-            scope_code=scope_code,
-            kind=kind,
-            starts_text=v.format_datetime(starts),
-            ends_text=v.format_datetime(ends),
-            description=v.optional_text(description, "description"),
-            assigned_to=assigned_to,
-            blocks_scheduling=blocks_scheduling,
+            spec=WindowSpec(
+                code=code,
+                scope_type=scope_type,
+                scope_code=scope_code,
+                kind=kind,
+                starts_text=v.format_datetime(starts),
+                ends_text=v.format_datetime(ends),
+                description=v.optional_text(description, "description"),
+                assigned_to=assigned_to,
+                blocks_scheduling=blocks_scheduling,
+            ),
         )
         affected = (
             sc.runs_for_scope(
@@ -185,8 +200,7 @@ def list_maintenance_windows(
 
 def set_maintenance_status(store: Store, *, actor: str, code: str, status: str) -> Row:
     """Move a window through its lifecycle; completion stamps completed_at."""
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     status = v.require_choice(status, MAINTENANCE_STATUSES, "status")
     with store.transaction():
         window = store.fetch("maintenance_windows", code, "maintenance_window")
@@ -208,16 +222,10 @@ def set_maintenance_status(store: Store, *, actor: str, code: str, status: str) 
 
 
 def blocking_window_for_run(
-    store: Store,
-    *,
-    site_code: str,
-    telescope_code: str,
-    instrument_code: str | None,
-    starts_text: str,
-    ends_text: str,
+    store: Store, assets: sc.RunAssets, *, starts_text: str, ends_text: str
 ) -> Row | None:
     """The live blocking window covering a run, if any (site scope included)."""
-    params = sc.scope_match_params(site_code, telescope_code, instrument_code)
+    params = assets.scope_params()
     params.update({"starts_at": starts_text, "ends_at": ends_text})
     live = ", ".join(f":live_{index}" for index in range(len(MAINTENANCE_LIVE_STATUSES)))
     params.update(
@@ -233,23 +241,10 @@ def blocking_window_for_run(
 
 
 def ensure_no_blocking_window(
-    store: Store,
-    *,
-    site_code: str,
-    telescope_code: str,
-    instrument_code: str | None,
-    starts_text: str,
-    ends_text: str,
+    store: Store, assets: sc.RunAssets, *, starts_text: str, ends_text: str
 ) -> None:
     """Refuse run creation/start inside a blocking maintenance window."""
-    window = blocking_window_for_run(
-        store,
-        site_code=site_code,
-        telescope_code=telescope_code,
-        instrument_code=instrument_code,
-        starts_text=starts_text,
-        ends_text=ends_text,
-    )
+    window = blocking_window_for_run(store, assets, starts_text=starts_text, ends_text=ends_text)
     if window is not None:
         raise ConflictError(
             f"maintenance window {window['code']} ({window['kind']}, "

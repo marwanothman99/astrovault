@@ -38,8 +38,7 @@ def create_proposal(
     requested_hours: str | int,
     abstract: str = "",
 ) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     cycle_code = v.require_code(cycle_code, "cycle_code")
     pi_code = v.require_code(pi_code, "pi_code")
     requested_minutes = v.require_int(
@@ -186,8 +185,7 @@ def list_co_investigators(store: Store, proposal_code: str) -> tuple[list[Row], 
 
 
 def submit_proposal(store: Store, *, actor: str, code: str) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     with store.transaction():
         proposal = store.fetch("proposals", code, "proposal")
         rc.check_transition(str(proposal["status"]), "submitted", PROPOSAL_TRANSITIONS, "proposal")
@@ -213,8 +211,7 @@ def submit_proposal(store: Store, *, actor: str, code: str) -> Row:
 
 
 def withdraw_proposal(store: Store, *, actor: str, code: str) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     with store.transaction():
         proposal = store.fetch("proposals", code, "proposal")
         rc.check_transition(str(proposal["status"]), "withdrawn", PROPOSAL_TRANSITIONS, "proposal")
@@ -227,8 +224,7 @@ def withdraw_proposal(store: Store, *, actor: str, code: str) -> Row:
 
 
 def decide_proposal(store: Store, *, actor: str, code: str, decision: str) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     decision = v.require_choice(decision, DECISIONS, "decision")
     with store.transaction():
         proposal = store.fetch("proposals", code, "proposal")

@@ -30,8 +30,7 @@ def create_telescope(
     hourly_rate: str | None = None,
     notes: str = "",
 ) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     site_code = v.require_code(site_code, "site_code")
     commissioned = (
         v.parse_date(commissioned_on, "commissioned_on").isoformat() if commissioned_on else None

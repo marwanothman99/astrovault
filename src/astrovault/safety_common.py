@@ -10,6 +10,8 @@ in every subsystem.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from astrovault import validation as v
 from astrovault.declarations import ASSET_SCOPES, INCIDENT_OPEN_STATUSES
 from astrovault.store import Row, Store
@@ -53,7 +55,7 @@ def scope_label(scope_type: str, scope_code: str) -> str:
 def scope_match_sql(alias: str = "") -> str:
     """SQL fragment: a scoped row (``alias``) covers the bound run assets.
 
-    Bind with :func:`scope_match_params`. A site scope matches through the
+    Bind with ``RunAssets.scope_params``. A site scope matches through the
     run telescope's site, so site-wide safety state covers every telescope
     hosted there; an instrument scope only matches runs booking it.
     """
@@ -65,14 +67,21 @@ def scope_match_sql(alias: str = "") -> str:
     )
 
 
-def scope_match_params(
-    site_code: str, telescope_code: str, instrument_code: str | None
-) -> dict[str, object]:
-    return {
-        "scope_site": site_code,
-        "scope_telescope": telescope_code,
-        "scope_instrument": instrument_code,
-    }
+@dataclass(frozen=True)
+class RunAssets:
+    """The assets one observing run occupies: its site, telescope, instrument."""
+
+    site_code: str
+    telescope_code: str
+    instrument_code: str | None = None
+
+    def scope_params(self) -> dict[str, object]:
+        """Bound parameters for :func:`scope_match_sql`."""
+        return {
+            "scope_site": self.site_code,
+            "scope_telescope": self.telescope_code,
+            "scope_instrument": self.instrument_code,
+        }
 
 
 def runs_for_scope(

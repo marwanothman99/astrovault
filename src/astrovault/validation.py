@@ -48,6 +48,11 @@ def optional_text(value: str | None, field: str, *, max_length: int = 2000) -> s
     return _check_length(value.strip(), field, max_length)
 
 
+def require_actor_code(actor: str | None, code: str | None) -> tuple[str, str]:
+    """Validate the actor/code pair every code-keyed mutation starts with."""
+    return require_actor(actor), require_code(code)
+
+
 def require_code(value: str | None, field: str = "code") -> str:
     """Codes are stable lowercase identifiers used in scripts and exports."""
     text = require_text(value, field, max_length=64)

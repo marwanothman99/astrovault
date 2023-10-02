@@ -41,8 +41,7 @@ def create_archive_location(
     capacity_bytes: int,
     notes: str = "",
 ) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     name = v.require_text(name, "name")
     medium = v.require_choice(medium, ARCHIVE_MEDIA, "medium")
     capacity_bytes = v.require_int(
@@ -129,8 +128,7 @@ def set_archive_location_status(store: Store, *, actor: str, code: str, status: 
 
 def archive_product(store: Store, *, actor: str, code: str, location_code: str) -> Row:
     """validated -> archived at a location, capacity checked in-transaction."""
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     location_code = v.require_code(location_code, "location_code")
     with store.transaction():
         product = store.fetch("data_products", code, "product")
@@ -176,8 +174,7 @@ def archive_product(store: Store, *, actor: str, code: str, location_code: str) 
 
 def withdraw_product(store: Store, *, actor: str, code: str, reason: str = "") -> Row:
     """Withdraw a product; an archived product frees its location bytes."""
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     reason = v.optional_text(reason, "reason")
     with store.transaction():
         product = store.fetch("data_products", code, "product")

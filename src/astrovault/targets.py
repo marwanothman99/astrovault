@@ -69,8 +69,7 @@ def create_target(
     catalogue: str = "",
     notes: str = "",
 ) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     values: dict[str, object] = {
         "code": code,
         "name": v.require_text(name, "name"),
