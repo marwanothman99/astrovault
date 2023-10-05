@@ -300,6 +300,16 @@ def escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+def require_minute_aligned(moment: datetime, label: str) -> datetime:
+    """Refuse sub-minute timestamps rather than truncating them away."""
+    if moment.second or moment.microsecond:
+        raise ValidationError(
+            f"{label} must be aligned to a whole minute: {format_datetime(moment)}",
+            code="datetime_not_minute_aligned",
+        )
+    return moment
+
+
 def parse_time_window(
     starts_at: str,
     ends_at: str,
@@ -314,14 +324,8 @@ def parse_time_window(
     sub-minute alignment is refused rather than truncated, so stored
     windows compare exactly as text and as instants.
     """
-    starts = parse_datetime(starts_at, "starts_at")
-    ends = parse_datetime(ends_at, "ends_at")
-    for label, moment in (("starts_at", starts), ("ends_at", ends)):
-        if moment.second or moment.microsecond:
-            raise ValidationError(
-                f"{label} must be aligned to a whole minute: {format_datetime(moment)}",
-                code="datetime_not_minute_aligned",
-            )
+    starts = require_minute_aligned(parse_datetime(starts_at, "starts_at"), "starts_at")
+    ends = require_minute_aligned(parse_datetime(ends_at, "ends_at"), "ends_at")
     minutes = int((ends - starts).total_seconds()) // 60
     if minutes <= 0:
         raise ValidationError(
