@@ -24,12 +24,32 @@ _SCOPE_TABLES = {
 }
 
 
-def parse_scope(scope_type: str, scope_code: str) -> tuple[str, str]:
-    """Validate a scope pair's shape (existence is checked in-transaction)."""
-    return (
-        v.require_choice(scope_type, ASSET_SCOPES, "scope_type"),
-        v.require_code(scope_code, "scope_code"),
-    )
+@dataclass(frozen=True)
+class AssetScope:
+    """One scoped asset: a site, telescope, or instrument by code.
+
+    Construction validates the pair's shape; existence is checked against
+    the registry inside the write transaction by
+    :func:`require_scope_asset`.
+    """
+
+    scope_type: str
+    scope_code: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "scope_type", v.require_choice(self.scope_type, ASSET_SCOPES, "scope_type")
+        )
+        object.__setattr__(self, "scope_code", v.require_code(self.scope_code, "scope_code"))
+
+    @property
+    def label(self) -> str:
+        return f"{self.scope_type} {self.scope_code}"
+
+    @property
+    def key(self) -> str:
+        """Compact ``type:code`` form for audit details and config rows."""
+        return f"{self.scope_type}:{self.scope_code}"
 
 
 def optional_scope_filters(
@@ -42,14 +62,10 @@ def optional_scope_filters(
     )
 
 
-def require_scope_asset(store: Store, scope_type: str, scope_code: str) -> Row:
+def require_scope_asset(store: Store, scope: AssetScope) -> Row:
     """Fetch the scoped asset or raise the registry's typed not-found error."""
-    table, label = _SCOPE_TABLES[scope_type]
-    return store.fetch(table, scope_code, label)
-
-
-def scope_label(scope_type: str, scope_code: str) -> str:
-    return f"{scope_type} {scope_code}"
+    table, label = _SCOPE_TABLES[scope.scope_type]
+    return store.fetch(table, scope.scope_code, label)
 
 
 def scope_match_sql(alias: str = "") -> str:
@@ -86,8 +102,7 @@ class RunAssets:
 
 def runs_for_scope(
     store: Store,
-    scope_type: str,
-    scope_code: str,
+    scope: AssetScope,
     *,
     statuses: tuple[str, ...],
     starts_at: str | None = None,
@@ -100,8 +115,8 @@ def runs_for_scope(
     """
     placeholders = ", ".join(f":status_{index}" for index in range(len(statuses)))
     params: dict[str, object] = {
-        "scope_type": scope_type,
-        "scope_code": scope_code,
+        "scope_type": scope.scope_type,
+        "scope_code": scope.scope_code,
         "starts_at": starts_at,
         "ends_at": ends_at,
     }
@@ -123,14 +138,14 @@ def runs_for_scope(
     ]
 
 
-def run_matches_scope(run: Row, site_code: str, scope_type: str, scope_code: str) -> bool:
+def run_matches_scope(run: Row, site_code: str, scope: AssetScope) -> bool:
     """True when one already-fetched run is covered by the given scope."""
     covered = {
         "site": site_code,
         "telescope": run["telescope_code"],
         "instrument": run["instrument_code"],
     }
-    return bool(covered[scope_type] == scope_code)
+    return bool(covered[scope.scope_type] == scope.scope_code)
 
 
 def safety_counts(store: Store) -> dict[str, int]:

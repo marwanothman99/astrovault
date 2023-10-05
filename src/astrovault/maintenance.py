@@ -39,8 +39,7 @@ class WindowSpec:
     """One validated maintenance window, ready to insert in a transaction."""
 
     code: str
-    scope_type: str
-    scope_code: str
+    scope: sc.AssetScope
     kind: str
     starts_text: str
     ends_text: str
@@ -48,10 +47,6 @@ class WindowSpec:
     assigned_to: str | None = None
     blocks_scheduling: bool = True
     status: str = "planned"
-
-    @property
-    def label(self) -> str:
-        return sc.scope_label(self.scope_type, self.scope_code)
 
 
 def insert_maintenance_window(store: Store, *, actor: str, spec: WindowSpec) -> Row:
@@ -61,7 +56,7 @@ def insert_maintenance_window(store: Store, *, actor: str, spec: WindowSpec) -> 
     scope rules cannot diverge between the two paths.
     """
     rc.ensure_absent(store, "maintenance_windows", spec.code, "maintenance_window")
-    sc.require_scope_asset(store, spec.scope_type, spec.scope_code)
+    sc.require_scope_asset(store, spec.scope)
     if spec.assigned_to is not None:
         store.fetch("investigators", spec.assigned_to, "investigator")
     clash = store.query_one(
@@ -70,8 +65,8 @@ def insert_maintenance_window(store: Store, *, actor: str, spec: WindowSpec) -> 
         f"AND status IN ({', '.join('?' for _ in MAINTENANCE_LIVE_STATUSES)}) "
         "AND starts_at < ? AND ends_at > ? ORDER BY starts_at LIMIT 1",
         (
-            spec.scope_type,
-            spec.scope_code,
+            spec.scope.scope_type,
+            spec.scope.scope_code,
             *MAINTENANCE_LIVE_STATUSES,
             spec.ends_text,
             spec.starts_text,
@@ -80,7 +75,7 @@ def insert_maintenance_window(store: Store, *, actor: str, spec: WindowSpec) -> 
     if clash is not None:
         raise ConflictError(
             f"maintenance window {clash['code']} ({clash['starts_at']} to "
-            f"{clash['ends_at']}) already covers {spec.label} "
+            f"{clash['ends_at']}) already covers {spec.scope.label} "
             "in that period",
             code="maintenance_window_overlap",
         )
@@ -89,8 +84,8 @@ def insert_maintenance_window(store: Store, *, actor: str, spec: WindowSpec) -> 
         "maintenance_windows",
         {
             "code": spec.code,
-            "scope_type": spec.scope_type,
-            "scope_code": spec.scope_code,
+            "scope_type": spec.scope.scope_type,
+            "scope_code": spec.scope.scope_code,
             "kind": spec.kind,
             "status": spec.status,
             "starts_at": spec.starts_text,
@@ -105,7 +100,7 @@ def insert_maintenance_window(store: Store, *, actor: str, spec: WindowSpec) -> 
         "maintenance.create",
         "maintenance_window",
         spec.code,
-        {"scope": f"{spec.scope_type}:{spec.scope_code}", "kind": spec.kind, "status": spec.status},
+        {"scope": spec.scope.key, "kind": spec.kind, "status": spec.status},
     )
     return _enrich(store.fetch("maintenance_windows", spec.code, "maintenance_window"))
 
@@ -115,8 +110,7 @@ def create_maintenance_window(
     *,
     actor: str,
     code: str,
-    scope_type: str,
-    scope_code: str,
+    scope: sc.AssetScope,
     kind: str,
     starts_at: str,
     ends_at: str,
@@ -125,7 +119,6 @@ def create_maintenance_window(
     blocks_scheduling: bool = True,
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
-    scope_type, scope_code = sc.parse_scope(scope_type, scope_code)
     kind = v.require_choice(kind, MAINTENANCE_KINDS, "kind")
     starts, ends, _minutes = v.parse_time_window(
         starts_at,
@@ -141,8 +134,7 @@ def create_maintenance_window(
             actor=actor,
             spec=WindowSpec(
                 code=code,
-                scope_type=scope_type,
-                scope_code=scope_code,
+                scope=scope,
                 kind=kind,
                 starts_text=v.format_datetime(starts),
                 ends_text=v.format_datetime(ends),
@@ -154,8 +146,7 @@ def create_maintenance_window(
         affected = (
             sc.runs_for_scope(
                 store,
-                scope_type,
-                scope_code,
+                scope,
                 statuses=("scheduled", "in_progress"),
                 starts_at=window["starts_at"],
                 ends_at=window["ends_at"],
@@ -248,7 +239,7 @@ def ensure_no_blocking_window(
     if window is not None:
         raise ConflictError(
             f"maintenance window {window['code']} ({window['kind']}, "
-            f"{sc.scope_label(str(window['scope_type']), str(window['scope_code']))}, "
+            f"{window['scope_type']} {window['scope_code']}, "
             f"{window['starts_at']} to {window['ends_at']}) blocks scheduling then",
             code="maintenance_blocks_scheduling",
         )

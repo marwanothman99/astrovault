@@ -10,8 +10,9 @@ from astrovault.maintenance import (
 )
 from astrovault.maintenance_reports import maintenance_due, set_maintenance_interval
 from astrovault.registry_common import Page
+from astrovault.safety_common import AssetScope
 from astrovault.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, with_scope_override
 from tests.test_proposals import seed_people
 from tests.test_registry import seed_telescope
 
@@ -30,13 +31,12 @@ def make_window(store: Store, code: str = "maint-1", **overrides: object) -> dic
     kwargs: dict[str, object] = {
         "actor": ACTOR,
         "code": code,
-        "scope_type": "telescope",
-        "scope_code": "tel-1",
+        "scope": AssetScope("telescope", "tel-1"),
         "kind": "preventive",
         "starts_at": f"{DAY}T08:00:00Z",
         "ends_at": f"{DAY}T16:00:00Z",
     }
-    kwargs.update(overrides)
+    kwargs = with_scope_override(kwargs, overrides)
     return create_maintenance_window(store, **kwargs)  # type: ignore[arg-type]
 
 
@@ -166,7 +166,7 @@ def test_maintenance_due_report(store: Store) -> None:
     assert by_code["tel-1"]["due_on"] == "2026-06-30"
     # A per-asset interval clears the telescope; an override re-flags all.
     set_maintenance_interval(
-        store, actor=ACTOR, scope_type="telescope", scope_code="tel-1", interval_days=400
+        store, actor=ACTOR, scope=AssetScope("telescope", "tel-1"), interval_days=400
     )
     report = maintenance_due(store, as_of="2026-07-02T00:00:00Z")
     assert report["overdue_count"] == 1  # only the never-maintained site
@@ -174,7 +174,7 @@ def test_maintenance_due_report(store: Store) -> None:
     assert report["overdue_count"] == 3
     with pytest.raises(NotFoundError):
         set_maintenance_interval(
-            store, actor=ACTOR, scope_type="site", scope_code="tel-1", interval_days=30
+            store, actor=ACTOR, scope=AssetScope("site", "tel-1"), interval_days=30
         )
     with pytest.raises(ValidationError):
         maintenance_due(store, interval_days=0)

@@ -17,16 +17,15 @@ MAX_INTERVAL_DAYS = 3650
 
 
 def set_maintenance_interval(
-    store: Store, *, actor: str, scope_type: str, scope_code: str, interval_days: int
+    store: Store, *, actor: str, scope: sc.AssetScope, interval_days: int
 ) -> Row:
     """Set one asset's preventive-maintenance interval (audited upsert)."""
     actor = v.require_actor(actor)
-    scope_type, scope_code = sc.parse_scope(scope_type, scope_code)
     interval_days = v.require_int(
         interval_days, "interval_days", minimum=1, maximum=MAX_INTERVAL_DAYS
     )
     with store.transaction():
-        sc.require_scope_asset(store, scope_type, scope_code)
+        sc.require_scope_asset(store, scope)
         stamp = rc.now_text()
         store.conn.execute(
             "INSERT INTO asset_maintenance_config"
@@ -34,18 +33,18 @@ def set_maintenance_interval(
             "VALUES (?, ?, ?, ?, ?) ON CONFLICT(scope_type, scope_code) "
             "DO UPDATE SET interval_days = excluded.interval_days, "
             "updated_at = excluded.updated_at",
-            (scope_type, scope_code, interval_days, stamp, stamp),
+            (scope.scope_type, scope.scope_code, interval_days, stamp, stamp),
         )
         store.audit(
             actor,
             "maintenance.set_interval",
             "maintenance_config",
-            f"{scope_type}:{scope_code}",
+            scope.key,
             {"interval_days": interval_days},
         )
         return {
-            "scope_type": scope_type,
-            "scope_code": scope_code,
+            "scope_type": scope.scope_type,
+            "scope_code": scope.scope_code,
             "interval_days": interval_days,
         }
 

@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from astrovault.cli import main
+from astrovault.safety_common import AssetScope
 from astrovault.store import Store
 
 ACTOR = "ops-lead"
@@ -79,3 +80,15 @@ def db(tmp_path: Path) -> Path:
     db = tmp_path / "n.db"
     seed_network_cli(db)
     return db
+
+
+def with_scope_override(
+    kwargs: dict[str, object], overrides: dict[str, object]
+) -> dict[str, object]:
+    """Apply scope_type/scope_code test overrides as one AssetScope kwarg."""
+    scope_type = overrides.pop("scope_type", None)
+    scope_code = overrides.pop("scope_code", None)
+    if scope_type is not None:
+        kwargs["scope"] = AssetScope(str(scope_type), str(scope_code))
+    kwargs.update(overrides)
+    return kwargs
