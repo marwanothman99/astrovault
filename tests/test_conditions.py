@@ -152,7 +152,8 @@ def test_ensure_conditions_allow_start(store: Store) -> None:
     assert ensure_conditions_allow_start(store, "cerro-alto")["status"] == "unknown"
     from astrovault.validation import format_datetime, utc_now
 
-    record(store, recorded_at=format_datetime(utc_now()), wind_speed_ms="30")
+    now = utc_now().replace(second=0, microsecond=0)
+    record(store, recorded_at=format_datetime(now), wind_speed_ms="30")
     with pytest.raises(errors.ConflictError) as caught:
         ensure_conditions_allow_start(store, "cerro-alto")
     assert caught.value.code == "conditions_unsafe"
