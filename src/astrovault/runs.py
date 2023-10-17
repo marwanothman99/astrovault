@@ -15,6 +15,10 @@ Conflict rules, all re-read inside the write transaction:
   planned duration, completed runs consume their actual minutes, cancelled
   and weather-lost runs consume nothing. The total may never exceed the
   allocated minutes.
+- No overlap with a live blocking maintenance window covering the site,
+  telescope, or instrument. Engaged safety interlocks do not refuse
+  creation (the run may be planned ahead) but are flagged on the result;
+  starting is where interlocks and conditions bite (see run_lifecycle).
 """
 
 from __future__ import annotations
@@ -26,6 +30,9 @@ from astrovault import validation as v
 from astrovault.allocations import fetch_allocation, with_cost
 from astrovault.declarations import RUN_STATUSES
 from astrovault.errors import ConflictError, NotFoundError, StateError
+from astrovault.interlocks import engaged_interlocks_for_run
+from astrovault.maintenance import ensure_no_blocking_window
+from astrovault.safety_common import RunAssets
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 
@@ -131,7 +138,7 @@ def create_run(
                 f"{allocation['telescope_code']}, not {telescope_code}",
                 code="allocation_telescope_mismatch",
             )
-        require_live_telescope(store, telescope_code)
+        telescope = require_live_telescope(store, telescope_code)
         observer = store.fetch("investigators", observer_code, "investigator")
         if observer["status"] != "active":
             raise ConflictError(
@@ -160,6 +167,8 @@ def create_run(
                 starts_text=starts_text,
                 ends_text=ends_text,
             )
+        assets = RunAssets(str(telescope["site_code"]), telescope_code, instrument_code)
+        ensure_no_blocking_window(store, assets, starts_text=starts_text, ends_text=ends_text)
         allocated = int(allocation["allocated_minutes"])
         consumed = consumed_minutes(store, allocation_id)
         if consumed + minutes > allocated:
@@ -195,7 +204,11 @@ def create_run(
                 "minutes": minutes,
             },
         )
-        return fetch_run(store, code)
+        created = fetch_run(store, code)
+        engaged = engaged_interlocks_for_run(store, assets)
+        created["engaged_interlocks"] = engaged
+        created["engaged_interlock_codes"] = [row["code"] for row in engaged]
+        return created
 
 
 def get_run(store: Store, code: str) -> Row:
