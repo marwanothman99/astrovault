@@ -82,6 +82,13 @@ def optional_choice(value: str | None, choices: tuple[str, ...], field: str) -> 
     return require_choice(value, choices, field) if value is not None else None
 
 
+def optional_int(value: int | None, field: str, *, minimum: int, maximum: int) -> int | None:
+    """Validate an optional bounded integer filter; None stays None."""
+    if value is None:
+        return None
+    return require_int(value, field, minimum=minimum, maximum=maximum)
+
+
 def optional_date(value: str | None, field: str) -> str | None:
     """Validate an optional ISO date, returned as ISO text; None stays None."""
     return parse_date(value, field).isoformat() if value else None

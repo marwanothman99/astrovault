@@ -226,43 +226,30 @@ def list_runs(
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[Row], int]:
-    if status is not None:
-        status = v.require_choice(status, RUN_STATUSES, "status")
-    if telescope_code is not None:
-        telescope_code = v.require_code(telescope_code, "telescope_code")
-    if observer_code is not None:
-        observer_code = v.require_code(observer_code, "observer_code")
-    if allocation_id is not None:
-        allocation_id = v.require_int(allocation_id, "allocation_id", minimum=1, maximum=10**12)
-    limit, offset = rc.page_bounds(limit, offset)
-    where = (
-        "WHERE (:status IS NULL OR r.status = :status) "
-        "AND (:telescope IS NULL OR r.telescope_code = :telescope) "
-        "AND (:observer IS NULL OR r.observer_code = :observer) "
-        "AND (:allocation IS NULL OR r.allocation_id = :allocation) "
-        "AND (:pattern IS NULL OR r.code LIKE :pattern ESCAPE '\\' "
-        "OR r.notes LIKE :pattern ESCAPE '\\')"
+    rows, total = rc.paged_rows(
+        store,
+        select=(
+            "r.*, t.hourly_rate_cents, "
+            "(SELECT COUNT(*) FROM run_targets rt WHERE rt.run_code = r.code) AS target_count"
+        ),
+        from_sql="FROM observing_runs r JOIN telescopes t ON t.code = r.telescope_code",
+        where=(
+            "WHERE (:status IS NULL OR r.status = :status) "
+            "AND (:telescope IS NULL OR r.telescope_code = :telescope) "
+            "AND (:observer IS NULL OR r.observer_code = :observer) "
+            "AND (:allocation IS NULL OR r.allocation_id = :allocation) "
+            "AND (:pattern IS NULL OR r.code LIKE :pattern ESCAPE '\\' "
+            "OR r.notes LIKE :pattern ESCAPE '\\')"
+        ),
+        params={
+            "status": v.optional_choice(status, RUN_STATUSES, "status"),
+            "telescope": v.optional_code(telescope_code, "telescope_code"),
+            "observer": v.optional_code(observer_code, "observer_code"),
+            "allocation": v.optional_int(allocation_id, "allocation_id", minimum=1, maximum=10**12),
+            "pattern": f"%{v.escape_like(search)}%" if search else None,
+        },
+        order_by="r.starts_at, r.code",
+        limit=limit,
+        offset=offset,
     )
-    params: dict[str, object] = {
-        "status": status,
-        "telescope": telescope_code,
-        "observer": observer_code,
-        "allocation": allocation_id,
-        "pattern": f"%{v.escape_like(search)}%" if search else None,
-    }
-    count = store.conn.execute(
-        f"SELECT COUNT(*) AS n FROM observing_runs r {where}",  # noqa: S608
-        params,
-    ).fetchone()
-    rows = [
-        enrich_run(dict(row))
-        for row in store.conn.execute(
-            "SELECT r.*, t.hourly_rate_cents, "  # noqa: S608
-            "(SELECT COUNT(*) FROM run_targets rt WHERE rt.run_code = r.code) "
-            "AS target_count FROM observing_runs r "
-            f"JOIN telescopes t ON t.code = r.telescope_code {where} "
-            "ORDER BY r.starts_at, r.code LIMIT :limit OFFSET :offset",
-            {**params, "limit": limit, "offset": offset},
-        ).fetchall()
-    ]
-    return rows, int(count["n"])
+    return [enrich_run(row) for row in rows], total
