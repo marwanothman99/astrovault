@@ -185,3 +185,22 @@ def test_telescope_hourly_rate_parsing(store: Store) -> None:
                 hourly_rate=bad,
             )
         assert caught.value.code == code
+
+
+def test_site_maintenance_and_telescope_on_decommissioned_site(store: Store) -> None:
+    seed_site(store)
+    site = set_site_status(store, actor=ACTOR, code="cerro-alto", status="maintenance")
+    assert site["status"] == "maintenance"
+    set_site_status(store, actor=ACTOR, code="cerro-alto", status="decommissioned")
+    with pytest.raises(ConflictError) as caught:
+        create_telescope(
+            store,
+            actor=ACTOR,
+            code="tel-late",
+            site_code="cerro-alto",
+            name="Too Late",
+            aperture_m=1.0,
+            focal_ratio=8.0,
+            mount_type="fork",
+        )
+    assert caught.value.code == "site_decommissioned"

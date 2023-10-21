@@ -40,33 +40,32 @@ def make_window(store: Store, code: str = "maint-1", **overrides: object) -> dic
     return create_maintenance_window(store, **kwargs)  # type: ignore[arg-type]
 
 
-def test_window_creation_scope_and_listing(store: Store) -> None:
-    seed_assets(store)
-    window = make_window(store, description="Mirror wash", assigned_to="pi-1")
+def test_window_creation_scope_and_listing(assets: Store) -> None:
+    window = make_window(assets, description="Mirror wash", assigned_to="pi-1")
     assert window["status"] == "planned"
     assert window["blocks_scheduling"] is True
     assert window["affected_run_codes"] == []
-    assert get_maintenance_window(store, "maint-1")["assigned_to"] == "pi-1"
+    assert get_maintenance_window(assets, "maint-1")["assigned_to"] == "pi-1"
     make_window(
-        store,
+        assets,
         "site-work",
         scope_type="site",
         scope_code="cerro-alto",
         kind="inspection",
         blocks_scheduling=False,
     )
-    rows, total = list_maintenance_windows(store, scope_type="site")
+    rows, total = list_maintenance_windows(assets, scope_type="site")
     assert total == 1 and rows[0]["blocks_scheduling"] is False
-    rows, total = list_maintenance_windows(store, kind="preventive", page=Page(search="Mirror"))
+    rows, total = list_maintenance_windows(assets, kind="preventive", page=Page(search="Mirror"))
     assert total == 1 and rows[0]["code"] == "maint-1"
     # The scope code is validated against the right registry table.
     with raises_code(NotFoundError, "site_not_found"):
-        make_window(store, "bad-scope", scope_type="site", scope_code="tel-1")
+        make_window(assets, "bad-scope", scope_type="site", scope_code="tel-1")
     with pytest.raises(ValidationError):
-        make_window(store, "bad-kind", kind="routine")
+        make_window(assets, "bad-kind", kind="routine")
     with pytest.raises(NotFoundError) as caught:
         make_window(
-            store,
+            assets,
             "bad-assignee",
             assigned_to="ghost-1",
             starts_at=f"{DAY}T20:00:00Z",
@@ -74,29 +73,28 @@ def test_window_creation_scope_and_listing(store: Store) -> None:
         )
     assert caught.value.code == "investigator_not_found"
     with raises_code(ConflictError, "maintenance_window_exists"):
-        make_window(store)
+        make_window(assets)
 
 
-def test_window_overlap_conflicts_and_frees(store: Store) -> None:
-    seed_assets(store)
-    make_window(store)
+def test_window_overlap_conflicts_and_frees(assets: Store) -> None:
+    make_window(assets)
     with raises_code(ConflictError, "maintenance_window_overlap") as caught:
-        make_window(store, "clash", starts_at=f"{DAY}T15:00:00Z", ends_at=f"{DAY}T18:00:00Z")
+        make_window(assets, "clash", starts_at=f"{DAY}T15:00:00Z", ends_at=f"{DAY}T18:00:00Z")
     assert "maint-1" in caught.value.message  # names the clashing window
     # Adjacency is fine, and another asset may overlap freely.
-    make_window(store, "adjacent", starts_at=f"{DAY}T16:00:00Z", ends_at=f"{DAY}T18:00:00Z")
-    make_window(store, "camera-work", scope_type="instrument", scope_code="cam-1")
+    make_window(assets, "adjacent", starts_at=f"{DAY}T16:00:00Z", ends_at=f"{DAY}T18:00:00Z")
+    make_window(assets, "camera-work", scope_type="instrument", scope_code="cam-1")
     # Cancelling frees the slot; completing frees it too.
-    set_maintenance_status(store, actor=ACTOR, code="adjacent", status="cancelled")
-    make_window(store, "replacement", starts_at=f"{DAY}T16:00:00Z", ends_at=f"{DAY}T18:00:00Z")
-    set_maintenance_status(store, actor=ACTOR, code="maint-1", status="active")
-    done = set_maintenance_status(store, actor=ACTOR, code="maint-1", status="completed")
+    set_maintenance_status(assets, actor=ACTOR, code="adjacent", status="cancelled")
+    make_window(assets, "replacement", starts_at=f"{DAY}T16:00:00Z", ends_at=f"{DAY}T18:00:00Z")
+    set_maintenance_status(assets, actor=ACTOR, code="maint-1", status="active")
+    done = set_maintenance_status(assets, actor=ACTOR, code="maint-1", status="completed")
     assert done["completed_at"] is not None
-    make_window(store, "after-done", starts_at=f"{DAY}T10:00:00Z", ends_at=f"{DAY}T12:00:00Z")
+    make_window(assets, "after-done", starts_at=f"{DAY}T10:00:00Z", ends_at=f"{DAY}T12:00:00Z")
     with pytest.raises(StateError):
-        set_maintenance_status(store, actor=ACTOR, code="maint-1", status="active")
+        set_maintenance_status(assets, actor=ACTOR, code="maint-1", status="active")
     with pytest.raises(StateError):  # planned cannot skip straight to completed
-        set_maintenance_status(store, actor=ACTOR, code="after-done", status="completed")
+        set_maintenance_status(assets, actor=ACTOR, code="after-done", status="completed")
 
 
 def test_window_reports_affected_runs_without_cancelling(store: Store) -> None:
@@ -137,9 +135,8 @@ def complete_preventive(
     set_maintenance_status(store, actor=ACTOR, code=code, status="completed")
 
 
-def test_maintenance_due_report(store: Store) -> None:
-    seed_assets(store)
-    report = maintenance_due(store, as_of="2026-07-02T00:00:00Z")
+def test_maintenance_due_report(assets: Store) -> None:
+    report = maintenance_due(assets, as_of="2026-07-02T00:00:00Z")
     assert report["checked_assets"] == 3
     assert report["overdue_count"] == 3  # nothing has ever been maintained
     overdue = report["overdue"]
@@ -147,13 +144,13 @@ def test_maintenance_due_report(store: Store) -> None:
     assert all(row["last_preventive_ends_at"] is None for row in overdue)
     # Telescope maintained 182 days ago: overdue at the 180-day default.
     complete_preventive(
-        store, "tel-service", "telescope", "tel-1", "2025-12-31T08:00:00Z", "2026-01-01T00:00:00Z"
+        assets, "tel-service", "telescope", "tel-1", "2025-12-31T08:00:00Z", "2026-01-01T00:00:00Z"
     )
     # Camera maintained 31 days ago: comfortably inside its interval.
     complete_preventive(
-        store, "cam-service", "instrument", "cam-1", "2026-05-31T08:00:00Z", "2026-06-01T00:00:00Z"
+        assets, "cam-service", "instrument", "cam-1", "2026-05-31T08:00:00Z", "2026-06-01T00:00:00Z"
     )
-    report = maintenance_due(store, as_of="2026-07-02T00:00:00Z")
+    report = maintenance_due(assets, as_of="2026-07-02T00:00:00Z")
     overdue = report["overdue"]
     assert isinstance(overdue, list)
     by_code = {row["scope_code"]: row for row in overdue}
@@ -163,15 +160,15 @@ def test_maintenance_due_report(store: Store) -> None:
     assert by_code["tel-1"]["due_on"] == "2026-06-30"
     # A per-asset interval clears the telescope; an override re-flags all.
     set_maintenance_interval(
-        store, actor=ACTOR, scope=AssetScope("telescope", "tel-1"), interval_days=400
+        assets, actor=ACTOR, scope=AssetScope("telescope", "tel-1"), interval_days=400
     )
-    report = maintenance_due(store, as_of="2026-07-02T00:00:00Z")
+    report = maintenance_due(assets, as_of="2026-07-02T00:00:00Z")
     assert report["overdue_count"] == 1  # only the never-maintained site
-    report = maintenance_due(store, as_of="2026-07-02T00:00:00Z", interval_days=10)
+    report = maintenance_due(assets, as_of="2026-07-02T00:00:00Z", interval_days=10)
     assert report["overdue_count"] == 3
     with pytest.raises(NotFoundError):
         set_maintenance_interval(
-            store, actor=ACTOR, scope=AssetScope("site", "tel-1"), interval_days=30
+            assets, actor=ACTOR, scope=AssetScope("site", "tel-1"), interval_days=30
         )
     with pytest.raises(ValidationError):
-        maintenance_due(store, interval_days=0)
+        maintenance_due(assets, interval_days=0)

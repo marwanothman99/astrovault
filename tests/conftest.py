@@ -36,6 +36,15 @@ def raises_code(error_type: type[Exception], code: str) -> Iterator[Any]:
     assert caught.value.code == code  # type: ignore[attr-defined]
 
 
+@pytest.fixture()
+def assets(store: Store) -> Store:
+    """A store seeded with site/telescope/instrument/investigators."""
+    from tests.test_maintenance import seed_assets
+
+    seed_assets(store)
+    return store
+
+
 def run_cmd(db: Path, command: str, *, actor: str = "ops") -> int:
     """Run one CLI command line (shlex-split) against ``db`` as ``actor``."""
     return main(["--db", str(db), "--actor", actor, *shlex.split(command)])

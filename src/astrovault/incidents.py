@@ -54,8 +54,7 @@ def _check_links(
         telescope = store.fetch("telescopes", str(run["telescope_code"]), "telescope")
         if not run_matches_scope(run, str(telescope["site_code"]), scope):
             raise ConflictError(
-                f"run {run_code} does not cover {scope.label}",
-                code="incident_link_scope_mismatch",
+                f"run {run_code} does not cover {scope.label}", code="incident_link_scope_mismatch"
             )
 
 
@@ -215,10 +214,7 @@ def escalate_incident(
             store,
             actor=actor,
             spec=InterlockSpec(
-                code=interlock_code,
-                scope=scope,
-                interlock_type="manual-hold",
-                reason=hold_reason,
+                code=interlock_code, scope=scope, interlock_type="manual-hold", reason=hold_reason
             ),
         )
         window = insert_maintenance_window(

@@ -6,7 +6,6 @@ from astrovault.registry_common import Page
 from astrovault.safety_common import AssetScope
 from astrovault.store import Store
 from tests.conftest import ACTOR, raises_code, with_scope_override
-from tests.test_maintenance import seed_assets
 
 
 def engage(store: Store, code: str = "wind-stop", **overrides: object) -> dict:
@@ -21,42 +20,40 @@ def engage(store: Store, code: str = "wind-stop", **overrides: object) -> dict:
     return engage_interlock(store, **kwargs)  # type: ignore[arg-type]
 
 
-def test_engage_release_segregation_and_reengage(store: Store) -> None:
-    seed_assets(store)
-    interlock = engage(store)
+def test_engage_release_segregation_and_reengage(assets: Store) -> None:
+    interlock = engage(assets)
     assert interlock["status"] == "engaged"
     assert interlock["engaged_by"] == ACTOR
     assert interlock["incident_suggested"] is False
     with raises_code(errors.ConflictError, "interlock_already_engaged"):
-        engage(store)
+        engage(assets)
     # The engager cannot release their own interlock, even a manual hold.
     with raises_code(errors.PermissionDeniedError, "interlock_release_segregation") as caught:
-        release_interlock(store, actor=ACTOR, code="wind-stop")
+        release_interlock(assets, actor=ACTOR, code="wind-stop")
     assert caught.value.exit_code == 1
-    released = release_interlock(store, actor="night-ops", code="wind-stop", reason="wind dropped")
+    released = release_interlock(assets, actor="night-ops", code="wind-stop", reason="wind dropped")
     assert released["status"] == "released"
     assert released["released_by"] == "night-ops"
     assert released["released_at"] is not None
     with pytest.raises(errors.StateError):
-        release_interlock(store, actor="night-ops", code="wind-stop")
+        release_interlock(assets, actor="night-ops", code="wind-stop")
     # A released interlock can be engaged again, clearing the release record.
-    again = engage(store, actor="night-ops", reason="gusts returned")
+    again = engage(assets, actor="night-ops", reason="gusts returned")
     assert again["status"] == "engaged" and again["released_by"] is None
-    assert get_interlock(store, "wind-stop")["reason"] == "gusts returned"
-    rows, total = list_interlocks(store, interlock_type="wind-limit", page=Page(status="engaged"))
+    assert get_interlock(assets, "wind-stop")["reason"] == "gusts returned"
+    rows, total = list_interlocks(assets, interlock_type="wind-limit", page=Page(status="engaged"))
     assert total == 1 and rows[0]["code"] == "wind-stop"
 
 
-def test_engage_validation(store: Store) -> None:
-    seed_assets(store)
+def test_engage_validation(assets: Store) -> None:
     with pytest.raises(errors.ValidationError):  # reason is required on engage
-        engage(store, reason="  ")
+        engage(assets, reason="  ")
     with pytest.raises(errors.ValidationError):
-        engage(store, interlock_type="earthquake")
+        engage(assets, interlock_type="earthquake")
     with raises_code(errors.NotFoundError, "instrument_not_found"):
-        engage(store, scope_type="instrument", scope_code="tel-1")
+        engage(assets, scope_type="instrument", scope_code="tel-1")
     with pytest.raises(errors.NotFoundError):
-        release_interlock(store, actor="night-ops", code="never-engaged")
+        release_interlock(assets, actor="night-ops", code="never-engaged")
 
 
 def test_engage_flags_in_progress_run(store: Store) -> None:
