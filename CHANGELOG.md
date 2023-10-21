@@ -6,6 +6,38 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
+### Added
+
+- Maintenance windows scoped to site/telescope/instrument with overlap
+  conflicts, scheduling blocks (site scope covers its telescopes),
+  affected-run partial answers (exit 1, runs never silently cancelled),
+  per-asset preventive intervals, and an overdue report (schema
+  migration 5), with a `maintenance` CLI group.
+- Safety interlocks with required engage reasons, in-progress run
+  flagging, run-start refusal, and segregated release for every type;
+  incidents with severity, scope-checked links, resolution-required
+  lifecycle, and atomic escalation (manual-hold interlock plus emergency
+  maintenance window in one transaction). `interlock` and `incident`
+  CLI groups.
+- Environmental readings in exact integer tenths/thousandths, per-site
+  safety thresholds with defaults, safe/unsafe/unknown evaluation
+  (exit 1 unless safe), and run-start condition gating with an audited
+  `--override-conditions` reason; unknown conditions warn, never block.
+  `conditions` CLI group. Metrics and health include a safety summary.
+
+### Changed
+
+- Schema migration data split into per-era modules
+  (`schema_migrations_data`, `schema_migrations_operations`,
+  `schema_migrations_safety`); asset scope is one shared `AssetScope`
+  value object with one validation/run-matching implementation;
+  allocation/run/review/audit lists share `paged_rows`; CLI list commands
+  pass filter dests through without restated identity mappings; metrics
+  and health share one entity registry. Coverage floor raised to the
+  measured 98.98 percent; duplication ceilings ratcheted down.
+
 ## [0.4.0] - 2026-12-22
 
 ### Added
