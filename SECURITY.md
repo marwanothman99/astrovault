@@ -9,6 +9,24 @@ authenticate actors: anyone who can run the CLI against the database can
 claim any actor name. Protect the database file and the host account
 accordingly, and treat the audit trail as a record of claimed actors.
 
+## Safety model
+
+Interlocks, maintenance windows, and condition thresholds are operational
+safety controls, and their rules are enforced in the domain layer inside
+the write transaction — not by CLI convention. Release of an interlock is
+segregated: the engaging actor cannot release it, for every type
+including manual-hold. That segregation is only as strong as actor
+attribution (above): it stops one claimed identity doing both steps, it
+does not authenticate anyone. Starting a run despite unsafe conditions
+requires an explicit `--override-conditions` reason, recorded with the
+overriding actor in the audit trail; there is no silent override and no
+override for an engaged interlock or a blocking maintenance window.
+Unknown conditions warn rather than block, by design, and the warning is
+audited. A critical incident never changes asset status automatically;
+escalation is an explicit operator action. Treat anyone with database
+write access as able to defeat all of this — protect the file and host
+account accordingly.
+
 ## Database and backups
 
 The SQLite database is kept at `0600` permissions: opening a pre-existing

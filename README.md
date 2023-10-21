@@ -10,12 +10,16 @@ observing runs booked against allocations with telescope, instrument, and
 observer conflict detection; night schedule reports; calibration plans and
 frames with coverage reporting; exposures taken inside run windows; data
 products with lineage and proprietary embargoes; an archive with exact
-byte-capacity accounting, search, and integrity verification; a full audit
+byte-capacity accounting, search, and integrity verification; maintenance
+windows that block scheduling, safety interlocks with segregated release,
+incidents with atomic escalation, and environmental readings evaluated
+against per-site safety thresholds; a full audit
 trail; verified health and metrics reporting; and opt-in structured JSON
 logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
-capacities as integer bytes, and telescope charging is integer cents.
+capacities as integer bytes, telescope charging is integer cents, and
+temperature/wind/pressure are integer tenths.
 
 It is a single-file-database tool: one SQLite database holds the whole
 network, every mutation is audited with a required actor, and every command
@@ -24,9 +28,8 @@ speaks both human text and JSON with a strict exit-code contract
 
 ### Roadmap (not yet built)
 
-Planned subsystems, in rough order: maintenance and safety, visitor
-programs, allocation credits and invoicing, import/export, backup/restore,
-and reporting. Nothing in this list exists yet; the sections below
+Planned subsystems, in rough order: visitor programs, allocation credits
+and invoicing, import/export, backup/restore, and reporting. Nothing in this list exists yet; the sections below
 describe only shipped behaviour.
 
 ## Quick start
@@ -75,6 +78,13 @@ uv run astrovault exposure create --run run-1 --target m31 --instrument cam-1 \
 uv run astrovault archive location-create tape-1 --name "Tape Library" \
   --medium tape --capacity-bytes 1000000000000
 uv run astrovault archive verify
+uv run astrovault maintenance create mirror-wash --scope-type telescope \
+  --scope-code tel-1 --kind preventive \
+  --starts-at 2027-03-10T08:00:00Z --ends-at 2027-03-10T16:00:00Z
+uv run astrovault conditions add --site cerro-alto \
+  --recorded-at 2027-03-01T19:00:00Z --temperature-c 8.5 --humidity 40 \
+  --wind-speed-ms 6.2 --wind-direction 270 --pressure-hpa 780.4
+uv run astrovault conditions evaluate --site cerro-alto
 uv run astrovault health
 uv run astrovault metrics
 uv run astrovault --json site list
@@ -181,13 +191,55 @@ never the actor, database path, or record contents.
   against the archived sum, **exiting 1 on any problem**. Files are
   references only — verify checks the database against itself, it does
   not re-hash external bytes.
+- **Maintenance windows** scope to a site, telescope, or instrument, with
+  a declared kind (`preventive`/`corrective`/`upgrade`/`inspection`/
+  `emergency`) and lifecycle `planned -> active -> completed/cancelled`.
+  Live windows for one asset may not overlap. A blocking window (the
+  default; `--no-blocks-scheduling` opts out) refuses new runs overlapping
+  it — a site window covers every telescope there — and refuses starts of
+  runs booked before it existed. Creating a blocking window over booked
+  runs succeeds, lists the affected runs, and **exits 1**; runs are never
+  silently cancelled. `maintenance due` reports assets whose last
+  completed preventive maintenance is older than their interval (per-asset
+  `--days` config, default 180) or never happened, **exiting 1** while
+  anything is overdue.
+- **Safety interlocks** scope the same way, with a declared type
+  (`wind-limit`, `dome-fault`, `manual-hold`, and peers) and a required
+  engage reason. Engaging is always allowed, even mid-run: the in-progress
+  run is flagged and an incident suggested, never auto-created. Run
+  creation is allowed but flagged; **run start is refused** while any
+  covering interlock is engaged. Release is segregated for every type,
+  including manual-hold: the engager cannot release their own interlock.
+- **Incidents** record severity (`minor`/`major`/`critical`), title,
+  optional linked maintenance window/run (which must cover the incident's
+  asset), and a lifecycle `open -> investigating -> resolved -> closed`
+  where resolving requires a resolution. A critical incident flags
+  `operator_action_required` but changes no asset status by itself;
+  `incident escalate` is the operator action — it engages a manual-hold
+  interlock, opens an active emergency blocking window, links it, and
+  moves the incident to investigating, all in one transaction.
+- **Environmental conditions**: readings per site with temperature, wind
+  speed, and pressure as exact integer tenths (fractions of a tenth are
+  refused), humidity/cloud cover whole percents, seeing integer
+  thousandths. Per-site thresholds (`conditions set-thresholds`; defaults
+  wind 15 m/s, humidity 85%, temperature -10..30 C, freshness 180 minutes)
+  drive `conditions evaluate --site`, which answers `safe`, `unsafe`
+  (fresh breach, **exit 1**), or `unknown` (no/stale reading, also
+  **exit 1**). At the limit is safe; one tenth over is a breach. Run start
+  is refused on a fresh breach unless `--override-conditions REASON` is
+  given — the reason and overriding actor land in the audit trail.
+  Unknown conditions warn in the audit and response but do not block: a
+  dead weather station must not silently ground the network.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list`.
 - **Health and metrics**: `astrovault health` verifies the database
   (`integrity_check`, `foreign_key_check`, schema currency, journal mode)
   and exits 1 with status `degraded` when a check fails; `astrovault metrics`
-  reports counts by status for the main entities.
+  reports counts by status for the main entities; both include a
+  `safety` summary (open incidents, engaged interlocks, active/planned
+  maintenance windows), informational in health — engaged interlocks do
+  not degrade database health.
 
 ## Commands
 
@@ -205,6 +257,10 @@ never the actor, database path, or record contents.
 | `exposure` | `create`, `show`, `list`, `capture`, `fail` |
 | `product` | `create`, `show`, `list`, `validate`, `withdraw`, `lineage`, `access` (exit 1 while embargoed) |
 | `archive` | `location-create`, `location-show`, `location-list`, `location-status`, `add`, `search`, `embargo`, `verify` (exit 1 on problems) |
+| `maintenance` | `create` (exit 1 if booked runs affected), `show`, `list`, `status`, `due` (exit 1 if overdue), `set-interval` |
+| `interlock` | `engage`, `release` (segregated), `show`, `list` |
+| `incident` | `create`, `show`, `list`, `status`, `escalate` |
+| `conditions` | `add`, `list`, `latest`, `thresholds`, `set-thresholds`, `evaluate` (exit 1 unless safe) |
 | `audit` | `list` |
 | (top level) | `health`, `metrics` |
 

@@ -16,6 +16,12 @@ from tests.test_maintenance import seed_assets
 EVENING = "2027-03-01T20:00:00Z"
 
 
+@pytest.fixture()
+def store(store: Store) -> Store:
+    seed_assets(store)
+    return store
+
+
 def record(store: Store, **overrides: object) -> dict:
     kwargs: dict[str, object] = {
         "actor": ACTOR,
@@ -32,7 +38,6 @@ def record(store: Store, **overrides: object) -> dict:
 
 
 def test_record_reading_exact_tenths(store: Store) -> None:
-    seed_assets(store)
     reading = record(store, seeing_arcsec="1.25", cloud_cover_percent=10)
     assert reading["temperature_tenths"] == 85 and reading["temperature_c"] == "8.5"
     assert reading["wind_speed_tenths"] == 62 and reading["wind_speed_ms"] == "6.2"
@@ -56,7 +61,6 @@ def test_record_reading_exact_tenths(store: Store) -> None:
 
 
 def test_latest_reading_per_site(store: Store) -> None:
-    seed_assets(store)
     create_site(
         store,
         actor=ACTOR,
@@ -76,7 +80,6 @@ def test_latest_reading_per_site(store: Store) -> None:
 
 
 def test_thresholds_defaults_and_configuration(store: Store) -> None:
-    seed_assets(store)
     defaults = get_site_thresholds(store, "cerro-alto")
     assert defaults["configured"] is False
     assert defaults["max_wind_ms"] == "15" and defaults["max_humidity_percent"] == 85
@@ -108,7 +111,6 @@ def test_thresholds_defaults_and_configuration(store: Store) -> None:
 
 
 def test_evaluate_safe_unsafe_unknown(store: Store) -> None:
-    seed_assets(store)
     unknown = evaluate_conditions(store, "cerro-alto", at="2027-03-01T20:30:00Z")
     assert unknown["status"] == "unknown" and unknown["reason"] == "no_reading"
     assert unknown["safe"] is False
@@ -142,7 +144,6 @@ def test_evaluate_safe_unsafe_unknown(store: Store) -> None:
 
 
 def test_ensure_conditions_allow_start(store: Store) -> None:
-    seed_assets(store)
     # Unknown warns but does not block.
     evaluation = ensure_conditions_allow_start(store, "cerro-alto")
     assert evaluation["status"] == "unknown"
