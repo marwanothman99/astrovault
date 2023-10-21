@@ -14,7 +14,7 @@ from astrovault.maintenance import get_maintenance_window
 from astrovault.registry_common import Page
 from astrovault.safety_common import AssetScope
 from astrovault.store import Store
-from tests.conftest import ACTOR, with_scope_override
+from tests.conftest import ACTOR, raises_code, with_scope_override
 from tests.test_maintenance import make_window, seed_assets
 
 
@@ -36,9 +36,8 @@ def test_incident_lifecycle_and_resolution(store: Store) -> None:
     incident = report(store)
     assert incident["status"] == "open" and incident["reported_by"] == ACTOR
     assert incident["operator_action_required"] is False
-    with pytest.raises(errors.ValidationError) as caught:
+    with raises_code(errors.ValidationError, "resolution_required"):
         set_incident_status(store, actor=ACTOR, code="inc-1", status="resolved")
-    assert caught.value.code == "resolution_required"
     set_incident_status(store, actor=ACTOR, code="inc-1", status="investigating")
     resolved = set_incident_status(
         store, actor=ACTOR, code="inc-1", status="resolved", resolution="Encoder reseated"
@@ -82,9 +81,8 @@ def test_incident_links_must_cover_scope(store: Store) -> None:
     linked = report(store, maintenance_window_code="tel-work", run_code="run-1")
     assert linked["run_code"] == "run-1"
     make_window(store, "cam-work", scope_type="instrument", scope_code="cam-1")
-    with pytest.raises(errors.ConflictError) as caught:
+    with raises_code(errors.ConflictError, "incident_link_scope_mismatch"):
         report(store, "inc-2", maintenance_window_code="cam-work")
-    assert caught.value.code == "incident_link_scope_mismatch"
     with pytest.raises(errors.ConflictError):
         report(
             store,
@@ -137,9 +135,8 @@ def test_escalate_rolls_back_on_window_conflict(store: Store) -> None:
     make_window(
         store, "existing-work", starts_at="2027-03-02T08:00:00Z", ends_at="2027-03-02T16:00:00Z"
     )
-    with pytest.raises(errors.ConflictError) as caught:
+    with raises_code(errors.ConflictError, "maintenance_window_overlap"):
         escalate(store)
-    assert caught.value.code == "maintenance_window_overlap"
     # The interlock engaged earlier in the transaction is rolled back too.
     with pytest.raises(errors.NotFoundError):
         get_interlock(store, "inc-1-hold")
@@ -176,6 +173,5 @@ def test_escalate_refuses_resolved_incident(store: Store) -> None:
     set_incident_status(
         store, actor=ACTOR, code="inc-1", status="resolved", resolution="Transient fault"
     )
-    with pytest.raises(errors.StateError) as caught:
+    with raises_code(errors.StateError, "incident_not_escalatable"):
         escalate(store)
-    assert caught.value.code == "incident_not_escalatable"

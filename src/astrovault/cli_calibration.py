@@ -53,7 +53,6 @@ def register_calibration(subparsers: Any) -> None:
                 cc.arg("--instrument", default=None, dest="instrument_code"),
                 cc.arg("--kind", default=None, choices=CALIBRATION_KINDS),
             ),
-            fields={"instrument_code": "instrument_code", "kind": "kind"},
         ),
         cc.status_command(
             "calibration plan",
@@ -109,7 +108,6 @@ def register_calibration(subparsers: Any) -> None:
                 cc.arg("--run", default=None, dest="run_code"),
                 cc.arg("--status", default=None, choices=CALIBRATION_FRAME_STATUSES),
             ),
-            fields={"plan_code": "plan_code", "run_code": "run_code", "status": "status"},
         ),
         cc.Command(
             "accept",

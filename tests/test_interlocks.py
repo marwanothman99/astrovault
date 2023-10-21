@@ -5,7 +5,7 @@ from astrovault.interlocks import engage_interlock, get_interlock, list_interloc
 from astrovault.registry_common import Page
 from astrovault.safety_common import AssetScope
 from astrovault.store import Store
-from tests.conftest import ACTOR, with_scope_override
+from tests.conftest import ACTOR, raises_code, with_scope_override
 from tests.test_maintenance import seed_assets
 
 
@@ -27,13 +27,11 @@ def test_engage_release_segregation_and_reengage(store: Store) -> None:
     assert interlock["status"] == "engaged"
     assert interlock["engaged_by"] == ACTOR
     assert interlock["incident_suggested"] is False
-    with pytest.raises(errors.ConflictError) as caught:
+    with raises_code(errors.ConflictError, "interlock_already_engaged"):
         engage(store)
-    assert caught.value.code == "interlock_already_engaged"
     # The engager cannot release their own interlock, even a manual hold.
-    with pytest.raises(errors.PermissionDeniedError) as caught:
+    with raises_code(errors.PermissionDeniedError, "interlock_release_segregation") as caught:
         release_interlock(store, actor=ACTOR, code="wind-stop")
-    assert caught.value.code == "interlock_release_segregation"
     assert caught.value.exit_code == 1
     released = release_interlock(store, actor="night-ops", code="wind-stop", reason="wind dropped")
     assert released["status"] == "released"
@@ -55,9 +53,8 @@ def test_engage_validation(store: Store) -> None:
         engage(store, reason="  ")
     with pytest.raises(errors.ValidationError):
         engage(store, interlock_type="earthquake")
-    with pytest.raises(errors.NotFoundError) as caught:
+    with raises_code(errors.NotFoundError, "instrument_not_found"):
         engage(store, scope_type="instrument", scope_code="tel-1")
-    assert caught.value.code == "instrument_not_found"
     with pytest.raises(errors.NotFoundError):
         release_interlock(store, actor="night-ops", code="never-engaged")
 

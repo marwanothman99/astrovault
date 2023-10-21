@@ -12,7 +12,6 @@ def test_end_to_end_registry(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     assert run_cmd(db, SITE_CMD) == 0
     assert "cerro-alto" in capsys.readouterr().out
     assert run_cmd(db, TELESCOPE_CMD) == 0
-    capsys.readouterr()
     payload = run_json(db, capsys, "site list")
     assert payload["total"] == 1
     assert payload["records"][0]["code"] == "cerro-alto"

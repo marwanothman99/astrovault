@@ -1,6 +1,7 @@
 import json
 import shlex
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,14 @@ def store(tmp_path: Path) -> Iterator[Store]:
         yield opened
 
 
+@contextmanager
+def raises_code(error_type: type[Exception], code: str) -> Iterator[Any]:
+    """Assert a typed error with exactly this stable code is raised."""
+    with pytest.raises(error_type) as caught:
+        yield caught
+    assert caught.value.code == code  # type: ignore[attr-defined]
+
+
 def run_cmd(db: Path, command: str, *, actor: str = "ops") -> int:
     """Run one CLI command line (shlex-split) against ``db`` as ``actor``."""
     return main(["--db", str(db), "--actor", actor, *shlex.split(command)])
@@ -34,6 +43,7 @@ def run_cmd(db: Path, command: str, *, actor: str = "ops") -> int:
 
 def run_json(db: Path, capsys: pytest.CaptureFixture[str], command: str) -> Any:
     """Run a read command with --json and return the parsed payload."""
+    capsys.readouterr()
     assert main(["--db", str(db), "--json", *shlex.split(command)]) == 0
     return json.loads(capsys.readouterr().out)
 

@@ -31,7 +31,6 @@ def register_allocation(subparsers: Any) -> None:
             "list reviews for a proposal",
             reviews.list_reviews,
             args=(arg("--proposal", required=True, dest="proposal_code"),),
-            fields={"proposal_code": "proposal_code"},
         ),
     )
     add_group(
@@ -57,11 +56,6 @@ def register_allocation(subparsers: Any) -> None:
                 arg("--telescope", default=None, dest="telescope_code"),
                 arg("--status", default=None, choices=ALLOCATION_STATUSES),
             ),
-            fields={
-                "proposal_code": "proposal_code",
-                "telescope_code": "telescope_code",
-                "status": "status",
-            },
         ),
         Command(
             "decline",

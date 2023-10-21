@@ -7,7 +7,7 @@ from astrovault.run_lifecycle import start_run
 from astrovault.runs import get_run
 from astrovault.store import Store
 from astrovault.validation import format_datetime, utc_now
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, raises_code
 from tests.test_conditions import record
 from tests.test_interlocks import engage
 from tests.test_maintenance import make_window
@@ -19,9 +19,8 @@ RUN_DAY = "2027-03-01"
 def test_run_creation_blocked_by_maintenance(store: Store) -> None:
     allocation_id = seed_network(store)
     make_window(store, "tel-work", starts_at=f"{RUN_DAY}T18:00:00Z", ends_at=f"{RUN_DAY}T21:00:00Z")
-    with pytest.raises(errors.ConflictError) as caught:
+    with raises_code(errors.ConflictError, "maintenance_blocks_scheduling") as caught:
         book(store, allocation_id)
-    assert caught.value.code == "maintenance_blocks_scheduling"
     assert "tel-work" in caught.value.message
     # Cancelling the window frees the slot.
     set_maintenance_status(store, actor=ACTOR, code="tel-work", status="cancelled")
@@ -70,9 +69,8 @@ def test_interlock_flags_creation_and_refuses_start(store: Store) -> None:
     engage(store)  # site wind-limit, engaged by ACTOR
     created = book(store, allocation_id)
     assert created["engaged_interlock_codes"] == ["wind-stop"]
-    with pytest.raises(errors.ConflictError) as caught:
+    with raises_code(errors.ConflictError, "safety_interlock_engaged"):
         start_run(store, actor=ACTOR, code="run-1")
-    assert caught.value.code == "safety_interlock_engaged"
     assert get_run(store, "run-1")["status"] == "scheduled"
     from astrovault.interlocks import release_interlock
 
@@ -90,9 +88,8 @@ def test_window_created_after_booking_refuses_start(store: Store) -> None:
         store, "late-work", starts_at=f"{RUN_DAY}T21:00:00Z", ends_at=f"{RUN_DAY}T22:00:00Z"
     )
     assert window["affected_run_codes"] == ["run-1"]
-    with pytest.raises(errors.ConflictError) as caught:
+    with raises_code(errors.ConflictError, "maintenance_blocks_scheduling"):
         start_run(store, actor=ACTOR, code="run-1")
-    assert caught.value.code == "maintenance_blocks_scheduling"
     set_maintenance_status(store, actor=ACTOR, code="late-work", status="cancelled")
     assert start_run(store, actor=ACTOR, code="run-1")["status"] == "in_progress"
 
@@ -102,9 +99,8 @@ def test_conditions_gate_start_and_override_is_audited(store: Store) -> None:
     book(store, allocation_id)
     now = utc_now().replace(second=0, microsecond=0)
     record(store, recorded_at=format_datetime(now), wind_speed_ms="30")
-    with pytest.raises(errors.ConflictError) as caught:
+    with raises_code(errors.ConflictError, "conditions_unsafe"):
         start_run(store, actor=ACTOR, code="run-1")
-    assert caught.value.code == "conditions_unsafe"
     with pytest.raises(errors.ValidationError):
         start_run(store, actor=ACTOR, code="run-1", override_conditions=" ")
     started = start_run(

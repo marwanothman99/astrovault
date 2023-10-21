@@ -12,7 +12,7 @@ from astrovault.maintenance_reports import maintenance_due, set_maintenance_inte
 from astrovault.registry_common import Page
 from astrovault.safety_common import AssetScope
 from astrovault.store import Store
-from tests.conftest import ACTOR, with_scope_override
+from tests.conftest import ACTOR, raises_code, with_scope_override
 from tests.test_proposals import seed_people
 from tests.test_registry import seed_telescope
 
@@ -60,9 +60,8 @@ def test_window_creation_scope_and_listing(store: Store) -> None:
     rows, total = list_maintenance_windows(store, kind="preventive", page=Page(search="Mirror"))
     assert total == 1 and rows[0]["code"] == "maint-1"
     # The scope code is validated against the right registry table.
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "site_not_found"):
         make_window(store, "bad-scope", scope_type="site", scope_code="tel-1")
-    assert caught.value.code == "site_not_found"
     with pytest.raises(ValidationError):
         make_window(store, "bad-kind", kind="routine")
     with pytest.raises(NotFoundError) as caught:
@@ -74,17 +73,15 @@ def test_window_creation_scope_and_listing(store: Store) -> None:
             ends_at=f"{DAY}T21:00:00Z",
         )
     assert caught.value.code == "investigator_not_found"
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "maintenance_window_exists"):
         make_window(store)
-    assert caught.value.code == "maintenance_window_exists"
 
 
 def test_window_overlap_conflicts_and_frees(store: Store) -> None:
     seed_assets(store)
     make_window(store)
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "maintenance_window_overlap") as caught:
         make_window(store, "clash", starts_at=f"{DAY}T15:00:00Z", ends_at=f"{DAY}T18:00:00Z")
-    assert caught.value.code == "maintenance_window_overlap"
     assert "maint-1" in caught.value.message  # names the clashing window
     # Adjacency is fine, and another asset may overlap freely.
     make_window(store, "adjacent", starts_at=f"{DAY}T16:00:00Z", ends_at=f"{DAY}T18:00:00Z")

@@ -10,7 +10,7 @@ from astrovault.site_thresholds import (
 )
 from astrovault.sites import create_site
 from astrovault.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, raises_code
 from tests.test_maintenance import seed_assets
 
 EVENING = "2027-03-01T20:00:00Z"
@@ -38,9 +38,8 @@ def test_record_reading_exact_tenths(store: Store) -> None:
     assert reading["wind_speed_tenths"] == 62 and reading["wind_speed_ms"] == "6.2"
     assert reading["pressure_tenths"] == 7804 and reading["pressure_hpa"] == "780.4"
     assert reading["seeing_milli_arcsec"] == 1250 and reading["seeing_arcsec"] == "1.25"
-    with pytest.raises(errors.ConflictError) as caught:
+    with raises_code(errors.ConflictError, "environmental_reading_exists"):
         record(store)
-    assert caught.value.code == "environmental_reading_exists"
     with pytest.raises(errors.ValidationError) as caught:  # fraction of a tenth refused
         record(store, recorded_at="2027-03-01T21:00:00Z", wind_speed_ms="6.25")
     assert caught.value.code == "fractional_tenths"
@@ -154,9 +153,8 @@ def test_ensure_conditions_allow_start(store: Store) -> None:
 
     now = utc_now().replace(second=0, microsecond=0)
     record(store, recorded_at=format_datetime(now), wind_speed_ms="30")
-    with pytest.raises(errors.ConflictError) as caught:
+    with raises_code(errors.ConflictError, "conditions_unsafe") as caught:
         ensure_conditions_allow_start(store, "cerro-alto")
-    assert caught.value.code == "conditions_unsafe"
     assert "wind_speed_ms 30" in caught.value.message
     with pytest.raises(errors.ValidationError):  # blank override is not an override
         ensure_conditions_allow_start(store, "cerro-alto", override_reason="  ")

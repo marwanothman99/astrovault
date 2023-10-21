@@ -77,7 +77,6 @@ def test_people_and_audit_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     assert run_cmd(db, "investigator status pi-1 suspended") == 0
     assert "suspended" in capsys.readouterr().out
     assert run_cmd(db, "institution status astro-inst suspended") == 0
-    capsys.readouterr()
     payload = run_json(db, capsys, "audit list --entity investigator")
     assert payload["total"] == 2
     assert payload["records"][0]["action"] == "investigator.status"
@@ -88,7 +87,6 @@ def test_people_and_audit_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]
 def test_health_counts_and_empty_render(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "n.db"
     assert run_cmd(db, SITE_CMD) == 0
-    capsys.readouterr()
     payload = run_json(db, capsys, "health")
     assert payload["status"] == "ok"
     assert payload["schema_version"] == payload["latest_schema_version"] == 5
