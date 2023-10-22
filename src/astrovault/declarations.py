@@ -178,3 +178,51 @@ ARCHIVE_LOCATION_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "full": ("active", "retired"),
     "retired": (),
 }
+
+
+# --- Maintenance, safety interlocks, incidents, and conditions ---
+#
+# Maintenance windows, interlocks, and incidents share one asset scope: a
+# site (which covers every telescope it hosts), one telescope, or one
+# instrument. The scope code is validated against the matching registry
+# table by the shared helper in ``safety_common``.
+
+ASSET_SCOPES = ("site", "telescope", "instrument")
+
+MAINTENANCE_KINDS = ("preventive", "corrective", "upgrade", "inspection", "emergency")
+MAINTENANCE_STATUSES = ("planned", "active", "completed", "cancelled")
+MAINTENANCE_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "planned": ("active", "cancelled"),
+    "active": ("completed", "cancelled"),
+    "completed": (),
+    "cancelled": (),
+}
+# Windows in these statuses occupy their asset and can block scheduling.
+MAINTENANCE_LIVE_STATUSES = ("planned", "active")
+
+INTERLOCK_TYPES = (
+    "wind-limit",
+    "humidity-limit",
+    "dome-fault",
+    "drive-fault",
+    "power",
+    "cooling",
+    "fire",
+    "manual-hold",
+)
+INTERLOCK_STATUSES = ("engaged", "released")
+INTERLOCK_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "engaged": ("released",),
+    "released": ("engaged",),
+}
+
+INCIDENT_SEVERITIES = ("minor", "major", "critical")
+INCIDENT_STATUSES = ("open", "investigating", "resolved", "closed")
+INCIDENT_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "open": ("investigating", "resolved"),
+    "investigating": ("resolved",),
+    "resolved": ("investigating", "closed"),
+    "closed": (),
+}
+# Incidents still needing operator attention, for metrics and health.
+INCIDENT_OPEN_STATUSES = ("open", "investigating")

@@ -143,7 +143,6 @@ def _products(subparsers: Any) -> None:
                 cc.arg("--type", default=None, choices=PRODUCT_TYPES, dest="product_type"),
                 cc.arg("--run", default=None, dest="run_code"),
             ),
-            fields={"product_type": "product_type", "run_code": "run_code"},
         ),
         cc.Command(
             "validate",
@@ -207,7 +206,6 @@ def _archive(subparsers: Any) -> None:
             "archive locations",
             archive.list_archive_locations,
             extra_args=(cc.arg("--medium", default=None, choices=ARCHIVE_MEDIA),),
-            fields={"medium": "medium"},
             name="location-list",
         ),
         cc.Command(

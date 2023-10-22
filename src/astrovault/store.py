@@ -169,11 +169,13 @@ class Store:
         finally:
             self._depth = 0
 
-    def query(self, sql: str, params: Sequence[Any] = ()) -> list[Row]:
-        return [dict(row) for row in self.conn.execute(sql, tuple(params)).fetchall()]
+    def query(self, sql: str, params: Sequence[Any] | Mapping[str, Any] = ()) -> list[Row]:
+        bound = params if isinstance(params, Mapping) else tuple(params)
+        return [dict(row) for row in self.conn.execute(sql, bound).fetchall()]
 
-    def query_one(self, sql: str, params: Sequence[Any] = ()) -> Row | None:
-        row = self.conn.execute(sql, tuple(params)).fetchone()
+    def query_one(self, sql: str, params: Sequence[Any] | Mapping[str, Any] = ()) -> Row | None:
+        bound = params if isinstance(params, Mapping) else tuple(params)
+        row = self.conn.execute(sql, bound).fetchone()
         return dict(row) if row is not None else None
 
     def fetch(self, table: str, code: str, label: str) -> Row:

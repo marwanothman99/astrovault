@@ -25,8 +25,7 @@ def create_instrument(
     pixel_scale_arcsec: float | None = None,
     notes: str = "",
 ) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     scale = (
         v.require_float(pixel_scale_arcsec, "pixel_scale_arcsec", minimum=0.001, maximum=3600.0)
         if pixel_scale_arcsec is not None
@@ -67,8 +66,7 @@ def list_instruments(
 
 
 def mount_instrument(store: Store, *, actor: str, code: str, telescope_code: str) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     telescope_code = v.require_code(telescope_code, "telescope_code")
     with store.transaction():
         instrument = store.fetch("instruments", code, "instrument")
@@ -98,8 +96,7 @@ def mount_instrument(store: Store, *, actor: str, code: str, telescope_code: str
 
 
 def unmount_instrument(store: Store, *, actor: str, code: str) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     with store.transaction():
         instrument = store.fetch("instruments", code, "instrument")
         if instrument["status"] != "mounted":

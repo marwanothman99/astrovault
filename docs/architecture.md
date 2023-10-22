@@ -5,8 +5,9 @@ Astrovault is layered so each rule has exactly one home:
 1. **Declarations** (`declarations.py`) — closed vocabularies: statuses,
    kinds, mount types, and allowed state transitions. Domain validation and
    CLI choices both read these tuples, so they cannot drift.
-2. **Store** (`store.py`, `schema.py`) — SQLite connection, append-only
-   migrations, transactions, and the audit write. The database file is kept
+2. **Store** (`store.py`, `schema.py`, `schema_migrations_*.py`) — SQLite
+   connection, append-only migrations (data split into one module per era
+   so no file grows without bound), transactions, and the audit write. The database file is kept
    at `0600` (a pre-existing file with looser permissions is tightened on
    open, sidecars included); foreign keys are on; WAL mode with a busy
    timeout.
@@ -15,7 +16,9 @@ Astrovault is layered so each rule has exactly one home:
    `targets.py`, `coordinates.py`, `runs.py`, `run_lifecycle.py`,
    `run_targets.py`, `schedule.py`, `calibration_plans.py`,
    `calibration_frames.py`, `exposures.py`, `products.py`, `archive.py`,
-   `archive_reports.py`) —
+   `archive_reports.py`, `safety_common.py`, `maintenance.py`,
+   `maintenance_reports.py`, `interlocks.py`, `incidents.py`,
+   `conditions.py`, `site_thresholds.py`) —
    validation, cross-entity rules, conflict detection, and state
    transitions. Domain functions take the store and a required actor for
    mutations, and return plain row dictionaries. Status changes all flow
@@ -146,3 +149,36 @@ archived product frees its bytes in the same transaction. Archive
 verification reconciles checksum format, status/location consistency,
 provenance agreement, lineage missing parents and cycles, and each
 location's `used_bytes` against the sum of its archived product sizes.
+
+## Maintenance, interlock, incident, and conditions rules
+
+Maintenance windows, interlocks, and incidents share one asset scope —
+site, telescope, or instrument — modelled as `safety_common.AssetScope`
+and validated against the matching registry table in exactly one place.
+Scope is polymorphic, so the schema carries `scope_type`/`scope_code`
+with a CHECK on the type and the domain enforces existence inside the
+write transaction. Run-matching SQL also lives in `safety_common`: a site
+scope covers runs through their telescope's site, so every subsystem
+agrees on which runs a site-wide window, interlock, or incident affects.
+
+Window overlap, run-creation blocking, and run-start gating all re-read
+inside `BEGIN IMMEDIATE`. Creation of a blocking window over booked runs
+is a partial answer (payload lists affected runs, CLI exits 1), never a
+silent cancellation; the same window later refuses those runs' starts
+until completed or cancelled. Interlock engagement is unconditional and
+flags in-progress runs; release is segregated by actor for every type.
+Incident escalation composes the shared `insert_interlock` and
+`insert_maintenance_window` helpers inside one transaction, so the
+manual hold, emergency window, incident link, and audit entries commit
+or roll back together — failure-injection tests pin both an overlap
+conflict and a raised error mid-escalation.
+
+Environmental quantities are integer tenths (temperature, wind, pressure)
+or thousandths (seeing), parsed with `Decimal` and refusing fractions of
+the stored unit, so threshold evaluation is exact integer comparison.
+Evaluation distinguishes safe, unsafe (fresh breach), and unknown
+(no/stale reading): starts refuse only unsafe, with an audited operator
+override; unknown warns. The maintenance-due report is one set-based
+query over live assets with per-asset interval config over the 180-day
+default. Metrics and health share one entity registry (`metrics.ENTITIES`)
+and one `safety_counts` query.

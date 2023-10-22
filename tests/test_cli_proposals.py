@@ -45,7 +45,6 @@ def test_proposal_round_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture
     )
     capsys.readouterr()
     assert run_cmd(db, "proposal add-co-investigator prop-1 --investigator co-1") == 0
-    capsys.readouterr()
     payload = run_json(db, capsys, "proposal list-co-investigators prop-1")
     assert payload["total"] == 1
     assert payload["records"][0]["investigator_code"] == "co-1"
@@ -71,7 +70,6 @@ def test_proposal_round_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture
         )
         == 0
     )
-    capsys.readouterr()
     assert run_json(db, capsys, "review list --proposal prop-1")["total"] == 1
     assert run_cmd(db, "proposal decide prop-1 accepted") == 0
     assert "accepted" in capsys.readouterr().out

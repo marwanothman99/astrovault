@@ -58,7 +58,6 @@ def register_registry(subparsers: Any) -> None:
             "telescopes",
             telescopes.list_telescopes,
             extra_args=(cc.arg("--site", default=None, dest="site_code"),),
-            fields={"site_code": "site_code"},
         ),
         cc.status_command("telescope", TELESCOPE_STATUSES, telescopes.set_telescope_status),
     )
@@ -84,7 +83,6 @@ def register_registry(subparsers: Any) -> None:
             "instruments",
             instruments.list_instruments,
             extra_args=(cc.arg("--telescope", default=None, dest="telescope_code"),),
-            fields={"telescope_code": "telescope_code"},
         ),
         cc.Command(
             "mount",

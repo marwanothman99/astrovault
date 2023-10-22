@@ -10,27 +10,10 @@ failure instead of a cheerful ``ok`` over a corrupt file.
 from __future__ import annotations
 
 from astrovault import __version__
+from astrovault.metrics import ENTITIES
+from astrovault.safety_common import safety_counts
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
-
-_COUNT_TABLES = (
-    ("sites", "sites"),
-    ("telescopes", "telescopes"),
-    ("instruments", "instruments"),
-    ("investigators", "investigators"),
-    ("institutions", "institutions"),
-    ("cycles", "observing_cycles"),
-    ("proposals", "proposals"),
-    ("reviews", "reviews"),
-    ("allocations", "allocations"),
-    ("targets", "targets"),
-    ("runs", "observing_runs"),
-    ("calibration_plans", "calibration_plans"),
-    ("calibration_frames", "calibration_frames"),
-    ("exposures", "exposures"),
-    ("products", "data_products"),
-    ("archive_locations", "archive_locations"),
-)
 
 
 def health(store: Store) -> dict[str, object]:
@@ -51,9 +34,13 @@ def health(store: Store) -> dict[str, object]:
     degraded = (
         not integrity_ok or fk_violations > 0 or schema_version != LATEST_VERSION or not journal_ok
     )
+    count_tables = [(count, table) for _label, table, count in ENTITIES] + [
+        ("reviews", "reviews"),
+        ("environmental_readings", "environmental_readings"),
+    ]
     counts_sql = ", ".join(
         f"(SELECT COUNT(*) FROM {table}) AS {label}"  # noqa: S608 - static names
-        for label, table in _COUNT_TABLES
+        for label, table in count_tables
     )
     counts = store.query_one(f"SELECT {counts_sql}")
     return {
@@ -63,4 +50,6 @@ def health(store: Store) -> dict[str, object]:
         "latest_schema_version": LATEST_VERSION,
         "checks": checks,
         "counts": counts or {},
+        # Informational only: engaged interlocks do not degrade DB health.
+        "safety": safety_counts(store),
     }

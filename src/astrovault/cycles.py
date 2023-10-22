@@ -31,8 +31,7 @@ def create_cycle(
     min_reviews: int = 2,
     max_requested_hours: str | int,
 ) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     starts = v.parse_date(starts_on, "starts_on")
     ends = v.parse_date(ends_on, "ends_on")
     if ends < starts:

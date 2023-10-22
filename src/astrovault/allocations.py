@@ -98,38 +98,27 @@ def list_allocations(
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[Row], int]:
-    if status is not None:
-        status = v.require_choice(status, ALLOCATION_STATUSES, "status")
     if proposal_code is not None:
-        proposal_code = v.require_code(proposal_code, "proposal_code")
-        store.fetch("proposals", proposal_code, "proposal")
-    if telescope_code is not None:
-        telescope_code = v.require_code(telescope_code, "telescope_code")
-    limit, offset = rc.page_bounds(limit, offset)
-    where = (
-        "WHERE (:proposal IS NULL OR a.proposal_code = :proposal) "
-        "AND (:telescope IS NULL OR a.telescope_code = :telescope) "
-        "AND (:status IS NULL OR a.status = :status)"
+        store.fetch("proposals", v.require_code(proposal_code, "proposal_code"), "proposal")
+    rows, total = rc.paged_rows(
+        store,
+        select="a.*, t.hourly_rate_cents",
+        from_sql="FROM allocations a JOIN telescopes t ON t.code = a.telescope_code",
+        where=(
+            "WHERE (:proposal IS NULL OR a.proposal_code = :proposal) "
+            "AND (:telescope IS NULL OR a.telescope_code = :telescope) "
+            "AND (:status IS NULL OR a.status = :status)"
+        ),
+        params={
+            "proposal": v.optional_code(proposal_code, "proposal_code"),
+            "telescope": v.optional_code(telescope_code, "telescope_code"),
+            "status": v.optional_choice(status, ALLOCATION_STATUSES, "status"),
+        },
+        order_by="a.id",
+        limit=limit,
+        offset=offset,
     )
-    params: dict[str, object] = {
-        "proposal": proposal_code,
-        "telescope": telescope_code,
-        "status": status,
-    }
-    count = store.conn.execute(
-        f"SELECT COUNT(*) AS n FROM allocations a {where}",  # noqa: S608
-        params,
-    ).fetchone()
-    rows = [
-        with_cost(dict(row))
-        for row in store.conn.execute(
-            "SELECT a.*, t.hourly_rate_cents FROM allocations a "  # noqa: S608
-            f"JOIN telescopes t ON t.code = a.telescope_code {where} "
-            "ORDER BY a.id LIMIT :limit OFFSET :offset",
-            {**params, "limit": limit, "offset": offset},
-        ).fetchall()
-    ]
-    return rows, int(count["n"])
+    return [with_cost(row) for row in rows], total
 
 
 def decline_allocation(store: Store, *, actor: str, allocation_id: int) -> Row:

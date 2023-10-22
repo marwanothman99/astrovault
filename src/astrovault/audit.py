@@ -18,28 +18,24 @@ def list_audit(
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[Row], int]:
-    limit, offset = rc.page_bounds(limit, offset)
-    actor = v.optional_text(actor, "actor", max_length=200) or None
-    entity = v.optional_text(entity, "entity", max_length=100) or None
-    entity_id = v.optional_text(entity_id, "entity_id", max_length=200) or None
-    where = (
-        "WHERE (:actor IS NULL OR actor = :actor) "
-        "AND (:entity IS NULL OR entity = :entity) "
-        "AND (:entity_id IS NULL OR entity_id = :entity_id)"
+    rows, total = rc.paged_rows(
+        store,
+        select="*",
+        from_sql="FROM audit_log",
+        where=(
+            "WHERE (:actor IS NULL OR actor = :actor) "
+            "AND (:entity IS NULL OR entity = :entity) "
+            "AND (:entity_id IS NULL OR entity_id = :entity_id)"
+        ),
+        params={
+            "actor": v.optional_text(actor, "actor", max_length=200) or None,
+            "entity": v.optional_text(entity, "entity", max_length=100) or None,
+            "entity_id": v.optional_text(entity_id, "entity_id", max_length=200) or None,
+        },
+        order_by="id DESC",
+        limit=limit,
+        offset=offset,
     )
-    params = {"actor": actor, "entity": entity, "entity_id": entity_id}
-    count = store.conn.execute(
-        f"SELECT COUNT(*) AS n FROM audit_log {where}",  # noqa: S608
-        params,
-    ).fetchone()
-    rows = [
-        dict(row)
-        for row in store.conn.execute(
-            f"SELECT * FROM audit_log {where} ORDER BY id DESC "  # noqa: S608
-            "LIMIT :limit OFFSET :offset",
-            {**params, "limit": limit, "offset": offset},
-        ).fetchall()
-    ]
     for row in rows:
         row["detail"] = json.loads(str(row["detail"]))
-    return rows, int(count["n"])
+    return rows, total

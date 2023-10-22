@@ -1,12 +1,14 @@
 import json
 import shlex
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from astrovault.cli import main
+from astrovault.safety_common import AssetScope
 from astrovault.store import Store
 
 ACTOR = "ops-lead"
@@ -26,6 +28,23 @@ def store(tmp_path: Path) -> Iterator[Store]:
         yield opened
 
 
+@contextmanager
+def raises_code(error_type: type[Exception], code: str) -> Iterator[Any]:
+    """Assert a typed error with exactly this stable code is raised."""
+    with pytest.raises(error_type) as caught:
+        yield caught
+    assert caught.value.code == code  # type: ignore[attr-defined]
+
+
+@pytest.fixture()
+def assets(store: Store) -> Store:
+    """A store seeded with site/telescope/instrument/investigators."""
+    from tests.test_maintenance import seed_assets
+
+    seed_assets(store)
+    return store
+
+
 def run_cmd(db: Path, command: str, *, actor: str = "ops") -> int:
     """Run one CLI command line (shlex-split) against ``db`` as ``actor``."""
     return main(["--db", str(db), "--actor", actor, *shlex.split(command)])
@@ -33,6 +52,7 @@ def run_cmd(db: Path, command: str, *, actor: str = "ops") -> int:
 
 def run_json(db: Path, capsys: pytest.CaptureFixture[str], command: str) -> Any:
     """Run a read command with --json and return the parsed payload."""
+    capsys.readouterr()
     assert main(["--db", str(db), "--json", *shlex.split(command)]) == 0
     return json.loads(capsys.readouterr().out)
 
@@ -79,3 +99,15 @@ def db(tmp_path: Path) -> Path:
     db = tmp_path / "n.db"
     seed_network_cli(db)
     return db
+
+
+def with_scope_override(
+    kwargs: dict[str, object], overrides: dict[str, object]
+) -> dict[str, object]:
+    """Apply scope_type/scope_code test overrides as one AssetScope kwarg."""
+    scope_type = overrides.pop("scope_type", None)
+    scope_code = overrides.pop("scope_code", None)
+    if scope_type is not None:
+        kwargs["scope"] = AssetScope(str(scope_type), str(scope_code))
+    kwargs.update(overrides)
+    return kwargs

@@ -129,3 +129,34 @@ def test_metrics_and_health_cover_data_entities(store: Store) -> None:
     assert counts["exposures"] == 1
     assert counts["archive_locations"] == 1
     assert counts["calibration_plans"] == 0
+
+
+def test_metrics_and_health_cover_safety_state(store: Store) -> None:
+    from astrovault.maintenance import set_maintenance_status
+    from tests.test_incidents import report
+    from tests.test_interlocks import engage
+    from tests.test_maintenance import make_window, seed_assets
+
+    seed_assets(store)
+    make_window(store, "active-work")
+    set_maintenance_status(store, actor="ops-lead", code="active-work", status="active")
+    engage(store)
+    report(store, severity="critical")
+    result = metrics(store)
+    by_status = result["by_status"]
+    assert isinstance(by_status, dict)
+    assert by_status["maintenance_window"] == {"active": 1}
+    assert by_status["safety_interlock"] == {"engaged": 1}
+    assert by_status["incident"] == {"open": 1}
+    assert result["safety"] == {
+        "open_incidents": 1,
+        "engaged_interlocks": 1,
+        "active_maintenance_windows": 1,
+        "planned_maintenance_windows": 0,
+    }
+    report_health = health(store)
+    assert report_health["status"] == "ok"  # safety state is not DB degradation
+    assert report_health["safety"] == result["safety"]
+    counts = report_health["counts"]
+    assert isinstance(counts, dict)
+    assert counts["incidents"] == 1 and counts["environmental_readings"] == 0

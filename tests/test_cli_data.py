@@ -38,7 +38,6 @@ def test_calibration_cli_and_coverage_exit_codes(
         )
         == 0
     )
-    capsys.readouterr()
     plan = run_json(db, capsys, "calibration-plan show flat-nightly")
     assert plan["exposure_ms"] == 2500 and plan["exposure_seconds"] == "2.5"
     for number in (1, 2):
@@ -51,7 +50,6 @@ def test_calibration_cli_and_coverage_exit_codes(
             )
             == 0
         )
-    capsys.readouterr()
     frames = run_json(db, capsys, "calibration-frame list --plan flat-nightly")
     assert frames["total"] == 2
     # Coverage deficit: report prints, exit 1.
@@ -92,7 +90,6 @@ def test_exposure_product_archive_cli_end_to_end(
         )
         == 0
     )
-    capsys.readouterr()
     exposure = run_json(db, capsys, "exposure show 1")
     assert exposure["seeing_arcsec"] == "1.25" and exposure["ends_at"].endswith("20:15:00Z")
     # Capture before the run starts is a state error (exit 1).
@@ -127,7 +124,6 @@ def test_exposure_product_archive_cli_end_to_end(
         == 0
     )
     assert run_cmd(db, "archive add raw-1 --location tape-1") == 0
-    capsys.readouterr()
     location = run_json(db, capsys, "archive location-show tape-1")
     assert location["used_bytes"] == 1000 and location["free_bytes"] == 500
     found = run_json(db, capsys, "archive search --target m31 --status archived")
@@ -140,10 +136,8 @@ def test_exposure_product_archive_cli_end_to_end(
     assert lineage["depth"] == 0
     # Withdraw frees capacity; requesting the withdrawn product exits 1.
     assert run_cmd(db, "product withdraw raw-1 --reason corrupt") == 0
-    capsys.readouterr()
     assert run_json(db, capsys, "archive location-show tape-1")["used_bytes"] == 0
     assert main(["--db", str(db), "--json", "product", "access", "raw-1"]) == 1
-    capsys.readouterr()
     locations = run_json(db, capsys, "archive location-list --medium tape")
     assert locations["total"] == 1
     products = run_json(db, capsys, "product list --type raw --run run-1")

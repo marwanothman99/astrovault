@@ -48,6 +48,11 @@ def optional_text(value: str | None, field: str, *, max_length: int = 2000) -> s
     return _check_length(value.strip(), field, max_length)
 
 
+def require_actor_code(actor: str | None, code: str | None) -> tuple[str, str]:
+    """Validate the actor/code pair every code-keyed mutation starts with."""
+    return require_actor(actor), require_code(code)
+
+
 def require_code(value: str | None, field: str = "code") -> str:
     """Codes are stable lowercase identifiers used in scripts and exports."""
     text = require_text(value, field, max_length=64)
@@ -75,6 +80,13 @@ def optional_code(value: str | None, field: str) -> str | None:
 def optional_choice(value: str | None, choices: tuple[str, ...], field: str) -> str | None:
     """Validate an optional vocabulary filter; None stays None."""
     return require_choice(value, choices, field) if value is not None else None
+
+
+def optional_int(value: int | None, field: str, *, minimum: int, maximum: int) -> int | None:
+    """Validate an optional bounded integer filter; None stays None."""
+    if value is None:
+        return None
+    return require_int(value, field, minimum=minimum, maximum=maximum)
 
 
 def optional_date(value: str | None, field: str) -> str | None:
@@ -231,6 +243,25 @@ def parse_decimal_milli(value: str | int | None, field: str) -> int:
     )
 
 
+def parse_decimal_tenths(value: str | int | None, field: str) -> int:
+    """Parse a decimal quantity exactly into integer tenths.
+
+    Environmental quantities (temperature, wind speed, pressure) are stored
+    as tenths so threshold comparisons are exact integer arithmetic:
+    ``12.5`` is 125 and ``12.55`` is refused, never rounded.
+    """
+    return _scaled(
+        value, field, 10, "invalid_decimal", "fractional_tenths", "is not a whole number of tenths"
+    )
+
+
+def format_tenths(value: int) -> str:
+    """Format integer tenths as trimmed decimal text (125 -> '12.5', -30 -> '-3')."""
+    sign = "-" if value < 0 else ""
+    whole, remainder = divmod(abs(value), 10)
+    return f"{sign}{whole}.{remainder}" if remainder else f"{sign}{whole}"
+
+
 def format_milli(value: int) -> str:
     """Format integer thousandths as trimmed decimal text (1250 -> '1.25')."""
     sign = "-" if value < 0 else ""
@@ -274,3 +305,42 @@ def format_money(cents: int) -> str:
 def escape_like(value: str) -> str:
     """Escape LIKE wildcards so user search text matches literally."""
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def require_minute_aligned(moment: datetime, label: str) -> datetime:
+    """Refuse sub-minute timestamps rather than truncating them away."""
+    if moment.second or moment.microsecond:
+        raise ValidationError(
+            f"{label} must be aligned to a whole minute: {format_datetime(moment)}",
+            code="datetime_not_minute_aligned",
+        )
+    return moment
+
+
+def parse_time_window(
+    starts_at: str,
+    ends_at: str,
+    *,
+    max_minutes: int | None = None,
+    noun: str = "window",
+    too_long_code: str = "window_too_long",
+) -> tuple[datetime, datetime, int]:
+    """Validate a minute-aligned UTC window; return (starts, ends, minutes).
+
+    Shared by observing runs (at most 24 hours) and maintenance windows:
+    sub-minute alignment is refused rather than truncated, so stored
+    windows compare exactly as text and as instants.
+    """
+    starts = require_minute_aligned(parse_datetime(starts_at, "starts_at"), "starts_at")
+    ends = require_minute_aligned(parse_datetime(ends_at, "ends_at"), "ends_at")
+    minutes = int((ends - starts).total_seconds()) // 60
+    if minutes <= 0:
+        raise ValidationError(
+            f"ends_at {format_datetime(ends)} must be after starts_at {format_datetime(starts)}",
+            code="invalid_time_window",
+        )
+    if max_minutes is not None and minutes > max_minutes:
+        raise ValidationError(
+            f"a {noun} may last at most {max_minutes} minutes: {minutes}", code=too_long_code
+        )
+    return starts, ends, minutes

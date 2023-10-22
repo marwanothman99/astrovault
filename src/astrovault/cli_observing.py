@@ -52,7 +52,6 @@ def register_observing(subparsers: Any) -> None:
                     "--object-type", default=None, choices=TARGET_OBJECT_TYPES, dest="object_type"
                 ),
             ),
-            fields={"object_type": "object_type"},
         ),
         cc.status_command("target", TARGET_STATUSES, targets.set_target_status),
     )
@@ -91,16 +90,20 @@ def _runs(subparsers: Any) -> None:
                 cc.arg("--allocation", type=int, default=None, dest="allocation_id"),
                 cc.arg("--search", default=None),
             ),
-            fields={
-                "status": "status",
-                "telescope_code": "telescope_code",
-                "observer_code": "observer_code",
-                "allocation_id": "allocation_id",
-                "search": "search",
-            },
         ),
         cc.Command(
-            "start", "start a scheduled run", run_lifecycle.start_run, args=(cc.arg("code"),)
+            "start",
+            "start a scheduled run (safety-gated)",
+            run_lifecycle.start_run,
+            args=(
+                cc.arg("code"),
+                cc.arg(
+                    "--override-conditions",
+                    default=None,
+                    dest="override_conditions",
+                    help="reason to start despite unsafe conditions (audited)",
+                ),
+            ),
         ),
         cc.Command(
             "complete",

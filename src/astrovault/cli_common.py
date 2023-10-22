@@ -8,8 +8,12 @@ contain declarations only: no repeated lambda blocks restating every field.
 
 Field mapping: by default each argument's ``dest`` is passed to the domain
 function under the same name. ``fields`` overrides that mapping
-(``{"proposal_code": "code"}`` reads ``args.code``), and ``derived`` computes
-a keyword from the whole namespace (for example the paging ``Page``).
+(``{"proposal_code": "code"}`` reads ``args.code``), ``omit`` drops dests
+consumed by a ``derived`` value instead (scope_type/scope_code feeding an
+``AssetScope``), and ``derived`` computes a keyword from the whole
+namespace (for example the paging ``Page``). List commands pass their
+extra filter dests through by default, so identity mappings are not
+restated at every call site.
 """
 
 from __future__ import annotations
@@ -54,6 +58,7 @@ class Command:
     func: Callable[..., Any]
     args: tuple[Arg, ...] = ()
     fields: Mapping[str, str] | None = None
+    omit: tuple[str, ...] = ()
     derived: Mapping[str, Callable[[argparse.Namespace], Any]] = field(default_factory=dict)
     mutating: bool = True
     kind: str = "row"
@@ -65,7 +70,7 @@ class Command:
         def handle(store: Store, namespace: argparse.Namespace) -> tuple[Any, ...]:
             mapping = self.fields
             if mapping is None:
-                mapping = {item.dest: item.dest for item in self.args}
+                mapping = {item.dest: item.dest for item in self.args if item.dest not in self.omit}
             kwargs: dict[str, Any] = {
                 keyword: getattr(namespace, attribute) for keyword, attribute in mapping.items()
             }
@@ -128,7 +133,7 @@ def list_command(
         f"list {noun}",
         func,
         args=(*PAGE_ARGS, *extra_args),
-        fields=fields or {},
+        fields=fields if fields is not None else {item.dest: item.dest for item in extra_args},
         derived={"page": page_from_args},
         mutating=False,
         kind="rows",
@@ -149,7 +154,7 @@ def paged_command(
         help_text,
         func,
         args=(*args, *LIMIT_OFFSET_ARGS),
-        fields=fields or {},
+        fields=fields if fields is not None else {item.dest: item.dest for item in args},
         derived=_LIMIT_OFFSET_DERIVED,
         mutating=False,
         kind="rows",

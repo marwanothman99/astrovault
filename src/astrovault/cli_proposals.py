@@ -63,7 +63,6 @@ def register_proposals(subparsers: Any) -> None:
                 cc.arg("--cycle", default=None, dest="cycle_code"),
                 cc.arg("--pi", default=None, dest="pi_code"),
             ),
-            fields={"cycle_code": "cycle_code", "pi_code": "pi_code"},
         ),
         cc.Command(
             "submit", "submit a draft proposal", proposals.submit_proposal, args=(cc.arg("code"),)

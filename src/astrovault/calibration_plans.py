@@ -56,8 +56,7 @@ def create_calibration_plan(
     valid_until: str | None = None,
     notes: str = "",
 ) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     instrument_code = v.require_code(instrument_code, "instrument_code")
     kind = v.require_choice(kind, CALIBRATION_KINDS, "kind")
     cadence = v.require_choice(cadence, CALIBRATION_CADENCES, "cadence")

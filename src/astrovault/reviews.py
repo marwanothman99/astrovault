@@ -110,12 +110,13 @@ def list_reviews(
 ) -> tuple[list[Row], int]:
     proposal_code = v.require_code(proposal_code, "proposal_code")
     store.fetch("proposals", proposal_code, "proposal")
-    limit, offset = rc.page_bounds(limit, offset)
-    count = store.query_one(
-        "SELECT COUNT(*) AS n FROM reviews WHERE proposal_code = ?", (proposal_code,)
+    return rc.paged_rows(
+        store,
+        select="*",
+        from_sql="FROM reviews",
+        where="WHERE proposal_code = :proposal",
+        params={"proposal": proposal_code},
+        order_by="id",
+        limit=limit,
+        offset=offset,
     )
-    rows = store.query(
-        "SELECT * FROM reviews WHERE proposal_code = ? ORDER BY id LIMIT ? OFFSET ?",
-        (proposal_code, limit, offset),
-    )
-    return rows, int(count["n"]) if count else 0

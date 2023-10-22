@@ -51,7 +51,6 @@ def register_people(subparsers: Any) -> None:
             "investigators",
             people.list_investigators,
             extra_args=(cc.arg("--institution", default=None, dest="institution_code"),),
-            fields={"institution_code": "institution_code"},
         ),
         cc.status_command("investigator", INVESTIGATOR_STATUSES, people.set_investigator_status),
     )

@@ -169,7 +169,7 @@ def test_migration_4_upgrades_v03_database(tmp_path, monkeypatch) -> None:  # ty
     monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
     monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
     with Store(path) as store:
-        assert store.schema_version() == 4 == LATEST_VERSION
+        assert store.schema_version() == LATEST_VERSION == 5
         site = store.query_one("SELECT code FROM sites WHERE code = 's1'")
         assert site is not None  # pre-existing data survives the upgrade
         assert_tables_exist(
@@ -197,3 +197,36 @@ def test_registry_helpers_reject_unknown_identifiers(store: Store) -> None:
     with pytest.raises(ValidationError) as caught:
         insert_row(store, "sites", {"code; DROP TABLE sites": "x"})
     assert caught.value.code == "unknown_column"
+
+
+def test_migration_5_upgrades_v04_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A v0.4.0 database (schema 4, with data) upgrades to schema 5 intact."""
+    import astrovault.store as store_module
+    from astrovault.schema import MIGRATIONS
+
+    path = tmp_path / "v04.db"
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:4])
+    monkeypatch.setattr(store_module, "LATEST_VERSION", 4)
+    with Store(path) as store:
+        store.conn.execute(
+            "INSERT INTO sites(code, name, latitude_deg, longitude_deg, elevation_m, "
+            "created_at, updated_at) VALUES ('s1', 'S', 0, 0, 0, 't', 't')"
+        )
+        assert store.schema_version() == 4
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
+    monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
+    with Store(path) as store:
+        assert store.schema_version() == 5 == LATEST_VERSION
+        assert store.exists("sites", "s1")  # pre-existing data survives
+        assert_tables_exist(
+            store,
+            (
+                "maintenance_windows",
+                "safety_interlocks",
+                "incidents",
+                "environmental_readings",
+                "site_conditions",
+                "asset_maintenance_config",
+            ),
+        )
+        assert store.conn.execute("PRAGMA foreign_key_check").fetchall() == []

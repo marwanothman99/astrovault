@@ -20,8 +20,7 @@ from astrovault.store import Row, Store
 def create_institution(
     store: Store, *, actor: str, code: str, name: str, country: str = "", contact_email: str = ""
 ) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     email = v.require_email(contact_email, "contact_email") if contact_email else ""
     values: dict[str, object] = {
         "code": code,
@@ -75,8 +74,7 @@ def create_investigator(
     email: str,
     role: str = "co-investigator",
 ) -> Row:
-    actor = v.require_actor(actor)
-    code = v.require_code(code)
+    actor, code = v.require_actor_code(actor, code)
     institution_code = v.require_code(institution_code, "institution_code")
     values: dict[str, object] = {
         "code": code,
