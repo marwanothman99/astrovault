@@ -226,3 +226,66 @@ INCIDENT_TRANSITIONS: dict[str, tuple[str, ...]] = {
 }
 # Incidents still needing operator attention, for metrics and health.
 INCIDENT_OPEN_STATUSES = ("open", "investigating")
+
+
+# --- Visitor programs and bookings ---
+#
+# A program's ``full`` status is stored but system-maintained: booking rules
+# move open -> full when confirmed seats reach capacity and full -> open when
+# a cancellation (after waitlist promotion) frees a seat. The manual
+# transition table therefore never lists ``full`` as a target a person may
+# pick; bookings are accepted while a program is open or full (waitlist).
+
+PROGRAM_KINDS = (
+    "public-night",
+    "school-visit",
+    "open-day",
+    "lecture",
+    "workshop",
+    "guided-tour",
+)
+PROGRAM_STATUSES = ("draft", "open", "full", "completed", "cancelled")
+PROGRAM_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "draft": ("open", "cancelled"),
+    "open": ("completed", "cancelled"),
+    "full": ("completed", "cancelled"),
+    "completed": (),
+    "cancelled": (),
+}
+# Programs still taking (or waitlisting) bookings.
+PROGRAM_BOOKABLE_STATUSES = ("open", "full")
+
+BOOKING_STATUSES = ("confirmed", "waitlisted", "cancelled", "checked-in", "no-show")
+BOOKING_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "confirmed": ("cancelled", "checked-in", "no-show"),
+    "waitlisted": ("confirmed", "cancelled"),
+    "cancelled": (),
+    "checked-in": (),
+    "no-show": (),
+}
+# Bookings occupying seats against program capacity.
+BOOKING_SEATED_STATUSES = ("confirmed", "checked-in")
+
+
+# --- Allocation credits and invoicing ---
+#
+# Credit balances never go negative: a debit beyond the balance is a typed
+# conflict, not an overdraft. ``allocation-charge`` and its ``refund`` are
+# written only by the allocation lifecycle; operators post the other kinds.
+
+CREDIT_KINDS = ("grant", "purchase", "allocation-charge", "refund", "adjustment", "expiry")
+CREDIT_MANUAL_KINDS = ("grant", "purchase", "adjustment", "expiry")
+
+# ``overdue`` is derived (issued, past due, outstanding > 0), never stored;
+# it appears in the vocabulary so list filters and reports can name it.
+INVOICE_STATUSES = ("draft", "issued", "paid", "void", "overdue")
+INVOICE_STORED_STATUSES = ("draft", "issued", "paid", "void")
+INVOICE_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "draft": ("issued", "void"),
+    "issued": ("paid", "void"),
+    "paid": (),
+    "void": (),
+}
+INVOICE_LINE_KINDS = ("quantity", "minutes")
+INVOICE_SOURCE_TYPES = ("allocation", "run", "program")
+PAYMENT_METHODS = ("bank-transfer", "card", "cash", "credit")

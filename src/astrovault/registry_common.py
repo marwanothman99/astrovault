@@ -36,7 +36,9 @@ def now_text() -> str:
 
 
 # Tables keyed by an integer id rather than a stable code.
-_ID_TABLES = frozenset({"calibration_frames", "exposures"})
+_ID_TABLES = frozenset(
+    {"calibration_frames", "exposures", "credit_transactions", "invoice_lines", "invoice_payments"}
+)
 
 
 def fetch_by_id(store: Store, table: str, row_id: int, label: str) -> Row:
@@ -63,6 +65,7 @@ _INSERT_TABLES = (
         "environmental_readings",
         "site_conditions",
         "asset_maintenance_config",
+        "credit_accounts",
     }
 )
 
@@ -293,6 +296,8 @@ _SEARCH_COLUMNS = frozenset(
         "description",
         "reason",
         "scope_code",
+        "visitor_name",
+        "visitor_email",
     }
 )
 _EQUALITY_COLUMNS = frozenset(
@@ -313,5 +318,7 @@ _EQUALITY_COLUMNS = frozenset(
         "severity",
         "interlock_type",
         "assigned_to",
+        "program_code",
+        "guide_code",
     }
 )

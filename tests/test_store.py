@@ -169,7 +169,7 @@ def test_migration_4_upgrades_v03_database(tmp_path, monkeypatch) -> None:  # ty
     monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
     monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
     with Store(path) as store:
-        assert store.schema_version() == LATEST_VERSION == 5
+        assert store.schema_version() == LATEST_VERSION
         site = store.query_one("SELECT code FROM sites WHERE code = 's1'")
         assert site is not None  # pre-existing data survives the upgrade
         assert_tables_exist(
@@ -216,7 +216,7 @@ def test_migration_5_upgrades_v04_database(tmp_path, monkeypatch) -> None:  # ty
     monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
     monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
     with Store(path) as store:
-        assert store.schema_version() == 5 == LATEST_VERSION
+        assert store.schema_version() == LATEST_VERSION
         assert store.exists("sites", "s1")  # pre-existing data survives
         assert_tables_exist(
             store,
@@ -229,4 +229,40 @@ def test_migration_5_upgrades_v04_database(tmp_path, monkeypatch) -> None:  # ty
                 "asset_maintenance_config",
             ),
         )
+        assert store.conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_migration_6_upgrades_v05_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A v0.5.0 database (schema 5, with data) upgrades to schema 6 intact."""
+    import astrovault.store as store_module
+    from astrovault.schema import MIGRATIONS
+
+    path = tmp_path / "v05.db"
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:5])
+    monkeypatch.setattr(store_module, "LATEST_VERSION", 5)
+    with Store(path) as store:
+        store.conn.execute(
+            "INSERT INTO institutions(code, name, created_at, updated_at) "
+            "VALUES ('astro-inst', 'Institute', 't', 't')"
+        )
+        assert store.schema_version() == 5
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
+    monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
+    with Store(path) as store:
+        assert store.schema_version() == 6 == LATEST_VERSION
+        assert store.exists("institutions", "astro-inst")
+        assert_tables_exist(
+            store,
+            (
+                "visitor_programs",
+                "bookings",
+                "credit_accounts",
+                "credit_transactions",
+                "invoices",
+                "invoice_lines",
+                "invoice_payments",
+            ),
+        )
+        columns = {row["name"] for row in store.query("PRAGMA table_info(allocations)")}
+        assert {"credit_institution_code", "charged_minutes", "charge_unfunded"} <= columns
         assert store.conn.execute("PRAGMA foreign_key_check").fetchall() == []
