@@ -172,3 +172,14 @@ def test_decimal_tenths_exact() -> None:
     assert caught.value.code == "fractional_tenths"
     with pytest.raises(ValidationError):
         parse_decimal_tenths(1.5, "wind")  # type: ignore[arg-type]
+
+
+def test_tax_cents_rounds_half_even() -> None:
+    from astrovault.validation import round_half_even_div, tax_cents
+
+    assert tax_cents(10_000, 825) == 825  # 8.25% of $100.00 exactly
+    assert tax_cents(0, 2000) == 0
+    assert tax_cents(1050, 500) == 52  # 52.5 -> even 52
+    assert tax_cents(1150, 500) == 58  # 57.5 -> even 58
+    assert tax_cents(999, 1000) == 100  # 99.9 -> 100
+    assert round_half_even_div(-1050 * 500, 10_000) == -52  # sign-symmetric
