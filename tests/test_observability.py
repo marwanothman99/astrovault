@@ -160,3 +160,57 @@ def test_metrics_and_health_cover_safety_state(store: Store) -> None:
     counts = report_health["counts"]
     assert isinstance(counts, dict)
     assert counts["incidents"] == 1 and counts["environmental_readings"] == 0
+
+
+def test_metrics_and_health_cover_billing_state(store: Store) -> None:
+    from astrovault.credits import open_credit_account, post_credit_transaction
+    from astrovault.invoice_lines import add_invoice_line
+    from astrovault.invoices import create_invoice, issue_invoice
+    from tests.test_maintenance import seed_assets
+    from tests.test_visitor_programs import book, open_program
+
+    seed_assets(store)
+    open_program(store, capacity=4)
+    book(store, "bk-1", 4)  # fills the program: open_programs counts full too
+    open_credit_account(store, actor="ops-lead", institution_code="astro-inst")
+    post_credit_transaction(
+        store,
+        actor="ops-lead",
+        institution_code="astro-inst",
+        delta_minutes=900,
+        kind="grant",
+    )
+    create_invoice(store, actor="ops-lead", code="inv-1", institution_code="astro-inst")
+    add_invoice_line(
+        store,
+        actor="ops-lead",
+        invoice_code="inv-1",
+        description="Time",
+        quantity=1,
+        unit_price="240.00",
+    )
+    issue_invoice(
+        store, actor="ops-lead", code="inv-1", issued_on="2020-01-01", due_on="2020-01-31"
+    )
+    result = metrics(store)
+    by_status = result["by_status"]
+    assert isinstance(by_status, dict)
+    assert by_status["visitor_program"] == {"full": 1}
+    assert by_status["booking"] == {"confirmed": 1}
+    assert by_status["invoice"] == {"issued": 1}
+    expected_billing = {
+        "open_programs": 1,
+        "outstanding_invoice_cents": 24_000,
+        "overdue_invoices": 1,  # due in 2020, still unpaid
+        "credit_minutes_total": 900,
+    }
+    assert result["billing"] == expected_billing
+    report = health(store)
+    assert report["status"] == "ok"  # billing state is not DB degradation
+    assert report["billing"] == expected_billing
+    counts = report["counts"]
+    assert isinstance(counts, dict)
+    assert counts["visitor_programs"] == 1 and counts["bookings"] == 1
+    assert counts["invoices"] == 1 and counts["invoice_lines"] == 1
+    assert counts["credit_accounts"] == 1 and counts["credit_transactions"] == 1
+    assert counts["invoice_payments"] == 0
