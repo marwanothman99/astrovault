@@ -121,3 +121,69 @@ def test_concurrent_archiving_cannot_overrun_capacity(tmp_path: Path) -> None:
     with Store(db) as store:
         here = get_archive_location(store, "tape-1")
         assert here["used_bytes"] == 1000 and here["free_bytes"] == 500
+
+
+def test_concurrent_bookings_cannot_jointly_overrun_capacity(tmp_path: Path) -> None:
+    from astrovault.bookings import create_booking
+    from tests.test_maintenance import seed_assets
+    from tests.test_visitor_programs import open_program
+
+    db = tmp_path / "race.db"
+    with Store(db) as store:
+        seed_assets(store)
+        open_program(store, capacity=4)
+
+    def booking(code: str) -> Callable[[Store], object]:
+        return lambda store: create_booking(
+            store,
+            actor=ACTOR,
+            code=code,
+            program_code="pub-night",
+            visitor_name=f"Visitor {code}",
+            visitor_email=f"{code}@example.org",
+            party_size=3,  # two parties of 3 cannot both fit in 4 seats
+        )
+
+    results = race(db, [booking("bk-a"), booking("bk-b")])
+    successes = [r for r in results if isinstance(r, dict)]
+    conflicts = [r for r in results if isinstance(r, ConflictError)]
+    assert len(successes) == 1 and len(conflicts) == 1
+    assert conflicts[0].code == "program_capacity_exceeded"
+    with Store(db) as store:
+        row = store.query_one(
+            "SELECT COALESCE(SUM(party_size), 0) AS seats FROM bookings "
+            "WHERE status = 'confirmed'"
+        )
+        assert row is not None and row["seats"] == 3
+
+
+def test_concurrent_payments_cannot_jointly_overpay(tmp_path: Path) -> None:
+    from astrovault.invoice_payments import record_payment
+    from tests.test_invoices import issued_invoice
+    from tests.test_maintenance import seed_assets
+
+    db = tmp_path / "race.db"
+    with Store(db) as store:
+        seed_assets(store)
+        issued_invoice(store)  # $240 total
+
+    def payment() -> Callable[[Store], object]:
+        return lambda store: record_payment(
+            store,
+            actor=ACTOR,
+            invoice_code="inv-1",
+            amount="200.00",  # two of these cannot both fit in $240
+            paid_on="2027-05-10",
+            method="card",
+        )
+
+    results = race(db, [payment(), payment()])
+    successes = [r for r in results if isinstance(r, dict)]
+    conflicts = [r for r in results if isinstance(r, ConflictError)]
+    assert len(successes) == 1 and len(conflicts) == 1
+    assert conflicts[0].code == "invoice_overpayment"
+    with Store(db) as store:
+        row = store.query_one(
+            "SELECT COALESCE(SUM(amount_cents), 0) AS cents FROM invoice_payments"
+        )
+        assert row is not None and row["cents"] == 20_000
