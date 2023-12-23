@@ -13,7 +13,7 @@ from astrovault.products import (
 from astrovault.registry_common import Page
 from astrovault.run_lifecycle import start_run
 from astrovault.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, raises_code
 from tests.test_calibration_frames import checksum
 from tests.test_exposures import exposure, seed_run_with_target
 
@@ -49,29 +49,24 @@ def test_product_creation_provenance_and_listing(store: Store) -> None:
     assert total == 1 and rows[0]["code"] == "raw-1"
     rows, total = list_products(store, page=Page(search="ingest"))
     assert total == 1
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "product_not_found"):
         get_product(store, "ghost")
-    assert caught.value.code == "product_not_found"
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "product_exists"):
         product(store)
-    assert caught.value.code == "product_exists"
 
 
 def test_product_provenance_rules(store: Store) -> None:
     seed_run_with_target(store)
     taken = exposure(store)
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "provenance_required"):
         product(store, run_code=None, exposure_id=None)
-    assert caught.value.code == "provenance_required"
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "exposure_not_found"):
         product(store, exposure_id=999, run_code=None)
-    assert caught.value.code == "exposure_not_found"
     with pytest.raises(NotFoundError):
         product(store, run_code="run-9")
     # The exposure belongs to run-1; claiming a different run conflicts.
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "product_run_mismatch"):
         product(store, "raw-2", exposure_id=int(taken["id"]), run_code="run-2")
-    assert caught.value.code == "product_run_mismatch"
 
 
 def test_product_validation_rules(store: Store) -> None:
@@ -108,12 +103,10 @@ def test_product_lineage_chain_and_cycle_guard(store: Store) -> None:
     assert lineage["depth"] == 2
     assert [row["code"] for row in lineage["ancestors"]] == ["cal-1", "raw-1"]  # type: ignore[union-attr]
     assert product_lineage(store, "raw-1")["depth"] == 0
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "lineage_self_reference"):
         product(store, "self-1", product_type="reduced", derived_from_code="self-1")
-    assert caught.value.code == "lineage_self_reference"
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "raw_product_has_parent"):
         product(store, "raw-2", derived_from_code="raw-1")
-    assert caught.value.code == "raw_product_has_parent"
     with pytest.raises(NotFoundError):
         product(store, "orphan-1", product_type="reduced", derived_from_code="ghost")
     # A cycle cannot be built through the API (parents must already exist);
@@ -122,21 +115,18 @@ def test_product_lineage_chain_and_cycle_guard(store: Store) -> None:
         store.conn.execute(
             "UPDATE data_products SET derived_from_code = 'stack-1' WHERE code = 'raw-1'"
         )
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "lineage_cycle"):
         product_lineage(store, "stack-1")
-    assert caught.value.code == "lineage_cycle"
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "lineage_cycle"):
         product(store, "child-1", product_type="catalogue", derived_from_code="cal-1")
-    assert caught.value.code == "lineage_cycle"
 
 
 def test_product_validate_and_access_embargo(store: Store) -> None:
     seed_run_with_target(store)
     product(store, "raw-1", proprietary_until="2027-12-31")
     assert validate_product(store, actor=ACTOR, code="raw-1")["status"] == "validated"
-    with pytest.raises(StateError) as caught:
+    with raises_code(StateError, "already_in_state"):
         validate_product(store, actor=ACTOR, code="raw-1")
-    assert caught.value.code == "already_in_state"
     embargoed = product_access(store, "raw-1", on_date="2027-12-31")
     assert embargoed["access"] == "embargoed" and embargoed["public"] is False
     public = product_access(store, "raw-1", on_date="2028-01-01")
@@ -153,9 +143,7 @@ def test_lineage_depth_bound(store: Store, monkeypatch: pytest.MonkeyPatch) -> N
     product(store, "cal-1", product_type="calibrated", derived_from_code="raw-1")
     product(store, "stack-1", product_type="stack", derived_from_code="cal-1")
     monkeypatch.setattr(products_module, "MAX_LINEAGE_DEPTH", 1)
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "lineage_too_deep"):
         product_lineage(store, "stack-1")
-    assert caught.value.code == "lineage_too_deep"
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "lineage_too_deep"):
         product(store, "cat-1", product_type="catalogue", derived_from_code="stack-1")
-    assert caught.value.code == "lineage_too_deep"

@@ -7,7 +7,7 @@ from astrovault.exposures import capture_exposure
 from astrovault.products import validate_product
 from astrovault.run_lifecycle import start_run
 from astrovault.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, raises_code
 from tests.test_archive import location
 from tests.test_exposures import exposure, seed_run_with_target
 from tests.test_products import product
@@ -52,9 +52,8 @@ def test_archive_search_filters(store: Store) -> None:
     assert total == 0 and rows == []
     rows, total = archive_search(store, limit=2, offset=0)
     assert total == 4 and len(rows) == 2
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "invalid_date_range"):
         archive_search(store, from_date="2027-02-01", to_date="2027-01-01")
-    assert caught.value.code == "invalid_date_range"
     with pytest.raises(ValidationError):
         archive_search(store, product_type="movie")
 

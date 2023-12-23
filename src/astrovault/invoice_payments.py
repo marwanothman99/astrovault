@@ -82,7 +82,7 @@ def record_payment(
         )
         settled = already + amount_cents == total
         if settled:
-            rc.update_row(store, "invoices", "code", invoice_code, {"status": "paid"})
+            rc.update_row(store, "invoices", invoice_code, {"status": "paid"})
         store.audit(
             actor,
             "invoice.payment",
@@ -107,14 +107,7 @@ def list_payments(
     store: Store, invoice_code: str, *, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
     rows, total = rc.list_child_rows(
-        store,
-        table="invoice_payments",
-        parent_table="invoices",
-        parent_label="invoice",
-        parent_column="invoice_code",
-        parent_code=invoice_code,
-        limit=limit,
-        offset=offset,
+        store, "invoice_payments", invoice_code, limit=limit, offset=offset
     )
     for row in rows:
         row["amount"] = v.format_money(int(row["amount_cents"]))

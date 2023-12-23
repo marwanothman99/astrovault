@@ -20,7 +20,7 @@ Duration is integer seconds; seeing and airmass are integer thousandths
 
 from __future__ import annotations
 
-from datetime import timedelta
+import datetime as dt
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
@@ -41,7 +41,7 @@ MAX_AIRMASS_MILLI = 10_000
 
 def enrich_exposure(row: Row) -> Row:
     started = v.parse_datetime(str(row["started_at"]), "started_at")
-    row["ends_at"] = v.format_datetime(started + timedelta(seconds=int(row["duration_seconds"])))
+    row["ends_at"] = v.format_datetime(started + dt.timedelta(seconds=int(row["duration_seconds"])))
     seeing = row["seeing_milli_arcsec"]
     row["seeing_arcsec"] = v.format_milli(int(seeing)) if seeing is not None else None
     airmass = row["airmass_milli"]
@@ -97,7 +97,7 @@ def create_exposure(
     seeing = _seeing(seeing_arcsec)
     airmass_milli = _airmass(airmass)
     notes = v.optional_text(notes, "notes")
-    ends = started + timedelta(seconds=duration_seconds)
+    ends = started + dt.timedelta(seconds=duration_seconds)
     with store.transaction():
         run = store.fetch("observing_runs", run_code, "run")
         if run["status"] in ("cancelled", "weather_lost"):
@@ -185,10 +185,9 @@ def list_exposures(
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[Row], int]:
-    rows, total = rc.paged_rows(
+    rows, total = rc.paged_table(
         store,
-        select="*",
-        from_sql="FROM exposures",
+        "exposures",
         where=(
             "WHERE (:run IS NULL OR run_code = :run) "
             "AND (:target IS NULL OR target_code = :target) "

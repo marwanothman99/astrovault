@@ -8,7 +8,7 @@ from astrovault.run_lifecycle import cancel_run, complete_run, start_run, weathe
 from astrovault.runs import create_run, get_run, list_runs
 from astrovault.store import Store
 from astrovault.telescopes import create_telescope, set_telescope_status
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, raises_code
 from tests.test_reviews_allocations import accepted_proposal
 
 NIGHT = "2027-03-01"
@@ -81,12 +81,10 @@ def test_run_creation_and_listing(store: Store) -> None:
     assert total == 1 and rows[0]["code"] == "run-1"
     rows, total = list_runs(store, observer_code="co-1")
     assert total == 0 and rows == []
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "run_not_found"):
         get_run(store, "nowhere")
-    assert caught.value.code == "run_not_found"
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "run_exists"):
         book(store, allocation_id, starts_at=f"{NIGHT}T23:00:00Z", ends_at="2027-03-02T01:00:00Z")
-    assert caught.value.code == "run_exists"
 
 
 def test_overlap_matrix(store: Store) -> None:
@@ -111,9 +109,8 @@ def test_overlap_matrix(store: Store) -> None:
     for index, (overrides, code) in enumerate(cases):
         merged = {**overlap, **overrides}
         clash_allocation = int(merged.pop("allocation_id"))
-        with pytest.raises(ConflictError) as caught:
+        with raises_code(ConflictError, code) as caught:
             book(store, clash_allocation, code=f"clash-{index}", **merged)
-        assert caught.value.code == code
         assert "run-1" in caught.value.message  # names the clashing run
     # Adjacency (end == start) is not an overlap.
     adjacent = book(
@@ -157,16 +154,13 @@ def test_run_creation_rules(store: Store) -> None:
         book(store, allocation_id, instrument_code="cam-2")
     assert caught.value.code == "instrument_not_mounted"
     set_investigator_status(store, actor=ACTOR, code="co-1", status="suspended")
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "observer_not_active"):
         book(store, allocation_id, observer_code="co-1")
-    assert caught.value.code == "observer_not_active"
     decline_allocation(store, actor=ACTOR, allocation_id=allocation_id)
-    with pytest.raises(StateError) as caught:
+    with raises_code(StateError, "allocation_not_awarded"):
         book(store, allocation_id)
-    assert caught.value.code == "allocation_not_awarded"
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "allocation_not_found"):
         book(store, 9999)
-    assert caught.value.code == "allocation_not_found"
 
 
 def test_run_window_validation(store: Store) -> None:
@@ -182,9 +176,8 @@ def test_run_window_validation(store: Store) -> None:
         ({"starts_at": "not-a-time"}, "invalid_datetime"),
     ]
     for index, (overrides, code) in enumerate(cases):
-        with pytest.raises(ValidationError) as caught:
+        with raises_code(ValidationError, code):
             book(store, allocation_id, code=f"bad-{index}", **overrides)
-        assert caught.value.code == code
     # A full 24 hours is allowed; offsets are normalised to UTC.
     run = book(
         store,
@@ -236,9 +229,8 @@ def test_cancel_and_weather_accounting(store: Store) -> None:
     book(store, allocation_id, ends_at=f"{NIGHT}T22:00:00Z")  # all 120 minutes
     weather_lost_run(store, actor=ACTOR, code="run-1")
     # Weather frees allocation time but the slot stays blocked.
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "telescope_overlap"):
         book_second(store, allocation_id, ends_at=f"{NIGHT}T21:00:00Z")
-    assert caught.value.code == "telescope_overlap"
     book(
         store,
         allocation_id,
@@ -265,8 +257,7 @@ def test_run_on_decommissioned_telescope_and_list_filters(store: Store) -> None:
     assert total == 1 and rows[0]["code"] == "run-1"
     unmount_instrument(store, actor=ACTOR, code="cam-1")
     set_telescope_status(store, actor=ACTOR, code="tel-1", status="decommissioned")
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "telescope_decommissioned"):
         book_second(
             store, allocation_id, starts_at="2027-03-02T20:00:00Z", ends_at="2027-03-02T21:00:00Z"
         )
-    assert caught.value.code == "telescope_decommissioned"

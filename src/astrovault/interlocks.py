@@ -68,7 +68,7 @@ def insert_interlock(store: Store, *, actor: str, spec: InterlockSpec) -> Row:
         "updated_at": stamp,
     }
     if existing is not None:
-        rc.update_row(store, "safety_interlocks", "code", spec.code, values)
+        rc.update_row(store, "safety_interlocks", spec.code, values)
     else:
         rc.insert_row(store, "safety_interlocks", {"code": spec.code, **values})
     store.audit(
@@ -123,7 +123,6 @@ def release_interlock(store: Store, *, actor: str, code: str, reason: str = "") 
         rc.update_row(
             store,
             "safety_interlocks",
-            "code",
             code,
             {
                 "status": "released",

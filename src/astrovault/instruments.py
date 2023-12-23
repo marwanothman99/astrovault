@@ -89,7 +89,6 @@ def mount_instrument(store: Store, *, actor: str, code: str, telescope_code: str
         rc.update_row(
             store,
             "instruments",
-            "code",
             code,
             {"telescope_code": telescope_code, "status": "mounted"},
         )
@@ -110,7 +109,6 @@ def unmount_instrument(store: Store, *, actor: str, code: str) -> Row:
         rc.update_row(
             store,
             "instruments",
-            "code",
             code,
             {"telescope_code": None, "status": "available"},
         )

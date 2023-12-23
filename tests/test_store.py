@@ -6,6 +6,7 @@ import pytest
 from astrovault.errors import NotFoundError, ValidationError
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
+from tests.conftest import raises_code
 
 
 def assert_tables_exist(store: Store, tables: tuple[str, ...]) -> None:
@@ -48,10 +49,8 @@ def test_nested_transaction_joins_outer(store: Store) -> None:
 
 
 def test_fetch_missing_raises_typed(store: Store) -> None:
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "site_not_found", exit_code=1):
         store.fetch("sites", "nowhere", "site")
-    assert caught.value.code == "site_not_found"
-    assert caught.value.exit_code == 1
 
 
 def test_audit_requires_actor(store: Store) -> None:
@@ -66,9 +65,8 @@ def test_failed_migration_leaves_no_cached_connection(tmp_path, monkeypatch) -> 
     monkeypatch.setattr(store_module, "MIGRATIONS", ((1, ("CREATE TABLE broken (",)),))
     monkeypatch.setattr(store_module, "LATEST_VERSION", 1)
     store = Store(tmp_path / "broken.db")
-    with pytest.raises(EnvironmentProblemError) as caught:
+    with raises_code(EnvironmentProblemError, "migration_failed"):
         store.connect()
-    assert caught.value.code == "migration_failed"
     assert store._conn is None
     # A retry re-attempts (and re-fails) instead of reusing the dead handle.
     with pytest.raises(EnvironmentProblemError):
@@ -188,15 +186,12 @@ def test_migration_4_upgrades_v03_database(tmp_path, monkeypatch) -> None:  # ty
 def test_registry_helpers_reject_unknown_identifiers(store: Store) -> None:
     from astrovault.registry_common import fetch_by_id, insert_row
 
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "unknown_table"):
         fetch_by_id(store, "sites", 1, "site")
-    assert caught.value.code == "unknown_table"
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "unknown_table"):
         insert_row(store, "audit_log", {"actor": "x"})
-    assert caught.value.code == "unknown_table"
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "unknown_column"):
         insert_row(store, "sites", {"code; DROP TABLE sites": "x"})
-    assert caught.value.code == "unknown_column"
 
 
 def test_migration_5_upgrades_v04_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]

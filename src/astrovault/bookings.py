@@ -19,7 +19,7 @@ marking requires the program to have ended.
 
 from __future__ import annotations
 
-from datetime import timedelta
+import datetime as dt
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
@@ -143,9 +143,7 @@ def cancel_booking(store: Store, *, actor: str, code: str) -> Row:
         booking = store.fetch("bookings", code, "booking")
         rc.check_transition(str(booking["status"]), "cancelled", BOOKING_TRANSITIONS, "booking")
         refund = int(booking["amount_cents"]) if booking["status"] == "confirmed" else 0
-        rc.update_row(
-            store, "bookings", "code", code, {"status": "cancelled", "refund_cents": refund}
-        )
+        rc.update_row(store, "bookings", code, {"status": "cancelled", "refund_cents": refund})
         promoted: list[str] = []
         if booking["status"] == "confirmed":
             promoted = _promote_waitlist(store, actor, str(booking["program_code"]))
@@ -179,7 +177,7 @@ def _promote_waitlist(store: Store, actor: str, program_code: str) -> list[str]:
         party = int(candidate["party_size"])
         if party > free:
             continue  # keeps its place; a later smaller party may still fit
-        rc.update_row(store, "bookings", "code", candidate["code"], {"status": "confirmed"})
+        rc.update_row(store, "bookings", candidate["code"], {"status": "confirmed"})
         store.audit(
             actor,
             "booking.promote",
@@ -204,7 +202,7 @@ def check_in_booking(store: Store, *, actor: str, code: str, at: str | None = No
         )
         starts = v.parse_datetime(str(program["starts_at"]), "starts_at")
         ends = v.parse_datetime(str(program["ends_at"]), "ends_at")
-        opens = starts - timedelta(minutes=CHECK_IN_EARLY_MINUTES)
+        opens = starts - dt.timedelta(minutes=CHECK_IN_EARLY_MINUTES)
         if not opens <= moment <= ends:
             raise StateError(
                 f"check-in for program {program['code']} runs "
@@ -215,7 +213,6 @@ def check_in_booking(store: Store, *, actor: str, code: str, at: str | None = No
         rc.update_row(
             store,
             "bookings",
-            "code",
             code,
             {"status": "checked-in", "checked_in_at": v.format_datetime(moment)},
         )
@@ -238,7 +235,7 @@ def mark_no_show(store: Store, *, actor: str, code: str, at: str | None = None) 
                 "a no-show can only be marked after it ends",
                 code="program_not_ended",
             )
-        rc.update_row(store, "bookings", "code", code, {"status": "no-show"})
+        rc.update_row(store, "bookings", code, {"status": "no-show"})
         sync_program_fullness(store, program)
         store.audit(actor, "booking.no_show", "booking", code, {"program": program["code"]})
         return get_booking(store, code)

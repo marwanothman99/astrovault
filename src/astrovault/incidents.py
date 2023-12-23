@@ -159,7 +159,7 @@ def set_incident_status(
             values.update(resolution=resolution, resolved_at=rc.now_text())
         elif status == "investigating" and incident["status"] == "resolved":
             values.update(resolution="", resolved_at=None)
-        rc.update_row(store, "incidents", "code", code, values)
+        rc.update_row(store, "incidents", code, values)
         store.audit(
             actor, "incident.status", "incident", code, {"from": incident["status"], "to": status}
         )
@@ -222,7 +222,6 @@ def escalate_incident(
         rc.update_row(
             store,
             "incidents",
-            "code",
             code,
             {"status": "investigating", "maintenance_window_code": window_code},
         )

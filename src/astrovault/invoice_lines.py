@@ -141,14 +141,7 @@ def list_invoice_lines(
     store: Store, invoice_code: str, *, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
     rows, total = rc.list_child_rows(
-        store,
-        table="invoice_lines",
-        parent_table="invoices",
-        parent_label="invoice",
-        parent_column="invoice_code",
-        parent_code=invoice_code,
-        limit=limit,
-        offset=offset,
+        store, "invoice_lines", invoice_code, limit=limit, offset=offset
     )
     for row in rows:
         row["amount"] = v.format_money(int(row["amount_cents"]))

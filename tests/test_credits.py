@@ -12,7 +12,7 @@ from astrovault.credits import (
 )
 from astrovault.errors import ConflictError, NotFoundError, ValidationError
 from astrovault.store import Store
-from tests.conftest import ACTOR, raises_code
+from tests.conftest import ACTOR, call_with, raises_code
 
 
 def funded(store: Store, minutes: int = 600) -> None:
@@ -28,14 +28,17 @@ def funded(store: Store, minutes: int = 600) -> None:
 
 
 def post(store: Store, delta: int, kind: str, **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
-        "institution_code": "astro-inst",
-        "delta_minutes": delta,
-        "kind": kind,
-    }
-    kwargs.update(overrides)
-    return post_credit_transaction(store, **kwargs)  # type: ignore[arg-type]
+    return call_with(
+        store,
+        post_credit_transaction,
+        {
+            "actor": ACTOR,
+            "institution_code": "astro-inst",
+            "delta_minutes": delta,
+            "kind": kind,
+        },
+        overrides,
+    )  # type: ignore[arg-type]
 
 
 def test_open_account_and_grant(assets: Store) -> None:
@@ -114,20 +117,30 @@ def test_posting_requires_an_account(assets: Store) -> None:
         post(assets, 600, "grant")
 
 
+def charged_award(store: Store, hours: str = "10", **overrides: object) -> dict:
+    from astrovault.allocations import award_allocation
+
+    return call_with(
+        store,
+        award_allocation,
+        {
+            "actor": ACTOR,
+            "proposal_code": "prop-1",
+            "telescope_code": "tel-1",
+            "allocated_hours": hours,
+            "charge_credits": True,
+        },
+        overrides,
+    )  # type: ignore[arg-type]
+
+
 def test_allocation_charge_and_refund_lifecycle(store: Store) -> None:
-    from astrovault.allocations import award_allocation, decline_allocation, expire_allocation
+    from astrovault.allocations import decline_allocation, expire_allocation
     from tests.test_reviews_allocations import accepted_proposal
 
     accepted_proposal(store)  # prop-1, requested 40h, PI at astro-inst
     funded(store, 900)
-    award = award_allocation(
-        store,
-        actor=ACTOR,
-        proposal_code="prop-1",
-        telescope_code="tel-1",
-        allocated_hours="10",
-        charge_credits=True,
-    )
+    award = charged_award(store)
     assert award["charged_minutes"] == 600
     assert award["credit_institution_code"] == "astro-inst"
     assert award["charge_unfunded"] is False
@@ -141,14 +154,7 @@ def test_allocation_charge_and_refund_lifecycle(store: Store) -> None:
     rows, _total = list_credit_transactions(store, kind="refund")
     assert rows[0]["delta_minutes"] == 600
     # A second charged award that expires refunds the same way, once.
-    award = award_allocation(
-        store,
-        actor=ACTOR,
-        proposal_code="prop-1",
-        telescope_code="tel-1",
-        allocated_hours="5",
-        charge_credits=True,
-    )
+    award = charged_award(store, hours="5")
     expire_allocation(store, actor=ACTOR, allocation_id=int(award["id"]))
     assert get_credit_account(store, "astro-inst")["balance_minutes"] == 900
     assert verify_credits(store)["ok"] is True
@@ -161,33 +167,11 @@ def test_allocation_charge_refuses_short_balance_unless_unfunded(store: Store) -
     accepted_proposal(store)
     # No credit account at all: charging refuses the whole award.
     with raises_code(ConflictError, "insufficient_credit_minutes"):
-        award_allocation(
-            store,
-            actor=ACTOR,
-            proposal_code="prop-1",
-            telescope_code="tel-1",
-            allocated_hours="10",
-            charge_credits=True,
-        )
+        charged_award(store)
     funded(store, 300)  # account exists but cannot cover 600 minutes
     with raises_code(ConflictError, "insufficient_credit_minutes"):
-        award_allocation(
-            store,
-            actor=ACTOR,
-            proposal_code="prop-1",
-            telescope_code="tel-1",
-            allocated_hours="10",
-            charge_credits=True,
-        )
-    award = award_allocation(
-        store,
-        actor=ACTOR,
-        proposal_code="prop-1",
-        telescope_code="tel-1",
-        allocated_hours="10",
-        charge_credits=True,
-        allow_unfunded=True,
-    )
+        charged_award(store)
+    award = charged_award(store, allow_unfunded=True)
     assert award["charge_unfunded"] is True and award["charged_minutes"] == 0
     assert get_credit_account(store, "astro-inst")["balance_minutes"] == 300
     declined = decline_allocation(store, actor=ACTOR, allocation_id=int(award["id"]))

@@ -22,25 +22,28 @@ from astrovault.visitor_programs import (
     program_report,
     set_program_status,
 )
-from tests.conftest import ACTOR, raises_code
+from tests.conftest import ACTOR, call_with, raises_code
 
 DAY = "2027-04-10"
 
 
 def make_program(store: Store, code: str = "pub-night", **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
-        "code": code,
-        "site_code": "cerro-alto",
-        "name": "Public Night",
-        "kind": "public-night",
-        "starts_at": f"{DAY}T20:00:00Z",
-        "ends_at": f"{DAY}T23:00:00Z",
-        "capacity": 10,
-        "ticket_price": "12.50",
-    }
-    kwargs.update(overrides)
-    return create_program(store, **kwargs)  # type: ignore[arg-type]
+    return call_with(
+        store,
+        create_program,
+        {
+            "actor": ACTOR,
+            "code": code,
+            "site_code": "cerro-alto",
+            "name": "Public Night",
+            "kind": "public-night",
+            "starts_at": f"{DAY}T20:00:00Z",
+            "ends_at": f"{DAY}T23:00:00Z",
+            "capacity": 10,
+            "ticket_price": "12.50",
+        },
+        overrides,
+    )  # type: ignore[arg-type]
 
 
 def open_program(store: Store, code: str = "pub-night", **overrides: object) -> dict:
@@ -49,16 +52,19 @@ def open_program(store: Store, code: str = "pub-night", **overrides: object) -> 
 
 
 def book(store: Store, code: str, party: int, **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
-        "code": code,
-        "program_code": "pub-night",
-        "visitor_name": f"Visitor {code}",
-        "visitor_email": f"{code}@example.org",
-        "party_size": party,
-    }
-    kwargs.update(overrides)
-    return create_booking(store, **kwargs)  # type: ignore[arg-type]
+    return call_with(
+        store,
+        create_booking,
+        {
+            "actor": ACTOR,
+            "code": code,
+            "program_code": "pub-night",
+            "visitor_name": f"Visitor {code}",
+            "visitor_email": f"{code}@example.org",
+            "party_size": party,
+        },
+        overrides,
+    )  # type: ignore[arg-type]
 
 
 def test_program_creation_rules(assets: Store) -> None:

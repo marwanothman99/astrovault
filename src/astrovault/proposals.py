@@ -200,13 +200,8 @@ def submit_proposal(store: Store, *, actor: str, code: str) -> Row:
                 f"proposal {code} has a blank abstract and cannot be submitted",
                 code="abstract_required",
             )
-        stamp = rc.now_text()
         rc.update_row(
-            store,
-            "proposals",
-            "code",
-            code,
-            {"status": "submitted", "submitted_at": stamp, "updated_at": stamp},
+            store, "proposals", code, {"status": "submitted", "submitted_at": rc.now_text()}
         )
         store.audit(actor, "proposal.submit", "proposal", code, {"cycle": cycle["code"]})
         return store.fetch("proposals", code, "proposal")
@@ -217,7 +212,7 @@ def withdraw_proposal(store: Store, *, actor: str, code: str) -> Row:
     with store.transaction():
         proposal = store.fetch("proposals", code, "proposal")
         rc.check_transition(str(proposal["status"]), "withdrawn", PROPOSAL_TRANSITIONS, "proposal")
-        rc.update_row(store, "proposals", "code", code, {"status": "withdrawn"})
+        rc.update_row(store, "proposals", code, {"status": "withdrawn"})
         store.audit(actor, "proposal.withdraw", "proposal", code, {"from": proposal["status"]})
         return store.fetch("proposals", code, "proposal")
 
@@ -244,14 +239,7 @@ def decide_proposal(store: Store, *, actor: str, code: str, decision: str) -> Ro
                 f"cycle {cycle['code']} requires at least {cycle['min_reviews']}",
                 code="insufficient_reviews",
             )
-        stamp = rc.now_text()
-        rc.update_row(
-            store,
-            "proposals",
-            "code",
-            code,
-            {"status": decision, "decided_at": stamp, "updated_at": stamp},
-        )
+        rc.update_row(store, "proposals", code, {"status": decision, "decided_at": rc.now_text()})
         store.audit(
             actor, "proposal.decide", "proposal", code, {"decision": decision, "reviews": reviews}
         )

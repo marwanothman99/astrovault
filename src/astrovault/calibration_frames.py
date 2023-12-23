@@ -125,10 +125,9 @@ def list_calibration_frames(
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[Row], int]:
-    return rc.paged_rows(
+    return rc.paged_table(
         store,
-        select="*",
-        from_sql="FROM calibration_frames",
+        "calibration_frames",
         where=(
             "WHERE (:plan IS NULL OR plan_code = :plan) "
             "AND (:run IS NULL OR run_code = :run) "

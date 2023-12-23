@@ -6,7 +6,7 @@ from astrovault.errors import EnvironmentProblemError, ValidationError
 from astrovault.registry_common import list_rows
 from astrovault.render import render_rows
 from astrovault.store import Store
-from tests.conftest import SITE_CMD, TELESCOPE_CMD, run_cmd, run_json
+from tests.conftest import SITE_CMD, TELESCOPE_CMD, raises_code, run_cmd, run_json
 
 
 def test_telescope_and_instrument_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -108,12 +108,11 @@ def test_health_counts_and_empty_render(tmp_path: Path, capsys: pytest.CaptureFi
     ],
 )
 def test_allowlist_guards(store: Store, table, search_columns, equality, code) -> None:  # type: ignore[no-untyped-def]
-    with pytest.raises(EnvironmentProblemError) as caught:
+    with raises_code(EnvironmentProblemError, "unknown_table"):
         store.fetch("audit_log; DROP TABLE sites", "x1", "site")
-    assert caught.value.code == "unknown_table"
     with pytest.raises(EnvironmentProblemError):
         store.exists("sqlite_master", "x1")
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, code):
         list_rows(
             store,
             table,
@@ -124,4 +123,3 @@ def test_allowlist_guards(store: Store, table, search_columns, equality, code) -
             offset=0,
             equality=equality,
         )
-    assert caught.value.code == code

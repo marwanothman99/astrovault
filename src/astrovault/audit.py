@@ -18,10 +18,9 @@ def list_audit(
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[Row], int]:
-    rows, total = rc.paged_rows(
+    rows, total = rc.paged_table(
         store,
-        select="*",
-        from_sql="FROM audit_log",
+        "audit_log",
         where=(
             "WHERE (:actor IS NULL OR actor = :actor) "
             "AND (:entity IS NULL OR entity = :entity) "

@@ -58,10 +58,11 @@ def create_invoice(
     actor: str,
     code: str,
     institution_code: str,
-    tax_rate_basis_points: int = 0,
     notes: str = "",
+    tax_rate_basis_points: int = 0,
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
+    notes = v.optional_text(notes, "notes")
     institution_code = v.require_code(institution_code, "institution_code")
     values: dict[str, object] = {
         "code": code,
@@ -74,7 +75,7 @@ def create_invoice(
             minimum=0,
             maximum=MAX_TAX_BASIS_POINTS,
         ),
-        "notes": v.optional_text(notes, "notes"),
+        "notes": notes,
     }
     with store.transaction():
         rc.ensure_absent(store, "invoices", code, "invoice")
@@ -146,7 +147,6 @@ def recompute_totals(store: Store, invoice: Row) -> tuple[int, int, int]:
     rc.update_row(
         store,
         "invoices",
-        "code",
         invoice["code"],
         {"subtotal_cents": subtotal, "tax_cents": tax, "total_cents": subtotal + tax},
     )
@@ -180,7 +180,6 @@ def issue_invoice(store: Store, *, actor: str, code: str, issued_on: str, due_on
         rc.update_row(
             store,
             "invoices",
-            "code",
             code,
             {"status": "issued", "issued_on": issued.isoformat(), "due_on": due.isoformat()},
         )
@@ -215,6 +214,6 @@ def void_invoice(store: Store, *, actor: str, code: str) -> Row:
                 "only an unpaid invoice can be voided",
                 code="invoice_has_payments",
             )
-        rc.update_row(store, "invoices", "code", code, {"status": "void"})
+        rc.update_row(store, "invoices", code, {"status": "void"})
         store.audit(actor, "invoice.void", "invoice", code, {"from": invoice["status"]})
         return get_invoice(store, code)

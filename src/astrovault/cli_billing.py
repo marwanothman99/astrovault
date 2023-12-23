@@ -27,6 +27,19 @@ from astrovault.declarations import (
 )
 
 
+def _verify(help_text: str, func: Any) -> Command:
+    """A reconciliation report command: full payload, exit 1 when not ok."""
+    return Command(
+        "verify",
+        help_text,
+        func,
+        fields={},
+        mutating=False,
+        kind="data",
+        exit_code=exit_unless("ok"),
+    )
+
+
 def register_billing(subparsers: Any) -> None:
     _credits(subparsers)
     _invoices(subparsers)
@@ -73,14 +86,8 @@ def _credits(subparsers: Any) -> None:
                 arg("--kind", default=None, choices=CREDIT_KINDS),
             ),
         ),
-        Command(
-            "verify",
-            "reconcile balances against the ledger (exit 1 on mismatch)",
-            credits.verify_credits,
-            fields={},
-            mutating=False,
-            kind="data",
-            exit_code=exit_unless("ok"),
+        _verify(
+            "reconcile balances against the ledger (exit 1 on mismatch)", credits.verify_credits
         ),
     )
 
@@ -177,13 +184,8 @@ def _invoices(subparsers: Any) -> None:
             kind="data",
             exit_code=exit_if("overdue_count"),
         ),
-        Command(
-            "verify",
+        _verify(
             "reconcile totals, tax, and payments (exit 1 on problems)",
             invoice_payments.verify_invoices,
-            fields={},
-            mutating=False,
-            kind="data",
-            exit_code=exit_unless("ok"),
         ),
     )

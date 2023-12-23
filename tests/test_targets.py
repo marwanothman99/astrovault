@@ -14,7 +14,7 @@ from astrovault.errors import ConflictError, NotFoundError, ValidationError
 from astrovault.registry_common import Page
 from astrovault.store import Store
 from astrovault.targets import create_target, get_target, list_targets, set_target_status
-from tests.conftest import ACTOR, run_cmd
+from tests.conftest import ACTOR, raises_code, run_cmd
 
 
 def seed_target(store: Store, code: str = "m31", **overrides: object) -> dict:
@@ -40,9 +40,8 @@ def test_sexagesimal_parsing_exact() -> None:
     assert parse_dec_sexagesimal("-90:00:00") == -90.0
     assert parse_ra_sexagesimal("23:59:59.99") < 360.0
     for bad in ("24:00:00", "12:60:00", "12:00:60", "12:00", "abc", "-01:00:00"):
-        with pytest.raises(ValidationError) as caught:
+        with raises_code(ValidationError, "invalid_sexagesimal"):
             parse_ra_sexagesimal(bad)
-        assert caught.value.code == "invalid_sexagesimal"
     for bad in ("91:00:00", "90:00:01", "12:99:00", "12:00"):
         with pytest.raises(ValidationError):
             parse_dec_sexagesimal(bad)
@@ -66,9 +65,8 @@ def test_target_creation_and_validation(store: Store) -> None:
     assert target["ra_sexagesimal"] == "00:42:44.30"
     assert target["dec_sexagesimal"] == "+41:16:09.0"
     assert target["status"] == "active"
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "target_exists"):
         seed_target(store)
-    assert caught.value.code == "target_exists"
     cases = [
         ({"ra_deg": 360.0, "ra_sexagesimal": None}, "out_of_range"),
         ({"ra_deg": -1.0, "ra_sexagesimal": None}, "out_of_range"),
@@ -79,17 +77,15 @@ def test_target_creation_and_validation(store: Store) -> None:
         ({"ra_sexagesimal": None}, "coordinate_required"),
     ]
     for index, (overrides, code) in enumerate(cases):
-        with pytest.raises(ValidationError) as caught:
+        with raises_code(ValidationError, code):
             seed_target(store, code=f"bad-{index}", **overrides)
-        assert caught.value.code == code
     rows, total = list_targets(store, object_type="galaxy", page=Page(search="Messier"))
     assert total == 1 and rows[0]["code"] == "m31"
     retired = set_target_status(store, actor=ACTOR, code="m31", status="retired")
     assert retired["status"] == "retired"
     assert set_target_status(store, actor=ACTOR, code="m31", status="active")["status"] == "active"
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "target_not_found"):
         get_target(store, "nowhere")
-    assert caught.value.code == "target_not_found"
 
 
 def test_target_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

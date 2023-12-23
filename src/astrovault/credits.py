@@ -65,12 +65,9 @@ def get_credit_account(store: Store, institution_code: str) -> Row:
 def list_credit_accounts(
     store: Store, *, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
-    return rc.paged_rows(
+    return rc.paged_table(
         store,
-        select="*",
-        from_sql="FROM credit_accounts",
-        where="",
-        params={},
+        "credit_accounts",
         order_by="institution_code",
         limit=limit,
         offset=offset,
@@ -158,7 +155,6 @@ def _apply_entry(
     rc.update_row(
         store,
         "credit_accounts",
-        "institution_code",
         institution_code,
         {"balance_minutes": new_balance},
     )
@@ -191,10 +187,9 @@ def list_credit_transactions(
         store.fetch(
             "institutions", v.require_code(institution_code, "institution_code"), "institution"
         )
-    return rc.paged_rows(
+    return rc.paged_table(
         store,
-        select="*",
-        from_sql="FROM credit_transactions",
+        "credit_transactions",
         where=(
             "WHERE (:institution IS NULL OR institution_code = :institution) "
             "AND (:kind IS NULL OR kind = :kind)"

@@ -12,7 +12,7 @@ from astrovault.registry_common import Page
 from astrovault.sites import create_site, list_sites, set_site_status
 from astrovault.store import Store
 from astrovault.telescopes import create_telescope, set_telescope_status
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, raises_code
 
 
 def seed_site(store: Store) -> None:
@@ -64,9 +64,8 @@ def test_site_validation_and_duplicate(store: Store) -> None:
 
 def test_site_decommission_blocked_by_live_telescope(store: Store) -> None:
     seed_telescope(store)
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "site_has_live_telescopes"):
         set_site_status(store, actor=ACTOR, code="cerro-alto", status="decommissioned")
-    assert caught.value.code == "site_has_live_telescopes"
     set_telescope_status(store, actor=ACTOR, code="tel-1", status="decommissioned")
     site = set_site_status(store, actor=ACTOR, code="cerro-alto", status="decommissioned")
     assert site["status"] == "decommissioned"
@@ -111,9 +110,8 @@ def test_instrument_mount_lifecycle(store: Store) -> None:
     )
     mounted = mount_instrument(store, actor=ACTOR, code="cam-1", telescope_code="tel-1")
     assert mounted["status"] == "mounted"
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "instrument_already_mounted"):
         mount_instrument(store, actor=ACTOR, code="cam-1", telescope_code="tel-2")
-    assert caught.value.code == "instrument_already_mounted"
     with pytest.raises(ConflictError):
         set_telescope_status(store, actor=ACTOR, code="tel-1", status="decommissioned")
     unmount_instrument(store, actor=ACTOR, code="cam-1")
@@ -133,7 +131,7 @@ def test_investigator_email_unique_and_institution_active(store: Store) -> None:
         email="pat@example.org",
         role="principal-investigator",
     )
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "email_taken"):
         create_investigator(
             store,
             actor=ACTOR,
@@ -142,7 +140,6 @@ def test_investigator_email_unique_and_institution_active(store: Store) -> None:
             full_name="Other",
             email="pat@example.org",
         )
-    assert caught.value.code == "email_taken"
     rows, total = list_investigators(store, institution_code="astro-inst")
     assert total == 1 and rows[0]["code"] == "pi-1"
 
@@ -172,7 +169,7 @@ def test_telescope_hourly_rate_parsing(store: Store) -> None:
     )
     assert telescope["hourly_rate_cents"] == 8550
     for bad, code in (("10.001", "fractional_cents"), ("-5", "out_of_range")):
-        with pytest.raises(ValidationError) as caught:
+        with raises_code(ValidationError, code):
             create_telescope(
                 store,
                 actor=ACTOR,
@@ -184,7 +181,6 @@ def test_telescope_hourly_rate_parsing(store: Store) -> None:
                 mount_type="fork",
                 hourly_rate=bad,
             )
-        assert caught.value.code == code
 
 
 def test_site_maintenance_and_telescope_on_decommissioned_site(store: Store) -> None:
@@ -192,7 +188,7 @@ def test_site_maintenance_and_telescope_on_decommissioned_site(store: Store) -> 
     site = set_site_status(store, actor=ACTOR, code="cerro-alto", status="maintenance")
     assert site["status"] == "maintenance"
     set_site_status(store, actor=ACTOR, code="cerro-alto", status="decommissioned")
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "site_decommissioned"):
         create_telescope(
             store,
             actor=ACTOR,
@@ -203,4 +199,3 @@ def test_site_maintenance_and_telescope_on_decommissioned_site(store: Store) -> 
             focal_ratio=8.0,
             mount_type="fork",
         )
-    assert caught.value.code == "site_decommissioned"

@@ -123,10 +123,9 @@ def list_readings(
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[Row], int]:
-    rows, total = rc.paged_rows(
+    rows, total = rc.paged_table(
         store,
-        select="*",
-        from_sql="FROM environmental_readings",
+        "environmental_readings",
         where="WHERE (:site IS NULL OR site_code = :site)",
         params={"site": v.optional_code(site_code, "site_code")},
         order_by="recorded_at DESC, id DESC",

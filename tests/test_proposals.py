@@ -16,7 +16,7 @@ from astrovault.proposals import (
 from astrovault.registry_common import Page
 from astrovault.reviews import add_review
 from astrovault.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, raises_code
 
 
 def file_review(
@@ -85,7 +85,7 @@ def open_cycle(store: Store) -> None:
 
 
 def test_cycle_validation_and_lifecycle(store: Store) -> None:
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "invalid_date_range"):
         create_cycle(
             store,
             actor=ACTOR,
@@ -95,7 +95,6 @@ def test_cycle_validation_and_lifecycle(store: Store) -> None:
             ends_on="2027-02-01",
             max_requested_hours="10",
         )
-    assert caught.value.code == "invalid_date_range"
     with pytest.raises(ValidationError):
         create_cycle(
             store,
@@ -118,9 +117,8 @@ def test_cycle_validation_and_lifecycle(store: Store) -> None:
         set_cycle_status(store, actor=ACTOR, code="cycle-2027a", status="open")
     rows, total = list_cycles(store, Page(status="closed", search="2027"))
     assert total == 1 and rows[0]["code"] == "cycle-2027a"
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "cycle_not_found"):
         get_cycle(store, "nowhere")
-    assert caught.value.code == "cycle_not_found"
 
 
 def test_proposal_creation_rules(store: Store) -> None:
@@ -144,9 +142,8 @@ def test_proposal_creation_rules(store: Store) -> None:
         )
     assert caught.value.code == "pi_role_required"
     set_investigator_status(store, actor=ACTOR, code="pi-1", status="suspended")
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "pi_not_active"):
         seed_proposal(store)
-    assert caught.value.code == "pi_not_active"
     set_investigator_status(store, actor=ACTOR, code="pi-1", status="active")
     seed_proposal(store)
     assert get_proposal(store, "prop-1")["status"] == "draft"
@@ -162,9 +159,8 @@ def test_proposal_creation_refused_in_closed_cycle(store: Store) -> None:
     seed_people(store)
     seed_cycle(store)
     set_cycle_status(store, actor=ACTOR, code="cycle-2027a", status="closed")
-    with pytest.raises(StateError) as caught:
+    with raises_code(StateError, "cycle_closed"):
         seed_proposal(store)
-    assert caught.value.code == "cycle_closed"
 
 
 def test_co_investigator_rules(store: Store) -> None:

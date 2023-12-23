@@ -47,12 +47,12 @@ def create_program(
     *,
     actor: str,
     code: str,
-    site_code: str,
     name: str,
+    site_code: str,
     kind: str,
+    capacity: int,
     starts_at: str,
     ends_at: str,
-    capacity: int,
     ticket_price: str = "0",
     guide_code: str | None = None,
     description: str = "",
@@ -158,7 +158,7 @@ def sync_program_fullness(store: Store, program: Row) -> str:
     full = seated_seats(store, str(program["code"])) >= int(program["capacity"])
     target = "full" if full else "open"
     if target != status:
-        rc.update_row(store, "visitor_programs", "code", program["code"], {"status": target})
+        rc.update_row(store, "visitor_programs", program["code"], {"status": target})
     return target
 
 
@@ -193,7 +193,7 @@ def set_program_status(
         detail.update(extra)
         if reason:
             detail["override_reason"] = reason
-        rc.update_row(store, "visitor_programs", "code", code, {"status": status})
+        rc.update_row(store, "visitor_programs", code, {"status": status})
         store.audit(actor, "program.status", "program", code, detail)
         result = get_program(store, code)
         result.update(extra)

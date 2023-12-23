@@ -154,7 +154,6 @@ def archive_product(store: Store, *, actor: str, code: str, location_code: str) 
         rc.update_row(
             store,
             "data_products",
-            "code",
             code,
             {
                 "status": "archived",
@@ -204,7 +203,7 @@ def withdraw_product(store: Store, *, actor: str, code: str, reason: str = "") -
                 "updated_at = ? WHERE code = ?",
                 (used - freed, rc.now_text(), location_code),
             )
-        rc.update_row(store, "data_products", "code", code, {"status": "withdrawn"})
+        rc.update_row(store, "data_products", code, {"status": "withdrawn"})
         store.audit(
             actor,
             "product.withdraw",

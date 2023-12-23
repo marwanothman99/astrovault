@@ -134,7 +134,6 @@ def _charge_award(
     rc.update_row(
         store,
         "allocations",
-        "id",
         allocation_id,
         {
             "credit_institution_code": institution_code,
@@ -201,7 +200,6 @@ def _set_allocation_status(store: Store, *, actor: str, allocation_id: int, stat
         rc.update_row(
             store,
             "allocations",
-            "id",
             allocation_id,
             {
                 "status": status,

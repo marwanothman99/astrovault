@@ -89,7 +89,7 @@ def add_review(
                 code="review_exists",
             ) from exc
         if proposal["status"] == "submitted":
-            rc.update_row(store, "proposals", "code", proposal_code, {"status": "under_review"})
+            rc.update_row(store, "proposals", proposal_code, {"status": "under_review"})
         store.audit(
             actor,
             "review.add",
@@ -105,13 +105,4 @@ def add_review(
 def list_reviews(
     store: Store, proposal_code: str, *, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
-    return rc.list_child_rows(
-        store,
-        table="reviews",
-        parent_table="proposals",
-        parent_label="proposal",
-        parent_column="proposal_code",
-        parent_code=proposal_code,
-        limit=limit,
-        offset=offset,
-    )
+    return rc.list_child_rows(store, "reviews", proposal_code, limit=limit, offset=offset)
