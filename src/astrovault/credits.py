@@ -155,10 +155,12 @@ def _apply_entry(
         },
         stamp_updated=False,
     )
-    store.conn.execute(
-        "UPDATE credit_accounts SET balance_minutes = ?, updated_at = ? "
-        "WHERE institution_code = ?",
-        (new_balance, rc.now_text(), institution_code),
+    rc.update_row(
+        store,
+        "credit_accounts",
+        "institution_code",
+        institution_code,
+        {"balance_minutes": new_balance},
     )
     store.audit(
         actor,

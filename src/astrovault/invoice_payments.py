@@ -82,10 +82,7 @@ def record_payment(
         )
         settled = already + amount_cents == total
         if settled:
-            store.conn.execute(
-                "UPDATE invoices SET status = 'paid', updated_at = ? WHERE code = ?",
-                (rc.now_text(), invoice_code),
-            )
+            rc.update_row(store, "invoices", "code", invoice_code, {"status": "paid"})
         store.audit(
             actor,
             "invoice.payment",
@@ -109,14 +106,13 @@ def record_payment(
 def list_payments(
     store: Store, invoice_code: str, *, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
-    store.fetch("invoices", v.require_code(invoice_code, "invoice_code"), "invoice")
-    rows, total = rc.paged_rows(
+    rows, total = rc.list_child_rows(
         store,
-        select="*",
-        from_sql="FROM invoice_payments",
-        where="WHERE invoice_code = :invoice",
-        params={"invoice": invoice_code},
-        order_by="id",
+        table="invoice_payments",
+        parent_table="invoices",
+        parent_label="invoice",
+        parent_column="invoice_code",
+        parent_code=invoice_code,
         limit=limit,
         offset=offset,
     )

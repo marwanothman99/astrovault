@@ -143,10 +143,12 @@ def recompute_totals(store: Store, invoice: Row) -> tuple[int, int, int]:
     )
     subtotal = int(row["subtotal"]) if row else 0
     tax = v.tax_cents(subtotal, int(invoice["tax_rate_basis_points"]))
-    store.conn.execute(
-        "UPDATE invoices SET subtotal_cents = ?, tax_cents = ?, total_cents = ?, "
-        "updated_at = ? WHERE code = ?",
-        (subtotal, tax, subtotal + tax, rc.now_text(), invoice["code"]),
+    rc.update_row(
+        store,
+        "invoices",
+        "code",
+        invoice["code"],
+        {"subtotal_cents": subtotal, "tax_cents": tax, "total_cents": subtotal + tax},
     )
     return subtotal, tax, subtotal + tax
 
@@ -175,10 +177,12 @@ def issue_invoice(store: Store, *, actor: str, code: str, issued_on: str, due_on
                 f"invoice {code} totals zero; a zero invoice is not issued",
                 code="invoice_total_zero",
             )
-        store.conn.execute(
-            "UPDATE invoices SET status = 'issued', issued_on = ?, due_on = ?, "
-            "updated_at = ? WHERE code = ?",
-            (issued.isoformat(), due.isoformat(), rc.now_text(), code),
+        rc.update_row(
+            store,
+            "invoices",
+            "code",
+            code,
+            {"status": "issued", "issued_on": issued.isoformat(), "due_on": due.isoformat()},
         )
         store.audit(
             actor,
@@ -211,9 +215,6 @@ def void_invoice(store: Store, *, actor: str, code: str) -> Row:
                 "only an unpaid invoice can be voided",
                 code="invoice_has_payments",
             )
-        store.conn.execute(
-            "UPDATE invoices SET status = 'void', updated_at = ? WHERE code = ?",
-            (rc.now_text(), code),
-        )
+        rc.update_row(store, "invoices", "code", code, {"status": "void"})
         store.audit(actor, "invoice.void", "invoice", code, {"from": invoice["status"]})
         return get_invoice(store, code)

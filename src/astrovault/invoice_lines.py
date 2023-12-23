@@ -140,14 +140,13 @@ def _require_source(store: Store, source_type: str | None, source_code: str | No
 def list_invoice_lines(
     store: Store, invoice_code: str, *, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
-    store.fetch("invoices", v.require_code(invoice_code, "invoice_code"), "invoice")
-    rows, total = rc.paged_rows(
+    rows, total = rc.list_child_rows(
         store,
-        select="*",
-        from_sql="FROM invoice_lines",
-        where="WHERE invoice_code = :invoice",
-        params={"invoice": invoice_code},
-        order_by="id",
+        table="invoice_lines",
+        parent_table="invoices",
+        parent_label="invoice",
+        parent_column="invoice_code",
+        parent_code=invoice_code,
         limit=limit,
         offset=offset,
     )

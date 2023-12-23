@@ -131,10 +131,16 @@ def _charge_award(
         reference=f"allocation:{allocation_id}",
         allow_unfunded=allow_unfunded,
     )
-    store.conn.execute(
-        "UPDATE allocations SET credit_institution_code = ?, charged_minutes = ?, "
-        "charge_unfunded = ? WHERE id = ?",
-        (institution_code, charged, int(unfunded), allocation_id),
+    rc.update_row(
+        store,
+        "allocations",
+        "id",
+        allocation_id,
+        {
+            "credit_institution_code": institution_code,
+            "charged_minutes": charged,
+            "charge_unfunded": int(unfunded),
+        },
     )
     return {
         "credit_institution": institution_code,
@@ -192,15 +198,15 @@ def _set_allocation_status(store: Store, *, actor: str, allocation_id: int, stat
         allocation = fetch_allocation(store, allocation_id)
         rc.check_transition(str(allocation["status"]), status, ALLOCATION_TRANSITIONS, "allocation")
         refunded = _refund_award(store, actor=actor, allocation=allocation)
-        store.conn.execute(
-            "UPDATE allocations SET status = ?, credit_refunded = ?, updated_at = ? "
-            "WHERE id = ?",
-            (
-                status,
-                int(refunded or bool(allocation["credit_refunded"])),
-                rc.now_text(),
-                allocation_id,
-            ),
+        rc.update_row(
+            store,
+            "allocations",
+            "id",
+            allocation_id,
+            {
+                "status": status,
+                "credit_refunded": int(refunded or bool(allocation["credit_refunded"])),
+            },
         )
         store.audit(
             actor,

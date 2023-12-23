@@ -158,10 +158,7 @@ def sync_program_fullness(store: Store, program: Row) -> str:
     full = seated_seats(store, str(program["code"])) >= int(program["capacity"])
     target = "full" if full else "open"
     if target != status:
-        store.conn.execute(
-            "UPDATE visitor_programs SET status = ?, updated_at = ? WHERE code = ?",
-            (target, rc.now_text(), program["code"]),
-        )
+        rc.update_row(store, "visitor_programs", "code", program["code"], {"status": target})
     return target
 
 
@@ -196,10 +193,7 @@ def set_program_status(
         detail.update(extra)
         if reason:
             detail["override_reason"] = reason
-        store.conn.execute(
-            "UPDATE visitor_programs SET status = ?, updated_at = ? WHERE code = ?",
-            (status, rc.now_text(), code),
-        )
+        rc.update_row(store, "visitor_programs", "code", code, {"status": status})
         store.audit(actor, "program.status", "program", code, detail)
         result = get_program(store, code)
         result.update(extra)

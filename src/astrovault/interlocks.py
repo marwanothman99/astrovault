@@ -54,38 +54,23 @@ def insert_interlock(store: Store, *, actor: str, spec: InterlockSpec) -> Row:
             f"{existing['scope_type']} {existing['scope_code']} by {existing['engaged_by']}",
             code="interlock_already_engaged",
         )
+    values: dict[str, object] = {
+        "scope_type": spec.scope.scope_type,
+        "scope_code": spec.scope.scope_code,
+        "interlock_type": spec.interlock_type,
+        "status": "engaged",
+        "reason": spec.reason,
+        "engaged_by": actor,
+        "engaged_at": stamp,
+        "released_by": None,
+        "released_at": None,
+        "release_reason": "",
+        "updated_at": stamp,
+    }
     if existing is not None:
-        store.conn.execute(
-            "UPDATE safety_interlocks SET scope_type = ?, scope_code = ?, "
-            "interlock_type = ?, status = 'engaged', reason = ?, engaged_by = ?, "
-            "engaged_at = ?, released_by = NULL, released_at = NULL, "
-            "release_reason = '', updated_at = ? WHERE code = ?",
-            (
-                spec.scope.scope_type,
-                spec.scope.scope_code,
-                spec.interlock_type,
-                spec.reason,
-                actor,
-                stamp,
-                stamp,
-                spec.code,
-            ),
-        )
+        rc.update_row(store, "safety_interlocks", "code", spec.code, values)
     else:
-        rc.insert_row(
-            store,
-            "safety_interlocks",
-            {
-                "code": spec.code,
-                "scope_type": spec.scope.scope_type,
-                "scope_code": spec.scope.scope_code,
-                "interlock_type": spec.interlock_type,
-                "status": "engaged",
-                "reason": spec.reason,
-                "engaged_by": actor,
-                "engaged_at": stamp,
-            },
-        )
+        rc.insert_row(store, "safety_interlocks", {"code": spec.code, **values})
     store.audit(
         actor,
         "interlock.engage",
@@ -134,10 +119,19 @@ def release_interlock(store: Store, *, actor: str, code: str, reason: str = "") 
                 f"{actor} engaged interlock {code}; a different actor must release it",
                 code="interlock_release_segregation",
             )
-        store.conn.execute(
-            "UPDATE safety_interlocks SET status = 'released', released_by = ?, "
-            "released_at = ?, release_reason = ?, updated_at = ? WHERE code = ?",
-            (actor, rc.now_text(), release_reason, rc.now_text(), code),
+        stamp = rc.now_text()
+        rc.update_row(
+            store,
+            "safety_interlocks",
+            "code",
+            code,
+            {
+                "status": "released",
+                "released_by": actor,
+                "released_at": stamp,
+                "release_reason": release_reason,
+                "updated_at": stamp,
+            },
         )
         store.audit(
             actor,

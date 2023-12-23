@@ -99,6 +99,30 @@ def insert_row(
     return int(cursor.lastrowid or 0)
 
 
+def update_row(
+    store: Store, table: str, key_column: str, key_value: object, values: Mapping[str, object]
+) -> None:
+    """Update one row by key from a column mapping, stamping ``updated_at``.
+
+    The write-side twin of :func:`insert_row`: allowlisted table and plain
+    identifier columns written by domain code, every value bound. Callers
+    with conditional SQL (CASE/COALESCE) keep their hand-written UPDATE.
+    """
+    if table not in _INSERT_TABLES:
+        raise ValidationError(f"cannot update {table!r}", code="unknown_table")
+    row = dict(values)
+    row.setdefault("updated_at", now_text())
+    columns = [*row, key_column]
+    for column in columns:
+        if not _COLUMN_RE.match(column):
+            raise ValidationError(f"cannot update column {column!r}", code="unknown_column")
+    assignments = ", ".join(f"{column} = ?" for column in row)
+    store.conn.execute(
+        f"UPDATE {table} SET {assignments} WHERE {key_column} = ?",  # noqa: S608
+        (*row.values(), key_value),
+    )
+
+
 def ensure_absent(store: Store, table: str, code: str, label: str) -> None:
     if store.exists(table, code):
         raise ConflictError(f"{label} already exists: {code}", code=f"{label}_exists")
@@ -142,10 +166,7 @@ def set_status(
         check_transition(str(row["status"]), status, transitions, label)
         if guard is not None:
             guard(store, row, status)
-        store.conn.execute(
-            f"UPDATE {table} SET status = ?, updated_at = ? WHERE code = ?",  # noqa: S608
-            (status, now_text(), code),
-        )
+        update_row(store, table, "code", code, {"status": status})
         store.audit(actor, audit_action, label, code, {"from": row["status"], "to": status})
         return store.fetch(table, code, label)
 
@@ -241,6 +262,40 @@ def paged_rows(
         ).fetchall()
     ]
     return rows, int(count["n"])
+
+
+def list_child_rows(
+    store: Store,
+    *,
+    table: str,
+    parent_table: str,
+    parent_label: str,
+    parent_column: str,
+    parent_code: str,
+    order_by: str = "id",
+    limit: int = 100,
+    offset: int = 0,
+) -> tuple[list[Row], int]:
+    """One page of rows belonging to a parent record, parent verified first.
+
+    The shared shape behind reviews of a proposal and lines/payments of an
+    invoice: the parent must exist (typed NotFound), then one set-based
+    page ordered by the child's own sequence.
+    """
+    if table not in _INSERT_TABLES or not _COLUMN_RE.match(parent_column):
+        raise ValidationError(f"cannot list children from {table!r}", code="unknown_table")
+    parent_code = require_code(parent_code, parent_column)
+    store.fetch(parent_table, parent_code, parent_label)
+    return paged_rows(
+        store,
+        select="*",
+        from_sql=f"FROM {table}",
+        where=f"WHERE {parent_column} = :parent",
+        params={"parent": parent_code},
+        order_by=order_by,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @dataclass(frozen=True)
