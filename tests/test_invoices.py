@@ -234,3 +234,27 @@ def test_verify_invoices_reconciles(assets: Store) -> None:
     assert isinstance(problems, list) and problems[0]["invoice_code"] == "inv-1"
     joined = " ".join(problems[0]["problems"])  # type: ignore[arg-type]
     assert "sum of lines" in joined and "round-half-even tax" in joined
+
+
+def test_verify_invoices_status_and_payment_mismatches(assets: Store) -> None:
+    issued_invoice(assets)  # $240 issued
+    pay(assets, "100.00")
+    # Surgery: marked paid while $140 is still outstanding.
+    assets.conn.execute("UPDATE invoices SET status = 'paid' WHERE code = 'inv-1'")
+    problems = verify_invoices(assets)["problems"]
+    assert isinstance(problems, list)
+    assert any("status paid" in issue for issue in problems[0]["problems"])  # type: ignore[union-attr]
+    # Surgery: fully paid but flipped back to issued, then overpaid by hand.
+    assets.conn.execute("UPDATE invoices SET status = 'issued' WHERE code = 'inv-1'")
+    pay(assets, "140.00")
+    assets.conn.execute("UPDATE invoices SET status = 'issued' WHERE code = 'inv-1'")
+    problems = verify_invoices(assets)["problems"]
+    assert isinstance(problems, list)
+    assert any("still issued" in issue for issue in problems[0]["problems"])  # type: ignore[union-attr]
+    assets.conn.execute(
+        "INSERT INTO invoice_payments(invoice_code, amount_cents, paid_on, method, "
+        "actor, created_at) VALUES ('inv-1', 1, '2027-05-11', 'cash', 'ops', 't')"
+    )
+    problems = verify_invoices(assets)["problems"]
+    assert isinstance(problems, list)
+    assert any("exceed total" in issue for issue in problems[0]["problems"])  # type: ignore[union-attr]

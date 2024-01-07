@@ -282,3 +282,11 @@ def test_program_report_aggregates(assets: Store) -> None:
     assert empty["program_code"] == "pub-night"
     with raises_code(NotFoundError, "program_not_found"):
         program_report(assets, "nowhere")
+
+
+def test_fullness_sync_ignores_non_bookable_programs(assets: Store) -> None:
+    from astrovault.visitor_programs import sync_program_fullness
+
+    program = make_program(assets)  # draft: bookings cannot move it
+    assert sync_program_fullness(assets, program) == "draft"
+    assert get_program(assets, "pub-night")["status"] == "draft"
