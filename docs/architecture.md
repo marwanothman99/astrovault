@@ -18,7 +18,9 @@ Astrovault is layered so each rule has exactly one home:
    `calibration_frames.py`, `exposures.py`, `products.py`, `archive.py`,
    `archive_reports.py`, `safety_common.py`, `maintenance.py`,
    `maintenance_reports.py`, `interlocks.py`, `incidents.py`,
-   `conditions.py`, `site_thresholds.py`) —
+   `conditions.py`, `site_thresholds.py`, `visitor_programs.py`,
+   `bookings.py`, `credits.py`, `invoices.py`, `invoice_lines.py`,
+   `invoice_payments.py`) —
    validation, cross-entity rules, conflict detection, and state
    transitions. Domain functions take the store and a required actor for
    mutations, and return plain row dictionaries. Status changes all flow
@@ -28,7 +30,10 @@ Astrovault is layered so each rule has exactly one home:
    Domain modules import `registry_common` as `rc` and `validation` as
    `v`; creators insert through `rc.insert_row` (allowlisted table and
    columns, bound values, timestamp stamping) with named column dicts,
-   and set-based lists share `rc.paged_rows` / `rc.list_entities`.
+   and set-based lists share `rc.paged_rows` / `rc.paged_table` /
+   `rc.list_child_rows` / `rc.list_entities`; single-row writes share
+   `rc.update_row` (allowlisted table, key inferred, `updated_at`
+   stamped), the write-side twin of `insert_row`.
 4. **CLI** (`cli.py`, `cli_*.py`) — parse, call, format. Handlers contain no
    business rules. Commands are declared as `cli_common.Command` specs
    (name, help, arguments, domain function, field mapping) and the handler
@@ -182,3 +187,34 @@ override; unknown warns. The maintenance-due report is one set-based
 query over live assets with per-asset interval config over the 180-day
 default. Metrics and health share one entity registry (`metrics.ENTITIES`)
 and one `safety_counts` query.
+
+## Visitor program, credit, and invoice rules
+
+Program `full` is stored but system-maintained: `sync_program_fullness`
+moves open/full to match seated party sizes inside the booking
+transaction, and the manual transition table never offers `full`.
+Booking re-reads seated seats under `BEGIN IMMEDIATE` (a two-writer race
+test pins the last seats); waitlist promotion on cancellation scans in
+creation order, promotes every party that fits, and skips oversized
+parties, which keep their place — each promotion is audited. Program
+cancellation and completion rewrite their bookings set-based in the same
+transaction (refunds for confirmed, no-shows on completion). The program
+report is one conditional-aggregate query.
+
+Credits keep the balance and the ledger in one transaction: every entry
+appends to `credit_transactions` and moves `balance_minutes`, refusing
+any debit that would go negative. Allocation charging composes inside
+the award transaction (debit the PI's institution, or record the award
+unfunded with `--allow-unfunded` and debit nothing); decline/expire
+refunds a charged award exactly once, guarded by `credit_refunded`.
+`credits verify` is a grouped `LEFT JOIN` of accounts against ledger sums.
+
+Invoices store subtotal/tax/total, recomputed from the line sum in the
+transaction that adds a line; tax and minutes-line amounts share the one
+`round_half_even_div` rule with allocation pricing. Payments re-read the
+paid sum inside the write transaction (a two-writer race test pins
+overpayment) and settle the invoice at the total. `overdue` is derived
+from due date and outstanding amount in every query that names it, never
+stored. `invoice verify` reconciles line sums, tax, payment sums, and
+status in one set-based query. Metrics and health share `billing_counts`
+beside `safety_counts`.

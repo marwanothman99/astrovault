@@ -6,6 +6,33 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Visitor and public programs with capacity-checked bookings, waitlist
+  promotion in creation order (oversized parties skipped, keeping their
+  place), check-in/no-show windows, program cancellation refunds, and a
+  set-based program report (schema migration 6), with `program` and
+  `booking` CLI groups. Program `full` is stored but maintained by the
+  booking rules, never set by hand.
+- Allocation credits: per-institution accounts with an append-only ledger
+  and a never-negative balance, allocation charging
+  (`--charge-credits` / `--allow-unfunded`) with refunds on
+  decline/expire, and ledger reconciliation (`credits verify`, exit 1 on
+  mismatch), with a `credits` CLI group.
+- Invoicing in fixed USD integer cents: quantity and minutes lines with
+  validated sources, basis-point tax with round-half-even arithmetic,
+  partial payments that cannot overpay, derived overdue reporting
+  (exit 1 while anything is overdue), and invoice verification, with an
+  `invoice` CLI group. Metrics and health include a billing summary.
+
+### Changed
+
+- Single-row writes share `registry_common.update_row` and single-table
+  lists share `paged_table`/`list_child_rows`, replacing hand-written
+  UPDATE and paging boilerplate across the domain modules; hourly-cost
+  and tax rounding share one `round_half_even_div`. Tests assert typed
+  error codes through one `raises_code` helper.
+
 ## [0.5.0] - 2026-12-22
 
 ### Added
