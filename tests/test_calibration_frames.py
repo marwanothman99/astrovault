@@ -65,9 +65,8 @@ def test_frame_recording_rules(store: Store) -> None:
     seed_instrument(store)
     plan(store, valid_from="2027-03-01", valid_until="2027-03-31")
     frame(store, 1)
-    with pytest.raises(ConflictError) as caught:  # same file twice under one plan
+    with raises_code(ConflictError, "calibration_frame_exists"):
         frame(store, 1, file_path="cal/copy.fits")
-    assert caught.value.code == "calibration_frame_exists"
     with raises_code(ConflictError, "frame_outside_plan_validity"):
         frame(store, 2, captured_at="2027-02-28T19:00:00Z")
     with raises_code(ConflictError, "frame_outside_plan_validity"):

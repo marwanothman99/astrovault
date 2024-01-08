@@ -96,10 +96,8 @@ def test_hours_parse_exactly_to_minutes() -> None:
     assert parse_hours_to_minutes("0.1") == 6  # exact via Decimal, not float
     assert parse_hours_to_minutes(2) == 120
     assert parse_hours_to_minutes("40") == 2400
-    with pytest.raises(ValidationError) as caught:  # 0.01h is 0.6 minutes
+    with raises_code(ValidationError, "fractional_minutes", exit_code=2):
         parse_hours_to_minutes("0.01")
-    assert caught.value.code == "fractional_minutes"
-    assert caught.value.exit_code == 2
     for bad in (1.5, True, None, "lots", "NaN", "inf"):
         with pytest.raises(ValidationError):
             parse_hours_to_minutes(bad)  # type: ignore[arg-type]

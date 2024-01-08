@@ -67,9 +67,8 @@ def test_archive_capacity_exact_bytes_and_full_transition(store: Store) -> None:
     here = get_archive_location(store, "tape-1")
     assert here["used_bytes"] == 2_500_000 and here["free_bytes"] == 0
     assert here["status"] == "full"  # filled exactly
-    with pytest.raises(ConflictError) as caught:  # full location refuses
+    with raises_code(ConflictError, "archive_location_not_active"):
         archive_product(store, actor=ACTOR, code="raw-3", location_code="tape-1")
-    assert caught.value.code == "archive_location_not_active"
 
 
 def test_archive_capacity_exceeded_and_state_rules(store: Store) -> None:
@@ -97,13 +96,10 @@ def test_withdraw_frees_capacity_and_reopens_full_location(store: Store) -> None
     here = get_archive_location(store, "tape-1")
     assert here["used_bytes"] == 0 and here["free_bytes"] == 1000
     assert here["status"] == "active"
-    with pytest.raises(StateError) as caught:  # withdrawn is terminal
+    with raises_code(StateError, "already_in_state"):
         withdraw_product(store, actor=ACTOR, code="raw-1")
-    assert caught.value.code == "already_in_state"
-    with pytest.raises(StateError) as caught:  # requesting withdrawn: exit 1
+    with raises_code(StateError, "product_withdrawn", exit_code=1):
         product_access(store, "raw-1", on_date="2027-03-01")
-    assert caught.value.code == "product_withdrawn"
-    assert caught.value.exit_code == 1
     # Withdrawing a never-archived product frees nothing.
     product(store, "raw-2", size_bytes=5)
     assert withdraw_product(store, actor=ACTOR, code="raw-2")["status"] == "withdrawn"
@@ -121,10 +117,9 @@ def test_location_retire_guard_and_derived_from_withdrawn(store: Store) -> None:
     retired = set_archive_location_status(store, actor=ACTOR, code="tape-1", status="retired")
     assert retired["status"] == "retired"
     validated(store, "raw-2", 10)
-    with pytest.raises(ConflictError) as caught:  # retired location refuses
+    with raises_code(ConflictError, "archive_location_not_active"):
         archive_product(store, actor=ACTOR, code="raw-2", location_code="tape-1")
-    assert caught.value.code == "archive_location_not_active"
-    with pytest.raises(ConflictError) as caught:  # nothing derives from withdrawn
+    with raises_code(ConflictError, "parent_product_withdrawn"):
         create_product(
             store,
             actor=ACTOR,
@@ -138,7 +133,6 @@ def test_location_retire_guard_and_derived_from_withdrawn(store: Store) -> None:
             run_code="run-1",
             derived_from_code="raw-1",
         )
-    assert caught.value.code == "parent_product_withdrawn"
 
 
 def test_location_manual_full_and_accounting_mismatch(store: Store) -> None:

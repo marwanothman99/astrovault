@@ -38,9 +38,8 @@ def test_record_reading_exact_tenths(assets: Store) -> None:
     assert reading["seeing_milli_arcsec"] == 1250 and reading["seeing_arcsec"] == "1.25"
     with raises_code(errors.ConflictError, "environmental_reading_exists"):
         record(assets)
-    with pytest.raises(errors.ValidationError) as caught:  # fraction of a tenth refused
+    with raises_code(errors.ValidationError, "fractional_tenths"):
         record(assets, recorded_at="2027-03-01T21:00:00Z", wind_speed_ms="6.25")
-    assert caught.value.code == "fractional_tenths"
     with pytest.raises(errors.ValidationError):
         record(assets, recorded_at="2027-03-01T21:00:30Z")  # not minute-aligned
     with pytest.raises(errors.ValidationError):
@@ -88,7 +87,7 @@ def test_thresholds_defaults_and_configuration(assets: Store) -> None:
     )
     assert configured["configured"] is True and configured["max_wind_tenths"] == 125
     assert get_site_thresholds(assets, "cerro-alto")["min_temperature_c"] == "-5"
-    with pytest.raises(errors.ValidationError) as caught:
+    with raises_code(errors.ValidationError, "invalid_threshold_range"):
         set_site_thresholds(
             assets,
             actor=ACTOR,
@@ -98,7 +97,6 @@ def test_thresholds_defaults_and_configuration(assets: Store) -> None:
             min_temperature_c="25",
             max_temperature_c="-5",
         )
-    assert caught.value.code == "invalid_threshold_range"
     with pytest.raises(errors.NotFoundError):
         get_site_thresholds(assets, "nowhere")
 

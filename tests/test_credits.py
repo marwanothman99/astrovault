@@ -186,3 +186,17 @@ def test_allocation_charge_refuses_short_balance_unless_unfunded(store: Store) -
         allocated_hours="1",
     )
     assert plain["charged_minutes"] == 0 and plain["credit_institution_code"] is None
+
+
+def test_refund_without_account_is_a_state_error(assets: Store) -> None:
+    from astrovault.credits import refund_allocation
+    from astrovault.errors import StateError
+
+    with raises_code(StateError, "credit_account_missing"):
+        refund_allocation(
+            assets,
+            actor=ACTOR,
+            institution_code="astro-inst",
+            minutes=60,
+            reference="allocation:1",
+        )

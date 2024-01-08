@@ -290,3 +290,14 @@ def test_fullness_sync_ignores_non_bookable_programs(assets: Store) -> None:
     program = make_program(assets)  # draft: bookings cannot move it
     assert sync_program_fullness(assets, program) == "draft"
     assert get_program(assets, "pub-night")["status"] == "draft"
+
+
+def test_booking_list_without_program_and_promotion_guard(assets: Store) -> None:
+    from astrovault.bookings import _promote_waitlist
+
+    open_program(assets)
+    book(assets, "bk-1", 1)
+    rows, total = list_bookings(assets)
+    assert total == 1 and rows[0]["code"] == "bk-1"
+    make_program(assets, "draft-1")
+    assert _promote_waitlist(assets, ACTOR, "draft-1") == []

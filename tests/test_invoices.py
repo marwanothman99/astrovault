@@ -237,24 +237,38 @@ def test_verify_invoices_reconciles(assets: Store) -> None:
 
 
 def test_verify_invoices_status_and_payment_mismatches(assets: Store) -> None:
+    def issues() -> list[str]:
+        problems = verify_invoices(assets)["problems"]
+        assert isinstance(problems, list)
+        return problems[0]["problems"]  # type: ignore[return-value]
+
     issued_invoice(assets)  # $240 issued
     pay(assets, "100.00")
     # Surgery: marked paid while $140 is still outstanding.
     assets.conn.execute("UPDATE invoices SET status = 'paid' WHERE code = 'inv-1'")
-    problems = verify_invoices(assets)["problems"]
-    assert isinstance(problems, list)
-    assert any("status paid" in issue for issue in problems[0]["problems"])  # type: ignore[union-attr]
+    assert any("status paid" in issue for issue in issues())
     # Surgery: fully paid but flipped back to issued, then overpaid by hand.
     assets.conn.execute("UPDATE invoices SET status = 'issued' WHERE code = 'inv-1'")
     pay(assets, "140.00")
     assets.conn.execute("UPDATE invoices SET status = 'issued' WHERE code = 'inv-1'")
-    problems = verify_invoices(assets)["problems"]
-    assert isinstance(problems, list)
-    assert any("still issued" in issue for issue in problems[0]["problems"])  # type: ignore[union-attr]
+    assert any("still issued" in issue for issue in issues())
     assets.conn.execute(
         "INSERT INTO invoice_payments(invoice_code, amount_cents, paid_on, method, "
         "actor, created_at) VALUES ('inv-1', 1, '2027-05-11', 'cash', 'ops', 't')"
     )
-    problems = verify_invoices(assets)["problems"]
-    assert isinstance(problems, list)
-    assert any("exceed total" in issue for issue in problems[0]["problems"])  # type: ignore[union-attr]
+    assert any("exceed total" in issue for issue in issues())
+
+
+def test_invoice_issues_total_mismatch() -> None:
+    from astrovault.invoice_payments import _invoice_issues
+
+    row = {
+        "status": "draft",
+        "tax_rate_basis_points": 0,
+        "subtotal_cents": 100,
+        "tax_cents": 0,
+        "total_cents": 999,  # the CHECK constraint forbids this in the DB
+        "lines_cents": 100,
+        "paid_cents": 0,
+    }
+    assert _invoice_issues(row) == ["total 999 != subtotal + tax 100"]

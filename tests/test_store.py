@@ -261,3 +261,16 @@ def test_migration_6_upgrades_v05_database(tmp_path, monkeypatch) -> None:  # ty
         columns = {row["name"] for row in store.query("PRAGMA table_info(allocations)")}
         assert {"credit_institution_code", "charged_minutes", "charge_unfunded"} <= columns
         assert store.conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_registry_write_and_list_guards(store: Store) -> None:
+    from astrovault import registry_common as rc
+
+    with raises_code(ValidationError, "unknown_table"):
+        rc.update_row(store, "audit_log", 1, {"actor": "x"})
+    with raises_code(ValidationError, "unknown_column"):
+        rc.update_row(store, "sites", "s1", {"name; DROP TABLE sites": "x"})
+    with raises_code(ValidationError, "unknown_table"):
+        rc.paged_table(store, "schema_migrations", order_by="version")
+    with raises_code(ValidationError, "unknown_table"):
+        rc.list_child_rows(store, "bookings", "pub-night")

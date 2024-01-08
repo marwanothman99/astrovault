@@ -126,11 +126,10 @@ def test_overlap_matrix(store: Store) -> None:
 def test_allocation_accounting_at_booking(store: Store) -> None:
     allocation_id = seed_network(store, hours="2")  # 120 allocated minutes
     book(store, allocation_id, ends_at=f"{NIGHT}T21:30:00Z")  # 90 minutes
-    with pytest.raises(ConflictError) as caught:  # 90 + 60 > 120
+    with raises_code(ConflictError, "allocation_time_exceeded"):
         book_second(
             store, allocation_id, starts_at=f"{NIGHT}T22:00:00Z", ends_at=f"{NIGHT}T23:00:00Z"
         )
-    assert caught.value.code == "allocation_time_exceeded"
     exact = book(
         store,
         allocation_id,
@@ -146,13 +145,11 @@ def test_allocation_accounting_at_booking(store: Store) -> None:
 def test_run_creation_rules(store: Store) -> None:
     allocation_id = seed_network(store)
     allocation_two = seed_second_telescope(store)
-    with pytest.raises(ConflictError) as caught:  # allocation is for tel-2
+    with raises_code(ConflictError, "allocation_telescope_mismatch"):
         book(store, allocation_two)
-    assert caught.value.code == "allocation_telescope_mismatch"
     create_instrument(store, actor=ACTOR, code="cam-2", name="Spare", kind="imager")
-    with pytest.raises(ConflictError) as caught:  # cam-2 is not mounted anywhere
+    with raises_code(ConflictError, "instrument_not_mounted"):
         book(store, allocation_id, instrument_code="cam-2")
-    assert caught.value.code == "instrument_not_mounted"
     set_investigator_status(store, actor=ACTOR, code="co-1", status="suspended")
     with raises_code(ConflictError, "observer_not_active"):
         book(store, allocation_id, observer_code="co-1")
@@ -193,9 +190,8 @@ def test_run_window_validation(store: Store) -> None:
 def test_run_lifecycle(store: Store) -> None:
     allocation_id = seed_network(store)
     book(store, allocation_id)
-    with pytest.raises(StateError) as caught:  # cannot complete before starting
+    with raises_code(StateError, "invalid_transition"):
         complete_run(store, actor=ACTOR, code="run-1")
-    assert caught.value.code == "invalid_transition"
     assert start_run(store, actor=ACTOR, code="run-1")["status"] == "in_progress"
     with pytest.raises(StateError):  # already started
         start_run(store, actor=ACTOR, code="run-1")
@@ -211,12 +207,10 @@ def test_actual_minutes_tolerance_and_accounting(store: Store) -> None:
     allocation_id = seed_network(store, hours="2")  # 120 allocated minutes
     book(store, allocation_id, ends_at=f"{NIGHT}T22:00:00Z")  # 120-minute run
     start_run(store, actor=ACTOR, code="run-1")
-    with pytest.raises(ValidationError) as caught:  # beyond window + 60 tolerance
+    with raises_code(ValidationError, "out_of_range"):
         complete_run(store, actor=ACTOR, code="run-1", actual_minutes=181)
-    assert caught.value.code == "out_of_range"
-    with pytest.raises(ConflictError) as caught:  # within tolerance, over allocation
+    with raises_code(ConflictError, "allocation_time_exceeded"):
         complete_run(store, actor=ACTOR, code="run-1", actual_minutes=150)
-    assert caught.value.code == "allocation_time_exceeded"
     complete_run(store, actor=ACTOR, code="run-1", actual_minutes=60)
     # Actual time consumed 60 of 120, so another 60 fits.
     book_second(

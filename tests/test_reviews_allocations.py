@@ -59,14 +59,12 @@ def test_review_rules_and_first_review_transition(store: Store) -> None:
     seed_people(store)
     seed_cycle(store, min_reviews=1)
     seed_proposal(store)
-    with pytest.raises(StateError) as caught:  # still a draft
+    with raises_code(StateError, "proposal_not_submitted"):
         file_review(store, "rev-1", score=5.0, recommendation="revise")
-    assert caught.value.code == "proposal_not_submitted"
     open_cycle(store)
     submit_proposal(store, actor=ACTOR, code="prop-1")
-    with pytest.raises(StateError) as caught:  # cycle open, not yet in review
+    with raises_code(StateError, "cycle_not_in_review"):
         file_review(store, "rev-1", score=5.0, recommendation="revise")
-    assert caught.value.code == "cycle_not_in_review"
     set_cycle_status(store, actor=ACTOR, code="cycle-2027a", status="review")
     with pytest.raises(ValidationError):  # score out of range
         file_review(store, "rev-1", score=10.5, recommendation="accept")
@@ -84,9 +82,8 @@ def test_review_rules_and_first_review_transition(store: Store) -> None:
     )
     assert review["score"] == 8.0
     assert get_proposal(store, "prop-1")["status"] == "under_review"
-    with pytest.raises(ConflictError) as caught:  # one review per reviewer
+    with raises_code(ConflictError, "review_exists"):
         file_review(store, "rev-1", score=1.0, recommendation="reject")
-    assert caught.value.code == "review_exists"
     rows, total = list_reviews(store, "prop-1")
     assert total == 1 and rows[0]["comment"] == "Strong case."
     with pytest.raises(NotFoundError):
@@ -99,11 +96,10 @@ def test_allocation_cap_arithmetic(store: Store) -> None:
         store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="25"
     )
     assert first["status"] == "awarded"
-    with pytest.raises(ConflictError) as caught:  # 25 + 20 > 40 requested
+    with raises_code(ConflictError, "allocation_exceeds_requested"):
         award_allocation(
             store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="20"
         )
-    assert caught.value.code == "allocation_exceeds_requested"
     second = award_allocation(
         store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="15"
     )
@@ -129,11 +125,10 @@ def test_allocation_cap_arithmetic(store: Store) -> None:
 def test_allocation_requires_accepted_and_live_telescope(store: Store) -> None:
     seed_telescope(store)
     submitted_in_review(store)
-    with pytest.raises(StateError) as caught:  # not yet accepted
+    with raises_code(StateError, "proposal_not_accepted"):
         award_allocation(
             store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="5"
         )
-    assert caught.value.code == "proposal_not_accepted"
     file_review(store, "rev-1", score=9.0, recommendation="accept")
     decide_proposal(store, actor=ACTOR, code="prop-1", decision="accepted")
     set_telescope_status(store, actor=ACTOR, code="tel-1", status="decommissioned")

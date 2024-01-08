@@ -48,9 +48,8 @@ def test_plan_add_list_and_conflicts(store: Store) -> None:
     seed_target(store, "m45", name="Pleiades", object_type="cluster")
     with raises_code(ConflictError, "sequence_taken"):
         add(store, "m45", 1, 10)
-    with pytest.raises(ConflictError) as caught:  # 150 planned + 60 > 180 window
+    with raises_code(ConflictError, "planned_exceeds_run_duration"):
         add(store, "m45", 3, 60)
-    assert caught.value.code == "planned_exceeds_run_duration"
     set_target_status(store, actor=ACTOR, code="m45", status="retired")
     with raises_code(ConflictError, "target_retired"):
         add(store, "m45", 3, 10)
@@ -62,9 +61,8 @@ def test_plan_remove_reorder_and_retire_guard(store: Store) -> None:
     seed_plan(store)
     add(store, "m31", 1)
     add(store, "m42", 2)
-    with pytest.raises(ConflictError) as caught:  # still planned on a scheduled run
+    with raises_code(ConflictError, "target_in_use"):
         set_target_status(store, actor=ACTOR, code="m31", status="retired")
-    assert caught.value.code == "target_in_use"
     rows, _ = reorder_run_targets(store, actor=ACTOR, run_code="run-1", order="m42,m31")
     assert [(row["target_code"], row["sequence"]) for row in rows] == [("m42", 1), ("m31", 2)]
     for bad_order in ("m42", "m42,m42", "m42,m99", ""):
@@ -81,9 +79,8 @@ def test_plan_locked_once_started_and_marking(store: Store) -> None:
     seed_plan(store)
     add(store, "m31", 1)
     add(store, "m42", 2)
-    with pytest.raises(StateError) as caught:  # cannot mark before starting
+    with raises_code(StateError, "run_not_in_progress"):
         mark_run_target(store, actor=ACTOR, run_code="run-1", target_code="m31", status="observed")
-    assert caught.value.code == "run_not_in_progress"
     start_run(store, actor=ACTOR, code="run-1")
     with raises_code(StateError, "run_not_scheduled"):
         add(store, "m31", 3, 10)
