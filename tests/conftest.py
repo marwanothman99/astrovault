@@ -29,11 +29,20 @@ def store(tmp_path: Path) -> Iterator[Store]:
 
 
 @contextmanager
-def raises_code(error_type: type[Exception], code: str) -> Iterator[Any]:
+def raises_code(
+    error_type: type[Exception], code: str, exit_code: int | None = None
+) -> Iterator[Any]:
     """Assert a typed error with exactly this stable code is raised."""
     with pytest.raises(error_type) as caught:
         yield caught
     assert caught.value.code == code  # type: ignore[attr-defined]
+    if exit_code is not None:
+        assert caught.value.exit_code == exit_code  # type: ignore[attr-defined]
+
+
+def call_with(store: Store, func: Any, defaults: dict[str, Any], overrides: dict[str, Any]) -> Any:
+    """Call a domain creator with factory defaults plus test overrides."""
+    return func(store, **{**defaults, **overrides})
 
 
 @pytest.fixture()

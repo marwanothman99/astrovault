@@ -200,11 +200,8 @@ def submit_proposal(store: Store, *, actor: str, code: str) -> Row:
                 f"proposal {code} has a blank abstract and cannot be submitted",
                 code="abstract_required",
             )
-        stamp = rc.now_text()
-        store.conn.execute(
-            "UPDATE proposals SET status = 'submitted', submitted_at = ?, updated_at = ? "
-            "WHERE code = ?",
-            (stamp, stamp, code),
+        rc.update_row(
+            store, "proposals", code, {"status": "submitted", "submitted_at": rc.now_text()}
         )
         store.audit(actor, "proposal.submit", "proposal", code, {"cycle": cycle["code"]})
         return store.fetch("proposals", code, "proposal")
@@ -215,10 +212,7 @@ def withdraw_proposal(store: Store, *, actor: str, code: str) -> Row:
     with store.transaction():
         proposal = store.fetch("proposals", code, "proposal")
         rc.check_transition(str(proposal["status"]), "withdrawn", PROPOSAL_TRANSITIONS, "proposal")
-        store.conn.execute(
-            "UPDATE proposals SET status = 'withdrawn', updated_at = ? WHERE code = ?",
-            (rc.now_text(), code),
-        )
+        rc.update_row(store, "proposals", code, {"status": "withdrawn"})
         store.audit(actor, "proposal.withdraw", "proposal", code, {"from": proposal["status"]})
         return store.fetch("proposals", code, "proposal")
 
@@ -245,11 +239,7 @@ def decide_proposal(store: Store, *, actor: str, code: str, decision: str) -> Ro
                 f"cycle {cycle['code']} requires at least {cycle['min_reviews']}",
                 code="insufficient_reviews",
             )
-        stamp = rc.now_text()
-        store.conn.execute(
-            "UPDATE proposals SET status = ?, decided_at = ?, updated_at = ? WHERE code = ?",
-            (decision, stamp, stamp, code),
-        )
+        rc.update_row(store, "proposals", code, {"status": decision, "decided_at": rc.now_text()})
         store.audit(
             actor, "proposal.decide", "proposal", code, {"decision": decision, "reviews": reviews}
         )

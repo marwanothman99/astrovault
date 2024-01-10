@@ -11,7 +11,7 @@ from astrovault.archive import (
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.products import create_product, product_access, validate_product
 from astrovault.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, raises_code
 from tests.test_calibration_frames import checksum
 from tests.test_exposures import seed_run_with_target
 from tests.test_products import product
@@ -41,18 +41,14 @@ def test_location_creation_and_listing(store: Store) -> None:
     location(store, "disk-1", medium="disk", capacity_bytes=10)
     rows, total = list_archive_locations(store, medium="tape")
     assert total == 1 and rows[0]["code"] == "tape-1"
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "invalid_choice"):
         location(store, "bad-1", medium="floppy")
-    assert caught.value.code == "invalid_choice"
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "out_of_range"):
         location(store, "bad-2", capacity_bytes=0)
-    assert caught.value.code == "out_of_range"
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "archive_location_exists"):
         location(store)
-    assert caught.value.code == "archive_location_exists"
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "archive_location_not_found"):
         get_archive_location(store, "ghost")
-    assert caught.value.code == "archive_location_not_found"
 
 
 def test_archive_capacity_exact_bytes_and_full_transition(store: Store) -> None:
@@ -71,23 +67,20 @@ def test_archive_capacity_exact_bytes_and_full_transition(store: Store) -> None:
     here = get_archive_location(store, "tape-1")
     assert here["used_bytes"] == 2_500_000 and here["free_bytes"] == 0
     assert here["status"] == "full"  # filled exactly
-    with pytest.raises(ConflictError) as caught:  # full location refuses
+    with raises_code(ConflictError, "archive_location_not_active"):
         archive_product(store, actor=ACTOR, code="raw-3", location_code="tape-1")
-    assert caught.value.code == "archive_location_not_active"
 
 
 def test_archive_capacity_exceeded_and_state_rules(store: Store) -> None:
     seed_run_with_target(store)
     location(store, capacity_bytes=100)
     validated(store, "raw-1", 101)
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "archive_capacity_exceeded") as caught:
         archive_product(store, actor=ACTOR, code="raw-1", location_code="tape-1")
-    assert caught.value.code == "archive_capacity_exceeded"
     assert "101" in caught.value.message and "100" in caught.value.message
     product(store, "raw-2", size_bytes=1)  # still produced, not validated
-    with pytest.raises(StateError) as caught:
+    with raises_code(StateError, "invalid_transition"):
         archive_product(store, actor=ACTOR, code="raw-2", location_code="tape-1")
-    assert caught.value.code == "invalid_transition"
     with pytest.raises(NotFoundError):
         archive_product(store, actor=ACTOR, code="raw-1", location_code="ghost")
 
@@ -103,13 +96,10 @@ def test_withdraw_frees_capacity_and_reopens_full_location(store: Store) -> None
     here = get_archive_location(store, "tape-1")
     assert here["used_bytes"] == 0 and here["free_bytes"] == 1000
     assert here["status"] == "active"
-    with pytest.raises(StateError) as caught:  # withdrawn is terminal
+    with raises_code(StateError, "already_in_state"):
         withdraw_product(store, actor=ACTOR, code="raw-1")
-    assert caught.value.code == "already_in_state"
-    with pytest.raises(StateError) as caught:  # requesting withdrawn: exit 1
+    with raises_code(StateError, "product_withdrawn", exit_code=1):
         product_access(store, "raw-1", on_date="2027-03-01")
-    assert caught.value.code == "product_withdrawn"
-    assert caught.value.exit_code == 1
     # Withdrawing a never-archived product frees nothing.
     product(store, "raw-2", size_bytes=5)
     assert withdraw_product(store, actor=ACTOR, code="raw-2")["status"] == "withdrawn"
@@ -121,17 +111,15 @@ def test_location_retire_guard_and_derived_from_withdrawn(store: Store) -> None:
     location(store)
     validated(store, "raw-1", 10)
     archive_product(store, actor=ACTOR, code="raw-1", location_code="tape-1")
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "archive_location_in_use"):
         set_archive_location_status(store, actor=ACTOR, code="tape-1", status="retired")
-    assert caught.value.code == "archive_location_in_use"
     withdraw_product(store, actor=ACTOR, code="raw-1")
     retired = set_archive_location_status(store, actor=ACTOR, code="tape-1", status="retired")
     assert retired["status"] == "retired"
     validated(store, "raw-2", 10)
-    with pytest.raises(ConflictError) as caught:  # retired location refuses
+    with raises_code(ConflictError, "archive_location_not_active"):
         archive_product(store, actor=ACTOR, code="raw-2", location_code="tape-1")
-    assert caught.value.code == "archive_location_not_active"
-    with pytest.raises(ConflictError) as caught:  # nothing derives from withdrawn
+    with raises_code(ConflictError, "parent_product_withdrawn"):
         create_product(
             store,
             actor=ACTOR,
@@ -145,7 +133,6 @@ def test_location_retire_guard_and_derived_from_withdrawn(store: Store) -> None:
             run_code="run-1",
             derived_from_code="raw-1",
         )
-    assert caught.value.code == "parent_product_withdrawn"
 
 
 def test_location_manual_full_and_accounting_mismatch(store: Store) -> None:
@@ -158,6 +145,5 @@ def test_location_manual_full_and_accounting_mismatch(store: Store) -> None:
     archive_product(store, actor=ACTOR, code="raw-1", location_code="tape-1")
     with store.transaction():  # corrupt accounting below the product size
         store.conn.execute("UPDATE archive_locations SET used_bytes = 10 WHERE code = 'tape-1'")
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "archive_accounting_mismatch"):
         withdraw_product(store, actor=ACTOR, code="raw-1")
-    assert caught.value.code == "archive_accounting_mismatch"

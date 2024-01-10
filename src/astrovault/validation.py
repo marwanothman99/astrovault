@@ -286,14 +286,28 @@ def is_sha256(value: object) -> bool:
     return isinstance(value, str) and bool(_SHA256_RE.match(value)) and value == value.lower()
 
 
-def estimated_cost_cents(minutes: int, hourly_rate_cents: int) -> int:
-    """Exact cost of ``minutes`` at an hourly rate, round-half-even to cents."""
-    product = minutes * hourly_rate_cents
-    sign = -1 if product < 0 else 1
-    quotient, remainder = divmod(abs(product), 60)
-    if 2 * remainder > 60 or (2 * remainder == 60 and quotient % 2 == 1):
+def round_half_even_div(numerator: int, denominator: int) -> int:
+    """``numerator / denominator`` rounded half-even, exact integer arithmetic.
+
+    The one rounding rule for money that must land on whole cents: hourly
+    rates applied to minutes, and tax basis points applied to a subtotal.
+    Ties go to the even neighbour so repeated charges do not drift upward.
+    """
+    sign = -1 if numerator < 0 else 1
+    quotient, remainder = divmod(abs(numerator), denominator)
+    if 2 * remainder > denominator or (2 * remainder == denominator and quotient % 2 == 1):
         quotient += 1
     return sign * quotient
+
+
+def estimated_cost_cents(minutes: int, hourly_rate_cents: int) -> int:
+    """Exact cost of ``minutes`` at an hourly rate, round-half-even to cents."""
+    return round_half_even_div(minutes * hourly_rate_cents, 60)
+
+
+def tax_cents(subtotal_cents: int, tax_rate_basis_points: int) -> int:
+    """Tax on a subtotal at a basis-point rate, round-half-even to cents."""
+    return round_half_even_div(subtotal_cents * tax_rate_basis_points, 10_000)
 
 
 def format_money(cents: int) -> str:

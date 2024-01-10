@@ -19,13 +19,12 @@ from astrovault.validation import (
     require_int,
     require_text,
 )
+from tests.conftest import raises_code
 
 
 def test_actor_required() -> None:
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "actor_required", exit_code=2):
         require_actor("  ")
-    assert caught.value.code == "actor_required"
-    assert caught.value.exit_code == 2
     assert require_actor(" ops ") == "ops"
 
 
@@ -47,9 +46,8 @@ def test_money_exact_cents() -> None:
     assert parse_money_cents("-0.05") == -5
     assert format_money(1234) == "12.34"
     assert format_money(-5) == "-0.05"
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "fractional_cents"):
         parse_money_cents("1.001")
-    assert caught.value.code == "fractional_cents"
 
 
 def test_dates_and_datetimes() -> None:
@@ -98,10 +96,8 @@ def test_hours_parse_exactly_to_minutes() -> None:
     assert parse_hours_to_minutes("0.1") == 6  # exact via Decimal, not float
     assert parse_hours_to_minutes(2) == 120
     assert parse_hours_to_minutes("40") == 2400
-    with pytest.raises(ValidationError) as caught:  # 0.01h is 0.6 minutes
+    with raises_code(ValidationError, "fractional_minutes", exit_code=2):
         parse_hours_to_minutes("0.01")
-    assert caught.value.code == "fractional_minutes"
-    assert caught.value.exit_code == 2
     for bad in (1.5, True, None, "lots", "NaN", "inf"):
         with pytest.raises(ValidationError):
             parse_hours_to_minutes(bad)  # type: ignore[arg-type]
@@ -122,17 +118,15 @@ def test_seconds_and_milli_parse_exactly() -> None:
     assert parse_seconds_to_milliseconds("30") == 30_000
     assert parse_seconds_to_milliseconds("0.5") == 500
     assert parse_seconds_to_milliseconds(2) == 2000
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "fractional_milliseconds"):
         parse_seconds_to_milliseconds("0.0001")
-    assert caught.value.code == "fractional_milliseconds"
     for bad in (0.5, True, None, "soon", "NaN"):
         with pytest.raises(ValidationError):
             parse_seconds_to_milliseconds(bad)  # type: ignore[arg-type]
     assert parse_decimal_milli("1.25", "seeing_arcsec") == 1250
     assert parse_decimal_milli("2", "airmass") == 2000
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "fractional_milli"):
         parse_decimal_milli("1.0001", "airmass")
-    assert caught.value.code == "fractional_milli"
     assert format_milli(30_000) == "30"
     assert format_milli(500) == "0.5"
     assert format_milli(1250) == "1.25"
@@ -167,8 +161,18 @@ def test_decimal_tenths_exact() -> None:
     assert format_tenths(5) == "0.5"
     assert format_tenths(-5) == "-0.5"
     assert format_tenths(0) == "0"
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "fractional_tenths"):
         parse_decimal_tenths("12.55", "wind")
-    assert caught.value.code == "fractional_tenths"
     with pytest.raises(ValidationError):
         parse_decimal_tenths(1.5, "wind")  # type: ignore[arg-type]
+
+
+def test_tax_cents_rounds_half_even() -> None:
+    from astrovault.validation import round_half_even_div, tax_cents
+
+    assert tax_cents(10_000, 825) == 825  # 8.25% of $100.00 exactly
+    assert tax_cents(0, 2000) == 0
+    assert tax_cents(1050, 500) == 52  # 52.5 -> even 52
+    assert tax_cents(1150, 500) == 58  # 57.5 -> even 58
+    assert tax_cents(999, 1000) == 100  # 99.9 -> 100
+    assert round_half_even_div(-1050 * 500, 10_000) == -52  # sign-symmetric

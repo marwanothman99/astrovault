@@ -11,7 +11,7 @@ from astrovault.calibration_frames import (
 from astrovault.calibration_plans import set_calibration_plan_status
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, raises_code
 from tests.test_calibration_plans import plan, seed_instrument
 from tests.test_runs import book, seed_network
 
@@ -43,49 +43,41 @@ def test_frame_record_accept_reject_lifecycle(store: Store) -> None:
     )
     assert accepted["status"] == "accepted" and accepted["quality_notes"] == "clean"
     # An accepted frame can still be rejected, but only with a reason.
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "blank_field"):
         reject_calibration_frame(store, actor=ACTOR, frame_id=int(recorded["id"]), reason=" ")
-    assert caught.value.code == "blank_field"
     rejected = reject_calibration_frame(
         store, actor=ACTOR, frame_id=int(recorded["id"]), reason="shutter shading"
     )
     assert rejected["status"] == "rejected"
     assert rejected["rejection_reason"] == "shutter shading"
-    with pytest.raises(StateError) as caught:
+    with raises_code(StateError, "invalid_transition"):
         accept_calibration_frame(store, actor=ACTOR, frame_id=int(recorded["id"]))
-    assert caught.value.code == "invalid_transition"
     second = frame(store, 2)
     reject_calibration_frame(store, actor=ACTOR, frame_id=int(second["id"]), reason="cloud")
     rows, total = list_calibration_frames(store, plan_code="flat-nightly", status="rejected")
     assert total == 2 and [row["id"] for row in rows] == [recorded["id"], second["id"]]
     assert get_calibration_frame(store, int(second["id"]))["file_path"] == "cal/flat-2.fits"
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "calibration_frame_not_found"):
         get_calibration_frame(store, 999)
-    assert caught.value.code == "calibration_frame_not_found"
 
 
 def test_frame_recording_rules(store: Store) -> None:
     seed_instrument(store)
     plan(store, valid_from="2027-03-01", valid_until="2027-03-31")
     frame(store, 1)
-    with pytest.raises(ConflictError) as caught:  # same file twice under one plan
+    with raises_code(ConflictError, "calibration_frame_exists"):
         frame(store, 1, file_path="cal/copy.fits")
-    assert caught.value.code == "calibration_frame_exists"
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "frame_outside_plan_validity"):
         frame(store, 2, captured_at="2027-02-28T19:00:00Z")
-    assert caught.value.code == "frame_outside_plan_validity"
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "frame_outside_plan_validity"):
         frame(store, 2, captured_at="2027-04-01T00:00:00Z")
-    assert caught.value.code == "frame_outside_plan_validity"
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "invalid_checksum"):
         frame(store, 3, checksum_sha256="not-a-checksum")
-    assert caught.value.code == "invalid_checksum"
     with pytest.raises(NotFoundError):
         frame(store, 3, plan_code="ghost-plan")
     set_calibration_plan_status(store, actor=ACTOR, code="flat-nightly", status="retired")
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "calibration_plan_not_active"):
         frame(store, 4)
-    assert caught.value.code == "calibration_plan_not_active"
 
 
 def test_frame_run_instrument_must_match_plan(store: Store) -> None:
@@ -96,9 +88,8 @@ def test_frame_run_instrument_must_match_plan(store: Store) -> None:
     assert recorded["run_code"] == "run-1"
     seed_instrument(store, "spec-1")
     plan(store, "arc-nightly", instrument_code="spec-1", kind="arc")
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "frame_instrument_mismatch"):
         frame(store, 2, plan_code="arc-nightly", run_code="run-1")
-    assert caught.value.code == "frame_instrument_mismatch"
     with pytest.raises(NotFoundError):
         frame(store, 3, run_code="run-9")
 
@@ -142,9 +133,7 @@ def test_coverage_counts_accepted_and_flags_deficits(store: Store) -> None:
         store, from_date="2027-03-01", to_date="2027-03-31", instrument_code="cam-1"
     )
     assert report["deficit_count"] == 1
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "invalid_date_range"):
         calibration_coverage(store, from_date="2027-03-31", to_date="2027-03-01")
-    assert caught.value.code == "invalid_date_range"
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "date_range_too_wide"):
         calibration_coverage(store, from_date="2020-01-01", to_date="2035-01-01")
-    assert caught.value.code == "date_range_too_wide"

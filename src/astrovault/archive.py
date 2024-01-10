@@ -151,10 +151,16 @@ def archive_product(store: Store, *, actor: str, code: str, location_code: str) 
             )
         stamp = rc.now_text()
         new_used = used + size
-        store.conn.execute(
-            "UPDATE data_products SET status = 'archived', archive_location_code = ?, "
-            "archived_at = ?, updated_at = ? WHERE code = ?",
-            (location_code, stamp, stamp, code),
+        rc.update_row(
+            store,
+            "data_products",
+            code,
+            {
+                "status": "archived",
+                "archive_location_code": location_code,
+                "archived_at": stamp,
+                "updated_at": stamp,
+            },
         )
         store.conn.execute(
             "UPDATE archive_locations SET used_bytes = ?, "
@@ -197,10 +203,7 @@ def withdraw_product(store: Store, *, actor: str, code: str, reason: str = "") -
                 "updated_at = ? WHERE code = ?",
                 (used - freed, rc.now_text(), location_code),
             )
-        store.conn.execute(
-            "UPDATE data_products SET status = 'withdrawn', updated_at = ? WHERE code = ?",
-            (rc.now_text(), code),
-        )
+        rc.update_row(store, "data_products", code, {"status": "withdrawn"})
         store.audit(
             actor,
             "product.withdraw",

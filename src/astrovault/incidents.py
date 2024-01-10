@@ -154,24 +154,12 @@ def set_incident_status(
     with store.transaction():
         incident = store.fetch("incidents", code, "incident")
         rc.check_transition(str(incident["status"]), status, INCIDENT_TRANSITIONS, "incident")
-        stamp = rc.now_text()
+        values: dict[str, object] = {"status": status}
         if status == "resolved":
-            store.conn.execute(
-                "UPDATE incidents SET status = ?, resolution = ?, resolved_at = ?, "
-                "updated_at = ? WHERE code = ?",
-                (status, resolution, stamp, stamp, code),
-            )
+            values.update(resolution=resolution, resolved_at=rc.now_text())
         elif status == "investigating" and incident["status"] == "resolved":
-            store.conn.execute(
-                "UPDATE incidents SET status = ?, resolution = '', resolved_at = NULL, "
-                "updated_at = ? WHERE code = ?",
-                (status, stamp, code),
-            )
-        else:
-            store.conn.execute(
-                "UPDATE incidents SET status = ?, updated_at = ? WHERE code = ?",
-                (status, stamp, code),
-            )
+            values.update(resolution="", resolved_at=None)
+        rc.update_row(store, "incidents", code, values)
         store.audit(
             actor, "incident.status", "incident", code, {"from": incident["status"], "to": status}
         )
@@ -231,10 +219,11 @@ def escalate_incident(
                 status="active",
             ),
         )
-        store.conn.execute(
-            "UPDATE incidents SET status = 'investigating', maintenance_window_code = ?, "
-            "updated_at = ? WHERE code = ?",
-            (window_code, rc.now_text(), code),
+        rc.update_row(
+            store,
+            "incidents",
+            code,
+            {"status": "investigating", "maintenance_window_code": window_code},
         )
         store.audit(
             actor,

@@ -45,6 +45,18 @@ def register_allocation(subparsers: Any) -> None:
                 arg("--proposal", required=True, dest="proposal_code"),
                 arg("--telescope", required=True, dest="telescope_code"),
                 arg("--hours", required=True, dest="allocated_hours"),
+                arg(
+                    "--charge-credits",
+                    action="store_true",
+                    dest="charge_credits",
+                    help="debit the PI institution's credit account",
+                ),
+                arg(
+                    "--allow-unfunded",
+                    action="store_true",
+                    dest="allow_unfunded",
+                    help="award recorded unfunded when credits are short",
+                ),
             ),
         ),
         paged_command(

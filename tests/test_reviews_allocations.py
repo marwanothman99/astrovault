@@ -19,7 +19,7 @@ from astrovault.proposals import add_co_investigator, decide_proposal, get_propo
 from astrovault.reviews import add_review, list_reviews
 from astrovault.store import Store
 from astrovault.telescopes import set_telescope_status
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, raises_code
 from tests.test_proposals import file_review, open_cycle, seed_cycle, seed_people, seed_proposal
 from tests.test_registry import seed_telescope
 
@@ -44,7 +44,7 @@ def accepted_proposal(store: Store, *, hourly_rate: str | None = None) -> None:
 def test_review_segregation_of_duties(store: Store) -> None:
     submitted_in_review(store)
     for conflicted in ("pi-1", "co-1"):
-        with pytest.raises(PermissionDeniedError) as caught:
+        with raises_code(PermissionDeniedError, "reviewer_conflict_of_interest", exit_code=1):
             add_review(
                 store,
                 actor=ACTOR,
@@ -53,29 +53,24 @@ def test_review_segregation_of_duties(store: Store) -> None:
                 score=10.0,
                 recommendation="accept",
             )
-        assert caught.value.code == "reviewer_conflict_of_interest"
-        assert caught.value.exit_code == 1
 
 
 def test_review_rules_and_first_review_transition(store: Store) -> None:
     seed_people(store)
     seed_cycle(store, min_reviews=1)
     seed_proposal(store)
-    with pytest.raises(StateError) as caught:  # still a draft
+    with raises_code(StateError, "proposal_not_submitted"):
         file_review(store, "rev-1", score=5.0, recommendation="revise")
-    assert caught.value.code == "proposal_not_submitted"
     open_cycle(store)
     submit_proposal(store, actor=ACTOR, code="prop-1")
-    with pytest.raises(StateError) as caught:  # cycle open, not yet in review
+    with raises_code(StateError, "cycle_not_in_review"):
         file_review(store, "rev-1", score=5.0, recommendation="revise")
-    assert caught.value.code == "cycle_not_in_review"
     set_cycle_status(store, actor=ACTOR, code="cycle-2027a", status="review")
     with pytest.raises(ValidationError):  # score out of range
         file_review(store, "rev-1", score=10.5, recommendation="accept")
     set_investigator_status(store, actor=ACTOR, code="rev-2", status="suspended")
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "reviewer_not_active"):
         file_review(store, "rev-2", score=5.0, recommendation="revise")
-    assert caught.value.code == "reviewer_not_active"
     review = add_review(
         store,
         actor=ACTOR,
@@ -87,9 +82,8 @@ def test_review_rules_and_first_review_transition(store: Store) -> None:
     )
     assert review["score"] == 8.0
     assert get_proposal(store, "prop-1")["status"] == "under_review"
-    with pytest.raises(ConflictError) as caught:  # one review per reviewer
+    with raises_code(ConflictError, "review_exists"):
         file_review(store, "rev-1", score=1.0, recommendation="reject")
-    assert caught.value.code == "review_exists"
     rows, total = list_reviews(store, "prop-1")
     assert total == 1 and rows[0]["comment"] == "Strong case."
     with pytest.raises(NotFoundError):
@@ -102,11 +96,10 @@ def test_allocation_cap_arithmetic(store: Store) -> None:
         store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="25"
     )
     assert first["status"] == "awarded"
-    with pytest.raises(ConflictError) as caught:  # 25 + 20 > 40 requested
+    with raises_code(ConflictError, "allocation_exceeds_requested"):
         award_allocation(
             store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="20"
         )
-    assert caught.value.code == "allocation_exceeds_requested"
     second = award_allocation(
         store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="15"
     )
@@ -125,27 +118,24 @@ def test_allocation_cap_arithmetic(store: Store) -> None:
     assert total == 1 and rows[0]["id"] == first["id"]
     rows, total = list_allocations(store, telescope_code="tel-1")
     assert total == 3
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "allocation_not_found"):
         decline_allocation(store, actor=ACTOR, allocation_id=9999)
-    assert caught.value.code == "allocation_not_found"
 
 
 def test_allocation_requires_accepted_and_live_telescope(store: Store) -> None:
     seed_telescope(store)
     submitted_in_review(store)
-    with pytest.raises(StateError) as caught:  # not yet accepted
+    with raises_code(StateError, "proposal_not_accepted"):
         award_allocation(
             store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="5"
         )
-    assert caught.value.code == "proposal_not_accepted"
     file_review(store, "rev-1", score=9.0, recommendation="accept")
     decide_proposal(store, actor=ACTOR, code="prop-1", decision="accepted")
     set_telescope_status(store, actor=ACTOR, code="tel-1", status="decommissioned")
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "telescope_decommissioned"):
         award_allocation(
             store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="5"
         )
-    assert caught.value.code == "telescope_decommissioned"
     with pytest.raises(ValidationError):  # non-positive award
         award_allocation(
             store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="0"
@@ -167,7 +157,7 @@ def test_allocation_estimated_cost_from_telescope_rate(store: Store) -> None:
 
 def test_fractional_minutes_refused(store: Store) -> None:
     accepted_proposal(store)
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "fractional_minutes"):
         award_allocation(
             store,
             actor=ACTOR,
@@ -175,4 +165,3 @@ def test_fractional_minutes_refused(store: Store) -> None:
             telescope_code="tel-1",
             allocated_hours="0.01",
         )
-    assert caught.value.code == "fractional_minutes"

@@ -86,10 +86,11 @@ def mount_instrument(store: Store, *, actor: str, code: str, telescope_code: str
             raise ConflictError(
                 f"telescope {telescope_code} is decommissioned", code="telescope_decommissioned"
             )
-        store.conn.execute(
-            "UPDATE instruments SET telescope_code = ?, status = 'mounted', "
-            "updated_at = ? WHERE code = ?",
-            (telescope_code, rc.now_text(), code),
+        rc.update_row(
+            store,
+            "instruments",
+            code,
+            {"telescope_code": telescope_code, "status": "mounted"},
         )
         store.audit(actor, "instrument.mount", "instrument", code, {"telescope": telescope_code})
         return store.fetch("instruments", code, "instrument")
@@ -105,10 +106,11 @@ def unmount_instrument(store: Store, *, actor: str, code: str) -> Row:
                 code="instrument_not_mounted",
             )
         previous = instrument["telescope_code"]
-        store.conn.execute(
-            "UPDATE instruments SET telescope_code = NULL, status = 'available', "
-            "updated_at = ? WHERE code = ?",
-            (rc.now_text(), code),
+        rc.update_row(
+            store,
+            "instruments",
+            code,
+            {"telescope_code": None, "status": "available"},
         )
         store.audit(actor, "instrument.unmount", "instrument", code, {"telescope": previous})
         return store.fetch("instruments", code, "instrument")

@@ -89,10 +89,7 @@ def add_review(
                 code="review_exists",
             ) from exc
         if proposal["status"] == "submitted":
-            store.conn.execute(
-                "UPDATE proposals SET status = 'under_review', updated_at = ? WHERE code = ?",
-                (rc.now_text(), proposal_code),
-            )
+            rc.update_row(store, "proposals", proposal_code, {"status": "under_review"})
         store.audit(
             actor,
             "review.add",
@@ -108,15 +105,4 @@ def add_review(
 def list_reviews(
     store: Store, proposal_code: str, *, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
-    proposal_code = v.require_code(proposal_code, "proposal_code")
-    store.fetch("proposals", proposal_code, "proposal")
-    return rc.paged_rows(
-        store,
-        select="*",
-        from_sql="FROM reviews",
-        where="WHERE proposal_code = :proposal",
-        params={"proposal": proposal_code},
-        order_by="id",
-        limit=limit,
-        offset=offset,
-    )
+    return rc.list_child_rows(store, "reviews", proposal_code, limit=limit, offset=offset)

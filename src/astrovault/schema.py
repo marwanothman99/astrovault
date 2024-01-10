@@ -5,13 +5,15 @@ from the previous version to this one. Migrations are never edited after
 release; new structure arrives as a new entry in the newest data module
 (``schema_migrations_data`` for versions 1-2,
 ``schema_migrations_operations`` for versions 3-4,
-``schema_migrations_safety`` for version 5, and a new module per era
+``schema_migrations_safety`` for version 5,
+``schema_migrations_commerce`` for version 6, and a new module per era
 after that, so no file grows without bound). The store checks
 contiguity and applies each migration atomically.
 """
 
 from __future__ import annotations
 
+from astrovault.schema_migrations_commerce import COMMERCE_MIGRATIONS
 from astrovault.schema_migrations_data import REGISTRY_MIGRATIONS, Migration
 from astrovault.schema_migrations_operations import OPERATIONS_MIGRATIONS
 from astrovault.schema_migrations_safety import SAFETY_MIGRATIONS
@@ -22,6 +24,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     *REGISTRY_MIGRATIONS,
     *OPERATIONS_MIGRATIONS,
     *SAFETY_MIGRATIONS,
+    *COMMERCE_MIGRATIONS,
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]
@@ -45,5 +48,8 @@ CODE_TABLES = frozenset(
         "maintenance_windows",
         "safety_interlocks",
         "incidents",
+        "visitor_programs",
+        "bookings",
+        "invoices",
     }
 )

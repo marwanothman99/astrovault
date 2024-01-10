@@ -12,7 +12,7 @@ from astrovault.instruments import create_instrument
 from astrovault.run_lifecycle import cancel_run, complete_run, start_run
 from astrovault.run_targets import add_run_target
 from astrovault.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, raises_code
 from tests.test_runs import NIGHT, book, seed_network
 from tests.test_targets import seed_target
 
@@ -54,9 +54,8 @@ def test_exposure_creation_exact_conditions_and_listing(store: Store) -> None:
     assert total == 1 and rows[0]["id"] == created["id"]
     rows, total = list_exposures(store, instrument_code="cam-1", status="captured")
     assert total == 0 and rows == []
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "exposure_not_found"):
         get_exposure(store, 999)
-    assert caught.value.code == "exposure_not_found"
 
 
 def test_exposure_window_strictly_inside_run(store: Store) -> None:
@@ -77,18 +76,15 @@ def test_exposure_window_strictly_inside_run(store: Store) -> None:
 def test_exposure_plan_instrument_and_overlap_rules(store: Store) -> None:
     seed_run_with_target(store)
     create_instrument(store, actor=ACTOR, code="spec-1", name="Spectrograph", kind="spectrograph")
-    with pytest.raises(ConflictError) as caught:  # m42 exists but is not planned
+    with raises_code(ConflictError, "target_not_planned"):
         exposure(store, target_code="m42")
-    assert caught.value.code == "target_not_planned"
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "exposure_instrument_mismatch"):
         exposure(store, instrument_code="spec-1")
-    assert caught.value.code == "exposure_instrument_mismatch"
     with pytest.raises(NotFoundError):
         exposure(store, target_code="ghost")
     first = exposure(store)
-    with pytest.raises(ConflictError) as caught:  # same instrument, overlapping
+    with raises_code(ConflictError, "exposure_overlap"):
         exposure(store, started_at=f"{NIGHT}T20:10:00Z")
-    assert caught.value.code == "exposure_overlap"
     adjacent = exposure(store, started_at=f"{NIGHT}T20:15:00Z")  # adjacency is fine
     assert adjacent["id"] != first["id"]
     # A failed exposure frees its slot.
@@ -122,17 +118,15 @@ def test_exposure_validation(store: Store) -> None:
 def test_exposure_capture_requires_run_in_progress(store: Store) -> None:
     seed_run_with_target(store)
     created = exposure(store)
-    with pytest.raises(StateError) as caught:  # run still scheduled
+    with raises_code(StateError, "run_not_in_progress"):
         capture_exposure(store, actor=ACTOR, exposure_id=int(created["id"]))
-    assert caught.value.code == "run_not_in_progress"
     start_run(store, actor=ACTOR, code="run-1")
     captured = capture_exposure(
         store, actor=ACTOR, exposure_id=int(created["id"]), seeing_arcsec="0.8"
     )
     assert captured["status"] == "captured" and captured["seeing_arcsec"] == "0.8"
-    with pytest.raises(StateError) as caught:
+    with raises_code(StateError, "invalid_transition"):
         fail_exposure(store, actor=ACTOR, exposure_id=int(created["id"]))
-    assert caught.value.code == "invalid_transition"
     second = exposure(store, started_at=f"{NIGHT}T21:00:00Z")
     complete_run(store, actor=ACTOR, code="run-1", actual_minutes=170)
     # Marking after completion is allowed (late bookkeeping).
@@ -144,6 +138,5 @@ def test_exposure_capture_requires_run_in_progress(store: Store) -> None:
 def test_exposure_on_cancelled_run_refused(store: Store) -> None:
     seed_run_with_target(store)
     cancel_run(store, actor=ACTOR, code="run-1")
-    with pytest.raises(StateError) as caught:
+    with raises_code(StateError, "run_not_active"):
         exposure(store)
-    assert caught.value.code == "run_not_active"

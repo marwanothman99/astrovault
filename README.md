@@ -13,7 +13,9 @@ products with lineage and proprietary embargoes; an archive with exact
 byte-capacity accounting, search, and integrity verification; maintenance
 windows that block scheduling, safety interlocks with segregated release,
 incidents with atomic escalation, and environmental readings evaluated
-against per-site safety thresholds; a full audit
+against per-site safety thresholds; visitor and public programs with
+capacity-checked bookings and waitlist promotion; allocation credits with
+a reconciled ledger; invoicing with exact tax and payments; a full audit
 trail; verified health and metrics reporting; and opt-in structured JSON
 logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
@@ -28,8 +30,8 @@ speaks both human text and JSON with a strict exit-code contract
 
 ### Roadmap (not yet built)
 
-Planned subsystems, in rough order: visitor programs, allocation credits
-and invoicing, import/export, backup/restore, and reporting. Nothing in this list exists yet; the sections below
+Planned subsystems, in rough order: import/export, backup/restore, and
+reporting. Nothing in this list exists yet; the sections below
 describe only shipped behaviour.
 
 ## Quick start
@@ -85,6 +87,26 @@ uv run astrovault conditions add --site cerro-alto \
   --recorded-at 2027-03-01T19:00:00Z --temperature-c 8.5 --humidity 40 \
   --wind-speed-ms 6.2 --wind-direction 270 --pressure-hpa 780.4
 uv run astrovault conditions evaluate --site cerro-alto
+uv run astrovault program create pub-night --site cerro-alto --name "Public Night" \
+  --kind public-night --starts-at 2027-04-10T20:00:00Z \
+  --ends-at 2027-04-10T23:00:00Z --capacity 40 --ticket-price 12.50 --guide pi-1
+uv run astrovault program status pub-night open
+uv run astrovault booking create bk-1 --program pub-night --visitor-name Ana \
+  --visitor-email ana@example.org --party-size 2
+uv run astrovault program report pub-night
+uv run astrovault credits open --institution astro-inst
+uv run astrovault credits transact --institution astro-inst --delta-minutes 2400 \
+  --kind grant --reference 2027A-pool
+uv run astrovault allocation award --proposal prop-1 --telescope tel-1 --hours 5 \
+  --charge-credits
+uv run astrovault invoice create inv-1 --institution astro-inst \
+  --tax-rate-basis-points 825
+uv run astrovault invoice add-line inv-1 --description "Telescope time" \
+  --kind minutes --quantity-minutes 600 --unit-price 120.00 --source-allocation 1
+uv run astrovault invoice issue inv-1 --issued-on 2027-05-01 --due-on 2027-05-31
+uv run astrovault invoice pay inv-1 --amount 100.00 --paid-on 2027-05-10 \
+  --method bank-transfer
+uv run astrovault invoice overdue --as-of 2027-06-15
 uv run astrovault health
 uv run astrovault metrics
 uv run astrovault --json site list
@@ -230,6 +252,48 @@ never the actor, database path, or record contents.
   given — the reason and overriding actor land in the audit trail.
   Unknown conditions warn in the audit and response but do not block: a
   dead weather station must not silently ground the network.
+- **Visitor programs** (`public-night`, `school-visit`, `open-day`,
+  `lecture`, `workshop`, `guided-tour`) run at a site with a capacity, an
+  exact-cent ticket price, and an optional guide. Lifecycle:
+  `draft -> open -> completed/cancelled`, plus a stored `full` status the
+  booking rules maintain (confirmed plus checked-in party sizes reaching
+  capacity) — operators never set `full` by hand. **Bookings** snapshot
+  `party_size * ticket_price` at booking; capacity is re-read inside the
+  write transaction, overflow waitlists only with `--waitlist`, and a
+  party larger than the whole capacity is refused outright. Cancelling a
+  confirmed booking refunds it in full and promotes the waitlist in
+  creation order in the same transaction, skipping parties too large for
+  the seats currently free (they keep their place). Check-in runs from two
+  hours before the program starts until it ends; no-show marking requires
+  the program to have ended. Completing early needs an audited
+  `--override-reason`; completion marks still-confirmed bookings no-show.
+  Cancelling a program cancels confirmed/waitlisted bookings and refunds
+  confirmed amounts (checked-in bookings already attended and stay).
+  `program report` gives capacity, per-status booking and party totals,
+  revenue, and refunds, set-based.
+- **Allocation credits** are prepaid telescope minutes per institution:
+  one account, an append-only ledger (`grant`, `purchase`, `adjustment`
+  with a required reason, `expiry`, plus system-only `allocation-charge`
+  and `refund`), and a balance that never goes negative — there is no
+  overdraft. `allocation award --charge-credits` debits the PI
+  institution's account by the allocated minutes in the award transaction;
+  a short balance refuses the award unless `--allow-unfunded` records it
+  unfunded (nothing debited). Declining or expiring a charged award
+  refunds the debit exactly once. `credits verify` reconciles every
+  balance against its ledger sum and **exits 1** on mismatch.
+- **Invoices** are fixed USD, integer cents throughout. Lines are added
+  while draft, either `quantity` lines (units times unit price) or
+  `minutes` lines (minutes at an hourly rate, round-half-even), optionally
+  citing a source allocation, run, or program. Stored subtotal/tax/total
+  recompute with each line; tax is a basis-point rate on the subtotal,
+  round-half-even in exact integer arithmetic. Issuing needs a line, a
+  positive total, and `due_on >= issued_on`. Payments (bank transfer,
+  card, cash, credit) may be partial, may never overpay (the paid total is
+  re-read in the transaction), and settle the invoice to `paid` at the
+  total. Voiding requires zero payments. `overdue` is derived — issued,
+  past due, outstanding — never stored; `invoice overdue` lists it and
+  **exits 1** while anything is overdue, and `invoice verify` reconciles
+  totals, tax, and payments, also exit 1 on problems.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list`.
@@ -238,8 +302,9 @@ never the actor, database path, or record contents.
   and exits 1 with status `degraded` when a check fails; `astrovault metrics`
   reports counts by status for the main entities; both include a
   `safety` summary (open incidents, engaged interlocks, active/planned
-  maintenance windows), informational in health — engaged interlocks do
-  not degrade database health.
+  maintenance windows) and a `billing` summary (open programs,
+  outstanding invoice cents, overdue invoices, total credit minutes),
+  informational in health — neither degrades database health.
 
 ## Commands
 
@@ -249,7 +314,7 @@ never the actor, database path, or record contents.
 | `instrument` | `create`, `show`, `list`, `mount`, `unmount`, `maintenance` |
 | `proposal` | `create`, `show`, `list`, `submit`, `withdraw`, `decide`, `add-co-investigator`, `list-co-investigators` |
 | `review` | `add`, `list` |
-| `allocation` | `award`, `list`, `decline`, `expire` |
+| `allocation` | `award` (`--charge-credits`, `--allow-unfunded`), `list`, `decline`, `expire` |
 | `target` | `create`, `show`, `list`, `status` |
 | `run` | `create`, `show`, `list`, `start`, `complete`, `cancel`, `weather-lost`, `add-target`, `remove-target`, `list-targets`, `reorder-targets`, `mark-target`, `schedule` |
 | `calibration-plan` | `create`, `show`, `list`, `status`, `coverage` (exit 1 on deficit) |
@@ -261,6 +326,10 @@ never the actor, database path, or record contents.
 | `interlock` | `engage`, `release` (segregated), `show`, `list` |
 | `incident` | `create`, `show`, `list`, `status`, `escalate` |
 | `conditions` | `add`, `list`, `latest`, `thresholds`, `set-thresholds`, `evaluate` (exit 1 unless safe) |
+| `program` | `create`, `show`, `list`, `status`, `report` |
+| `booking` | `create` (`--waitlist`), `show`, `list`, `cancel` (promotes waitlist), `check-in`, `no-show` |
+| `credits` | `open`, `show`, `list`, `transact`, `ledger`, `verify` (exit 1 on mismatch) |
+| `invoice` | `create`, `show`, `list`, `add-line`, `lines`, `issue`, `void`, `pay`, `payments`, `overdue` (exit 1 if any), `verify` (exit 1 on problems) |
 | `audit` | `list` |
 | (top level) | `health`, `metrics` |
 

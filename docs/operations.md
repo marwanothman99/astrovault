@@ -179,3 +179,70 @@ never logged. `astrovault metrics` prints counts by status for the main
 entities plus review and audit totals, suitable for scraping into a
 dashboard, including exact archive used/capacity bytes; `astrovault health`
 remains the lightweight liveness probe.
+
+## Visitor programs and bookings
+
+```bash
+astrovault program create pub-night --site cerro-alto --name "Public Night" \
+  --kind public-night --starts-at 2027-04-10T20:00:00Z \
+  --ends-at 2027-04-10T23:00:00Z --capacity 40 --ticket-price 12.50 --guide pi-1
+astrovault program status pub-night open
+astrovault booking create bk-1 --program pub-night --visitor-name Ana \
+  --visitor-email ana@example.org --party-size 2
+astrovault booking create bk-2 --program pub-night --visitor-name Ben \
+  --visitor-email ben@example.org --party-size 4 --waitlist
+astrovault booking cancel bk-1        # refunds bk-1, promotes the waitlist
+astrovault booking check-in bk-2 --at 2027-04-10T19:45:00Z
+astrovault program report pub-night    # capacity, totals, revenue, refunds
+astrovault program status pub-night completed --at 2027-04-11T00:00:00Z
+```
+
+`full` is maintained by the booking rules, never set by hand. Waitlist
+promotion is in booking order and skips parties too large for the seats
+currently free. Cancelling a program refunds confirmed bookings in full
+and reports how many bookings were cancelled and how much was refunded;
+checked-in visitors already attended and are not refunded. Completing a
+program before it ends requires `--override-reason`, recorded in the
+audit trail.
+
+## Allocation credits
+
+```bash
+astrovault credits open --institution astro-inst
+astrovault credits transact --institution astro-inst --delta-minutes 2400 \
+  --kind grant --reference 2027A-pool
+astrovault allocation award --proposal prop-1 --telescope tel-1 --hours 5 \
+  --charge-credits                 # debits the PI institution 300 minutes
+astrovault credits show --institution astro-inst
+astrovault credits ledger --institution astro-inst
+astrovault credits verify             # exit 1 if a balance disagrees with its ledger
+```
+
+Balances never go negative. A charged award against a short balance is
+refused unless `--allow-unfunded` records it unfunded (nothing debited,
+nothing to refund). Declining or expiring a charged award refunds the
+minutes automatically. Adjustments require `--reason`; grants and
+purchases add minutes, expiries remove them.
+
+## Invoicing
+
+```bash
+astrovault invoice create inv-1 --institution astro-inst --tax-rate-basis-points 825
+astrovault invoice add-line inv-1 --description "Telescope time" --kind minutes \
+  --quantity-minutes 600 --unit-price 120.00 --source-allocation 1
+astrovault invoice add-line inv-1 --description "Public night tickets" \
+  --quantity 40 --unit-price 12.50 --source-program pub-night
+astrovault invoice issue inv-1 --issued-on 2027-05-01 --due-on 2027-05-31
+astrovault invoice pay inv-1 --amount 500.00 --paid-on 2027-05-10 \
+  --method bank-transfer --reference wire-9
+astrovault invoice overdue --as-of 2027-06-15   # exit 1 while anything is overdue
+astrovault invoice verify                      # exit 1 on any reconciliation problem
+```
+
+Currency is fixed USD; amounts are exact cents and fractional cents are
+refused. Lines are added only while the invoice is a draft. Partial
+payments are fine, overpayment is refused, and the payment that reaches
+the total settles the invoice. Only an unpaid invoice can be voided.
+`metrics` and `health` carry a `billing` summary (open programs,
+outstanding invoice cents, overdue invoices, total credit minutes) for
+dashboards and cron alerting.

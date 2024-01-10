@@ -31,7 +31,43 @@ ENTITIES = (
     ("maintenance_window", "maintenance_windows", "maintenance_windows"),
     ("safety_interlock", "safety_interlocks", "safety_interlocks"),
     ("incident", "incidents", "incidents"),
+    ("visitor_program", "visitor_programs", "visitor_programs"),
+    ("booking", "bookings", "bookings"),
+    ("invoice", "invoices", "invoices"),
 )
+
+
+def billing_counts(store: Store) -> dict[str, int]:
+    """Headline visitor/billing figures, one set-based query.
+
+    Shared by metrics and health, like ``safety_counts``: open programs
+    (open or full), cents still outstanding on issued invoices, invoices
+    overdue as of today (derived, never stored), and total credit minutes
+    held across institution accounts.
+    """
+    row = store.query_one(
+        "SELECT "
+        "(SELECT COUNT(*) FROM visitor_programs WHERE status IN ('open', 'full')) "
+        "AS open_programs, "
+        "(SELECT COALESCE(SUM(i.total_cents - COALESCE(p.paid_cents, 0)), 0) "
+        "FROM invoices i LEFT JOIN (SELECT invoice_code, SUM(amount_cents) AS paid_cents "
+        "FROM invoice_payments GROUP BY invoice_code) p ON p.invoice_code = i.code "
+        "WHERE i.status = 'issued') AS outstanding_invoice_cents, "
+        "(SELECT COUNT(*) FROM invoices i "
+        "LEFT JOIN (SELECT invoice_code, SUM(amount_cents) AS paid_cents "
+        "FROM invoice_payments GROUP BY invoice_code) p ON p.invoice_code = i.code "
+        "WHERE i.status = 'issued' AND i.due_on < date('now') "
+        "AND i.total_cents > COALESCE(p.paid_cents, 0)) AS overdue_invoices, "
+        "(SELECT COALESCE(SUM(balance_minutes), 0) FROM credit_accounts) "
+        "AS credit_minutes_total"
+    )
+    keys = (
+        "open_programs",
+        "outstanding_invoice_cents",
+        "overdue_invoices",
+        "credit_minutes_total",
+    )
+    return {key: int(row[key]) if row else 0 for key in keys}
 
 
 def metrics(store: Store) -> dict[str, object]:
@@ -57,4 +93,5 @@ def metrics(store: Store) -> dict[str, object]:
         "archive_used_bytes": int(totals["archive_used_bytes"]) if totals else 0,
         "archive_capacity_bytes": int(totals["archive_capacity_bytes"]) if totals else 0,
         "safety": safety_counts(store),
+        "billing": billing_counts(store),
     }

@@ -82,16 +82,10 @@ def _transition(
                     code="allocation_time_exceeded",
                 )
             detail["actual_minutes"] = actual
-            store.conn.execute(
-                "UPDATE observing_runs SET status = ?, actual_minutes = ?, "
-                "updated_at = ? WHERE code = ?",
-                (target, actual, rc.now_text(), code),
-            )
+            values: dict[str, object] = {"status": target, "actual_minutes": actual}
         else:
-            store.conn.execute(
-                "UPDATE observing_runs SET status = ?, updated_at = ? WHERE code = ?",
-                (target, rc.now_text(), code),
-            )
+            values = {"status": target}
+        rc.update_row(store, "observing_runs", code, values)
         store.audit(actor, f"run.{target}", "run", code, detail)
         updated = fetch_run(store, code)
         if conditions is not None:

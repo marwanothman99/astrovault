@@ -16,7 +16,7 @@ from astrovault.proposals import (
 from astrovault.registry_common import Page
 from astrovault.reviews import add_review
 from astrovault.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, raises_code
 
 
 def file_review(
@@ -85,7 +85,7 @@ def open_cycle(store: Store) -> None:
 
 
 def test_cycle_validation_and_lifecycle(store: Store) -> None:
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "invalid_date_range"):
         create_cycle(
             store,
             actor=ACTOR,
@@ -95,7 +95,6 @@ def test_cycle_validation_and_lifecycle(store: Store) -> None:
             ends_on="2027-02-01",
             max_requested_hours="10",
         )
-    assert caught.value.code == "invalid_date_range"
     with pytest.raises(ValidationError):
         create_cycle(
             store,
@@ -118,20 +117,18 @@ def test_cycle_validation_and_lifecycle(store: Store) -> None:
         set_cycle_status(store, actor=ACTOR, code="cycle-2027a", status="open")
     rows, total = list_cycles(store, Page(status="closed", search="2027"))
     assert total == 1 and rows[0]["code"] == "cycle-2027a"
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "cycle_not_found"):
         get_cycle(store, "nowhere")
-    assert caught.value.code == "cycle_not_found"
 
 
 def test_proposal_creation_rules(store: Store) -> None:
     seed_people(store)
     seed_cycle(store, cap="50")
-    with pytest.raises(ValidationError) as caught:  # over the cycle cap
+    with raises_code(ValidationError, "exceeds_cycle_cap"):
         seed_proposal(store, hours="60")
-    assert caught.value.code == "exceeds_cycle_cap"
     with pytest.raises(ValidationError):  # non-positive hours
         seed_proposal(store, hours="0")
-    with pytest.raises(ConflictError) as caught:  # co-investigator cannot lead
+    with raises_code(ConflictError, "pi_role_required"):
         create_proposal(
             store,
             actor=ACTOR,
@@ -142,11 +139,9 @@ def test_proposal_creation_rules(store: Store) -> None:
             science_category="stellar",
             requested_hours="5",
         )
-    assert caught.value.code == "pi_role_required"
     set_investigator_status(store, actor=ACTOR, code="pi-1", status="suspended")
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "pi_not_active"):
         seed_proposal(store)
-    assert caught.value.code == "pi_not_active"
     set_investigator_status(store, actor=ACTOR, code="pi-1", status="active")
     seed_proposal(store)
     assert get_proposal(store, "prop-1")["status"] == "draft"
@@ -162,9 +157,8 @@ def test_proposal_creation_refused_in_closed_cycle(store: Store) -> None:
     seed_people(store)
     seed_cycle(store)
     set_cycle_status(store, actor=ACTOR, code="cycle-2027a", status="closed")
-    with pytest.raises(StateError) as caught:
+    with raises_code(StateError, "cycle_closed"):
         seed_proposal(store)
-    assert caught.value.code == "cycle_closed"
 
 
 def test_co_investigator_rules(store: Store) -> None:
@@ -175,32 +169,31 @@ def test_co_investigator_rules(store: Store) -> None:
         store, actor=ACTOR, proposal_code="prop-1", investigator_code="co-1"
     )
     assert added["investigator_code"] == "co-1"
-    with pytest.raises(ConflictError) as caught:  # duplicate
+    with raises_code(ConflictError, "co_investigator_exists"):
         add_co_investigator(store, actor=ACTOR, proposal_code="prop-1", investigator_code="co-1")
-    assert caught.value.code == "co_investigator_exists"
-    with pytest.raises(ConflictError) as caught:  # the PI cannot also be a co-I
+    with raises_code(ConflictError, "co_investigator_is_pi"):
         add_co_investigator(store, actor=ACTOR, proposal_code="prop-1", investigator_code="pi-1")
-    assert caught.value.code == "co_investigator_is_pi"
     rows, total = list_co_investigators(store, "prop-1")
     assert total == 1 and rows[0]["full_name"] == "Person co-1"
+    set_investigator_status(store, actor=ACTOR, code="rev-1", status="suspended")
+    with raises_code(ConflictError, "investigator_not_active"):
+        add_co_investigator(store, actor=ACTOR, proposal_code="prop-1", investigator_code="rev-1")
+    set_investigator_status(store, actor=ACTOR, code="rev-1", status="active")
     open_cycle(store)
     submit_proposal(store, actor=ACTOR, code="prop-1")
-    with pytest.raises(StateError) as caught:  # no longer a draft
+    with raises_code(StateError, "proposal_not_draft"):
         add_co_investigator(store, actor=ACTOR, proposal_code="prop-1", investigator_code="rev-1")
-    assert caught.value.code == "proposal_not_draft"
 
 
 def test_submit_and_withdraw_rules(store: Store) -> None:
     seed_people(store)
     seed_cycle(store)
     seed_proposal(store, abstract="")
-    with pytest.raises(StateError) as caught:  # cycle still draft
+    with raises_code(StateError, "cycle_not_open"):
         submit_proposal(store, actor=ACTOR, code="prop-1")
-    assert caught.value.code == "cycle_not_open"
     open_cycle(store)
-    with pytest.raises(ValidationError) as caught:  # blank abstract
+    with raises_code(ValidationError, "abstract_required"):
         submit_proposal(store, actor=ACTOR, code="prop-1")
-    assert caught.value.code == "abstract_required"
     seed_proposal(store, code="prop-2")
     submitted = submit_proposal(store, actor=ACTOR, code="prop-2")
     assert submitted["status"] == "submitted" and submitted["submitted_at"]
@@ -218,14 +211,12 @@ def test_decide_requires_review_quorum(store: Store) -> None:
     seed_proposal(store)
     open_cycle(store)
     submit_proposal(store, actor=ACTOR, code="prop-1")
-    with pytest.raises(StateError) as caught:  # cycle not yet in review
+    with raises_code(StateError, "cycle_not_in_review"):
         decide_proposal(store, actor=ACTOR, code="prop-1", decision="accepted")
-    assert caught.value.code == "cycle_not_in_review"
     set_cycle_status(store, actor=ACTOR, code="cycle-2027a", status="review")
     file_review(store, "rev-1", score=8.0, recommendation="accept")
-    with pytest.raises(ConflictError) as caught:  # one review short of quorum
+    with raises_code(ConflictError, "insufficient_reviews"):
         decide_proposal(store, actor=ACTOR, code="prop-1", decision="accepted")
-    assert caught.value.code == "insufficient_reviews"
     file_review(store, "rev-2", score=7.5, recommendation="accept-with-conditions")
     decided = decide_proposal(store, actor=ACTOR, code="prop-1", decision="accepted")
     assert decided["status"] == "accepted" and decided["decided_at"]

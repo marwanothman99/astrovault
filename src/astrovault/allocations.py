@@ -8,6 +8,12 @@ comparison and no epsilon anywhere. The sum is re-read inside the write
 transaction, so concurrent awards cannot jointly overrun the cap. Declining
 or expiring an award frees its minutes for a later award.
 
+An award may charge allocation credits (``charge_credits=True``): the PI's
+institution is debited the allocated minutes from its credit account in the
+same transaction, refusing the award when the balance is short unless
+``allow_unfunded`` records it unfunded instead (nothing debited). Declining
+or expiring a charged award refunds the debit exactly once.
+
 Every allocation row carries ``estimated_cost_cents`` priced from the
 telescope's hourly rate (round-half-even to the cent) plus the same amount
 formatted as ``estimated_cost``; a rate of 0 means not charged.
@@ -15,6 +21,7 @@ formatted as ``estimated_cost``; a rate of 0 means not charged.
 
 from __future__ import annotations
 
+from astrovault import credits
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import ALLOCATION_STATUSES, ALLOCATION_TRANSITIONS
@@ -31,11 +38,20 @@ def with_cost(row: Row) -> Row:
     cents = v.estimated_cost_cents(minutes, int(row["hourly_rate_cents"]))
     row["estimated_cost_cents"] = cents
     row["estimated_cost"] = v.format_money(cents)
+    row["charge_unfunded"] = bool(row.get("charge_unfunded"))
+    row["credit_refunded"] = bool(row.get("credit_refunded"))
     return row
 
 
 def award_allocation(
-    store: Store, *, actor: str, proposal_code: str, telescope_code: str, allocated_hours: str | int
+    store: Store,
+    *,
+    actor: str,
+    proposal_code: str,
+    telescope_code: str,
+    allocated_hours: str | int,
+    charge_credits: bool = False,
+    allow_unfunded: bool = False,
 ) -> Row:
     actor = v.require_actor(actor)
     proposal_code = v.require_code(proposal_code, "proposal_code")
@@ -79,14 +95,57 @@ def award_allocation(
                 "status": "awarded",
             },
         )
-        store.audit(
-            actor,
-            "allocation.award",
-            "proposal",
-            proposal_code,
-            {"telescope": telescope_code, "minutes": allocated_minutes},
-        )
+        detail: dict[str, object] = {"telescope": telescope_code, "minutes": allocated_minutes}
+        if charge_credits:
+            detail.update(
+                _charge_award(
+                    store,
+                    actor=actor,
+                    proposal=proposal,
+                    allocation_id=allocation_id,
+                    minutes=allocated_minutes,
+                    allow_unfunded=allow_unfunded,
+                )
+            )
+        store.audit(actor, "allocation.award", "proposal", proposal_code, detail)
         return fetch_allocation(store, allocation_id)
+
+
+def _charge_award(
+    store: Store,
+    *,
+    actor: str,
+    proposal: Row,
+    allocation_id: int,
+    minutes: int,
+    allow_unfunded: bool,
+) -> dict[str, object]:
+    """Debit the PI institution's credits for one award (inside its txn)."""
+    pi = store.fetch("investigators", str(proposal["pi_code"]), "investigator")
+    institution_code = str(pi["institution_code"])
+    charged, unfunded = credits.charge_allocation(
+        store,
+        actor=actor,
+        institution_code=institution_code,
+        minutes=minutes,
+        reference=f"allocation:{allocation_id}",
+        allow_unfunded=allow_unfunded,
+    )
+    rc.update_row(
+        store,
+        "allocations",
+        allocation_id,
+        {
+            "credit_institution_code": institution_code,
+            "charged_minutes": charged,
+            "charge_unfunded": int(unfunded),
+        },
+    )
+    return {
+        "credit_institution": institution_code,
+        "charged_minutes": charged,
+        "charge_unfunded": unfunded,
+    }
 
 
 def list_allocations(
@@ -137,18 +196,43 @@ def _set_allocation_status(store: Store, *, actor: str, allocation_id: int, stat
     with store.transaction():
         allocation = fetch_allocation(store, allocation_id)
         rc.check_transition(str(allocation["status"]), status, ALLOCATION_TRANSITIONS, "allocation")
-        store.conn.execute(
-            "UPDATE allocations SET status = ?, updated_at = ? WHERE id = ?",
-            (status, rc.now_text(), allocation_id),
+        refunded = _refund_award(store, actor=actor, allocation=allocation)
+        rc.update_row(
+            store,
+            "allocations",
+            allocation_id,
+            {
+                "status": status,
+                "credit_refunded": int(refunded or bool(allocation["credit_refunded"])),
+            },
         )
         store.audit(
             actor,
             f"allocation.{status}",
             "proposal",
             str(allocation["proposal_code"]),
-            {"allocation": allocation_id, "minutes": allocation["allocated_minutes"]},
+            {
+                "allocation": allocation_id,
+                "minutes": allocation["allocated_minutes"],
+                "credit_refunded_minutes": int(allocation["charged_minutes"]) if refunded else 0,
+            },
         )
         return fetch_allocation(store, allocation_id)
+
+
+def _refund_award(store: Store, *, actor: str, allocation: Row) -> bool:
+    """Refund a charged award's debit once; unfunded awards refund nothing."""
+    charged = int(allocation["charged_minutes"])
+    if charged <= 0 or allocation["credit_refunded"]:
+        return False
+    credits.refund_allocation(
+        store,
+        actor=actor,
+        institution_code=str(allocation["credit_institution_code"]),
+        minutes=charged,
+        reference=f"allocation:{allocation['id']}",
+    )
+    return True
 
 
 def fetch_allocation(store: Store, allocation_id: int) -> Row:

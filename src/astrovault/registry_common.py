@@ -36,7 +36,9 @@ def now_text() -> str:
 
 
 # Tables keyed by an integer id rather than a stable code.
-_ID_TABLES = frozenset({"calibration_frames", "exposures"})
+_ID_TABLES = frozenset(
+    {"calibration_frames", "exposures", "credit_transactions", "invoice_lines", "invoice_payments"}
+)
 
 
 def fetch_by_id(store: Store, table: str, row_id: int, label: str) -> Row:
@@ -63,6 +65,7 @@ _INSERT_TABLES = (
         "environmental_readings",
         "site_conditions",
         "asset_maintenance_config",
+        "credit_accounts",
     }
 )
 
@@ -94,6 +97,38 @@ def insert_row(
         tuple(row[column] for column in columns),
     )
     return int(cursor.lastrowid or 0)
+
+
+# Key column for update_row: code-keyed tables by code, id-keyed by id,
+# credit accounts by their institution.
+_UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
+    "allocations": "id",
+    "calibration_frames": "id",
+    "exposures": "id",
+    "credit_accounts": "institution_code",
+}
+
+
+def update_row(store: Store, table: str, key_value: object, values: Mapping[str, object]) -> None:
+    """Update one row by its key from a column mapping, stamping ``updated_at``.
+
+    The write-side twin of :func:`insert_row`: allowlisted table and plain
+    identifier columns written by domain code, every value bound. Callers
+    with conditional SQL (CASE/COALESCE) keep their hand-written UPDATE.
+    """
+    key_column = _UPDATE_KEYS.get(table)
+    if key_column is None:
+        raise ValidationError(f"cannot update {table!r}", code="unknown_table")
+    row = dict(values)
+    row.setdefault("updated_at", now_text())
+    for column in row:
+        if not _COLUMN_RE.match(column):
+            raise ValidationError(f"cannot update column {column!r}", code="unknown_column")
+    assignments = ", ".join(f"{column} = ?" for column in row)
+    store.conn.execute(
+        f"UPDATE {table} SET {assignments} WHERE {key_column} = ?",  # noqa: S608
+        (*row.values(), key_value),
+    )
 
 
 def ensure_absent(store: Store, table: str, code: str, label: str) -> None:
@@ -139,10 +174,7 @@ def set_status(
         check_transition(str(row["status"]), status, transitions, label)
         if guard is not None:
             guard(store, row, status)
-        store.conn.execute(
-            f"UPDATE {table} SET status = ?, updated_at = ? WHERE code = ?",  # noqa: S608
-            (status, now_text(), code),
-        )
+        update_row(store, table, code, {"status": status})
         store.audit(actor, audit_action, label, code, {"from": row["status"], "to": status})
         return store.fetch(table, code, label)
 
@@ -240,6 +272,71 @@ def paged_rows(
     return rows, int(count["n"])
 
 
+def paged_table(
+    store: Store,
+    table: str,
+    *,
+    where: str = "",
+    params: dict[str, object] | None = None,
+    order_by: str,
+    limit: int = 100,
+    offset: int = 0,
+) -> tuple[list[Row], int]:
+    """One page of whole rows from an allowlisted table (``SELECT *``).
+
+    The common case of :func:`paged_rows` for single-table lists; joins and
+    computed columns keep the general form.
+    """
+    if table not in _INSERT_TABLES and table not in {"audit_log", "environmental_readings"}:
+        raise ValidationError(f"cannot list {table!r}", code="unknown_table")
+    return paged_rows(
+        store,
+        select="*",
+        from_sql=f"FROM {table}",
+        where=where,
+        params=params or {},
+        order_by=order_by,
+        limit=limit,
+        offset=offset,
+    )
+
+
+# Child table -> (parent table, parent label, parent column) for
+# list_child_rows; the parent must exist before its children are listed.
+_CHILD_PARENTS = {
+    "reviews": ("proposals", "proposal", "proposal_code"),
+    "invoice_lines": ("invoices", "invoice", "invoice_code"),
+    "invoice_payments": ("invoices", "invoice", "invoice_code"),
+}
+
+
+def list_child_rows(
+    store: Store, table: str, parent_code: str, *, limit: int = 100, offset: int = 0
+) -> tuple[list[Row], int]:
+    """One page of rows belonging to a parent record, parent verified first.
+
+    The shared shape behind reviews of a proposal and lines/payments of an
+    invoice: the parent must exist (typed NotFound), then one set-based
+    page ordered by the child's own id sequence.
+    """
+    parent = _CHILD_PARENTS.get(table)
+    if parent is None:
+        raise ValidationError(f"cannot list children from {table!r}", code="unknown_table")
+    parent_table, parent_label, parent_column = parent
+    parent_code = require_code(parent_code, parent_column)
+    store.fetch(parent_table, parent_code, parent_label)
+    return paged_rows(
+        store,
+        select="*",
+        from_sql=f"FROM {table}",
+        where=f"WHERE {parent_column} = :parent",
+        params={"parent": parent_code},
+        order_by="id",
+        limit=limit,
+        offset=offset,
+    )
+
+
 @dataclass(frozen=True)
 class Page:
     """One list request: status/search filters plus validated paging."""
@@ -293,6 +390,8 @@ _SEARCH_COLUMNS = frozenset(
         "description",
         "reason",
         "scope_code",
+        "visitor_name",
+        "visitor_email",
     }
 )
 _EQUALITY_COLUMNS = frozenset(
@@ -313,5 +412,7 @@ _EQUALITY_COLUMNS = frozenset(
         "severity",
         "interlock_type",
         "assigned_to",
+        "program_code",
+        "guide_code",
     }
 )

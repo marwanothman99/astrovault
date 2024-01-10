@@ -63,7 +63,7 @@ def test_window_creation_scope_and_listing(assets: Store) -> None:
         make_window(assets, "bad-scope", scope_type="site", scope_code="tel-1")
     with pytest.raises(ValidationError):
         make_window(assets, "bad-kind", kind="routine")
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "investigator_not_found"):
         make_window(
             assets,
             "bad-assignee",
@@ -71,7 +71,6 @@ def test_window_creation_scope_and_listing(assets: Store) -> None:
             starts_at=f"{DAY}T20:00:00Z",
             ends_at=f"{DAY}T21:00:00Z",
         )
-    assert caught.value.code == "investigator_not_found"
     with raises_code(ConflictError, "maintenance_window_exists"):
         make_window(assets)
 

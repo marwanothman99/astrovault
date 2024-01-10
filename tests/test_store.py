@@ -6,6 +6,7 @@ import pytest
 from astrovault.errors import NotFoundError, ValidationError
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
+from tests.conftest import raises_code
 
 
 def assert_tables_exist(store: Store, tables: tuple[str, ...]) -> None:
@@ -48,10 +49,8 @@ def test_nested_transaction_joins_outer(store: Store) -> None:
 
 
 def test_fetch_missing_raises_typed(store: Store) -> None:
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "site_not_found", exit_code=1):
         store.fetch("sites", "nowhere", "site")
-    assert caught.value.code == "site_not_found"
-    assert caught.value.exit_code == 1
 
 
 def test_audit_requires_actor(store: Store) -> None:
@@ -66,9 +65,8 @@ def test_failed_migration_leaves_no_cached_connection(tmp_path, monkeypatch) -> 
     monkeypatch.setattr(store_module, "MIGRATIONS", ((1, ("CREATE TABLE broken (",)),))
     monkeypatch.setattr(store_module, "LATEST_VERSION", 1)
     store = Store(tmp_path / "broken.db")
-    with pytest.raises(EnvironmentProblemError) as caught:
+    with raises_code(EnvironmentProblemError, "migration_failed"):
         store.connect()
-    assert caught.value.code == "migration_failed"
     assert store._conn is None
     # A retry re-attempts (and re-fails) instead of reusing the dead handle.
     with pytest.raises(EnvironmentProblemError):
@@ -169,7 +167,7 @@ def test_migration_4_upgrades_v03_database(tmp_path, monkeypatch) -> None:  # ty
     monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
     monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
     with Store(path) as store:
-        assert store.schema_version() == LATEST_VERSION == 5
+        assert store.schema_version() == LATEST_VERSION
         site = store.query_one("SELECT code FROM sites WHERE code = 's1'")
         assert site is not None  # pre-existing data survives the upgrade
         assert_tables_exist(
@@ -188,15 +186,12 @@ def test_migration_4_upgrades_v03_database(tmp_path, monkeypatch) -> None:  # ty
 def test_registry_helpers_reject_unknown_identifiers(store: Store) -> None:
     from astrovault.registry_common import fetch_by_id, insert_row
 
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "unknown_table"):
         fetch_by_id(store, "sites", 1, "site")
-    assert caught.value.code == "unknown_table"
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "unknown_table"):
         insert_row(store, "audit_log", {"actor": "x"})
-    assert caught.value.code == "unknown_table"
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "unknown_column"):
         insert_row(store, "sites", {"code; DROP TABLE sites": "x"})
-    assert caught.value.code == "unknown_column"
 
 
 def test_migration_5_upgrades_v04_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -216,7 +211,7 @@ def test_migration_5_upgrades_v04_database(tmp_path, monkeypatch) -> None:  # ty
     monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
     monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
     with Store(path) as store:
-        assert store.schema_version() == 5 == LATEST_VERSION
+        assert store.schema_version() == LATEST_VERSION
         assert store.exists("sites", "s1")  # pre-existing data survives
         assert_tables_exist(
             store,
@@ -230,3 +225,52 @@ def test_migration_5_upgrades_v04_database(tmp_path, monkeypatch) -> None:  # ty
             ),
         )
         assert store.conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_migration_6_upgrades_v05_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A v0.5.0 database (schema 5, with data) upgrades to schema 6 intact."""
+    import astrovault.store as store_module
+    from astrovault.schema import MIGRATIONS
+
+    path = tmp_path / "v05.db"
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:5])
+    monkeypatch.setattr(store_module, "LATEST_VERSION", 5)
+    with Store(path) as store:
+        store.conn.execute(
+            "INSERT INTO institutions(code, name, created_at, updated_at) "
+            "VALUES ('astro-inst', 'Institute', 't', 't')"
+        )
+        assert store.schema_version() == 5
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
+    monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
+    with Store(path) as store:
+        assert store.schema_version() == 6 == LATEST_VERSION
+        assert store.exists("institutions", "astro-inst")
+        assert_tables_exist(
+            store,
+            (
+                "visitor_programs",
+                "bookings",
+                "credit_accounts",
+                "credit_transactions",
+                "invoices",
+                "invoice_lines",
+                "invoice_payments",
+            ),
+        )
+        columns = {row["name"] for row in store.query("PRAGMA table_info(allocations)")}
+        assert {"credit_institution_code", "charged_minutes", "charge_unfunded"} <= columns
+        assert store.conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_registry_write_and_list_guards(store: Store) -> None:
+    from astrovault import registry_common as rc
+
+    with raises_code(ValidationError, "unknown_table"):
+        rc.update_row(store, "audit_log", 1, {"actor": "x"})
+    with raises_code(ValidationError, "unknown_column"):
+        rc.update_row(store, "sites", "s1", {"name; DROP TABLE sites": "x"})
+    with raises_code(ValidationError, "unknown_table"):
+        rc.paged_table(store, "schema_migrations", order_by="version")
+    with raises_code(ValidationError, "unknown_table"):
+        rc.list_child_rows(store, "bookings", "pub-night")

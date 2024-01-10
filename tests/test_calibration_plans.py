@@ -11,7 +11,7 @@ from astrovault.errors import ConflictError, NotFoundError, StateError, Validati
 from astrovault.instruments import create_instrument
 from astrovault.registry_common import Page, set_status
 from astrovault.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, raises_code
 
 
 def seed_instrument(store: Store, code: str = "cam-1") -> None:
@@ -45,12 +45,10 @@ def test_plan_creation_exact_exposure_and_listing(store: Store) -> None:
     assert total == 1 and rows[0]["code"] == "flat-nightly"
     rows, total = list_calibration_plans(store, page=Page(status="active", search="bias"))
     assert total == 1 and rows[0]["exposure_ms"] == 1
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "calibration_plan_not_found"):
         get_calibration_plan(store, "nope")
-    assert caught.value.code == "calibration_plan_not_found"
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "calibration_plan_exists"):
         plan(store)
-    assert caught.value.code == "calibration_plan_exists"
 
 
 def test_plan_validation_rules(store: Store) -> None:
@@ -71,12 +69,10 @@ def test_plan_validation_rules(store: Store) -> None:
             plan(store, f"bad-{index}", **overrides)
         assert caught.value.code == code, overrides
         assert caught.value.exit_code == 2
-    with pytest.raises(NotFoundError) as caught:
+    with raises_code(NotFoundError, "instrument_not_found"):
         plan(store, "ghost", instrument_code="cam-9")
-    assert caught.value.code == "instrument_not_found"
-    with pytest.raises(ValidationError) as caught:
+    with raises_code(ValidationError, "invalid_choice"):
         list_calibration_plans(store, kind="neon")
-    assert caught.value.code == "invalid_choice"
 
 
 def test_plan_lifecycle_and_retired_instrument(store: Store) -> None:
@@ -84,9 +80,8 @@ def test_plan_lifecycle_and_retired_instrument(store: Store) -> None:
     plan(store)
     retired = set_calibration_plan_status(store, actor=ACTOR, code="flat-nightly", status="retired")
     assert retired["status"] == "retired"
-    with pytest.raises(StateError) as caught:
+    with raises_code(StateError, "already_in_state"):
         set_calibration_plan_status(store, actor=ACTOR, code="flat-nightly", status="retired")
-    assert caught.value.code == "already_in_state"
     reactivated = set_calibration_plan_status(
         store, actor=ACTOR, code="flat-nightly", status="active"
     )
@@ -102,7 +97,5 @@ def test_plan_lifecycle_and_retired_instrument(store: Store) -> None:
         transitions=INSTRUMENT_TRANSITIONS,
         audit_action="instrument.status",
     )
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "instrument_retired", exit_code=1):
         plan(store, "dark-nightly", kind="dark")
-    assert caught.value.code == "instrument_retired"
-    assert caught.value.exit_code == 1

@@ -21,7 +21,7 @@ from astrovault.registry_common import Page
 from astrovault.sites import get_site
 from astrovault.store import Store
 from astrovault.telescopes import get_telescope, list_telescopes
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, raises_code
 from tests.test_registry import seed_telescope
 
 
@@ -127,7 +127,7 @@ def test_investigator_email_race_maps_to_conflict(store: Store, monkeypatch) -> 
         return original(sql, params)
 
     monkeypatch.setattr(store, "query_one", blind_to_email)
-    with pytest.raises(ConflictError) as caught:
+    with raises_code(ConflictError, "email_taken"):
         create_investigator(
             store,
             actor=ACTOR,
@@ -136,4 +136,3 @@ def test_investigator_email_race_maps_to_conflict(store: Store, monkeypatch) -> 
             full_name="Ann B",
             email="ann@example.org",
         )
-    assert caught.value.code == "email_taken"
