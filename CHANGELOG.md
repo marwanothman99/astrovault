@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-22
+
 ### Added
 
 - Visitor and public programs with capacity-checked bookings, waitlist
@@ -31,7 +33,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   lists share `paged_table`/`list_child_rows`, replacing hand-written
   UPDATE and paging boilerplate across the domain modules; hourly-cost
   and tax rounding share one `round_half_even_div`. Tests assert typed
-  error codes through one `raises_code` helper.
+  error codes through one `raises_code` helper. Coverage floor raised
+  to the measured 99.36 percent; duplication ceilings ratcheted down.
 
 ## [0.5.0] - 2026-12-22
 

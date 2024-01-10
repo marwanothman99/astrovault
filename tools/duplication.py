@@ -66,8 +66,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roots", nargs="+", type=pathlib.Path)
     parser.add_argument("--max-duplicate-percent", type=float, default=36.43)
-    parser.add_argument("--max-filtered-percent", type=float, default=22.38)
-    parser.add_argument("--max-repeated-blocks", type=int, default=4)
+    parser.add_argument("--max-filtered-percent", type=float, default=21.88)
+    parser.add_argument("--max-repeated-blocks", type=int, default=3)
     args = parser.parse_args(argv)
 
     lines = collect_lines(args.roots)
