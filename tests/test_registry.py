@@ -202,14 +202,12 @@ def test_site_maintenance_and_telescope_on_decommissioned_site(store: Store) -> 
 
 
 def test_mount_refuses_decommissioned_telescope_and_mounted_maintenance(
-    store: Store,
+    assets: Store,
 ) -> None:
-    seed_telescope(store)
-    create_instrument(store, actor=ACTOR, code="cam-1", name="Camera", kind="imager")
-    mount_instrument(store, actor=ACTOR, code="cam-1", telescope_code="tel-1")
+    # The assets fixture seeds cam-1 already mounted on tel-1.
     with raises_code(ConflictError, "instrument_mounted"):
-        set_instrument_maintenance(store, actor=ACTOR, code="cam-1", in_maintenance=True)
-    unmount_instrument(store, actor=ACTOR, code="cam-1")
-    set_telescope_status(store, actor=ACTOR, code="tel-1", status="decommissioned")
+        set_instrument_maintenance(assets, actor=ACTOR, code="cam-1", in_maintenance=True)
+    unmount_instrument(assets, actor=ACTOR, code="cam-1")
+    set_telescope_status(assets, actor=ACTOR, code="tel-1", status="decommissioned")
     with raises_code(ConflictError, "telescope_decommissioned"):
-        mount_instrument(store, actor=ACTOR, code="cam-1", telescope_code="tel-1")
+        mount_instrument(assets, actor=ACTOR, code="cam-1", telescope_code="tel-1")
