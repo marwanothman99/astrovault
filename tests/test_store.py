@@ -227,8 +227,8 @@ def test_migration_5_upgrades_v04_database(tmp_path, monkeypatch) -> None:  # ty
         assert store.conn.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
-def test_migration_6_upgrades_v05_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    """A v0.5.0 database (schema 5, with data) upgrades to schema 6 intact."""
+def test_migrations_upgrade_v05_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A v0.5.0 database (schema 5, with data) upgrades to latest intact."""
     import astrovault.store as store_module
     from astrovault.schema import MIGRATIONS
 
@@ -244,7 +244,7 @@ def test_migration_6_upgrades_v05_database(tmp_path, monkeypatch) -> None:  # ty
     monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
     monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
     with Store(path) as store:
-        assert store.schema_version() == 6 == LATEST_VERSION
+        assert store.schema_version() == 7 == LATEST_VERSION
         assert store.exists("institutions", "astro-inst")
         assert_tables_exist(
             store,
@@ -256,6 +256,7 @@ def test_migration_6_upgrades_v05_database(tmp_path, monkeypatch) -> None:  # ty
                 "invoices",
                 "invoice_lines",
                 "invoice_payments",
+                "actors",
             ),
         )
         columns = {row["name"] for row in store.query("PRAGMA table_info(allocations)")}

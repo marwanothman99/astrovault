@@ -289,3 +289,37 @@ INVOICE_TRANSITIONS: dict[str, tuple[str, ...]] = {
 INVOICE_LINE_KINDS = ("quantity", "minutes")
 INVOICE_SOURCE_TYPES = ("allocation", "run", "program")
 PAYMENT_METHODS = ("bank-transfer", "card", "cash", "credit")
+
+
+# --- Actors, roles, and permission groups (strict-actor mode) ---
+#
+# Roles are a closed vocabulary; the matrix below is the one declaration of
+# which action groups each role may perform when strict-actor mode is on.
+# ``read`` covers every non-mutating command. In the default attribution-only
+# mode the matrix is not consulted (see SECURITY.md).
+
+ACTOR_ROLES = ("admin", "operator", "observer", "billing", "safety-officer")
+ACTOR_STATUSES = ("active", "disabled")
+ACTOR_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("disabled",),
+    "disabled": ("active",),
+}
+
+PERMISSION_GROUPS = (
+    "read",
+    "registry-write",
+    "scheduling",
+    "safety",
+    "billing",
+    "import",
+    "backup",
+    "admin",
+)
+
+ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
+    "admin": PERMISSION_GROUPS,
+    "operator": ("read", "registry-write", "scheduling", "import"),
+    "observer": ("read",),
+    "billing": ("read", "billing"),
+    "safety-officer": ("read", "safety"),
+}
