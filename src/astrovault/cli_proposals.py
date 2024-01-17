@@ -27,10 +27,11 @@ def register_proposals(subparsers: Any) -> None:
                 cc.arg("--min-reviews", type=int, default=2, dest="min_reviews"),
                 cc.arg("--max-requested-hours", required=True, dest="max_requested_hours"),
             ),
+            permission="scheduling",
         ),
         cc.show_command("cycle", cycles.get_cycle),
         cc.list_command("cycles", cycles.list_cycles),
-        cc.status_command("cycle", CYCLE_STATUSES, cycles.set_cycle_status),
+        cc.status_command("cycle", CYCLE_STATUSES, cycles.set_cycle_status, "scheduling"),
     )
     cc.add_group(
         subparsers,
@@ -54,6 +55,7 @@ def register_proposals(subparsers: Any) -> None:
                 ),
                 cc.arg("--requested-hours", required=True, dest="requested_hours"),
             ),
+            permission="scheduling",
         ),
         cc.show_command("proposal", proposals.get_proposal),
         cc.list_command(
@@ -65,16 +67,25 @@ def register_proposals(subparsers: Any) -> None:
             ),
         ),
         cc.Command(
-            "submit", "submit a draft proposal", proposals.submit_proposal, args=(cc.arg("code"),)
+            "submit",
+            "submit a draft proposal",
+            proposals.submit_proposal,
+            args=(cc.arg("code"),),
+            permission="scheduling",
         ),
         cc.Command(
-            "withdraw", "withdraw a proposal", proposals.withdraw_proposal, args=(cc.arg("code"),)
+            "withdraw",
+            "withdraw a proposal",
+            proposals.withdraw_proposal,
+            args=(cc.arg("code"),),
+            permission="scheduling",
         ),
         cc.Command(
             "decide",
             "accept or reject a reviewed proposal",
             proposals.decide_proposal,
             args=(cc.arg("code"), cc.arg("decision", choices=DECISIONS)),
+            permission="scheduling",
         ),
         cc.Command(
             "add-co-investigator",
@@ -85,6 +96,7 @@ def register_proposals(subparsers: Any) -> None:
                 cc.arg("--investigator", required=True, dest="investigator_code"),
             ),
             fields={"proposal_code": "code", "investigator_code": "investigator_code"},
+            permission="scheduling",
         ),
         cc.Command(
             "list-co-investigators",
@@ -94,5 +106,6 @@ def register_proposals(subparsers: Any) -> None:
             fields={"proposal_code": "code"},
             mutating=False,
             kind="rows",
+            permission="read",
         ),
     )

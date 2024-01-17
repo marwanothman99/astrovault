@@ -91,3 +91,101 @@ def test_authorize_refuses_unknown_disabled_and_bad_group(store: Store) -> None:
         actors.authorize(store, "admin-1", "read")
     with raises_code(PermissionDeniedError, "unknown_permission_group", 1):
         actors.authorize(store, "operator-1", "everything")
+
+
+def test_every_parser_command_declares_a_permission() -> None:
+    """Guard: walk the whole parser; no command may lack a group."""
+    import argparse
+
+    from astrovault.cli import build_parser
+
+    seen: list[tuple[str, str, bool]] = []
+
+    def walk(parser: argparse.ArgumentParser, prefix: str) -> None:
+        for action in parser._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                for name, sub in action.choices.items():
+                    walk(sub, f"{prefix} {name}".strip())
+        defaults = parser._defaults
+        if "handler" in defaults:
+            seen.append((prefix, defaults.get("permission", ""), bool(defaults["mutating"])))
+
+    walk(build_parser(), "")
+    assert len(seen) > 100
+    for name, permission, mutating in seen:
+        assert permission in PERMISSION_GROUPS, name
+        assert mutating or permission == "read", name
+
+
+def test_strict_mode_cli_bootstrap_and_enforcement(tmp_path, capsys, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.cli import main
+
+    db = str(tmp_path / "n.db")
+
+    def run(actor: str, *argv: str, strict: bool = True) -> int:
+        flags = ["--db", db, "--actor", actor]
+        if strict:
+            flags.append("--strict-actors")
+        return main([*flags, *argv])
+
+    site = (
+        "site",
+        "create",
+        "cerro",
+        "--name",
+        "Cerro",
+        "--latitude",
+        "-30",
+        "--longitude",
+        "-70",
+        "--elevation-m",
+        "2200",
+    )
+    # Unregistered actor cannot mutate in strict mode (no actors yet).
+    assert run("ghost", *site) == 1
+    assert "actor_not_registered" in capsys.readouterr().err
+    # Bootstrap: first actor creation needs no existing actor.
+    assert run("anyone", "actor", "create", "root", "--name", "Root", "--role", "admin") == 0
+    capsys.readouterr()
+    # Second actor creation now requires admin.
+    assert run("anyone", "actor", "create", "op-1", "--name", "Op") == 1
+    assert run("root", "actor", "create", "op-1", "--name", "Op", "--role", "operator") == 0
+    assert run("root", "actor", "create", "obs-1", "--name", "Obs", "--role", "observer") == 0
+    assert run("root", "actor", "create", "bill-1", "--name", "Bill", "--role", "billing") == 0
+    assert (
+        run("root", "actor", "create", "safe-1", "--name", "Safe", "--role", "safety-officer") == 0
+    )
+    capsys.readouterr()
+    # Operator: registry-write yes, billing/safety/admin no.
+    assert run("op-1", *site) == 0
+    assert run("op-1", "credits", "open", "--institution", "x-inst") == 1
+    assert run("obs-1", "site", "status", "cerro", "maintenance") == 1
+    assert run("bill-1", "site", "status", "cerro", "maintenance") == 1
+    assert run("safe-1", "site", "status", "cerro", "maintenance") == 1
+    capsys.readouterr()
+    # Reads stay open to everyone, actor or not.
+    assert main(["--db", db, "--strict-actors", "site", "list"]) == 0
+    capsys.readouterr()
+    # Disabled actor is denied even with the right role.
+    assert run("root", "actor", "status", "op-1", "disabled") == 0
+    assert run("op-1", "site", "status", "cerro", "maintenance") == 1
+    assert "actor_disabled" in capsys.readouterr().err
+    # Default mode unchanged: attribution only, any actor string mutates.
+    assert run("whoever", "site", "status", "cerro", "maintenance", strict=False) == 0
+    capsys.readouterr()
+    # Environment opt-in works like the flag.
+    monkeypatch.setenv("ASTROVAULT_STRICT_ACTORS", "1")
+    assert run("whoever", "site", "status", "cerro", "active", strict=False) == 1
+    capsys.readouterr()
+
+
+def test_actor_cli_reads_and_role(tmp_path, capsys) -> None:  # type: ignore[no-untyped-def]
+    from tests.conftest import run_cmd, run_json
+
+    db = tmp_path / "n.db"
+    assert run_cmd(db, "actor create root --name Root --role admin") == 0
+    assert run_cmd(db, "actor role root operator") == 0
+    payload = run_json(db, capsys, "actor show root")
+    assert payload["role"] == "operator"
+    payload = run_json(db, capsys, "actor list --role operator")
+    assert payload["total"] == 1

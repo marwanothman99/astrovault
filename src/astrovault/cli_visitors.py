@@ -35,6 +35,7 @@ def register_visitors(subparsers: Any) -> None:
                 arg("--guide", default=None, dest="guide_code"),
                 arg("--description", default=""),
             ),
+            permission="scheduling",
         ),
         show_command("visitor program", visitor_programs.get_program),
         list_command(
@@ -61,6 +62,7 @@ def register_visitors(subparsers: Any) -> None:
                     help="complete before the program ends, audited",
                 ),
             ),
+            permission="scheduling",
         ),
         Command(
             "report",
@@ -69,6 +71,7 @@ def register_visitors(subparsers: Any) -> None:
             args=(arg("code"),),
             mutating=False,
             kind="data",
+            permission="read",
         ),
     )
     add_group(
@@ -91,6 +94,7 @@ def register_visitors(subparsers: Any) -> None:
                     help="join the waitlist when the party does not fit",
                 ),
             ),
+            permission="scheduling",
         ),
         show_command("booking", bookings.get_booking),
         list_command(
@@ -103,17 +107,20 @@ def register_visitors(subparsers: Any) -> None:
             "cancel a booking, refund it, and promote the waitlist",
             bookings.cancel_booking,
             args=(arg("code"),),
+            permission="scheduling",
         ),
         Command(
             "check-in",
             "check in a confirmed booking (from 2h before the program starts)",
             bookings.check_in_booking,
             args=(arg("code"), arg("--at", default=None)),
+            permission="scheduling",
         ),
         Command(
             "no-show",
             "mark a confirmed booking no-show after the program ends",
             bookings.mark_no_show,
             args=(arg("code"), arg("--at", default=None)),
+            permission="scheduling",
         ),
     )

@@ -37,6 +37,7 @@ def _verify(help_text: str, func: Any) -> Command:
         mutating=False,
         kind="data",
         exit_code=exit_unless("ok"),
+        permission="read",
     )
 
 
@@ -56,6 +57,7 @@ def _credits(subparsers: Any) -> None:
             "open a credit account for an institution",
             credits.open_credit_account,
             args=(institution,),
+            permission="billing",
         ),
         Command(
             "show",
@@ -63,6 +65,7 @@ def _credits(subparsers: Any) -> None:
             credits.get_credit_account,
             args=(institution,),
             mutating=False,
+            permission="read",
         ),
         paged_command("list", "list credit accounts", credits.list_credit_accounts),
         Command(
@@ -76,6 +79,7 @@ def _credits(subparsers: Any) -> None:
                 arg("--reference", default=""),
                 arg("--reason", default="", help="required for adjustments"),
             ),
+            permission="billing",
         ),
         paged_command(
             "ledger",
@@ -107,6 +111,7 @@ def _invoices(subparsers: Any) -> None:
                 arg("--tax-rate-basis-points", type=int, default=0, dest="tax_rate_basis_points"),
                 arg("--notes", default=""),
             ),
+            permission="billing",
         ),
         show_command("invoice", invoices.get_invoice),
         list_command(
@@ -134,6 +139,7 @@ def _invoices(subparsers: Any) -> None:
                 arg("--source-run", default=None, dest="source_run_code"),
                 arg("--source-program", default=None, dest="source_program_code"),
             ),
+            permission="billing",
         ),
         paged_command(
             "lines",
@@ -150,12 +156,14 @@ def _invoices(subparsers: Any) -> None:
                 arg("--issued-on", required=True, dest="issued_on"),
                 arg("--due-on", required=True, dest="due_on"),
             ),
+            permission="billing",
         ),
         Command(
             "void",
             "void an unpaid draft or issued invoice",
             invoices.void_invoice,
             args=(arg("code"),),
+            permission="billing",
         ),
         Command(
             "pay",
@@ -168,6 +176,7 @@ def _invoices(subparsers: Any) -> None:
                 arg("--method", required=True, choices=PAYMENT_METHODS),
                 arg("--reference", default=""),
             ),
+            permission="billing",
         ),
         paged_command(
             "payments",
@@ -183,6 +192,7 @@ def _invoices(subparsers: Any) -> None:
             mutating=False,
             kind="data",
             exit_code=exit_if("overdue_count"),
+            permission="read",
         ),
         _verify(
             "reconcile totals, tax, and payments (exit 1 on problems)",

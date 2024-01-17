@@ -25,6 +25,7 @@ def register_allocation(subparsers: Any) -> None:
                 arg("--recommendation", required=True, choices=REVIEW_RECOMMENDATIONS),
                 arg("--comment", default=""),
             ),
+            permission="scheduling",
         ),
         paged_command(
             "list",
@@ -58,6 +59,7 @@ def register_allocation(subparsers: Any) -> None:
                     help="award recorded unfunded when credits are short",
                 ),
             ),
+            permission="scheduling",
         ),
         paged_command(
             "list",
@@ -74,11 +76,13 @@ def register_allocation(subparsers: Any) -> None:
             "decline an awarded allocation",
             allocations.decline_allocation,
             args=(arg("allocation_id", type=int),),
+            permission="scheduling",
         ),
         Command(
             "expire",
             "expire an awarded allocation",
             allocations.expire_allocation,
             args=(arg("allocation_id", type=int),),
+            permission="scheduling",
         ),
     )

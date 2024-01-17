@@ -3,7 +3,10 @@
 Exit contract: 0 answered, 1 negative or partial answer, 2 unusable input
 or environment. Mutations require an actor from ``--actor`` or the
 ``ASTROVAULT_ACTOR`` environment variable; the database path comes from
-``--db`` or ``ASTROVAULT_DB``.
+``--db`` or ``ASTROVAULT_DB``. With ``--strict-actors`` (or
+``ASTROVAULT_STRICT_ACTORS=1``) a mutation's actor must also be a registered,
+active actor holding the command's declared permission group; the first
+actor creation bootstraps while the actors table is empty.
 """
 
 from __future__ import annotations
@@ -16,7 +19,7 @@ import time
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from astrovault import __version__
+from astrovault import __version__, actors
 from astrovault.cli_allocation import register_allocation
 from astrovault.cli_billing import register_billing
 from astrovault.cli_calibration import register_calibration
@@ -54,16 +57,22 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="log command start/finish as JSON lines on stderr (or ASTROVAULT_LOG_JSON=1)",
     )
+    parser.add_argument(
+        "--strict-actors",
+        action="store_true",
+        help="require a registered active actor with the command's permission "
+        "group for mutations (or ASTROVAULT_STRICT_ACTORS=1)",
+    )
     parser.add_argument("--version", action="version", version=f"astrovault {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     health_parser = subparsers.add_parser("health", help="report version and record counts")
-    health_parser.set_defaults(handler=_health, mutating=False)
+    health_parser.set_defaults(handler=_health, mutating=False, permission="read")
 
     metrics_parser = subparsers.add_parser(
         "metrics", help="record counts by status for the main entities"
     )
-    metrics_parser.set_defaults(handler=_metrics, mutating=False)
+    metrics_parser.set_defaults(handler=_metrics, mutating=False, permission="read")
 
     register_registry(subparsers)
     register_people(subparsers)
@@ -95,7 +104,9 @@ def _emit(payload: Any, kind: str, as_json: bool) -> None:
         else:
             print(render_json(payload))
         return
-    if kind == "row":
+    if kind == "text":
+        print(payload, end="" if str(payload).endswith("\n") else "\n")
+    elif kind == "row":
         row: Row = payload
         print(render_row(row))
     elif kind == "rows":
@@ -125,11 +136,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     return exit_code
 
 
+def _strict_actors(args: argparse.Namespace) -> bool:
+    return bool(args.strict_actors) or os.environ.get("ASTROVAULT_STRICT_ACTORS") in (
+        "1",
+        "true",
+        "yes",
+    )
+
+
+def _authorize(store: Store, args: argparse.Namespace) -> None:
+    # Bootstrap: nobody exists to authorise the first actor creation.
+    bootstrap = args.command == "actor" and getattr(args, "action", None) == "create"
+    if bootstrap and actors.actors_empty(store):
+        return
+    actors.authorize(store, args.actor, args.permission)
+
+
 def _run(args: argparse.Namespace, db_path: str, handler: Handler) -> int:
     try:
         if args.mutating:
             args.actor = require_actor(args.actor or os.environ.get("ASTROVAULT_ACTOR"))
         with Store(db_path) as store:
+            if args.mutating and _strict_actors(args):
+                _authorize(store, args)
             result = handler(store, args)
             payload, kind = result[0], result[1]
             exit_code = result[2] if len(result) > 2 else 0

@@ -57,6 +57,7 @@ def _scoped(
         omit=("scope_type", "scope_code"),
         derived={"scope": _scope},
         **kwargs,
+        permission="safety",
     )
 
 
@@ -103,7 +104,7 @@ def _maintenance(subparsers: Any) -> None:
             ),
         ),
         cc.status_command(
-            "maintenance window", MAINTENANCE_STATUSES, maintenance.set_maintenance_status
+            "maintenance window", MAINTENANCE_STATUSES, maintenance.set_maintenance_status, "safety"
         ),
         cc.Command(
             "due",
@@ -116,6 +117,7 @@ def _maintenance(subparsers: Any) -> None:
             mutating=False,
             kind="data",
             exit_code=cc.exit_if("overdue_count"),
+            permission="read",
         ),
         _scoped(
             "set-interval",
@@ -144,6 +146,7 @@ def _interlocks(subparsers: Any) -> None:
             "release an interlock (a different actor than the engager)",
             interlocks.release_interlock,
             args=(cc.arg("code"), cc.arg("--reason", default="")),
+            permission="safety",
         ),
         cc.show_command("safety interlock", interlocks.get_interlock),
         cc.list_command(
@@ -191,6 +194,7 @@ def _incidents(subparsers: Any) -> None:
                 cc.arg("status", choices=INCIDENT_STATUSES),
                 cc.arg("--resolution", default=""),
             ),
+            permission="safety",
         ),
         cc.Command(
             "escalate",
@@ -205,6 +209,7 @@ def _incidents(subparsers: Any) -> None:
                 cc.arg("--reason", default=""),
             ),
             kind="data",
+            permission="safety",
         ),
     )
 
@@ -229,6 +234,7 @@ def _conditions(subparsers: Any) -> None:
                 cc.arg("--seeing-arcsec", default=None, dest="seeing_arcsec"),
                 cc.arg("--cloud-cover", type=int, default=None, dest="cloud_cover_percent"),
             ),
+            permission="safety",
         ),
         cc.paged_command(
             "list",
@@ -243,6 +249,7 @@ def _conditions(subparsers: Any) -> None:
             fields={},
             mutating=False,
             kind="rows",
+            permission="read",
         ),
         cc.Command(
             "thresholds",
@@ -250,6 +257,7 @@ def _conditions(subparsers: Any) -> None:
             site_thresholds.get_site_thresholds,
             args=(SITE_ARG,),
             mutating=False,
+            permission="read",
         ),
         cc.Command(
             "set-thresholds",
@@ -268,6 +276,7 @@ def _conditions(subparsers: Any) -> None:
                     dest="max_reading_age_minutes",
                 ),
             ),
+            permission="safety",
         ),
         cc.Command(
             "evaluate",
@@ -280,5 +289,6 @@ def _conditions(subparsers: Any) -> None:
             mutating=False,
             kind="data",
             exit_code=cc.exit_unless("safe"),
+            permission="read",
         ),
     )

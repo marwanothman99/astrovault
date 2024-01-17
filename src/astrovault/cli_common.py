@@ -1,7 +1,8 @@
 """Declarative CLI registration.
 
 A command is declared once as a :class:`Command` spec — name, help, its
-arguments, and the domain function — and the handler plumbing (mapping the
+arguments, the domain function, and the permission group strict-actor mode
+requires for it — and the handler plumbing (mapping the
 parsed namespace onto keyword arguments, injecting the actor for mutations,
 tagging the result kind) is generated here. Per-entity modules therefore
 contain declarations only: no repeated lambda blocks restating every field.
@@ -24,6 +25,7 @@ from dataclasses import dataclass, field
 from operator import attrgetter
 from typing import Any
 
+from astrovault.declarations import PERMISSION_GROUPS
 from astrovault.registry_common import Page
 from astrovault.store import Store
 
@@ -62,9 +64,19 @@ class Command:
     derived: Mapping[str, Callable[[argparse.Namespace], Any]] = field(default_factory=dict)
     mutating: bool = True
     kind: str = "row"
+    # Required at every declaration site: the group an actor must hold in
+    # strict mode ("read" for non-mutating commands). No default, so a new
+    # command cannot silently inherit a permission nobody chose.
+    permission: str = field(kw_only=True)
     # For negative-but-answered reports (coverage deficits, failed verify,
     # embargoed access): derive the exit code from the payload.
     exit_code: Callable[[Any], int] | None = None
+
+    def __post_init__(self) -> None:
+        if self.permission not in PERMISSION_GROUPS:
+            raise ValueError(f"unknown permission group: {self.permission}")
+        if not self.mutating and self.permission != "read":
+            raise ValueError(f"read command {self.name} must declare permission='read'")
 
     def handler(self) -> Callable[[Store, argparse.Namespace], tuple[Any, ...]]:
         def handle(store: Store, namespace: argparse.Namespace) -> tuple[Any, ...]:
@@ -91,7 +103,9 @@ def add_group(subparsers: Any, name: str, help_text: str, *commands: Command) ->
         parser = group.add_parser(command.name, help=command.help)
         for item in command.args:
             parser.add_argument(*item.names, **item.options)
-        parser.set_defaults(mutating=command.mutating, handler=command.handler())
+        parser.set_defaults(
+            mutating=command.mutating, permission=command.permission, handler=command.handler()
+        )
 
 
 def page_from_args(args: argparse.Namespace) -> Page:
@@ -107,15 +121,25 @@ _LIMIT_OFFSET_DERIVED: dict[str, Callable[[argparse.Namespace], Any]] = {
 
 
 def show_command(noun: str, getter: Callable[..., Any]) -> Command:
-    return Command("show", f"show one {noun}", getter, args=(arg("code"),), mutating=False)
+    return Command(
+        "show",
+        f"show one {noun}",
+        getter,
+        args=(arg("code"),),
+        mutating=False,
+        permission="read",
+    )
 
 
-def status_command(noun: str, statuses: tuple[str, ...], setter: Callable[..., Any]) -> Command:
+def status_command(
+    noun: str, statuses: tuple[str, ...], setter: Callable[..., Any], permission: str
+) -> Command:
     return Command(
         "status",
         f"change a {noun} status",
         setter,
         args=(arg("code"), arg("status", choices=statuses)),
+        permission=permission,
     )
 
 
@@ -137,6 +161,7 @@ def list_command(
         derived={"page": page_from_args},
         mutating=False,
         kind="rows",
+        permission="read",
     )
 
 
@@ -158,6 +183,7 @@ def paged_command(
         derived=_LIMIT_OFFSET_DERIVED,
         mutating=False,
         kind="rows",
+        permission="read",
     )
 
 
