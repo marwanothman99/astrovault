@@ -108,7 +108,15 @@ def register_people(subparsers: Any) -> None:
                 cc.arg("--actor-filter", default=None, dest="actor_filter"),
                 cc.arg("--entity", default=None),
                 cc.arg("--entity-id", default=None, dest="entity_id"),
+                cc.arg("--since", default=None, help="only entries at/after this ISO datetime"),
+                cc.arg("--until", default=None, help="only entries at/before this ISO datetime"),
             ),
-            fields={"actor": "actor_filter", "entity": "entity", "entity_id": "entity_id"},
+            fields={
+                "actor": "actor_filter",
+                "entity": "entity",
+                "entity_id": "entity_id",
+                "since": "since",
+                "until": "until",
+            },
         ),
     )

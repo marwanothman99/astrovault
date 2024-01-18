@@ -34,6 +34,7 @@ ENTITIES = (
     ("visitor_program", "visitor_programs", "visitor_programs"),
     ("booking", "bookings", "bookings"),
     ("invoice", "invoices", "invoices"),
+    ("actor", "actors", "actors"),
 )
 
 
