@@ -3,7 +3,7 @@ import stat
 
 import pytest
 
-from astrovault.errors import NotFoundError, ValidationError
+from astrovault.errors import EnvironmentProblemError, NotFoundError, ValidationError
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
 from tests.conftest import raises_code
@@ -275,3 +275,25 @@ def test_registry_write_and_list_guards(store: Store) -> None:
         rc.paged_table(store, "schema_migrations", order_by="version")
     with raises_code(ValidationError, "unknown_table"):
         rc.list_child_rows(store, "bookings", "pub-night")
+
+
+def test_savepoint_rolls_back_one_row_only(store: Store) -> None:
+    with store.transaction():
+        store.conn.execute(
+            "INSERT INTO institutions(code, name, created_at, updated_at) "
+            "VALUES ('keep', 'Keep', 't', 't')"
+        )
+        try:
+            with store.savepoint():
+                store.conn.execute(
+                    "INSERT INTO institutions(code, name, created_at, updated_at) "
+                    "VALUES ('drop', 'Drop', 't', 't')"
+                )
+                raise RuntimeError("row failed")
+        except RuntimeError:
+            pass
+    assert store.exists("institutions", "keep")
+    assert not store.exists("institutions", "drop")
+    with pytest.raises(EnvironmentProblemError):
+        with store.savepoint():
+            pass

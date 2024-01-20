@@ -31,6 +31,7 @@ class Store:
         self.path = Path(path)
         self._conn: sqlite3.Connection | None = None
         self._depth = 0
+        self._savepoints = 0
 
     def connect(self) -> sqlite3.Connection:
         if self._conn is not None:
@@ -168,6 +169,31 @@ class Store:
             conn.execute("COMMIT")
         finally:
             self._depth = 0
+
+    @contextmanager
+    def savepoint(self) -> Iterator[sqlite3.Connection]:
+        """Per-row isolation inside an outer transaction (import).
+
+        On failure only this row's writes roll back; the outer transaction
+        decides whether the file as a whole commits. The savepoint name is
+        generated here from a counter, never from caller input.
+        """
+        if self._depth == 0:
+            raise EnvironmentProblemError(
+                "savepoint requires an open transaction", code="savepoint_without_transaction"
+            )
+        self._savepoints += 1
+        name = f"astrovault_sp_{self._savepoints}"
+        conn = self.conn
+        conn.execute(f"SAVEPOINT {name}")
+        try:
+            yield conn
+        except BaseException:
+            conn.execute(f"ROLLBACK TO {name}")
+            conn.execute(f"RELEASE {name}")
+            raise
+        else:
+            conn.execute(f"RELEASE {name}")
 
     def query(self, sql: str, params: Sequence[Any] | Mapping[str, Any] = ()) -> list[Row]:
         bound = params if isinstance(params, Mapping) else tuple(params)
