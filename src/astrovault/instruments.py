@@ -9,7 +9,11 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import INSTRUMENT_KINDS, INSTRUMENT_STATUSES, INSTRUMENT_TRANSITIONS
+from astrovault.declarations import (
+    INSTRUMENT_KINDS,
+    INSTRUMENT_STATUSES,
+    INSTRUMENT_TRANSITIONS,
+)
 from astrovault.errors import ConflictError, StateError
 from astrovault.store import Row, Store
 
@@ -123,6 +127,32 @@ def _guard_instrument_not_mounted(store: Store, instrument: Row, status: str) ->
             f"instrument {instrument['code']} is mounted; unmount before maintenance changes",
             code="instrument_mounted",
         )
+
+
+def set_instrument_status(store: Store, *, actor: str, code: str, status: str) -> Row:
+    """Move an instrument through its declared lifecycle (mounted excluded).
+
+    Mounting and unmounting have their own commands because they also set
+    the telescope; this setter covers available/maintenance/retired and
+    refuses to strand a mounted instrument.
+    """
+    if status == "mounted":
+        raise StateError(
+            "mount an instrument with the mount command, not a status change",
+            code="instrument_mount_is_explicit",
+        )
+    return rc.set_status(
+        store,
+        actor=actor,
+        table="instruments",
+        label="instrument",
+        code=code,
+        status=status,
+        statuses=INSTRUMENT_STATUSES,
+        transitions=INSTRUMENT_TRANSITIONS,
+        audit_action="instrument.status",
+        guard=_guard_instrument_not_mounted,
+    )
 
 
 def set_instrument_maintenance(store: Store, *, actor: str, code: str, in_maintenance: bool) -> Row:

@@ -35,14 +35,17 @@ def create_proposal(
     pi_code: str,
     title: str,
     science_category: str,
-    requested_hours: str | int,
+    requested_hours: str | int | None = None,
+    requested_minutes: int | None = None,
     abstract: str = "",
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
     cycle_code = v.require_code(cycle_code, "cycle_code")
     pi_code = v.require_code(pi_code, "pi_code")
-    requested_minutes = v.require_int(
-        v.parse_hours_to_minutes(requested_hours, "requested_hours"),
+    minutes = v.require_int(
+        v.resolve_exact_unit(
+            requested_hours, requested_minutes, v.parse_hours_to_minutes, "requested_hours"
+        ),
         "requested_minutes",
         minimum=1,
         maximum=MAX_REQUESTED_MINUTES,
@@ -56,7 +59,7 @@ def create_proposal(
         "science_category": v.require_choice(
             science_category, SCIENCE_CATEGORIES, "science_category"
         ),
-        "requested_minutes": requested_minutes,
+        "requested_minutes": minutes,
         "status": "draft",
     }
     with store.transaction():
@@ -75,9 +78,9 @@ def create_proposal(
             raise ConflictError(
                 f"principal investigator {pi_code} is {pi['status']}", code="pi_not_active"
             )
-        if requested_minutes > int(cycle["max_requested_minutes"]):
+        if minutes > int(cycle["max_requested_minutes"]):
             raise ValidationError(
-                f"requested {requested_minutes} minutes exceeds cycle cap "
+                f"requested {minutes} minutes exceeds cycle cap "
                 f"{cycle['max_requested_minutes']} minutes for {cycle_code}",
                 code="exceeds_cycle_cap",
             )

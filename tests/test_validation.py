@@ -176,3 +176,17 @@ def test_tax_cents_rounds_half_even() -> None:
     assert tax_cents(1150, 500) == 58  # 57.5 -> even 58
     assert tax_cents(999, 1000) == 100  # 99.9 -> 100
     assert round_half_even_div(-1050 * 500, 10_000) == -52  # sign-symmetric
+
+
+def test_resolve_exact_unit_spellings() -> None:
+    from astrovault.validation import parse_hours_to_minutes, resolve_exact_unit
+
+    assert resolve_exact_unit("1.5", None, parse_hours_to_minutes, "hours") == 90
+    assert resolve_exact_unit(None, 61, parse_hours_to_minutes, "hours") == 61
+    assert resolve_exact_unit(None, None, parse_hours_to_minutes, "hours", default=0) == 0
+    with raises_code(ValidationError, "ambiguous_quantity", 2):
+        resolve_exact_unit("1", 60, parse_hours_to_minutes, "hours")
+    with raises_code(ValidationError, "blank_field", 2):
+        resolve_exact_unit(None, None, parse_hours_to_minutes, "hours")
+    with raises_code(ValidationError, "invalid_integer", 2):
+        resolve_exact_unit(None, True, parse_hours_to_minutes, "hours")  # type: ignore[arg-type]

@@ -294,6 +294,5 @@ def test_savepoint_rolls_back_one_row_only(store: Store) -> None:
             pass
     assert store.exists("institutions", "keep")
     assert not store.exists("institutions", "drop")
-    with pytest.raises(EnvironmentProblemError):
-        with store.savepoint():
-            pass
+    with pytest.raises(EnvironmentProblemError), store.savepoint():
+        pass

@@ -6,7 +6,13 @@ from typing import Any
 
 from astrovault import cli_common as cc
 from astrovault import instruments, sites, telescopes
-from astrovault.declarations import INSTRUMENT_KINDS, MOUNT_TYPES, SITE_STATUSES, TELESCOPE_STATUSES
+from astrovault.declarations import (
+    INSTRUMENT_KINDS,
+    INSTRUMENT_STATUSES,
+    MOUNT_TYPES,
+    SITE_STATUSES,
+    TELESCOPE_STATUSES,
+)
 
 
 def register_registry(subparsers: Any) -> None:
@@ -95,6 +101,9 @@ def register_registry(subparsers: Any) -> None:
             instruments.mount_instrument,
             args=(cc.arg("code"), cc.arg("--telescope", required=True, dest="telescope_code")),
             permission="registry-write",
+        ),
+        cc.status_command(
+            "instrument", INSTRUMENT_STATUSES, instruments.set_instrument_status, "registry-write"
         ),
         cc.Command(
             "unmount",
