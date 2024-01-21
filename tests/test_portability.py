@@ -335,3 +335,78 @@ def test_decision_and_full_states_downgrade_with_warning(store: Store, tmp_path:
         assert code == 1 and len(report["warnings"]) == 2  # type: ignore[arg-type]
         assert proposals.get_proposal(fresh, "prop-1")["status"] == "submitted"
         assert visitor_programs.get_program(fresh, "pub")["status"] == "open"
+
+
+def test_bundle_section_order_does_not_matter(store: Store) -> None:
+    """References resolve in dependency order, not bundle order."""
+    sections: dict[str, list[object]] = {
+        "telescopes": [
+            {
+                "code": "tel-9",
+                "site_code": "site-9",
+                "name": "T",
+                "aperture_m": 1.0,
+                "focal_ratio": 8.0,
+                "mount_type": "fork",
+                "status": "operational",
+            }
+        ],
+        "sites": [site_row("site-9")],
+    }
+    report = import_sections(store, actor=ACTOR, sections=sections, source="t")
+    assert report["failures"] == [] and report["applied"] == 2
+    # A dangling reference is a row failure, never a traceback.
+    sections = {
+        "telescopes": [
+            {
+                "code": "tel-x",
+                "site_code": "ghost",
+                "name": "T",
+                "aperture_m": 1.0,
+                "focal_ratio": 8.0,
+                "mount_type": "fork",
+            }
+        ]
+    }
+    report = import_sections(store, actor=ACTOR, sections=sections, source="t")
+    assert report["failures"][0]["error"] == "site_not_found"  # type: ignore[index]
+
+
+def test_malformed_rows_never_traceback(store: Store) -> None:
+    """Fuzz-ish: mutated rows always yield typed row failures or success."""
+    import random
+
+    rng = random.Random(20261222)  # noqa: S311 - seeded fuzz
+    junk: list[object] = [None, True, 3.5, [], {}, "", "x" * 5000, -1, 10**30, ["a"], {"b": 1}]
+    rows: list[object] = []
+    for index in range(120):
+        row = site_row(f"s{index}")
+        for _ in range(rng.randint(1, 3)):
+            row[rng.choice([*list(row), "bogus"])] = rng.choice(junk)
+        rows.append(row)
+    rows.extend(junk)
+    report = import_sections(
+        store, actor=ACTOR, sections={"sites": rows}, source="fuzz", skip_invalid=True
+    )
+    assert report["applied"] + len(report["failures"]) == len(rows)  # type: ignore[arg-type]
+    for failure in report["failures"]:  # type: ignore[union-attr]
+        assert failure["error"] and failure["message"]
+
+
+def test_malformed_csv_rows_are_row_failures(store: Store, tmp_path: Path) -> None:
+    header = ",".join(ENTITY_MAP["sites"].columns)
+    text = (
+        f"{header}\n"
+        "ok,Ok,,1,2,100,UTC,active,\n"
+        "short,OnlyTwo\n"
+        "badlat,Bad,,north,2,100,UTC,active,\n"
+        "\n"
+    )
+    path = tmp_path / "sites.csv"
+    path.write_text(text)
+    report, _kind, code = import_data(
+        store, actor=ACTOR, path=str(path), input_format="csv", entity="sites", skip_invalid=True
+    )
+    assert code == 1 and report["applied"] == 1
+    errors = [failure["error"] for failure in report["failures"]]  # type: ignore[union-attr]
+    assert errors == ["csv_row_arity", "invalid_number"]

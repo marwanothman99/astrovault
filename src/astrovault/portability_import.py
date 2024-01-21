@@ -147,8 +147,12 @@ def parse_csv(spec: EntitySpec, text: str) -> list[object]:
             parsed.append({"__arity__": len(cells)})
             continue
         row: dict[str, object] = {}
-        for field, cell in zip(spec.fields, cells, strict=True):
-            row[field.name] = coerce_csv(field, unguard_cell(cell))
+        try:
+            for field, cell in zip(spec.fields, cells, strict=True):
+                row[field.name] = coerce_csv(field, unguard_cell(cell))
+        except ValidationError as error:
+            parsed.append({"__error__": (error.code, error.message)})
+            continue
         parsed.append(row)
     return parsed
 
@@ -217,6 +221,9 @@ def import_sections(
                 for index, raw in enumerate(sections[spec.name], start=1):
                     code_hint = raw.get("code") if isinstance(raw, dict) else None
                     try:
+                        if isinstance(raw, dict) and "__error__" in raw:
+                            code_text, message = raw["__error__"]
+                            raise ValidationError(str(message), code=str(code_text))
                         if isinstance(raw, dict) and "__arity__" in raw:
                             raise ValidationError(
                                 f"row has {raw['__arity__']} cells, expected {len(spec.columns)}",
