@@ -87,7 +87,14 @@ def render_csv(spec: EntitySpec, rows: list[Row]) -> str:
     writer.writerow(spec.columns)
     for row in rows:
         writer.writerow(
-            ["" if row[name] is None else guard_cell(str(row[name])) for name in spec.columns]
+            [
+                ""
+                if row[name] is None
+                else guard_cell(row[name])
+                if isinstance(row[name], str)
+                else str(row[name])
+                for name in spec.columns
+            ]
         )
     return buffer.getvalue()
 

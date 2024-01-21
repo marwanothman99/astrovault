@@ -71,6 +71,9 @@ class Command:
     # For negative-but-answered reports (coverage deficits, failed verify,
     # embargoed access): derive the exit code from the payload.
     exit_code: Callable[[Any], int] | None = None
+    # The domain function already returns a (payload, kind[, exit]) result
+    # (export text vs summary, import partial reports, backup listing).
+    raw_result: bool = False
 
     def __post_init__(self) -> None:
         if self.permission not in PERMISSION_GROUPS:
@@ -90,6 +93,8 @@ class Command:
             if self.mutating:
                 kwargs["actor"] = namespace.actor
             payload = self.func(store, **kwargs)
+            if self.raw_result:
+                return tuple(payload)
             if self.exit_code is not None:
                 return payload, self.kind, self.exit_code(payload)
             return payload, self.kind
@@ -97,15 +102,20 @@ class Command:
         return handle
 
 
+def add_command(subparsers: Any, command: Command) -> None:
+    """Register one command spec on a subparsers action."""
+    parser = subparsers.add_parser(command.name, help=command.help)
+    for item in command.args:
+        parser.add_argument(*item.names, **item.options)
+    parser.set_defaults(
+        mutating=command.mutating, permission=command.permission, handler=command.handler()
+    )
+
+
 def add_group(subparsers: Any, name: str, help_text: str, *commands: Command) -> None:
     group = subparsers.add_parser(name, help=help_text).add_subparsers(dest="action", required=True)
     for command in commands:
-        parser = group.add_parser(command.name, help=command.help)
-        for item in command.args:
-            parser.add_argument(*item.names, **item.options)
-        parser.set_defaults(
-            mutating=command.mutating, permission=command.permission, handler=command.handler()
-        )
+        add_command(group, command)
 
 
 def page_from_args(args: argparse.Namespace) -> Page:

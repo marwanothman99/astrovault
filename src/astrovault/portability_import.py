@@ -149,7 +149,10 @@ def parse_csv(spec: EntitySpec, text: str) -> list[object]:
         row: dict[str, object] = {}
         try:
             for field, cell in zip(spec.fields, cells, strict=True):
-                row[field.name] = coerce_csv(field, unguard_cell(cell))
+                row[field.name] = coerce_csv(
+                    field,
+                    cell if field.kind in ("int", "float", "opt_float") else unguard_cell(cell),
+                )
         except ValidationError as error:
             parsed.append({"__error__": (error.code, error.message)})
             continue

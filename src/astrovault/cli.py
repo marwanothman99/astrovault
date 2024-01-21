@@ -26,6 +26,7 @@ from astrovault.cli_calibration import register_calibration
 from astrovault.cli_data import register_data
 from astrovault.cli_observing import register_observing
 from astrovault.cli_people import register_people
+from astrovault.cli_portability import register_portability
 from astrovault.cli_proposals import register_proposals
 from astrovault.cli_registry import register_registry
 from astrovault.cli_safety import register_safety
@@ -84,6 +85,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_safety(subparsers)
     register_visitors(subparsers)
     register_billing(subparsers)
+    register_portability(subparsers)
     return parser
 
 
