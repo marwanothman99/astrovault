@@ -13,6 +13,7 @@ both ``--force`` and ``--yes``.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -28,6 +29,12 @@ from astrovault.store import Row, Store
 BACKUP_FORMAT = "astrovault-backup"
 BACKUP_FORMAT_VERSION = 1
 SIDECAR_SUFFIX = ".meta.json"
+
+
+def _unlink_quietly(path: Path) -> None:
+    for candidate in (path, *(Path(f"{path}{suffix}") for suffix in ("-wal", "-shm", "-journal"))):
+        with contextlib.suppress(OSError):
+            candidate.unlink(missing_ok=True)
 
 
 def _sha256(path: Path) -> str:
@@ -102,6 +109,8 @@ def create_backup(
         destination = sqlite3.connect(str(target))
         try:
             store.conn.backup(destination)
+            # A backup is a standalone file: no WAL sidecars travel with it.
+            destination.execute("PRAGMA journal_mode = DELETE")
         finally:
             destination.close()
         os.chmod(target, 0o600)
@@ -242,12 +251,13 @@ def restore_backup(
             code="restore_target_exists",
         )
     version = _verify_database_file(source)
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp_name = tempfile.mkstemp(
-        dir=destination.parent, prefix=f".{destination.name}.restore-", suffix=".tmp"
-    )
-    temp = Path(temp_name)
+    temp = destination.parent / f".{destination.name}.restore-pending"
     try:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        fd, temp_name = tempfile.mkstemp(
+            dir=destination.parent, prefix=f".{destination.name}.restore-", suffix=".tmp"
+        )
+        temp = Path(temp_name)
         with os.fdopen(fd, "wb") as out, source.open("rb") as handle:
             for chunk in iter(lambda: handle.read(1024 * 1024), b""):
                 out.write(chunk)
@@ -263,12 +273,12 @@ def restore_backup(
         os.replace(temp, destination)
         os.chmod(destination, 0o600)
     except (OSError, sqlite3.Error) as exc:
-        temp.unlink(missing_ok=True)
+        _unlink_quietly(temp)
         raise EnvironmentProblemError(
             f"cannot restore to {destination}: {exc}", code="restore_unwritable"
         ) from exc
     except BaseException:
-        temp.unlink(missing_ok=True)
+        _unlink_quietly(temp)
         raise
     with Store(destination) as restored:
         with restored.transaction():

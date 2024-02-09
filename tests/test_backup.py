@@ -7,6 +7,8 @@ import os
 import stat
 from pathlib import Path
 
+import pytest
+
 from astrovault import backup, sites
 from astrovault.errors import ConflictError, ValidationError
 from astrovault.store import Store
@@ -119,3 +121,111 @@ def test_backup_list_and_sidecar_problems(store: Store, tmp_path: Path) -> None:
         backup.restore_backup(
             store, actor=ACTOR, backup=str(tmp_path / "ghost.db"), target=str(tmp_path / "x.db")
         )
+
+
+def write_sidecar(backup_path: Path, **overrides: object) -> None:
+    import hashlib
+
+    metadata: dict[str, object] = {
+        "format": "astrovault-backup",
+        "format_version": 1,
+        "created_at": "2026-12-22T00:00:00Z",
+        "schema_version": 7,
+        "size_bytes": backup_path.stat().st_size,
+        "sha256": hashlib.sha256(backup_path.read_bytes()).hexdigest(),
+        "source_name": "n.db",
+    }
+    metadata.update(overrides)
+    Path(f"{backup_path}.meta.json").write_text(json.dumps(metadata))
+
+
+def test_sidecar_format_guards(store: Store, tmp_path: Path) -> None:
+    target = tmp_path / "b.db"
+    target.write_bytes(b"data")
+    write_sidecar(target, format="other")
+    with raises_code(ValidationError, "backup_sidecar_invalid", 2):
+        backup.read_sidecar(target)
+    write_sidecar(target, format_version=99)
+    with raises_code(ValidationError, "format_version_mismatch", 2):
+        backup.read_sidecar(target)
+
+
+def test_backup_memory_and_unwritable(
+    store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with Store(":memory:") as memory:
+        with pytest.raises(Exception) as caught:
+            backup.create_backup(memory, actor=ACTOR, output=str(tmp_path / "m.db"))
+        assert caught.value.code == "backup_memory_database"  # type: ignore[attr-defined]
+        with pytest.raises(Exception) as caught:
+            backup.restore_backup(memory, actor=ACTOR, backup=str(tmp_path / "m.db"))
+        assert caught.value.code in ("backup_not_found", "restore_memory_database")  # type: ignore[attr-defined]
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    with pytest.raises(Exception) as caught:
+        backup.create_backup(store, actor=ACTOR, output=str(blocker / "b.db"))
+    assert caught.value.code == "backup_unwritable"  # type: ignore[attr-defined]
+
+    def boom(*_args: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(backup, "_write_sidecar", boom)
+    with pytest.raises(Exception) as caught:
+        backup.create_backup(store, actor=ACTOR, output=str(tmp_path / "side.db"))
+    assert caught.value.code == "backup_unwritable"  # type: ignore[attr-defined]
+
+
+def test_info_missing_backup_file(store: Store, tmp_path: Path) -> None:
+    target = tmp_path / "gone.db"
+    target.write_bytes(b"data")
+    write_sidecar(target)
+    target.unlink()
+    info, _kind, code = backup.backup_info(store, path=str(target))
+    assert code == 1 and info["exists"] is False and info["verified"] is False
+
+
+def test_restore_corrupt_and_newer_schema(store: Store, tmp_path: Path) -> None:
+    garbage = tmp_path / "garbage.db"
+    garbage.write_bytes(b"not a database at all" * 10)
+    write_sidecar(garbage)
+    with raises_code(ValidationError, "backup_corrupt", 2):
+        backup.restore_backup(
+            store, actor=ACTOR, backup=str(garbage), target=str(tmp_path / "out.db")
+        )
+    newer = tmp_path / "newer.db"
+    with Store(newer) as future:
+        future.conn.execute("INSERT INTO schema_migrations VALUES (99, 't')")
+    write_sidecar(newer, schema_version=99)
+    with raises_code(ValidationError, "schema_version_too_new", 2):
+        backup.restore_backup(
+            store, actor=ACTOR, backup=str(newer), target=str(tmp_path / "out.db")
+        )
+    assert not (tmp_path / "out.db").exists()
+
+
+def test_restore_same_path_and_unwritable(
+    store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "b.db"
+    backup.create_backup(store, actor=ACTOR, output=str(target))
+    with raises_code(ValidationError, "restore_same_path", 2):
+        backup.restore_backup(
+            store, actor=ACTOR, backup=str(target), target=str(target), force=True, yes=True
+        )
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    with pytest.raises(Exception) as caught:
+        backup.restore_backup(
+            store, actor=ACTOR, backup=str(target), target=str(blocker / "out.db")
+        )
+    assert caught.value.code == "restore_unwritable"  # type: ignore[attr-defined]
+
+    def interrupt(*_args: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(backup.os, "replace", interrupt)
+    destination = tmp_path / "dest.db"
+    with pytest.raises(KeyboardInterrupt):
+        backup.restore_backup(store, actor=ACTOR, backup=str(target), target=str(destination))
+    assert not destination.exists()
+    assert list(tmp_path.glob(".dest.db.restore-*")) == []
