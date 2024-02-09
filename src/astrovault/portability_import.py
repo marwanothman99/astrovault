@@ -304,17 +304,15 @@ def import_data(
         raise ValidationError(
             f"format must be json or csv: {input_format!r}", code="invalid_format"
         )
+    if input_format == "csv" and not entity:
+        raise ValidationError("CSV import requires --entity", code="entity_required")
+    if input_format == "json" and entity:
+        raise ValidationError("JSON import takes a bundle, not --entity", code="json_bundle_only")
     text = read_input(path)
     if input_format == "csv":
-        if not entity:
-            raise ValidationError("CSV import requires --entity", code="entity_required")
         spec = select_entities(entity)[0]
         sections = {spec.name: parse_csv(spec, text)}
     else:
-        if entity:
-            raise ValidationError(
-                "JSON import takes a bundle, not --entity", code="json_bundle_only"
-            )
         sections = parse_bundle(text)
     report = import_sections(
         store,
