@@ -6,6 +6,40 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Import/export: versioned JSON bundles (envelope with format,
+  format_version, exported_at, schema_version, counts, dependency-ordered
+  entity sections) and per-entity CSV with a spreadsheet formula-injection
+  guard, for actors, sites, institutions, telescopes, instruments,
+  investigators, cycles, targets, archive locations, calibration plans,
+  proposals, and visitor programs, driven by one declared entity registry.
+  Import is one transaction with a savepoint per row: all-or-nothing by
+  default, `--skip-invalid` for partial application, `--dry-run` to
+  validate without writing, `--update-existing` for validated audited
+  updates; new rows go through the domain creators, references resolve in
+  dependency order, statuses replay through declared transitions, and
+  decided proposals / full programs downgrade with a warning.
+- Backup/restore: online-backup-API copies at `0600` with a
+  `.meta.json` sidecar (created_at, schema_version, size, SHA-256),
+  `backup list`/`info` verification, and checksum-verified restore via a
+  temporary file, integrity check, and atomic rename; overwriting needs
+  `--force --yes`.
+- Actors and permissions (schema migration 7): registered actors with
+  roles (admin/operator/observer/billing/safety-officer), a declared
+  role-to-permission matrix, a permission group on every CLI command
+  spec, and opt-in strict-actor enforcement (`--strict-actors` /
+  `ASTROVAULT_STRICT_ACTORS=1`) with first-actor bootstrap. Default
+  attribution-only behaviour is unchanged. Audit list gains
+  `--since`/`--until` bounds.
+
+### Changed
+
+- Creators accept exact integer-unit spellings beside decimal text
+  (`requested_minutes`, `exposure_ms`, `hourly_rate_cents`,
+  `ticket_price_cents`, `max_requested_minutes`) so import never
+  round-trips through decimal text; instruments gain a `status` command.
+
 ## [0.6.0] - 2026-12-22
 
 ### Added
