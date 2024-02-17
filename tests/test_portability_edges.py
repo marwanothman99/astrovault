@@ -106,7 +106,7 @@ def test_row_validation_edges(store: Store) -> None:
     }
     with raises_code(ValidationError, "invalid_date_range", 2):
         validate_row(ENTITY_MAP["calibration_plans"], plan)
-    target = {"code": "t1", "name": "T", "ra_deg": 360.0, "dec_deg": 0.0, "object_type": "star"}
+    target = {"code": "t1", "name": "Scope", "ra_deg": 360.0, "dec_deg": 0.0, "object_type": "star"}
     with raises_code(ValidationError, "out_of_range", 2):
         validate_row(ENTITY_MAP["targets"], target)
     for status, telescope in (("mounted", None), ("available", "tel-1")):
@@ -130,7 +130,7 @@ def test_update_reference_and_unique_checks(store: Store) -> None:
     telescope = {
         "code": "tel-1",
         "site_code": "ghost",
-        "name": "T",
+        "name": "Scope",
         "aperture_m": 1.0,
         "focal_ratio": 8.0,
         "mount_type": "fork",

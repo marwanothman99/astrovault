@@ -18,7 +18,7 @@ from __future__ import annotations
 import csv
 import io
 import json
-from pathlib import Path
+from pathlib import Path as _Path
 
 from astrovault import validation as v
 from astrovault.errors import EnvironmentProblemError, ValidationError
@@ -143,7 +143,7 @@ def export_data(
         text = render_csv(specs[0], rows)
         counts = {specs[0].name: len(rows)}
     if output is not None:
-        path = Path(output)
+        path = _Path(output)
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")

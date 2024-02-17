@@ -1,25 +1,15 @@
 """Import/export: bundle round-trip, CSV guard, row failure semantics."""
 
-from __future__ import annotations
+from __future__ import annotations  # noqa: I001 - grouped domain imports below
 
 import json
 from pathlib import Path
 
 import pytest
 
-from astrovault import (
-    actors,
-    archive,
-    calibration_plans,
-    cycles,
-    instruments,
-    people,
-    proposals,
-    sites,
-    targets,
-    telescopes,
-    visitor_programs,
-)
+from astrovault import actors, archive, calibration_plans
+from astrovault import cycles, instruments, people, proposals
+from astrovault import sites, targets, telescopes, visitor_programs
 from astrovault.errors import ValidationError
 from astrovault.portability_export import build_bundle, export_data, guard_cell, unguard_cell
 from astrovault.portability_import import import_data, import_sections, parse_bundle, parse_csv

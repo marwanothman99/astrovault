@@ -15,26 +15,15 @@ rows encode other records and derived state, and backup/restore is the
 full-fidelity path for them.
 """
 
-from __future__ import annotations
+from __future__ import annotations  # noqa: I001 - grouped domain imports below
 
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from astrovault import (
-    actors,
-    archive,
-    calibration_plans,
-    cycles,
-    instruments,
-    people,
-    proposals,
-    sites,
-    targets,
-    telescopes,
-    visitor_programs,
-)
 from astrovault import declarations as d
+from astrovault import actors, archive, calibration_plans, cycles, instruments, people
+from astrovault import proposals, sites, targets, telescopes, visitor_programs
 
 Creator = Callable[..., Any]
 

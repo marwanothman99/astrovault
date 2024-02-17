@@ -18,43 +18,41 @@ from astrovault.portability_specs import ENTITY_MAP
 _ENTITIES_HELP = f"entities: {', '.join(ENTITY_MAP)}"
 
 
-def register_portability(subparsers: Any) -> None:
+def _top(subparsers: Any, name: str, help_text: str, func: Any, args: tuple[cc.Arg, ...]) -> None:
+    """A top-level import/export command: data payload, import permission."""
     cc.add_command(
         subparsers,
         cc.Command(
-            "export",
-            "export a JSON bundle (or one entity as CSV) to a file or stdout",
-            export_data,
-            args=(
-                cc.arg("--format", default="json", choices=("json", "csv"), dest="output_format"),
-                cc.arg(
-                    "--entities", default=None, help=f"comma-separated filter; {_ENTITIES_HELP}"
-                ),
-                cc.arg("--entity", default=None, help="single entity for CSV export"),
-                cc.arg("--output", default=None, help="output file (default: stdout)"),
-            ),
-            kind="data",
-            raw_result=True,
-            permission="import",
+            name, help_text, func, args=args, kind="data", raw_result=True, permission="import"
         ),
     )
-    cc.add_command(
+
+
+def register_portability(subparsers: Any) -> None:
+    _top(
         subparsers,
-        cc.Command(
-            "import",
-            "import a JSON bundle or per-entity CSV (all-or-nothing by default)",
-            import_data,
-            args=(
-                cc.arg("path", help="input file, or - for stdin"),
-                cc.arg("--format", default="json", choices=("json", "csv"), dest="input_format"),
-                cc.arg("--entity", default=None, help="entity for CSV import"),
-                cc.arg("--skip-invalid", action="store_true", dest="skip_invalid"),
-                cc.arg("--update-existing", action="store_true", dest="update_existing"),
-                cc.arg("--dry-run", action="store_true", dest="dry_run"),
-            ),
-            kind="data",
-            raw_result=True,
-            permission="import",
+        "export",
+        "export a JSON bundle (or one entity as CSV) to a file or stdout",
+        export_data,
+        (
+            cc.arg("--format", default="json", choices=("json", "csv"), dest="output_format"),
+            cc.arg("--entities", default=None, help=f"comma-separated filter; {_ENTITIES_HELP}"),
+            cc.arg("--entity", default=None, help="single entity for CSV export"),
+            cc.arg("--output", default=None, help="output file (default: stdout)"),
+        ),
+    )
+    _top(
+        subparsers,
+        "import",
+        "import a JSON bundle or per-entity CSV (all-or-nothing by default)",
+        import_data,
+        (
+            cc.arg("path", help="input file, or - for stdin"),
+            cc.arg("--format", default="json", choices=("json", "csv"), dest="input_format"),
+            cc.arg("--entity", default=None, help="entity for CSV import"),
+            cc.arg("--skip-invalid", action="store_true", dest="skip_invalid"),
+            cc.arg("--update-existing", action="store_true", dest="update_existing"),
+            cc.arg("--dry-run", action="store_true", dest="dry_run"),
         ),
     )
     cc.add_group(
