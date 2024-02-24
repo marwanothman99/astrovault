@@ -2,24 +2,22 @@
 
 from __future__ import annotations
 
-import dataclasses
 import io
 import sys
 from pathlib import Path
 
 import pytest
 
-from astrovault import instruments, people, sites
+from astrovault import instruments, people
 from astrovault.cli_common import Command
 from astrovault.errors import StateError, ValidationError
 from astrovault.portability_export import export_data
 from astrovault.portability_import import import_data, import_sections, parse_csv, read_input
 from astrovault.portability_rows import check_references, coerce_csv, validate_row, validate_value
 from astrovault.portability_specs import ENTITY_MAP, Field
-from astrovault.portability_status import apply_status
 from astrovault.store import Store
 from tests.conftest import ACTOR, raises_code
-from tests.test_portability import seed_rich, site_row
+from tests.test_portability import seed_rich
 
 
 def test_command_spec_permission_guards() -> None:
@@ -219,19 +217,9 @@ def test_status_replay_paths(store: Store) -> None:
         store, actor=ACTOR, sections={"instruments": [instrument]}, source="t", update_existing=True
     )
     assert report["failures"][0]["error"] == "status_unreachable"  # type: ignore[index]
-    # Decommissioned site cannot come back.
-    sites.set_site_status(
-        store, actor=ACTOR, code="cerro", status="decommissioned"
-    ) if False else None
-    spec = ENTITY_MAP["sites"]
+    # Proposals have no generic setter; direct status setting is refused.
     with raises_code(ValidationError, "status_unreachable", 2):
-        apply_status(
-            store,
-            ACTOR,
-            dataclasses.replace(spec, status_setter=None),
-            {**site_row("cerro"), "status": "decommissioned"},
-            [],
-        )
+        ENTITY_MAP["proposals"].status_setter(store, actor=ACTOR, code="prop-1", status="accepted")
 
 
 def test_instrument_remount_and_maintenance_to_mounted(store: Store) -> None:
@@ -296,3 +284,22 @@ def test_proposal_withdrawn_and_noop_status(store: Store) -> None:
 def test_memory_store_opens() -> None:
     with Store(":memory:") as store:
         assert store.schema_version() == 7
+
+
+def test_remaining_validation_branches(store: Store) -> None:
+    from astrovault.portability_status import _transition_path
+
+    with raises_code(ValidationError, "invalid_field_type", 2):
+        validate_value(Field("n", "int"), "three")
+    assert ENTITY_MAP["sites"].field_map["latitude_deg"].kind == "float"
+    check_references(
+        store,
+        ENTITY_MAP["actors"],
+        validate_row(
+            ENTITY_MAP["actors"],
+            {"code": "new", "name": "New", "role": "operator", "status": "active"},
+        ),
+    )
+    transitions = ENTITY_MAP["instruments"].transitions
+    assert _transition_path(transitions, "mounted", "retired") == ["available", "retired"]
+    assert _transition_path(transitions, "retired", "available") is None

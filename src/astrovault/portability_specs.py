@@ -22,10 +22,18 @@ from dataclasses import dataclass
 from typing import Any
 
 from astrovault import declarations as d
+from astrovault.errors import ValidationError
 from astrovault import actors, archive, calibration_plans, cycles, instruments, people
 from astrovault import proposals, sites, targets, telescopes, visitor_programs
 
 Creator = Callable[..., Any]
+
+
+def _no_status_setter(store: object, *, actor: str, code: str, status: str) -> None:
+    """Proposals replay through submit/withdraw, never a generic setter."""
+    raise ValidationError(
+        f"proposal {code} status {status} cannot be set directly", code="status_unreachable"
+    )
 
 
 @dataclass(frozen=True)
@@ -66,7 +74,7 @@ class EntitySpec:
     fields: tuple[Field, ...]
     creator: Creator
     transitions: dict[str, tuple[str, ...]]
-    status_setter: Creator | None = None
+    status_setter: Creator = _no_status_setter
     table: str = ""
     label: str = ""
 

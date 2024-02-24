@@ -229,3 +229,27 @@ def test_restore_same_path_and_unwritable(
         backup.restore_backup(store, actor=ACTOR, backup=str(target), target=str(destination))
     assert not destination.exists()
     assert list(tmp_path.glob(".dest.db.restore-*")) == []
+
+
+def test_restore_memory_target_and_integrity_failure(store: Store, tmp_path: Path) -> None:
+    target = tmp_path / "b.db"
+    backup.create_backup(store, actor=ACTOR, output=str(target))
+    with Store(":memory:") as memory:
+        with pytest.raises(Exception) as caught:
+            backup.restore_backup(memory, actor=ACTOR, backup=str(target))
+        assert caught.value.code == "restore_memory_database"  # type: ignore[attr-defined]
+    # Damage a data page but keep the SQLite header: integrity_check fails.
+    damaged = tmp_path / "damaged.db"
+    with Store(damaged) as seed:
+        from tests.test_portability import seed_rich
+
+        seed_rich(seed)
+    raw = bytearray(damaged.read_bytes())
+    for offset in range(4096, min(len(raw), 8192)):
+        raw[offset] ^= 0xFF
+    damaged.write_bytes(bytes(raw))
+    write_sidecar(damaged)
+    with raises_code(ValidationError, "backup_corrupt", 2):
+        backup.restore_backup(
+            store, actor=ACTOR, backup=str(damaged), target=str(tmp_path / "out.db")
+        )

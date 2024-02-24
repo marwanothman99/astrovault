@@ -79,8 +79,6 @@ def apply_status(
             f"{spec.label} {code} cannot move from {current['status']} to {target}",
             code="status_unreachable",
         )
-    if spec.status_setter is None:  # pragma: no cover - every spec declares one
-        raise ValidationError(f"no status setter for {spec.name}", code="status_unreachable")
     for step in path:
         if spec.name == "visitor_programs":
             spec.status_setter(
