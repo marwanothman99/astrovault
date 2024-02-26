@@ -30,7 +30,7 @@ from pathlib import Path
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.errors import EnvironmentProblemError, AstrovaultError, ValidationError
+from astrovault.errors import AstrovaultError, ValidationError, refuse, unusable
 from astrovault.portability_export import (
     BUNDLE_FORMAT,
     BUNDLE_FORMAT_VERSION,
@@ -76,26 +76,22 @@ def read_input(path: str) -> str:
     try:
         return Path(path).read_text(encoding="utf-8")
     except OSError as exc:
-        raise EnvironmentProblemError(
-            f"cannot read import file {path}: {exc}", code="import_unreadable"
-        ) from exc
+        raise unusable("import_unreadable", f"cannot read import file {path}: {exc}") from exc
     except UnicodeDecodeError as exc:
-        raise ValidationError(
-            f"import file is not UTF-8 text: {path}", code="import_not_text"
-        ) from exc
+        raise refuse("import_not_text", f"import file is not UTF-8 text: {path}") from exc
 
 
 def parse_bundle(text: str) -> dict[str, list[object]]:
     try:
         bundle = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise ValidationError(f"malformed JSON bundle: {exc}", code="malformed_json") from exc
+        raise refuse("malformed_json", f"malformed JSON bundle: {exc}") from exc
     if not isinstance(bundle, dict):
-        raise ValidationError("bundle must be a JSON object", code="bundle_not_object")
+        raise refuse("bundle_not_object", "bundle must be a JSON object")
     if bundle.get("format") != BUNDLE_FORMAT:
-        raise ValidationError(
+        raise refuse(
+            "unknown_bundle_format",
             f"not a {BUNDLE_FORMAT} bundle: format={bundle.get('format')!r}",
-            code="unknown_bundle_format",
         )
     if bundle.get("format_version") != BUNDLE_FORMAT_VERSION:
         raise ValidationError(
@@ -105,13 +101,13 @@ def parse_bundle(text: str) -> dict[str, list[object]]:
         )
     schema = bundle.get("schema_version")
     if isinstance(schema, int) and schema > LATEST_VERSION:
-        raise ValidationError(
+        raise refuse(
+            "schema_version_too_new",
             f"bundle schema_version {schema} is newer than this build ({LATEST_VERSION})",
-            code="schema_version_too_new",
         )
     entities = bundle.get("entities")
     if not isinstance(entities, dict):
-        raise ValidationError("bundle has no entities object", code="bundle_entities_missing")
+        raise refuse("bundle_entities_missing", "bundle has no entities object")
     unknown = sorted(set(entities) - set(ENTITY_MAP))
     if unknown:
         raise ValidationError(
@@ -122,7 +118,7 @@ def parse_bundle(text: str) -> dict[str, list[object]]:
     sections: dict[str, list[object]] = {}
     for name, rows in entities.items():
         if not isinstance(rows, list):
-            raise ValidationError(f"entities.{name} must be a list", code="bundle_rows_not_list")
+            raise refuse("bundle_rows_not_list", f"entities.{name} must be a list")
         sections[name] = rows
     return sections
 
@@ -131,14 +127,12 @@ def parse_csv(spec: EntitySpec, text: str) -> list[object]:
     try:
         rows = list(csv.reader(io.StringIO(text, newline="")))
     except csv.Error as exc:
-        raise ValidationError(f"malformed CSV: {exc}", code="malformed_csv") from exc
+        raise refuse("malformed_csv", f"malformed CSV: {exc}") from exc
     if not rows:
-        raise ValidationError("CSV file is empty (no header row)", code="csv_empty")
+        raise refuse("csv_empty", "CSV file is empty (no header row)")
     header = rows[0]
     if header != list(spec.columns):
-        raise ValidationError(
-            f"CSV header must be exactly: {','.join(spec.columns)}", code="csv_header_mismatch"
-        )
+        raise refuse("csv_header_mismatch", f"CSV header must be exactly: {','.join(spec.columns)}")
     parsed: list[object] = []
     for cells in rows[1:]:
         if not cells:
@@ -228,9 +222,9 @@ def import_sections(
                             code_text, message = raw["__error__"]
                             raise ValidationError(str(message), code=str(code_text))
                         if isinstance(raw, dict) and "__arity__" in raw:
-                            raise ValidationError(
+                            raise refuse(
+                                "csv_row_arity",
                                 f"row has {raw['__arity__']} cells, expected {len(spec.columns)}",
-                                code="csv_row_arity",
                             )
                         values = validate_row(spec, raw)
                         with store.savepoint():
@@ -301,13 +295,11 @@ def import_data(
     dry_run: bool = False,
 ) -> tuple[dict[str, object], str, int]:
     if input_format not in ("json", "csv"):
-        raise ValidationError(
-            f"format must be json or csv: {input_format!r}", code="invalid_format"
-        )
+        raise refuse("invalid_format", f"format must be json or csv: {input_format!r}")
     if input_format == "csv" and not entity:
-        raise ValidationError("CSV import requires --entity", code="entity_required")
+        raise refuse("entity_required", "CSV import requires --entity")
     if input_format == "json" and entity:
-        raise ValidationError("JSON import takes a bundle, not --entity", code="json_bundle_only")
+        raise refuse("json_bundle_only", "JSON import takes a bundle, not --entity")
     text = read_input(path)
     if input_format == "csv":
         spec = select_entities(entity)[0]

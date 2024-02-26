@@ -11,7 +11,7 @@ from collections import deque
 
 from astrovault import cycles as cycles_module
 from astrovault import instruments, proposals
-from astrovault.errors import ValidationError
+from astrovault.errors import refuse
 from astrovault.portability_specs import EntitySpec
 from astrovault.store import Row, Store
 
@@ -59,9 +59,8 @@ def apply_status(
         elif current["status"] != "available":
             path = _transition_path(spec.transitions, str(current["status"]), "available")
             if path is None:
-                raise ValidationError(
-                    f"instrument {code} cannot return to available to mount",
-                    code="status_unreachable",
+                raise refuse(
+                    "status_unreachable", f"instrument {code} cannot return to available to mount"
                 )
             for step in path:
                 instruments.set_instrument_status(store, actor=actor, code=code, status=step)
@@ -75,9 +74,9 @@ def apply_status(
         current = store.fetch(spec.table, code, spec.label)
     path = _transition_path(spec.transitions, str(current["status"]), str(target))
     if path is None:
-        raise ValidationError(
+        raise refuse(
+            "status_unreachable",
             f"{spec.label} {code} cannot move from {current['status']} to {target}",
-            code="status_unreachable",
         )
     for step in path:
         if spec.name == "visitor_programs":
@@ -108,9 +107,7 @@ def _apply_proposal_status(
     if target == "submitted" and current == "draft":
         proposals.submit_proposal(store, actor=actor, code=code)
         return
-    raise ValidationError(
-        f"proposal {code} cannot move from {current} to {target}", code="status_unreachable"
-    )
+    raise refuse("status_unreachable", f"proposal {code} cannot move from {current} to {target}")
 
 
 def open_cycles_for_submission(

@@ -13,7 +13,7 @@ from __future__ import annotations
 import math
 
 from astrovault import validation as v
-from astrovault.errors import ConflictError, ValidationError
+from astrovault.errors import ValidationError, conflict, refuse
 from astrovault.portability_specs import EntitySpec, Field
 from astrovault.store import Row, Store
 
@@ -46,18 +46,14 @@ def coerce_csv(field: Field, text: str) -> object:
         try:
             return int(text, 10)
         except ValueError:
-            raise ValidationError(
-                f"{field.name} must be an integer: {text!r}", code="invalid_integer"
-            ) from None
+            raise refuse("invalid_integer", f"{field.name} must be an integer: {text!r}") from None
     if field.kind in ("float", "opt_float"):
         try:
             number = float(text)
         except ValueError:
-            raise ValidationError(
-                f"{field.name} must be a number: {text!r}", code="invalid_number"
-            ) from None
+            raise refuse("invalid_number", f"{field.name} must be a number: {text!r}") from None
         if not math.isfinite(number):
-            raise ValidationError(f"{field.name} must be finite: {text!r}", code="invalid_number")
+            raise refuse("invalid_number", f"{field.name} must be finite: {text!r}")
         return number
     return text
 
@@ -120,18 +116,16 @@ def validate_row(spec: EntitySpec, raw: object) -> Row:
     that need no database live in :func:`check_cross_field`.
     """
     if not isinstance(raw, dict):
-        raise ValidationError("row must be an object", code="row_not_object")
+        raise refuse("row_not_object", "row must be an object")
     unknown = sorted(set(raw) - set(spec.columns))
     if unknown:
-        raise ValidationError(
-            f"unknown field(s) for {spec.name}: {', '.join(unknown)}", code="unknown_field"
-        )
+        raise refuse("unknown_field", f"unknown field(s) for {spec.name}: {', '.join(unknown)}")
     values: Row = {}
     for field in spec.fields:
         value = raw.get(field.name)
         if value is None:
             if field.required:
-                raise ValidationError(f"{field.name} is required", code="missing_field")
+                raise refuse("missing_field", f"{field.name} is required")
             values[field.name] = _absent(field)
         else:
             values[field.name] = validate_value(field, value)
@@ -142,11 +136,11 @@ def validate_row(spec: EntitySpec, raw: object) -> Row:
 def check_cross_field(spec: EntitySpec, values: Row) -> None:
     """Rules spanning fields of one row, mirroring the creators."""
     if spec.name == "cycles" and str(values["ends_on"]) < str(values["starts_on"]):
-        raise ValidationError("ends_on is before starts_on", code="invalid_date_range")
+        raise refuse("invalid_date_range", "ends_on is before starts_on")
     if spec.name == "calibration_plans":
         start, end = values["valid_from"], values["valid_until"]
         if start is not None and end is not None and str(end) < str(start):
-            raise ValidationError("valid_until is before valid_from", code="invalid_date_range")
+            raise refuse("invalid_date_range", "valid_until is before valid_from")
     if spec.name == "visitor_programs":
         v.parse_time_window(
             str(values["starts_at"]),
@@ -155,17 +149,14 @@ def check_cross_field(spec: EntitySpec, values: Row) -> None:
             noun="visitor program",
         )
     if spec.name == "targets" and float(values["ra_deg"]) >= 360.0:
-        raise ValidationError("ra_deg must be below 360", code="out_of_range")
+        raise refuse("out_of_range", "ra_deg must be below 360")
     if spec.name == "instruments":
         mounted = values["status"] == "mounted"
         if mounted and not values["telescope_code"]:
-            raise ValidationError(
-                "a mounted instrument needs telescope_code", code="mount_without_telescope"
-            )
+            raise refuse("mount_without_telescope", "a mounted instrument needs telescope_code")
         if not mounted and values["telescope_code"]:
-            raise ValidationError(
-                "telescope_code is set but status is not mounted",
-                code="telescope_without_mount",
+            raise refuse(
+                "telescope_without_mount", "telescope_code is set but status is not mounted"
             )
 
 
@@ -176,9 +167,8 @@ def check_references(store: Store, spec: EntitySpec, values: Row) -> None:
         if field.ref is not None and target:
             table, label = field.ref
             if not store.exists(table, str(target)):
-                raise ValidationError(
-                    f"{field.name} references missing {label}: {target}",
-                    code="reference_not_found",
+                raise refuse(
+                    "reference_not_found", f"{field.name} references missing {label}: {target}"
                 )
     if spec.name == "investigators":
         clash = store.query_one(
@@ -186,9 +176,9 @@ def check_references(store: Store, spec: EntitySpec, values: Row) -> None:
             (values["email"], values["code"]),
         )
         if clash is not None:
-            raise ConflictError(
+            raise conflict(
+                "email_taken",
                 f"email {values['email']} already belongs to investigator {clash['code']}",
-                code="email_taken",
             )
     if spec.name == "actors":
         clash = store.query_one(
@@ -196,13 +186,11 @@ def check_references(store: Store, spec: EntitySpec, values: Row) -> None:
             (values["name"], values["code"]),
         )
         if clash is not None:
-            raise ConflictError(
+            raise conflict(
+                "actor_name_exists",
                 f"actor name already registered to {clash['code']}: {values['name']}",
-                code="actor_name_exists",
             )
     if spec.name == "proposals":
         cycle = store.fetch("observing_cycles", str(values["cycle_code"]), "cycle")
         if int(values["requested_minutes"]) > int(cycle["max_requested_minutes"]):
-            raise ValidationError(
-                "requested_minutes exceeds the cycle cap", code="exceeds_cycle_cap"
-            )
+            raise refuse("exceeds_cycle_cap", "requested_minutes exceeds the cycle cap")

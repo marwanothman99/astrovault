@@ -16,6 +16,12 @@ from tests.conftest import ACTOR, raises_code
 from tests.test_portability import seed_rich
 
 
+def make_backup(store: Store, tmp_path: Path, name: str = "b.db") -> Path:
+    target = tmp_path / name
+    backup.create_backup(store, actor=ACTOR, output=str(target))
+    return target
+
+
 def mode(path: Path) -> int:
     return stat.S_IMODE(os.stat(path).st_mode)
 
@@ -45,8 +51,7 @@ def test_backup_restore_round_trip(store: Store, tmp_path: Path) -> None:
 
 
 def test_backup_refuses_overwrite_and_same_path(store: Store, tmp_path: Path) -> None:
-    target = tmp_path / "b.db"
-    backup.create_backup(store, actor=ACTOR, output=str(target))
+    target = make_backup(store, tmp_path)
     with raises_code(ConflictError, "backup_exists", 1):
         backup.create_backup(store, actor=ACTOR, output=str(target))
     backup.create_backup(store, actor=ACTOR, output=str(target), force=True)
@@ -56,8 +61,7 @@ def test_backup_refuses_overwrite_and_same_path(store: Store, tmp_path: Path) ->
 
 def test_checksum_tamper_refused_and_original_untouched(store: Store, tmp_path: Path) -> None:
     seed_rich(store)
-    target = tmp_path / "b.db"
-    backup.create_backup(store, actor=ACTOR, output=str(target))
+    target = make_backup(store, tmp_path)
     with target.open("ab") as handle:
         handle.write(b"tamper")
     info, _kind, code = backup.backup_info(store, path=str(target))
@@ -70,8 +74,7 @@ def test_checksum_tamper_refused_and_original_untouched(store: Store, tmp_path: 
 
 def test_restore_overwrite_guards(store: Store, tmp_path: Path) -> None:
     seed_rich(store)
-    target = tmp_path / "b.db"
-    backup.create_backup(store, actor=ACTOR, output=str(target))
+    target = make_backup(store, tmp_path)
     destination = tmp_path / "dest.db"
     destination.write_bytes(b"existing")
     for kwargs in ({}, {"force": True}, {"yes": True}):
@@ -89,8 +92,7 @@ def test_restore_overwrite_guards(store: Store, tmp_path: Path) -> None:
 
 def test_restore_over_open_database(store: Store, tmp_path: Path) -> None:
     seed_rich(store)
-    target = tmp_path / "b.db"
-    backup.create_backup(store, actor=ACTOR, output=str(target))
+    target = make_backup(store, tmp_path)
     sites.create_site(
         store,
         actor=ACTOR,
@@ -206,8 +208,7 @@ def test_restore_corrupt_and_newer_schema(store: Store, tmp_path: Path) -> None:
 def test_restore_same_path_and_unwritable(
     store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    target = tmp_path / "b.db"
-    backup.create_backup(store, actor=ACTOR, output=str(target))
+    target = make_backup(store, tmp_path)
     with raises_code(ValidationError, "restore_same_path", 2):
         backup.restore_backup(
             store, actor=ACTOR, backup=str(target), target=str(target), force=True, yes=True
@@ -232,8 +233,7 @@ def test_restore_same_path_and_unwritable(
 
 
 def test_restore_memory_target_and_integrity_failure(store: Store, tmp_path: Path) -> None:
-    target = tmp_path / "b.db"
-    backup.create_backup(store, actor=ACTOR, output=str(target))
+    target = make_backup(store, tmp_path)
     with Store(":memory:") as memory:
         with pytest.raises(Exception) as caught:
             backup.restore_backup(memory, actor=ACTOR, backup=str(target))

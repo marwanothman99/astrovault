@@ -27,7 +27,7 @@ from astrovault.declarations import (
     PERMISSION_GROUPS,
     ROLE_PERMISSIONS,
 )
-from astrovault.errors import ConflictError, PermissionDeniedError
+from astrovault.errors import conflict, denied
 from astrovault.store import Row, Store
 
 
@@ -43,9 +43,9 @@ def create_actor(store: Store, *, actor: str, code: str, name: str, role: str = 
         rc.ensure_absent(store, "actors", code, "actor")
         clash = store.query_one("SELECT code FROM actors WHERE name = ?", (values["name"],))
         if clash is not None:
-            raise ConflictError(
+            raise conflict(
+                "actor_name_exists",
                 f"actor name already registered to {clash['code']}: {values['name']}",
-                code="actor_name_exists",
             )
         bootstrap = actors_empty(store)
         rc.insert_row(store, "actors", values)
@@ -96,7 +96,7 @@ def set_actor_role(store: Store, *, actor: str, code: str, role: str) -> Row:
     with store.transaction():
         current = store.fetch("actors", code, "actor")
         if current["role"] == role:
-            raise ConflictError(f"actor {code} already has role {role}", code="actor_role_same")
+            raise conflict("actor_role_same", f"actor {code} already has role {role}")
         rc.update_row(store, "actors", code, {"role": role})
         store.audit(actor, "actor.role", "actor", code, {"from": current["role"], "to": role})
         return store.fetch("actors", code, "actor")
@@ -115,19 +115,15 @@ def authorize(store: Store, actor: str, permission: str) -> Row:
     disabled one from a role that simply lacks the group.
     """
     if permission not in PERMISSION_GROUPS:
-        raise PermissionDeniedError(
-            f"unknown permission group: {permission}", code="unknown_permission_group"
-        )
+        raise denied("unknown_permission_group", f"unknown permission group: {permission}")
     row = store.query_one("SELECT * FROM actors WHERE code = ?", (actor,))
     if row is None:
-        raise PermissionDeniedError(
-            f"actor is not registered (strict mode): {actor}", code="actor_not_registered"
-        )
+        raise denied("actor_not_registered", f"actor is not registered (strict mode): {actor}")
     if row["status"] != "active":
-        raise PermissionDeniedError(f"actor is disabled: {actor}", code="actor_disabled")
+        raise denied("actor_disabled", f"actor is disabled: {actor}")
     if permission not in ROLE_PERMISSIONS[str(row["role"])]:
-        raise PermissionDeniedError(
+        raise denied(
+            "permission_denied",
             f"actor {actor} with role {row['role']} may not perform {permission}",
-            code="permission_denied",
         )
     return row

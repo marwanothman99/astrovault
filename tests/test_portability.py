@@ -19,12 +19,14 @@ from tests.conftest import ACTOR, raises_code
 
 
 def seed_rich(store: Store) -> None:
-    actors.create_actor(store, actor=ACTOR, code="root", name="Root", role="admin")
-    actors.create_actor(store, actor=ACTOR, code="old-op", name="Old Op")
-    actors.set_actor_status(store, actor=ACTOR, code="old-op", status="disabled")
-    sites.create_site(
-        store,
-        actor=ACTOR,
+    def call(func: object, **kwargs: object) -> object:
+        return func(store, actor=ACTOR, **kwargs)  # type: ignore[operator]
+
+    call(actors.create_actor, code="root", name="Root", role="admin")
+    call(actors.create_actor, code="old-op", name="Old Op")
+    call(actors.set_actor_status, code="old-op", status="disabled")
+    call(
+        sites.create_site,
         code="cerro",
         name="=Cerro Alto",
         latitude_deg=-30.2,
@@ -33,9 +35,8 @@ def seed_rich(store: Store) -> None:
         country="Chile",
         notes="@summit",
     )
-    telescopes.create_telescope(
-        store,
-        actor=ACTOR,
+    call(
+        telescopes.create_telescope,
         code="tel-1",
         site_code="cerro",
         name="Reflector",
@@ -44,31 +45,28 @@ def seed_rich(store: Store) -> None:
         mount_type="equatorial",
         hourly_rate_cents=12000,
     )
-    instruments.create_instrument(
-        store,
-        actor=ACTOR,
+    call(
+        instruments.create_instrument,
         code="cam-1",
         name="Camera",
         kind="imager",
         detector="CCD",
         pixel_scale_arcsec=0.25,
     )
-    instruments.mount_instrument(store, actor=ACTOR, code="cam-1", telescope_code="tel-1")
-    people.create_institution(
-        store, actor=ACTOR, code="inst", name="Institute", contact_email="office@example.org"
+    call(instruments.mount_instrument, code="cam-1", telescope_code="tel-1")
+    call(
+        people.create_institution, code="inst", name="Institute", contact_email="office@example.org"
     )
-    people.create_investigator(
-        store,
-        actor=ACTOR,
+    call(
+        people.create_investigator,
         code="pi-1",
         institution_code="inst",
         full_name="Pat",
         email="pat@example.org",
         role="principal-investigator",
     )
-    cycles.create_cycle(
-        store,
-        actor=ACTOR,
+    call(
+        cycles.create_cycle,
         code="cyc",
         name="2027A",
         starts_on="2027-02-01",
@@ -76,9 +74,8 @@ def seed_rich(store: Store) -> None:
         min_reviews=1,
         max_requested_minutes=6001,
     )
-    proposals.create_proposal(
-        store,
-        actor=ACTOR,
+    call(
+        proposals.create_proposal,
         code="prop-1",
         cycle_code="cyc",
         pi_code="pi-1",
@@ -87,11 +84,10 @@ def seed_rich(store: Store) -> None:
         science_category="exoplanets",
         requested_minutes=61,
     )
-    cycles.set_cycle_status(store, actor=ACTOR, code="cyc", status="open")
-    proposals.submit_proposal(store, actor=ACTOR, code="prop-1")
-    targets.create_target(
-        store,
-        actor=ACTOR,
+    call(cycles.set_cycle_status, code="cyc", status="open")
+    call(proposals.submit_proposal, code="prop-1")
+    call(
+        targets.create_target,
         code="m31",
         name="Andromeda",
         object_type="galaxy",
@@ -100,14 +96,17 @@ def seed_rich(store: Store) -> None:
         magnitude=3.4,
         catalogue="Messier",
     )
-    targets.set_target_status(store, actor=ACTOR, code="m31", status="retired")
-    archive.create_archive_location(
-        store, actor=ACTOR, code="tape-1", name="Tape", medium="tape", capacity_bytes=10**12
+    call(targets.set_target_status, code="m31", status="retired")
+    call(
+        archive.create_archive_location,
+        code="tape-1",
+        name="Tape",
+        medium="tape",
+        capacity_bytes=10**12,
     )
-    archive.set_archive_location_status(store, actor=ACTOR, code="tape-1", status="full")
-    calibration_plans.create_calibration_plan(
-        store,
-        actor=ACTOR,
+    call(archive.set_archive_location_status, code="tape-1", status="full")
+    call(
+        calibration_plans.create_calibration_plan,
         code="flat",
         instrument_code="cam-1",
         kind="flat",
@@ -115,10 +114,9 @@ def seed_rich(store: Store) -> None:
         required_count=10,
         exposure_ms=2501,
     )
-    calibration_plans.set_calibration_plan_status(store, actor=ACTOR, code="flat", status="retired")
-    visitor_programs.create_program(
-        store,
-        actor=ACTOR,
+    call(calibration_plans.set_calibration_plan_status, code="flat", status="retired")
+    call(
+        visitor_programs.create_program,
         code="pub",
         name="Public Night",
         site_code="cerro",
@@ -129,10 +127,10 @@ def seed_rich(store: Store) -> None:
         ticket_price_cents=1250,
         guide_code="pi-1",
     )
-    visitor_programs.set_program_status(store, actor=ACTOR, code="pub", status="open")
-    telescopes.set_telescope_status(store, actor=ACTOR, code="tel-1", status="maintenance")
-    sites.set_site_status(store, actor=ACTOR, code="cerro", status="maintenance")
-    people.set_institution_status(store, actor=ACTOR, code="inst", status="suspended")
+    call(visitor_programs.set_program_status, code="pub", status="open")
+    call(telescopes.set_telescope_status, code="tel-1", status="maintenance")
+    call(sites.set_site_status, code="cerro", status="maintenance")
+    call(people.set_institution_status, code="inst", status="suspended")
 
 
 def test_bundle_round_trip_rich(store: Store, tmp_path: Path) -> None:
@@ -198,6 +196,11 @@ def test_csv_round_trip_and_header_guard(store: Store, tmp_path: Path) -> None:
         parse_csv(ENTITY_MAP["sites"], "")
 
 
+def imp(store: Store, sections: dict[str, list[object]], **kwargs: object) -> dict[str, object]:
+    """Import sections as the test actor from a nominal source."""
+    return import_sections(store, actor=ACTOR, sections=sections, source="test", **kwargs)  # type: ignore[arg-type]
+
+
 def site_row(code: str, **overrides: object) -> dict[str, object]:
     row: dict[str, object] = {
         "code": code,
@@ -216,14 +219,12 @@ def test_all_or_nothing_then_skip_invalid(store: Store) -> None:
     sections = {
         "sites": [site_row("good"), site_row("bad", latitude_deg=999.0), site_row("also-good")]
     }
-    report = import_sections(store, actor=ACTOR, sections=sections, source="test")
+    report = imp(store, sections)
     assert report["applied"] == 0 and report["would_apply"] == 2
     assert report["failures"][0]["row"] == 2  # type: ignore[index]
     assert report["failures"][0]["code"] == "bad"  # type: ignore[index]
     assert not store.exists("sites", "good")  # whole file rolled back
-    report = import_sections(
-        store, actor=ACTOR, sections=sections, source="test", skip_invalid=True
-    )
+    report = imp(store, sections, skip_invalid=True)
     assert report["applied"] == 2 and len(report["failures"]) == 1  # type: ignore[arg-type]
     assert store.exists("sites", "good") and not store.exists("sites", "bad")
     actions = [r["action"] for r in store.query("SELECT action FROM audit_log ORDER BY id")]
@@ -231,22 +232,18 @@ def test_all_or_nothing_then_skip_invalid(store: Store) -> None:
 
 
 def test_dry_run_writes_nothing(store: Store) -> None:
-    report = import_sections(
-        store, actor=ACTOR, sections={"sites": [site_row("dry")]}, source="test", dry_run=True
-    )
+    report = imp(store, {"sites": [site_row("dry")]}, dry_run=True)
     assert report["applied"] == 0 and report["would_apply"] == 1
     assert not store.exists("sites", "dry")
     assert store.query("SELECT * FROM audit_log") == []
 
 
 def test_duplicate_refused_then_update_existing(store: Store) -> None:
-    import_sections(store, actor=ACTOR, sections={"sites": [site_row("dup")]}, source="t")
-    report = import_sections(store, actor=ACTOR, sections={"sites": [site_row("dup")]}, source="t")
+    imp(store, {"sites": [site_row("dup")]})
+    report = imp(store, {"sites": [site_row("dup")]})
     assert report["failures"][0]["error"] == "duplicate_code"  # type: ignore[index]
     changed = site_row("dup", name="Renamed", status="maintenance")
-    report = import_sections(
-        store, actor=ACTOR, sections={"sites": [changed]}, source="t", update_existing=True
-    )
+    report = imp(store, {"sites": [changed]}, update_existing=True)
     assert report["counts"]["sites"]["updated"] == 1  # type: ignore[index]
     row = sites.get_site(store, "dup")
     assert row["name"] == "Renamed" and row["status"] == "maintenance"
@@ -254,9 +251,7 @@ def test_duplicate_refused_then_update_existing(store: Store) -> None:
     assert len(audit) == 1
     # Update still validates: bad latitude and unreachable status fail the row.
     bad = site_row("dup", latitude_deg=-999.0)
-    report = import_sections(
-        store, actor=ACTOR, sections={"sites": [bad]}, source="t", update_existing=True
-    )
+    report = imp(store, {"sites": [bad]}, update_existing=True)
     assert report["failures"] and sites.get_site(store, "dup")["latitude_deg"] == 1.0
 
 
@@ -269,9 +264,7 @@ def test_unknown_fields_types_and_missing_are_row_failures(store: Store) -> None
         site_row("a4", status="exploded"),
         site_row("a5", elevation_m=True),
     ]
-    report = import_sections(
-        store, actor=ACTOR, sections={"sites": rows}, source="t", skip_invalid=True
-    )
+    report = imp(store, {"sites": rows}, skip_invalid=True)
     errors = [failure["error"] for failure in report["failures"]]  # type: ignore[union-attr]
     assert errors == [
         "unknown_field",
@@ -343,7 +336,7 @@ def test_bundle_section_order_does_not_matter(store: Store) -> None:
         ],
         "sites": [site_row("site-9")],
     }
-    report = import_sections(store, actor=ACTOR, sections=sections, source="t")
+    report = imp(store, sections)
     assert report["failures"] == [] and report["applied"] == 2
     # A dangling reference is a row failure, never a traceback.
     sections = {
@@ -358,7 +351,7 @@ def test_bundle_section_order_does_not_matter(store: Store) -> None:
             }
         ]
     }
-    report = import_sections(store, actor=ACTOR, sections=sections, source="t")
+    report = imp(store, sections)
     assert report["failures"][0]["error"] == "site_not_found"  # type: ignore[index]
 
 
@@ -375,9 +368,7 @@ def test_malformed_rows_never_traceback(store: Store) -> None:
             row[rng.choice([*list(row), "bogus"])] = rng.choice(junk)
         rows.append(row)
     rows.extend(junk)
-    report = import_sections(
-        store, actor=ACTOR, sections={"sites": rows}, source="fuzz", skip_invalid=True
-    )
+    report = imp(store, {"sites": rows}, skip_invalid=True)
     assert report["applied"] + len(report["failures"]) == len(rows)  # type: ignore[arg-type]
     for failure in report["failures"]:  # type: ignore[union-attr]
         assert failure["error"] and failure["message"]

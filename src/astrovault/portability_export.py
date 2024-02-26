@@ -21,7 +21,7 @@ import json
 from pathlib import Path as _Path
 
 from astrovault import validation as v
-from astrovault.errors import EnvironmentProblemError, ValidationError
+from astrovault.errors import ValidationError, refuse, unusable
 from astrovault.portability_specs import ENTITIES, ENTITY_MAP, EntitySpec
 from astrovault.store import Row, Store
 
@@ -115,24 +115,18 @@ def export_data(
     """
     actor = v.require_actor(actor)
     if output_format not in ("json", "csv"):
-        raise ValidationError(
-            f"format must be json or csv: {output_format!r}", code="invalid_format"
-        )
+        raise refuse("invalid_format", f"format must be json or csv: {output_format!r}")
     if output_format == "csv":
         if entities:
-            raise ValidationError(
-                "CSV export takes one --entity, not --entities", code="csv_single_entity"
-            )
+            raise refuse("csv_single_entity", "CSV export takes one --entity, not --entities")
         if not entity:
-            raise ValidationError("CSV export requires --entity", code="entity_required")
+            raise refuse("entity_required", "CSV export requires --entity")
         specs = select_entities(entity)
         if len(specs) != 1:
-            raise ValidationError("CSV export takes exactly one entity", code="csv_single_entity")
+            raise refuse("csv_single_entity", "CSV export takes exactly one entity")
     else:
         if entity:
-            raise ValidationError(
-                "JSON export takes --entities, not --entity", code="json_entities_filter"
-            )
+            raise refuse("json_entities_filter", "JSON export takes --entities, not --entity")
         specs = select_entities(entities)
     if output_format == "json":
         bundle = build_bundle(store, specs)
@@ -148,9 +142,7 @@ def export_data(
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
         except OSError as exc:
-            raise EnvironmentProblemError(
-                f"cannot write export to {path}: {exc}", code="export_unwritable"
-            ) from exc
+            raise unusable("export_unwritable", f"cannot write export to {path}: {exc}") from exc
     with store.transaction():
         store.audit(
             actor,

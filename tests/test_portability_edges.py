@@ -8,16 +8,16 @@ from pathlib import Path
 
 import pytest
 
-from astrovault import instruments, people
+from astrovault import instruments
 from astrovault.cli_common import Command
 from astrovault.errors import StateError, ValidationError
 from astrovault.portability_export import export_data
-from astrovault.portability_import import import_data, import_sections, parse_csv, read_input
+from astrovault.portability_import import import_data, parse_csv, read_input
 from astrovault.portability_rows import check_references, coerce_csv, validate_row, validate_value
 from astrovault.portability_specs import ENTITY_MAP, Field
 from astrovault.store import Store
 from tests.conftest import ACTOR, raises_code
-from tests.test_portability import seed_rich
+from tests.test_portability import imp, seed_rich
 
 
 def test_command_spec_permission_guards() -> None:
@@ -134,9 +134,7 @@ def test_update_reference_and_unique_checks(store: Store) -> None:
         "mount_type": "fork",
         "status": "operational",
     }
-    report = import_sections(
-        store, actor=ACTOR, sections={"telescopes": [telescope]}, source="t", update_existing=True
-    )
+    report = imp(store, {"telescopes": [telescope]}, update_existing=True)
     assert report["failures"][0]["error"] == "reference_not_found"  # type: ignore[index]
     investigator = {
         "code": "pi-2",
@@ -146,21 +144,9 @@ def test_update_reference_and_unique_checks(store: Store) -> None:
         "role": "observer",
         "status": "active",
     }
-    people.create_investigator(
-        store,
-        actor=ACTOR,
-        code="pi-2",
-        institution_code="inst",
-        full_name="Copy",
-        email="copy@example.org",
-    ) if False else None
     # Institution is suspended in the seed; create via import then clash on update.
-    import_sections(
-        store,
-        actor=ACTOR,
-        sections={"investigators": [{**investigator, "email": "copy@example.org"}]},
-        source="t",
-        skip_invalid=True,
+    imp(
+        store, {"investigators": [{**investigator, "email": "copy@example.org"}]}, skip_invalid=True
     )
     with pytest.raises(Exception) as caught:
         check_references(
@@ -206,16 +192,12 @@ def test_status_replay_paths(store: Store) -> None:
         "status": "retired",
         "telescope_code": None,
     }
-    report = import_sections(
-        store, actor=ACTOR, sections={"instruments": [instrument]}, source="t", update_existing=True
-    )
+    report = imp(store, {"instruments": [instrument]}, update_existing=True)
     assert report["failures"] == []
     assert instruments.get_instrument(store, "cam-1")["status"] == "retired"
     # Retired -> mounted is unreachable.
     instrument = {**instrument, "status": "mounted", "telescope_code": "tel-1"}
-    report = import_sections(
-        store, actor=ACTOR, sections={"instruments": [instrument]}, source="t", update_existing=True
-    )
+    report = imp(store, {"instruments": [instrument]}, update_existing=True)
     assert report["failures"][0]["error"] == "status_unreachable"  # type: ignore[index]
     # Proposals have no generic setter; direct status setting is refused.
     with raises_code(ValidationError, "status_unreachable", 2):
@@ -233,7 +215,7 @@ def test_instrument_remount_and_maintenance_to_mounted(store: Store) -> None:
         "mount_type": "fork",
         "status": "operational",
     }
-    import_sections(store, actor=ACTOR, sections={"telescopes": [telescopes_row]}, source="t")
+    imp(store, {"telescopes": [telescopes_row]})
     instrument = {
         "code": "cam-1",
         "name": "Camera",
@@ -241,21 +223,15 @@ def test_instrument_remount_and_maintenance_to_mounted(store: Store) -> None:
         "status": "mounted",
         "telescope_code": "tel-2",
     }
-    report = import_sections(
-        store, actor=ACTOR, sections={"instruments": [instrument]}, source="t", update_existing=True
-    )
+    report = imp(store, {"instruments": [instrument]}, update_existing=True)
     assert report["failures"] == []
     assert instruments.get_instrument(store, "cam-1")["telescope_code"] == "tel-2"
     # Same mount again is a no-op; maintenance -> mounted walks back via available.
-    report = import_sections(
-        store, actor=ACTOR, sections={"instruments": [instrument]}, source="t", update_existing=True
-    )
+    report = imp(store, {"instruments": [instrument]}, update_existing=True)
     assert report["failures"] == []
     instruments.unmount_instrument(store, actor=ACTOR, code="cam-1")
     instruments.set_instrument_status(store, actor=ACTOR, code="cam-1", status="maintenance")
-    report = import_sections(
-        store, actor=ACTOR, sections={"instruments": [instrument]}, source="t", update_existing=True
-    )
+    report = imp(store, {"instruments": [instrument]}, update_existing=True)
     assert report["failures"] == []
     assert instruments.get_instrument(store, "cam-1")["status"] == "mounted"
 
@@ -272,12 +248,10 @@ def test_proposal_withdrawn_and_noop_status(store: Store) -> None:
         "requested_minutes": 60,
         "status": "withdrawn",
     }
-    report = import_sections(store, actor=ACTOR, sections={"proposals": [proposal]}, source="t")
+    report = imp(store, {"proposals": [proposal]})
     assert report["failures"] == []
     # Re-import as update with the same status: no transition attempted.
-    report = import_sections(
-        store, actor=ACTOR, sections={"proposals": [proposal]}, source="t", update_existing=True
-    )
+    report = imp(store, {"proposals": [proposal]}, update_existing=True)
     assert report["failures"] == []
 
 

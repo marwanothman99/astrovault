@@ -19,10 +19,16 @@ import json
 import os
 import sqlite3
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
 from astrovault import validation as v
-from astrovault.errors import ConflictError, EnvironmentProblemError, ValidationError
+from astrovault.errors import (
+    ValidationError,
+    conflict,
+    refuse,
+    unusable,
+)
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Row, Store
 
@@ -37,11 +43,15 @@ def _unlink_quietly(path: Path) -> None:
             candidate.unlink(missing_ok=True)
 
 
+def _chunks(path: Path) -> Iterator[bytes]:
+    with path.open("rb") as handle:
+        yield from iter(lambda: handle.read(1024 * 1024), b"")
+
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
+    for chunk in _chunks(path):
+        digest.update(chunk)
     return digest.hexdigest()
 
 
@@ -61,24 +71,19 @@ def _write_sidecar(backup: Path, metadata: dict[str, object]) -> Path:
 def read_sidecar(backup: Path) -> dict[str, object]:
     sidecar = sidecar_path(backup)
     if not sidecar.exists():
-        raise ValidationError(
-            f"backup metadata sidecar not found: {sidecar}", code="backup_sidecar_missing"
-        )
+        raise refuse("backup_sidecar_missing", f"backup metadata sidecar not found: {sidecar}")
     try:
         metadata = json.loads(sidecar.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValidationError(
-            f"backup metadata sidecar is unreadable: {sidecar}: {exc}",
-            code="backup_sidecar_invalid",
+        raise refuse(
+            "backup_sidecar_invalid", f"backup metadata sidecar is unreadable: {sidecar}: {exc}"
         ) from exc
     if not isinstance(metadata, dict) or metadata.get("format") != BACKUP_FORMAT:
-        raise ValidationError(
-            f"not a {BACKUP_FORMAT} sidecar: {sidecar}", code="backup_sidecar_invalid"
-        )
+        raise refuse("backup_sidecar_invalid", f"not a {BACKUP_FORMAT} sidecar: {sidecar}")
     if metadata.get("format_version") != BACKUP_FORMAT_VERSION:
-        raise ValidationError(
+        raise refuse(
+            "format_version_mismatch",
             f"unsupported backup format_version {metadata.get('format_version')!r}",
-            code="format_version_mismatch",
         )
     return metadata
 
@@ -88,18 +93,13 @@ def create_backup(
 ) -> dict[str, object]:
     actor = v.require_actor(actor)
     if str(store.path) == ":memory:":
-        raise EnvironmentProblemError(
-            "cannot back up an in-memory database", code="backup_memory_database"
-        )
+        raise unusable("backup_memory_database", "cannot back up an in-memory database")
     target = Path(output)
     if target.resolve() == store.path.resolve():
-        raise ValidationError(
-            "backup output must differ from the database", code="backup_same_path"
-        )
+        raise refuse("backup_same_path", "backup output must differ from the database")
     if target.exists() and not force:
-        raise ConflictError(
-            f"backup already exists: {target} (use --force to overwrite)",
-            code="backup_exists",
+        raise conflict(
+            "backup_exists", f"backup already exists: {target} (use --force to overwrite)"
         )
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -115,9 +115,7 @@ def create_backup(
             destination.close()
         os.chmod(target, 0o600)
     except (OSError, sqlite3.Error) as exc:
-        raise EnvironmentProblemError(
-            f"cannot create backup {target}: {exc}", code="backup_unwritable"
-        ) from exc
+        raise unusable("backup_unwritable", f"cannot create backup {target}: {exc}") from exc
     metadata: dict[str, object] = {
         "format": BACKUP_FORMAT,
         "format_version": BACKUP_FORMAT_VERSION,
@@ -130,8 +128,8 @@ def create_backup(
     try:
         sidecar = _write_sidecar(target, metadata)
     except OSError as exc:
-        raise EnvironmentProblemError(
-            f"cannot write backup sidecar for {target}: {exc}", code="backup_unwritable"
+        raise unusable(
+            "backup_unwritable", f"cannot write backup sidecar for {target}: {exc}"
         ) from exc
     with store.transaction():
         store.audit(
@@ -165,7 +163,7 @@ def list_backups(store: Store, *, directory: str) -> tuple[tuple[list[Row], int]
     del store  # reads files only; the store is the CLI handler shape
     root = Path(directory)
     if not root.is_dir():
-        raise ValidationError(f"not a directory: {directory}", code="backup_directory_missing")
+        raise refuse("backup_directory_missing", f"not a directory: {directory}")
     rows: list[Row] = []
     problems = 0
     for sidecar in sorted(root.glob(f"*{SIDECAR_SUFFIX}")):
@@ -196,21 +194,17 @@ def _verify_database_file(path: Path) -> int:
         try:
             integrity = [str(row[0]) for row in conn.execute("PRAGMA integrity_check")]
             if integrity != ["ok"]:
-                raise ValidationError(
-                    f"backup integrity_check failed: {integrity}", code="backup_corrupt"
-                )
+                raise refuse("backup_corrupt", f"backup integrity_check failed: {integrity}")
             row = conn.execute("SELECT COALESCE(MAX(version), 0) FROM schema_migrations").fetchone()
             version = int(row[0]) if row else 0
         finally:
             conn.close()
     except sqlite3.Error as exc:
-        raise ValidationError(
-            f"backup is not a usable database: {exc}", code="backup_corrupt"
-        ) from exc
+        raise refuse("backup_corrupt", f"backup is not a usable database: {exc}") from exc
     if version > LATEST_VERSION:
-        raise ValidationError(
+        raise refuse(
+            "schema_version_too_new",
             f"backup schema_version {version} is newer than this build ({LATEST_VERSION})",
-            code="schema_version_too_new",
         )
     return version
 
@@ -227,28 +221,24 @@ def restore_backup(
     actor = v.require_actor(actor)
     source = Path(backup)
     if not source.exists():
-        raise ValidationError(f"backup not found: {source}", code="backup_not_found")
+        raise refuse("backup_not_found", f"backup not found: {source}")
     metadata = read_sidecar(source)
     if _sha256(source) != metadata.get("sha256") or source.stat().st_size != metadata.get(
         "size_bytes"
     ):
-        raise ValidationError(
+        raise refuse(
+            "backup_checksum_mismatch",
             "backup checksum does not match its sidecar; refusing to restore",
-            code="backup_checksum_mismatch",
         )
     destination = Path(target) if target else store.path
     if str(destination) == ":memory:":
-        raise EnvironmentProblemError(
-            "cannot restore over an in-memory database", code="restore_memory_database"
-        )
+        raise unusable("restore_memory_database", "cannot restore over an in-memory database")
     if destination.resolve() == source.resolve():
-        raise ValidationError(
-            "restore target must differ from the backup", code="restore_same_path"
-        )
+        raise refuse("restore_same_path", "restore target must differ from the backup")
     if destination.exists() and not (force and yes):
-        raise ConflictError(
+        raise conflict(
+            "restore_target_exists",
             f"restore target exists: {destination} " "(use --force --yes to overwrite it)",
-            code="restore_target_exists",
         )
     version = _verify_database_file(source)
     temp = destination.parent / f".{destination.name}.restore-pending"
@@ -258,8 +248,8 @@ def restore_backup(
             dir=destination.parent, prefix=f".{destination.name}.restore-", suffix=".tmp"
         )
         temp = Path(temp_name)
-        with os.fdopen(fd, "wb") as out, source.open("rb") as handle:
-            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+        with os.fdopen(fd, "wb") as out:
+            for chunk in _chunks(source):
                 out.write(chunk)
         os.chmod(temp, 0o600)
         _verify_database_file(temp)
@@ -274,9 +264,7 @@ def restore_backup(
         os.chmod(destination, 0o600)
     except (OSError, sqlite3.Error) as exc:
         _unlink_quietly(temp)
-        raise EnvironmentProblemError(
-            f"cannot restore to {destination}: {exc}", code="restore_unwritable"
-        ) from exc
+        raise unusable("restore_unwritable", f"cannot restore to {destination}: {exc}") from exc
     except BaseException:
         _unlink_quietly(temp)
         raise
