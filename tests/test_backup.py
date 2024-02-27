@@ -22,6 +22,16 @@ def make_backup(store: Store, tmp_path: Path, name: str = "b.db") -> Path:
     return target
 
 
+def restore(store: Store, target: Path, destination: Path, **kwargs: object) -> object:
+    return backup.restore_backup(
+        store,
+        actor=ACTOR,
+        backup=str(target),
+        target=str(destination),
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
 def mode(path: Path) -> int:
     return stat.S_IMODE(os.stat(path).st_mode)
 
@@ -39,7 +49,7 @@ def test_backup_restore_round_trip(store: Store, tmp_path: Path) -> None:
     info, _kind, code = backup.backup_info(store, path=str(target))
     assert code == 0 and info["verified"] is True
     restored = tmp_path / "restored.db"
-    outcome = backup.restore_backup(store, actor=ACTOR, backup=str(target), target=str(restored))
+    outcome = restore(store, target, restored)
     assert outcome["restored_schema_version"] == 7
     assert mode(restored) == 0o600
     with Store(restored) as check:
@@ -68,7 +78,7 @@ def test_checksum_tamper_refused_and_original_untouched(store: Store, tmp_path: 
     assert code == 1 and info["verified"] is False
     destination = tmp_path / "dest.db"
     with raises_code(ValidationError, "backup_checksum_mismatch", 2):
-        backup.restore_backup(store, actor=ACTOR, backup=str(target), target=str(destination))
+        restore(store, target, destination)
     assert not destination.exists()
 
 
@@ -79,13 +89,9 @@ def test_restore_overwrite_guards(store: Store, tmp_path: Path) -> None:
     destination.write_bytes(b"existing")
     for kwargs in ({}, {"force": True}, {"yes": True}):
         with raises_code(ConflictError, "restore_target_exists", 1):
-            backup.restore_backup(
-                store, actor=ACTOR, backup=str(target), target=str(destination), **kwargs
-            )
+            restore(store, target, destination, **kwargs)
         assert destination.read_bytes() == b"existing"
-    backup.restore_backup(
-        store, actor=ACTOR, backup=str(target), target=str(destination), force=True, yes=True
-    )
+    restore(store, target, destination, force=True, yes=True)
     with Store(destination) as check:
         assert check.exists("sites", "cerro")
 
@@ -210,9 +216,7 @@ def test_restore_same_path_and_unwritable(
 ) -> None:
     target = make_backup(store, tmp_path)
     with raises_code(ValidationError, "restore_same_path", 2):
-        backup.restore_backup(
-            store, actor=ACTOR, backup=str(target), target=str(target), force=True, yes=True
-        )
+        restore(store, target, target, force=True, yes=True)
     blocker = tmp_path / "file"
     blocker.write_text("x")
     with pytest.raises(Exception) as caught:
@@ -227,7 +231,7 @@ def test_restore_same_path_and_unwritable(
     monkeypatch.setattr(backup.os, "replace", interrupt)
     destination = tmp_path / "dest.db"
     with pytest.raises(KeyboardInterrupt):
-        backup.restore_backup(store, actor=ACTOR, backup=str(target), target=str(destination))
+        restore(store, target, destination)
     assert not destination.exists()
     assert list(tmp_path.glob(".dest.db.restore-*")) == []
 
