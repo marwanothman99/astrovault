@@ -190,3 +190,18 @@ def test_resolve_exact_unit_spellings() -> None:
         resolve_exact_unit(None, None, parse_hours_to_minutes, "hours")
     with raises_code(ValidationError, "invalid_integer", 2):
         resolve_exact_unit(None, True, parse_hours_to_minutes, "hours")  # type: ignore[arg-type]
+
+
+def test_compact_error_helpers_carry_code_and_exit() -> None:
+    from astrovault.errors import conflict, denied, refuse, unusable
+
+    cases = [
+        (refuse("bad_input", "nope"), "bad_input", 2),
+        (conflict("already_there", "exists"), "already_there", 1),
+        (denied("not_allowed", "denied"), "not_allowed", 1),
+        (unusable("disk_gone", "unwritable"), "disk_gone", 2),
+    ]
+    for error, code, exit_code in cases:
+        assert error.code == code
+        assert error.exit_code == exit_code
+        assert error.as_dict() == {"error": code, "message": error.message}
