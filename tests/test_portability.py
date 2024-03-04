@@ -391,3 +391,14 @@ def test_malformed_csv_rows_are_row_failures(store: Store, tmp_path: Path) -> No
     assert code == 1 and report["applied"] == 1
     errors = [failure["error"] for failure in report["failures"]]  # type: ignore[union-attr]
     assert errors == ["csv_row_arity", "invalid_number"]
+
+
+def test_entity_registry_dependency_order() -> None:
+    names = [spec.name for spec in ENTITIES]
+    assert names.index("sites") < names.index("telescopes") < names.index("instruments")
+    assert names.index("institutions") < names.index("investigators")
+    assert names.index("cycles") < names.index("proposals")
+    assert names.index("instruments") < names.index("calibration_plans")
+    for spec in ENTITIES:
+        assert spec.columns[0] == "code" and spec.columns[-1] == "status"
+        assert spec.initial_status == spec.statuses[0]
