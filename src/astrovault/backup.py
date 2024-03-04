@@ -142,9 +142,8 @@ def create_backup(
     return {"backup": str(target), "sidecar": str(sidecar), **metadata}
 
 
-def backup_info(store: Store, *, path: str) -> tuple[dict[str, object], str, int]:
+def backup_info(_store: Store, *, path: str) -> tuple[dict[str, object], str, int]:
     """Sidecar metadata plus live verification of size and checksum."""
-    del store  # reads files only; the store is the CLI handler shape
     backup = Path(path)
     metadata = read_sidecar(backup)
     info: dict[str, object] = {"backup": str(backup), **metadata}
@@ -158,9 +157,8 @@ def backup_info(store: Store, *, path: str) -> tuple[dict[str, object], str, int
     return info, "data", 0 if verified else 1
 
 
-def list_backups(store: Store, *, directory: str) -> tuple[tuple[list[Row], int], str, int]:
+def list_backups(_store: Store, *, directory: str) -> tuple[tuple[list[Row], int], str, int]:
     """Rows for every sidecar in a directory; malformed ones flagged."""
-    del store  # reads files only; the store is the CLI handler shape
     root = Path(directory)
     if not root.is_dir():
         raise refuse("backup_directory_missing", f"not a directory: {directory}")
