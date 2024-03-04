@@ -202,3 +202,10 @@ def test_actor_list_filters_by_status_and_search(store: Store) -> None:
     assert total == 5 and len(page) == 1
     with raises_code(ValidationError, "invalid_choice", 2):
         actors.list_actors(store, page=Page(status="retired"))
+
+
+def test_role_permission_matrix_shape() -> None:
+    assert ROLE_PERMISSIONS["admin"] == PERMISSION_GROUPS
+    assert ROLE_PERMISSIONS["observer"] == ("read",)
+    assert "backup" not in ROLE_PERMISSIONS["operator"]
+    assert "import" in ROLE_PERMISSIONS["operator"]
