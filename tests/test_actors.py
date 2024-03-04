@@ -189,3 +189,16 @@ def test_actor_cli_reads_and_role(tmp_path, capsys) -> None:  # type: ignore[no-
     assert payload["role"] == "operator"
     payload = run_json(db, capsys, "actor list --role operator")
     assert payload["total"] == 1
+
+
+def test_actor_list_filters_by_status_and_search(store: Store) -> None:
+    seed_roles(store)
+    actors.set_actor_status(store, actor="root", code="observer-1", status="disabled")
+    disabled, total = actors.list_actors(store, page=Page(status="disabled"))
+    assert total == 1 and disabled[0]["code"] == "observer-1"
+    found, total = actors.list_actors(store, page=Page(search="Billing"))
+    assert total == 1 and found[0]["role"] == "billing"
+    page, total = actors.list_actors(store, page=Page(limit=2, offset=4))
+    assert total == 5 and len(page) == 1
+    with raises_code(ValidationError, "invalid_choice", 2):
+        actors.list_actors(store, page=Page(status="retired"))
