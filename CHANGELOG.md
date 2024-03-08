@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-22
+
 ### Added
 
 - Import/export: versioned JSON bundles (envelope with format,
@@ -39,6 +41,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`requested_minutes`, `exposure_ms`, `hourly_rate_cents`,
   `ticket_price_cents`, `max_requested_minutes`) so import never
   round-trips through decimal text; instruments gain a `status` command.
+  Coverage floor raised to the measured 99.53 percent; duplication
+  ceilings ratcheted down.
 
 ## [0.6.0] - 2026-12-22
 
