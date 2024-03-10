@@ -58,6 +58,7 @@ def _exposures(subparsers: Any) -> None:
                 cc.arg("--airmass", default=None),
                 cc.arg("--notes", default=""),
             ),
+            permission="registry-write",
         ),
         cc.Command(
             "show",
@@ -66,6 +67,7 @@ def _exposures(subparsers: Any) -> None:
             args=(cc.arg("id", type=int),),
             fields={"exposure_id": "id"},
             mutating=False,
+            permission="read",
         ),
         cc.paged_command(
             "list",
@@ -100,6 +102,7 @@ def _exposures(subparsers: Any) -> None:
                 "airmass": "airmass",
                 "notes": "notes",
             },
+            permission="registry-write",
         ),
         cc.Command(
             "fail",
@@ -107,6 +110,7 @@ def _exposures(subparsers: Any) -> None:
             exposures.fail_exposure,
             args=(cc.arg("id", type=int), cc.arg("--reason", default="")),
             fields={"exposure_id": "id", "reason": "reason"},
+            permission="registry-write",
         ),
     )
 
@@ -134,6 +138,7 @@ def _products(subparsers: Any) -> None:
                 cc.arg("--derived-from", default=None, dest="derived_from_code"),
                 cc.arg("--notes", default=""),
             ),
+            permission="registry-write",
         ),
         cc.show_command("product", products.get_product),
         cc.list_command(
@@ -149,12 +154,14 @@ def _products(subparsers: Any) -> None:
             "mark a product validated",
             products.validate_product,
             args=(cc.arg("code"),),
+            permission="registry-write",
         ),
         cc.Command(
             "withdraw",
             "withdraw a product (frees archive capacity)",
             archive.withdraw_product,
             args=(cc.arg("code"), cc.arg("--reason", default="")),
+            permission="registry-write",
         ),
         cc.Command(
             "lineage",
@@ -163,6 +170,7 @@ def _products(subparsers: Any) -> None:
             args=(cc.arg("code"),),
             mutating=False,
             kind="data",
+            permission="read",
         ),
         cc.Command(
             "access",
@@ -174,6 +182,7 @@ def _products(subparsers: Any) -> None:
             mutating=False,
             kind="data",
             exit_code=cc.exit_unless("public"),
+            permission="read",
         ),
     )
 
@@ -194,6 +203,7 @@ def _archive(subparsers: Any) -> None:
                 cc.arg("--capacity-bytes", type=int, required=True, dest="capacity_bytes"),
                 cc.arg("--notes", default=""),
             ),
+            permission="registry-write",
         ),
         cc.Command(
             "location-show",
@@ -201,6 +211,7 @@ def _archive(subparsers: Any) -> None:
             archive.get_archive_location,
             args=(cc.arg("code"),),
             mutating=False,
+            permission="read",
         ),
         cc.list_command(
             "archive locations",
@@ -213,6 +224,7 @@ def _archive(subparsers: Any) -> None:
             "change an archive location status",
             archive.set_archive_location_status,
             args=(cc.arg("code"), cc.arg("status", choices=ARCHIVE_LOCATION_STATUSES)),
+            permission="registry-write",
         ),
         cc.Command(
             "add",
@@ -220,6 +232,7 @@ def _archive(subparsers: Any) -> None:
             archive.archive_product,
             args=(cc.arg("code"), cc.arg("--location", required=True, dest="location_code")),
             fields={"code": "code", "location_code": "location_code"},
+            permission="registry-write",
         ),
         cc.paged_command(
             "search",
@@ -253,6 +266,7 @@ def _archive(subparsers: Any) -> None:
             derived={"on_date": _on_date},
             mutating=False,
             kind="data",
+            permission="read",
         ),
         cc.Command(
             "verify",
@@ -261,5 +275,6 @@ def _archive(subparsers: Any) -> None:
             mutating=False,
             kind="data",
             exit_code=cc.exit_unless("ok"),
+            permission="read",
         ),
     )

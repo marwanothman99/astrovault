@@ -65,3 +65,23 @@ class EnvironmentProblemError(AstrovaultError):
 
     code = "environment_error"
     exit_code = 2
+
+
+def refuse(code: str, message: str) -> ValidationError:
+    """A validation refusal with its stable code first, for compact raises."""
+    return ValidationError(message, code=code)
+
+
+def conflict(code: str, message: str) -> ConflictError:
+    """A state conflict with its stable code first, like :func:`refuse`."""
+    return ConflictError(message, code=code)
+
+
+def unusable(code: str, message: str) -> EnvironmentProblemError:
+    """An environment failure with its stable code first, like :func:`refuse`."""
+    return EnvironmentProblemError(message, code=code)
+
+
+def denied(code: str, message: str) -> PermissionDeniedError:
+    """A permission denial with its stable code first, like :func:`refuse`."""
+    return PermissionDeniedError(message, code=code)

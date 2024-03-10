@@ -20,7 +20,9 @@ Astrovault is layered so each rule has exactly one home:
    `maintenance_reports.py`, `interlocks.py`, `incidents.py`,
    `conditions.py`, `site_thresholds.py`, `visitor_programs.py`,
    `bookings.py`, `credits.py`, `invoices.py`, `invoice_lines.py`,
-   `invoice_payments.py`) —
+   `invoice_payments.py`, `actors.py`, `portability_specs.py`,
+   `portability_export.py`, `portability_rows.py`, `portability_status.py`,
+   `portability_import.py`, `backup.py`) —
    validation, cross-entity rules, conflict detection, and state
    transitions. Domain functions take the store and a required actor for
    mutations, and return plain row dictionaries. Status changes all flow
@@ -218,3 +220,27 @@ from due date and outstanding amount in every query that names it, never
 stored. `invoice verify` reconciles line sums, tax, payment sums, and
 status in one set-based query. Metrics and health share `billing_counts`
 beside `safety_counts`.
+
+## Portability and permissions
+
+Import/export reads one declared entity registry
+(`portability_specs.ENTITIES`): table, export columns in exact stored
+units, field rules, the domain creator, and the status lifecycle. Export
+is a deterministic read plus an audit entry. Import runs one transaction
+for the file with a savepoint per row (`Store.savepoint`); new rows are
+created through the domain creators, updates through a validated audited
+path sharing the same field rules, and statuses replay afterwards in
+reverse dependency order through the declared transitions (shortest path).
+Envelope errors exit 2 before any row; row failures are reported by row
+number and code. Backup uses SQLite's online backup API plus a JSON
+sidecar (size, SHA-256, schema version); restore verifies the checksum,
+integrity-checks a temporary file, and atomically renames it over the
+target, so the original survives any failure.
+
+Actors and the role-to-permission matrix are declarations
+(`declarations.ROLE_PERMISSIONS`); every `Command` spec declares its
+permission group, and a guard test walks the whole parser asserting none
+is missing. Strict-mode enforcement lives in the CLI layer
+(`actors.authorize` before the handler, with the empty-actors bootstrap
+exception for the first `actor create`); the domain layer is unchanged,
+so default attribution-only behaviour is byte-for-byte the old contract.

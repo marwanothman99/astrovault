@@ -15,9 +15,11 @@ windows that block scheduling, safety interlocks with segregated release,
 incidents with atomic escalation, and environmental readings evaluated
 against per-site safety thresholds; visitor and public programs with
 capacity-checked bookings and waitlist promotion; allocation credits with
-a reconciled ledger; invoicing with exact tax and payments; a full audit
-trail; verified health and metrics reporting; and opt-in structured JSON
-logging. Time is exact throughout: hours enter as decimal text and are
+a reconciled ledger; invoicing with exact tax and payments; import/export of the registries as
+versioned JSON bundles or per-entity CSV; checksum-verified backup and
+atomic restore; registered actors with roles and opt-in strict-mode
+permission enforcement; a full audit trail; verified health and metrics
+reporting; and opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
 capacities as integer bytes, telescope charging is integer cents, and
@@ -30,9 +32,8 @@ speaks both human text and JSON with a strict exit-code contract
 
 ### Roadmap (not yet built)
 
-Planned subsystems, in rough order: import/export, backup/restore, and
-reporting. Nothing in this list exists yet; the sections below
-describe only shipped behaviour.
+Planned subsystems: reporting. Nothing in this list exists yet; the
+sections below describe only shipped behaviour.
 
 ## Quick start
 
@@ -107,14 +108,17 @@ uv run astrovault invoice issue inv-1 --issued-on 2027-05-01 --due-on 2027-05-31
 uv run astrovault invoice pay inv-1 --amount 100.00 --paid-on 2027-05-10 \
   --method bank-transfer
 uv run astrovault invoice overdue --as-of 2027-06-15
+uv run astrovault actor create root --name "Root Operator" --role admin
+uv run astrovault export --output bundle.json
+uv run astrovault backup create backups/nightly.db
 uv run astrovault health
 uv run astrovault metrics
 uv run astrovault --json site list
 ```
 
-Global flags (`--db`, `--actor`, `--json`, `--log-json`) come before the
-command group. `ASTROVAULT_DB` and `ASTROVAULT_ACTOR` provide defaults; see
-`.env.example`. `--log-json` (or `ASTROVAULT_LOG_JSON=1`) emits one JSON log
+Global flags (`--db`, `--actor`, `--json`, `--log-json`, `--strict-actors`)
+come before the command group. `ASTROVAULT_DB` and `ASTROVAULT_ACTOR` provide
+defaults; see `.env.example`. `--log-json` (or `ASTROVAULT_LOG_JSON=1`) emits one JSON log
 line per command start/finish on stderr — command, exit code, duration;
 never the actor, database path, or record contents.
 
@@ -294,9 +298,55 @@ never the actor, database path, or record contents.
   past due, outstanding — never stored; `invoice overdue` lists it and
   **exits 1** while anything is overdue, and `invoice verify` reconciles
   totals, tax, and payments, also exit 1 on problems.
+- **Actors and permissions**: `actor create CODE --name NAME --role ROLE`
+  registers an identity (`admin`, `operator`, `observer`, `billing`,
+  `safety-officer`; code and name unique, `active`/`disabled` lifecycle).
+  By default the actor is attribution only, as always. With
+  `--strict-actors` (or `ASTROVAULT_STRICT_ACTORS=1`) every mutation's actor
+  must be registered, active, and hold the command's declared permission
+  group (`registry-write`, `scheduling`, `safety`, `billing`, `import`,
+  `backup`, `admin`; reads stay open). The first actor creation bootstraps
+  while the actors table is empty — make it an admin. Strict mode is still
+  not authentication: anyone who can run the CLI can claim a registered
+  actor's code. See `SECURITY.md`.
+- **Import/export**: `export` writes a versioned JSON bundle (envelope:
+  format, format_version, exported_at, schema_version, counts, entity
+  sections in dependency order, rows by code) for actors, sites,
+  institutions, telescopes, instruments, investigators, cycles, targets,
+  archive locations, calibration plans, proposals, and visitor programs,
+  to `--output` or stdout; `--entities a,b` filters. `--format csv
+  --entity X` exports one entity as CSV, with a formula-injection guard
+  (text starting `=`, `+`, `-`, or `@` is single-quote prefixed, losslessly
+  reversed on import). `import FILE` (or `-` for stdin) applies a bundle or
+  per-entity CSV in one transaction with a savepoint per row: by default
+  any row failure rolls the whole file back and exits 1 with a per-row
+  report; `--skip-invalid` commits valid rows and reports skipped ones
+  (exit 1); `--dry-run` validates and reports would-apply counts without
+  writing; duplicate codes are refused unless `--update-existing` updates
+  mutable fields through the validated, audited update path. New rows go
+  through the domain creators, references resolve in dependency order,
+  unknown fields/entities and format_version mismatches are refused
+  (envelope problems exit 2), and statuses replay through the declared
+  transitions. States that encode other records cannot replay from a
+  bundle: a decided proposal imports as `submitted` and a `full` program
+  as `open`, each with a warning and a partial exit. Operational history
+  (runs, allocations, reviews, exposures, products, bookings, credits,
+  invoices, audit) is not in a bundle — backup is the full-fidelity path.
+  Exact units travel as stored integers (cents, minutes, milliseconds).
+- **Backup/restore**: `backup create PATH` uses SQLite's online backup API
+  (consistent under WAL), writes the file `0600` plus a
+  `PATH.meta.json` sidecar (created_at, schema_version, size, SHA-256),
+  and refuses to overwrite without `--force`. `backup list DIR` and
+  `backup info PATH` read sidecars and verify size/checksum. `backup
+  restore PATH [--target DB]` verifies the checksum first (mismatch exits
+  2), restores to a temporary file, runs `integrity_check` and the
+  schema-version check, then atomically renames over the target — a failed
+  restore leaves the original untouched, and overwriting an existing
+  database needs both `--force` and `--yes`. Restored files are `0600`.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
-  `astrovault audit list`.
+  `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
+  `--since`, `--until`).
 - **Health and metrics**: `astrovault health` verifies the database
   (`integrity_check`, `foreign_key_check`, schema currency, journal mode)
   and exits 1 with status `degraded` when a check fails; `astrovault metrics`
@@ -311,7 +361,7 @@ never the actor, database path, or record contents.
 | Group | Commands |
 | --- | --- |
 | `site`, `telescope`, `institution`, `investigator`, `cycle` | `create`, `show`, `list`, `status` |
-| `instrument` | `create`, `show`, `list`, `mount`, `unmount`, `maintenance` |
+| `instrument` | `create`, `show`, `list`, `mount`, `unmount`, `maintenance`, `status` |
 | `proposal` | `create`, `show`, `list`, `submit`, `withdraw`, `decide`, `add-co-investigator`, `list-co-investigators` |
 | `review` | `add`, `list` |
 | `allocation` | `award` (`--charge-credits`, `--allow-unfunded`), `list`, `decline`, `expire` |
@@ -330,8 +380,10 @@ never the actor, database path, or record contents.
 | `booking` | `create` (`--waitlist`), `show`, `list`, `cancel` (promotes waitlist), `check-in`, `no-show` |
 | `credits` | `open`, `show`, `list`, `transact`, `ledger`, `verify` (exit 1 on mismatch) |
 | `invoice` | `create`, `show`, `list`, `add-line`, `lines`, `issue`, `void`, `pay`, `payments`, `overdue` (exit 1 if any), `verify` (exit 1 on problems) |
-| `audit` | `list` |
-| (top level) | `health`, `metrics` |
+| `actor` | `create`, `show`, `list`, `status`, `role` |
+| `backup` | `create`, `list`, `info`, `restore` |
+| `audit` | `list` (`--since`, `--until`) |
+| (top level) | `health`, `metrics`, `export`, `import` |
 
 List commands accept `--limit`, `--offset`, `--search`, and `--status`
 plus entity-specific filters (for example `proposal list --cycle`).

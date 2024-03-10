@@ -29,7 +29,8 @@ def create_cycle(
     starts_on: str,
     ends_on: str,
     min_reviews: int = 2,
-    max_requested_hours: str | int,
+    max_requested_hours: str | int | None = None,
+    max_requested_minutes: int | None = None,
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
     starts = v.parse_date(starts_on, "starts_on")
@@ -49,7 +50,12 @@ def create_cycle(
             min_reviews, "min_reviews", minimum=1, maximum=MAX_MIN_REVIEWS
         ),
         "max_requested_minutes": v.require_int(
-            v.parse_hours_to_minutes(max_requested_hours, "max_requested_hours"),
+            v.resolve_exact_unit(
+                max_requested_hours,
+                max_requested_minutes,
+                v.parse_hours_to_minutes,
+                "max_requested_hours",
+            ),
             "max_requested_minutes",
             minimum=1,
             maximum=MAX_CYCLE_MINUTES,

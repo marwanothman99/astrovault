@@ -1,13 +1,28 @@
 # Security
 
-## Actor attribution, not authentication
+## Actor attribution, roles, and strict mode — still not authentication
 
 Every mutation requires a non-blank actor (`--actor` or `ASTROVAULT_ACTOR`) and
 records it in the audit trail inside the same transaction as the change.
-This is attribution for operational accountability. Astrovault does not
-authenticate actors: anyone who can run the CLI against the database can
-claim any actor name. Protect the database file and the host account
-accordingly, and treat the audit trail as a record of claimed actors.
+Actors can be registered with a role (`admin`, `operator`, `observer`,
+`billing`, `safety-officer`) via `actor create`. Two modes:
+
+- **Default (attribution only):** any non-blank actor string may mutate,
+  registered or not. This is the historical behaviour and remains the
+  default so existing scripts do not break.
+- **Strict (`--strict-actors` or `ASTROVAULT_STRICT_ACTORS=1`):** a mutation's
+  actor must be a registered, active actor whose role holds the command's
+  declared permission group (admin: all; operator: registry-write,
+  scheduling, import; billing: billing; safety-officer: safety; observer:
+  read-only). Reads are not gated. The first actor creation bootstraps
+  while the actors table is empty; after that, actor management requires
+  an admin, so create the first actor as an admin.
+
+Neither mode authenticates anyone: anyone who can run the CLI against the
+database can claim any actor code, including an admin's. Strict mode stops
+accidents and unregistered scripts, and makes the audit trail's claimed
+identities a closed set — it does not stop a determined local user.
+Protect the database file and the host account accordingly.
 
 ## Safety model
 
@@ -31,11 +46,15 @@ account accordingly.
 
 The SQLite database is kept at `0600` permissions: opening a pre-existing
 file with looser permissions (for example a restored backup) tightens it
-and its WAL/journal sidecars to `0600` rather than using it as found. Astrovault has no
-built-in backup command yet (it is on the roadmap); copy the database file
-yourself and keep copies on encrypted storage with the same restriction —
-they contain the full operational record, including investigator contact
-details.
+and its WAL/journal sidecars to `0600` rather than using it as found.
+`backup create` writes a `0600` backup plus a `.meta.json` sidecar with
+its SHA-256; `backup restore` verifies the checksum, integrity-checks a
+temporary copy, and only then atomically replaces the target (overwriting
+needs `--force --yes`). Keep backups and export bundles on encrypted
+storage with the same restriction — they contain the full operational
+record, including investigator contact details. Export and backup
+creation require an actor and are audited; in strict mode they need the
+`import` and `backup` permission groups respectively.
 
 ## Input handling
 
@@ -44,9 +63,12 @@ list queries) come only from closed allowlists in the code. LIKE search text
 is escaped so wildcards match literally. Money is integer USD cents parsed
 exactly with `Decimal`; fractional cents are refused, as are decimal hours
 that are not a whole number of minutes (time is stored as integer
-minutes). Unknown fields,
-invalid statuses, and unparseable dates fail with typed errors rather than
-being silently corrected.
+minutes). Unknown fields, invalid statuses, and unparseable dates fail
+with typed errors rather than being silently corrected. Import treats
+bundles and CSV as untrusted input: unknown fields and entities are
+refused, every row is validated and created through the domain rules, and
+CSV export guards spreadsheet formula injection (leading `=`, `+`, `-`,
+`@` text is single-quote prefixed).
 
 ## Secrets
 

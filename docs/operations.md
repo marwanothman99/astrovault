@@ -22,15 +22,29 @@ healthcheck.
 
 The database is kept at `0600`: opening a restored or copied file with
 looser permissions tightens it and its WAL/journal sidecars on open. Run
-Astrovault as a dedicated user, keep the
-database directory private, and remember the actor is attribution, not
-authentication (see `SECURITY.md`).
+Astrovault as a dedicated user and keep the database directory private.
+
+Register actors and turn on strict mode for shared deployments:
+
+```bash
+astrovault actor create root --name "Root Operator" --role admin   # bootstrap
+astrovault --actor root actor create night-ops --name "Night Ops" --role operator
+astrovault --actor root actor create safety-1 --name "Safety" --role safety-officer
+export ASTROVAULT_STRICT_ACTORS=1
+```
+
+In strict mode a mutation needs a registered, active actor holding the
+command's permission group (operator: registry/scheduling/import; billing:
+billing; safety-officer: safety; observer: read-only; admin: everything,
+including backup and actor management). It is still not authentication —
+see `SECURITY.md`.
 
 ## Auditing
 
 ```bash
 astrovault audit list --limit 50
 astrovault audit list --entity telescope --entity-id tel-1
+astrovault audit list --since 2027-03-01T00:00:00Z --until 2027-03-02T00:00:00Z
 astrovault --json audit list --actor-filter ops-lead
 ```
 
@@ -40,8 +54,8 @@ each mutation.
 ## Upgrades
 
 Schema migrations apply automatically and atomically on first open after an
-upgrade. Take a file copy of the database before upgrading across a major
-version; migrations are append-only and are not rolled back automatically.
+upgrade. Take a backup before upgrading across a major version; migrations
+are append-only and are not rolled back automatically.
 
 ## Proposal rounds
 
@@ -246,3 +260,32 @@ the total settles the invoice. Only an unpaid invoice can be voided.
 `metrics` and `health` carry a `billing` summary (open programs,
 outstanding invoice cents, overdue invoices, total credit minutes) for
 dashboards and cron alerting.
+
+## Backup, restore, and import/export
+
+```bash
+astrovault backup create backups/nightly.db        # + nightly.db.meta.json sidecar
+astrovault backup list backups
+astrovault backup info backups/nightly.db          # verifies size + SHA-256
+astrovault backup restore backups/nightly.db --target restored.db
+astrovault backup restore --force --yes backups/nightly.db   # over the live --db
+
+astrovault export --output bundle.json             # registries, versioned envelope
+astrovault export --entities sites,telescopes      # filtered, to stdout
+astrovault export --format csv --entity sites --output sites.csv
+astrovault import bundle.json                      # all-or-nothing
+astrovault import --dry-run bundle.json            # validate, write nothing
+astrovault import --skip-invalid --update-existing bundle.json
+astrovault import --format csv --entity sites sites.csv
+```
+
+Backup is the full-fidelity copy (every table, including audit and
+operational history); restore verifies the sidecar checksum and the
+database integrity before atomically replacing the target, so a bad
+backup never destroys the original. A bundle carries only the registries
+(actors through visitor programs): use it to seed or synchronise another
+deployment, not as a backup. Import reports per-row failures with row
+numbers; the default rolls the whole file back, `--skip-invalid` commits
+the valid rows, and both exit 1 when anything failed or a status had to
+downgrade (decided proposals, full programs). Keep backups and bundles on
+encrypted storage: they contain investigator contact details.

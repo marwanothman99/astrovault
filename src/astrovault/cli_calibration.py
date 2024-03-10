@@ -44,6 +44,7 @@ def register_calibration(subparsers: Any) -> None:
                 cc.arg("--valid-until", default=None, dest="valid_until"),
                 cc.arg("--notes", default=""),
             ),
+            permission="registry-write",
         ),
         cc.show_command("calibration plan", calibration_plans.get_calibration_plan),
         cc.list_command(
@@ -58,6 +59,7 @@ def register_calibration(subparsers: Any) -> None:
             "calibration plan",
             CALIBRATION_PLAN_STATUSES,
             calibration_plans.set_calibration_plan_status,
+            "registry-write",
         ),
         cc.Command(
             "coverage",
@@ -72,6 +74,7 @@ def register_calibration(subparsers: Any) -> None:
             mutating=False,
             kind="data",
             exit_code=cc.exit_if("deficit_count"),
+            permission="read",
         ),
     )
     cc.add_group(
@@ -90,6 +93,7 @@ def register_calibration(subparsers: Any) -> None:
                 cc.arg("--checksum", required=True, dest="checksum_sha256"),
                 cc.arg("--quality-notes", default="", dest="quality_notes"),
             ),
+            permission="registry-write",
         ),
         cc.Command(
             "show",
@@ -98,6 +102,7 @@ def register_calibration(subparsers: Any) -> None:
             args=(cc.arg("id", type=int),),
             fields={"frame_id": "id"},
             mutating=False,
+            permission="read",
         ),
         cc.paged_command(
             "list",
@@ -118,6 +123,7 @@ def register_calibration(subparsers: Any) -> None:
                 cc.arg("--quality-notes", default="", dest="quality_notes"),
             ),
             fields={"frame_id": "id", "quality_notes": "quality_notes"},
+            permission="registry-write",
         ),
         cc.Command(
             "reject",
@@ -129,5 +135,6 @@ def register_calibration(subparsers: Any) -> None:
                 cc.arg("--quality-notes", default="", dest="quality_notes"),
             ),
             fields={"frame_id": "id", "reason": "reason", "quality_notes": "quality_notes"},
+            permission="registry-write",
         ),
     )

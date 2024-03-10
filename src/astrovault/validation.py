@@ -8,6 +8,7 @@ exactly with :class:`~decimal.Decimal` so fractional cents are refused.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 
@@ -188,7 +189,36 @@ def _scaled(
     return int(scaled)
 
 
-def parse_money_cents(value: str | None, field: str = "amount") -> int:
+def resolve_exact_unit(
+    text: str | int | None,
+    exact: int | None,
+    parser: Callable[[str | int | None, str], int],
+    field: str,
+    *,
+    default: int | None = None,
+) -> int:
+    """One exact quantity given as decimal text or as integer units.
+
+    Creators accept both spellings (``--hours 1.5`` on the CLI, integer
+    minutes from import, where 1 minute has no exact decimal-hours form).
+    Giving both is ambiguous and refused; giving neither falls back to
+    ``default`` when the creator has one.
+    """
+    if text is not None and exact is not None:
+        raise ValidationError(
+            f"give only one of {field} as decimal text or exact integer units",
+            code="ambiguous_quantity",
+        )
+    if exact is not None:
+        return require_int(exact, field, minimum=-(10**18), maximum=10**18)
+    if text is not None:
+        return parser(text, field)
+    if default is not None:
+        return default
+    raise ValidationError(f"{field} is required", code="blank_field")
+
+
+def parse_money_cents(value: str | int | None, field: str = "amount") -> int:
     """Parse a USD amount exactly into integer cents; refuse fractions of a cent."""
     cents = _decimal(value, field, "invalid_amount") * 100
     if cents != cents.to_integral_value():

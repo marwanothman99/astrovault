@@ -176,3 +176,32 @@ def test_tax_cents_rounds_half_even() -> None:
     assert tax_cents(1150, 500) == 58  # 57.5 -> even 58
     assert tax_cents(999, 1000) == 100  # 99.9 -> 100
     assert round_half_even_div(-1050 * 500, 10_000) == -52  # sign-symmetric
+
+
+def test_resolve_exact_unit_spellings() -> None:
+    from astrovault.validation import parse_hours_to_minutes, resolve_exact_unit
+
+    assert resolve_exact_unit("1.5", None, parse_hours_to_minutes, "hours") == 90
+    assert resolve_exact_unit(None, 61, parse_hours_to_minutes, "hours") == 61
+    assert resolve_exact_unit(None, None, parse_hours_to_minutes, "hours", default=0) == 0
+    with raises_code(ValidationError, "ambiguous_quantity", 2):
+        resolve_exact_unit("1", 60, parse_hours_to_minutes, "hours")
+    with raises_code(ValidationError, "blank_field", 2):
+        resolve_exact_unit(None, None, parse_hours_to_minutes, "hours")
+    with raises_code(ValidationError, "invalid_integer", 2):
+        resolve_exact_unit(None, True, parse_hours_to_minutes, "hours")  # type: ignore[arg-type]
+
+
+def test_compact_error_helpers_carry_code_and_exit() -> None:
+    from astrovault.errors import conflict, denied, refuse, unusable
+
+    cases = [
+        (refuse("bad_input", "nope"), "bad_input", 2),
+        (conflict("already_there", "exists"), "already_there", 1),
+        (denied("not_allowed", "denied"), "not_allowed", 1),
+        (unusable("disk_gone", "unwritable"), "disk_gone", 2),
+    ]
+    for error, code, exit_code in cases:
+        assert error.code == code
+        assert error.exit_code == exit_code
+        assert error.as_dict() == {"error": code, "message": error.message}

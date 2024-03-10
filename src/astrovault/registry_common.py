@@ -414,5 +414,6 @@ _EQUALITY_COLUMNS = frozenset(
         "assigned_to",
         "program_code",
         "guide_code",
+        "role",
     }
 )

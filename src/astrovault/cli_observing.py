@@ -42,6 +42,7 @@ def register_observing(subparsers: Any) -> None:
                 cc.arg("--catalogue", default=""),
                 cc.arg("--notes", default=""),
             ),
+            permission="registry-write",
         ),
         cc.show_command("target", targets.get_target),
         cc.list_command(
@@ -53,7 +54,7 @@ def register_observing(subparsers: Any) -> None:
                 ),
             ),
         ),
-        cc.status_command("target", TARGET_STATUSES, targets.set_target_status),
+        cc.status_command("target", TARGET_STATUSES, targets.set_target_status, "registry-write"),
     )
     _runs(subparsers)
 
@@ -77,6 +78,7 @@ def _runs(subparsers: Any) -> None:
                 cc.arg("--ends-at", required=True, dest="ends_at"),
                 cc.arg("--notes", default=""),
             ),
+            permission="scheduling",
         ),
         cc.show_command("run", runs.get_run),
         cc.paged_command(
@@ -104,6 +106,7 @@ def _runs(subparsers: Any) -> None:
                     help="reason to start despite unsafe conditions (audited)",
                 ),
             ),
+            permission="scheduling",
         ),
         cc.Command(
             "complete",
@@ -113,13 +116,21 @@ def _runs(subparsers: Any) -> None:
                 cc.arg("code"),
                 cc.arg("--actual-minutes", type=int, default=None, dest="actual_minutes"),
             ),
+            permission="scheduling",
         ),
-        cc.Command("cancel", "cancel a run", run_lifecycle.cancel_run, args=(cc.arg("code"),)),
+        cc.Command(
+            "cancel",
+            "cancel a run",
+            run_lifecycle.cancel_run,
+            args=(cc.arg("code"),),
+            permission="scheduling",
+        ),
         cc.Command(
             "weather-lost",
             "mark a run lost to weather",
             run_lifecycle.weather_lost_run,
             args=(cc.arg("code"),),
+            permission="scheduling",
         ),
         cc.Command(
             "add-target",
@@ -139,6 +150,7 @@ def _runs(subparsers: Any) -> None:
                 "planned_minutes": "planned_minutes",
                 "priority": "priority",
             },
+            permission="scheduling",
         ),
         cc.Command(
             "remove-target",
@@ -146,6 +158,7 @@ def _runs(subparsers: Any) -> None:
             run_targets.remove_run_target,
             args=(cc.arg("code"), cc.arg("--target", required=True, dest="target_code")),
             fields={"run_code": "code", "target_code": "target_code"},
+            permission="scheduling",
         ),
         cc.Command(
             "list-targets",
@@ -155,6 +168,7 @@ def _runs(subparsers: Any) -> None:
             fields={"run_code": "code"},
             mutating=False,
             kind="rows",
+            permission="read",
         ),
         cc.Command(
             "reorder-targets",
@@ -166,6 +180,7 @@ def _runs(subparsers: Any) -> None:
             ),
             fields={"run_code": "code", "order": "order"},
             kind="rows",
+            permission="scheduling",
         ),
         cc.Command(
             "mark-target",
@@ -177,6 +192,7 @@ def _runs(subparsers: Any) -> None:
                 cc.arg("status", choices=RUN_TARGET_STATUSES),
             ),
             fields={"run_code": "code", "target_code": "target_code", "status": "status"},
+            permission="scheduling",
         ),
         cc.Command(
             "schedule",
@@ -189,5 +205,6 @@ def _runs(subparsers: Any) -> None:
             fields={"site_code": "site_code", "on_date": "on_date"},
             mutating=False,
             kind="data",
+            permission="read",
         ),
     )

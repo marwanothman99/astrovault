@@ -3,7 +3,7 @@ import stat
 
 import pytest
 
-from astrovault.errors import NotFoundError, ValidationError
+from astrovault.errors import EnvironmentProblemError, NotFoundError, ValidationError
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
 from tests.conftest import raises_code
@@ -227,8 +227,8 @@ def test_migration_5_upgrades_v04_database(tmp_path, monkeypatch) -> None:  # ty
         assert store.conn.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
-def test_migration_6_upgrades_v05_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    """A v0.5.0 database (schema 5, with data) upgrades to schema 6 intact."""
+def test_migrations_upgrade_v05_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A v0.5.0 database (schema 5, with data) upgrades to latest intact."""
     import astrovault.store as store_module
     from astrovault.schema import MIGRATIONS
 
@@ -244,7 +244,7 @@ def test_migration_6_upgrades_v05_database(tmp_path, monkeypatch) -> None:  # ty
     monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
     monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
     with Store(path) as store:
-        assert store.schema_version() == 6 == LATEST_VERSION
+        assert store.schema_version() == 7 == LATEST_VERSION
         assert store.exists("institutions", "astro-inst")
         assert_tables_exist(
             store,
@@ -256,6 +256,7 @@ def test_migration_6_upgrades_v05_database(tmp_path, monkeypatch) -> None:  # ty
                 "invoices",
                 "invoice_lines",
                 "invoice_payments",
+                "actors",
             ),
         )
         columns = {row["name"] for row in store.query("PRAGMA table_info(allocations)")}
@@ -274,3 +275,24 @@ def test_registry_write_and_list_guards(store: Store) -> None:
         rc.paged_table(store, "schema_migrations", order_by="version")
     with raises_code(ValidationError, "unknown_table"):
         rc.list_child_rows(store, "bookings", "pub-night")
+
+
+def test_savepoint_rolls_back_one_row_only(store: Store) -> None:
+    with store.transaction():
+        store.conn.execute(
+            "INSERT INTO institutions(code, name, created_at, updated_at) "
+            "VALUES ('keep', 'Keep', 't', 't')"
+        )
+        try:
+            with store.savepoint():
+                store.conn.execute(
+                    "INSERT INTO institutions(code, name, created_at, updated_at) "
+                    "VALUES ('drop', 'Drop', 't', 't')"
+                )
+                raise RuntimeError("row failed")
+        except RuntimeError:
+            pass
+    assert store.exists("institutions", "keep")
+    assert not store.exists("institutions", "drop")
+    with pytest.raises(EnvironmentProblemError), store.savepoint():
+        pass

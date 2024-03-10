@@ -53,7 +53,8 @@ def create_program(
     capacity: int,
     starts_at: str,
     ends_at: str,
-    ticket_price: str = "0",
+    ticket_price: str | None = None,
+    ticket_price_cents: int | None = None,
     guide_code: str | None = None,
     description: str = "",
 ) -> Row:
@@ -64,7 +65,9 @@ def create_program(
         starts_at, ends_at, max_minutes=MAX_PROGRAM_MINUTES, noun="visitor program"
     )
     price_cents = v.require_int(
-        v.parse_money_cents(ticket_price, "ticket_price"),
+        v.resolve_exact_unit(
+            ticket_price, ticket_price_cents, v.parse_money_cents, "ticket_price", default=0
+        ),
         "ticket_price_cents",
         minimum=0,
         maximum=10**12,

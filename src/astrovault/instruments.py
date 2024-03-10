@@ -9,7 +9,11 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import INSTRUMENT_KINDS, INSTRUMENT_STATUSES, INSTRUMENT_TRANSITIONS
+from astrovault.declarations import (
+    INSTRUMENT_KINDS,
+    INSTRUMENT_STATUSES,
+    INSTRUMENT_TRANSITIONS,
+)
 from astrovault.errors import ConflictError, StateError
 from astrovault.store import Row, Store
 
@@ -125,17 +129,44 @@ def _guard_instrument_not_mounted(store: Store, instrument: Row, status: str) ->
         )
 
 
-def set_instrument_maintenance(store: Store, *, actor: str, code: str, in_maintenance: bool) -> Row:
-    """Toggle maintenance through the declared instrument transitions."""
+def _set_status(store: Store, *, actor: str, code: str, status: str, audit_action: str) -> Row:
     return rc.set_status(
         store,
         actor=actor,
         table="instruments",
         label="instrument",
         code=code,
-        status="maintenance" if in_maintenance else "available",
+        status=status,
         statuses=INSTRUMENT_STATUSES,
         transitions=INSTRUMENT_TRANSITIONS,
-        audit_action="instrument.maintenance",
+        audit_action=audit_action,
         guard=_guard_instrument_not_mounted,
+    )
+
+
+def set_instrument_status(store: Store, *, actor: str, code: str, status: str) -> Row:
+    """Move an instrument through its declared lifecycle (mounted excluded).
+
+    Mounting and unmounting have their own commands because they also set
+    the telescope; this setter covers available/maintenance/retired and
+    refuses to strand a mounted instrument.
+    """
+    if status == "mounted":
+        raise StateError(
+            "mount an instrument with the mount command, not a status change",
+            code="instrument_mount_is_explicit",
+        )
+    return _set_status(
+        store, actor=actor, code=code, status=status, audit_action="instrument.status"
+    )
+
+
+def set_instrument_maintenance(store: Store, *, actor: str, code: str, in_maintenance: bool) -> Row:
+    """Toggle maintenance through the declared instrument transitions."""
+    return _set_status(
+        store,
+        actor=actor,
+        code=code,
+        status="maintenance" if in_maintenance else "available",
+        audit_action="instrument.maintenance",
     )

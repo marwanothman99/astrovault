@@ -28,6 +28,7 @@ def create_telescope(
     mount_type: str,
     commissioned_on: str | None = None,
     hourly_rate: str | None = None,
+    hourly_rate_cents: int | None = None,
     notes: str = "",
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
@@ -45,7 +46,9 @@ def create_telescope(
         "status": "operational",
         "commissioned_on": commissioned,
         "hourly_rate_cents": v.require_int(
-            v.parse_money_cents(hourly_rate, "hourly_rate") if hourly_rate is not None else 0,
+            v.resolve_exact_unit(
+                hourly_rate, hourly_rate_cents, v.parse_money_cents, "hourly_rate", default=0
+            ),
             "hourly_rate_cents",
             minimum=0,
             maximum=MAX_HOURLY_RATE_CENTS,

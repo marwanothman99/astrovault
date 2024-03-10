@@ -136,3 +136,15 @@ def test_investigator_email_race_maps_to_conflict(store: Store, monkeypatch) -> 
             full_name="Ann B",
             email="ann@example.org",
         )
+
+
+def test_audit_since_until_bounds(store: Store) -> None:
+    create_institution(store, actor=ACTOR, code="inst-t", name="Timed")
+    rows, total = list_audit(store, since="2000-01-01T00:00:00Z", until="2999-01-01")
+    assert total == 1 and rows[0]["entity_id"] == "inst-t"
+    _rows, total = list_audit(store, until="2000-01-01T00:00:00Z")
+    assert total == 0
+    _rows, total = list_audit(store, since="2999-01-01T00:00:00Z")
+    assert total == 0
+    with raises_code(ValidationError, "invalid_datetime", 2):
+        list_audit(store, since="yesterday-ish")

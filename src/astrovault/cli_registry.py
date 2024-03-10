@@ -6,7 +6,13 @@ from typing import Any
 
 from astrovault import cli_common as cc
 from astrovault import instruments, sites, telescopes
-from astrovault.declarations import INSTRUMENT_KINDS, MOUNT_TYPES, SITE_STATUSES, TELESCOPE_STATUSES
+from astrovault.declarations import (
+    INSTRUMENT_KINDS,
+    INSTRUMENT_STATUSES,
+    MOUNT_TYPES,
+    SITE_STATUSES,
+    TELESCOPE_STATUSES,
+)
 
 
 def register_registry(subparsers: Any) -> None:
@@ -28,10 +34,11 @@ def register_registry(subparsers: Any) -> None:
                 cc.arg("--timezone", default="UTC"),
                 cc.arg("--notes", default=""),
             ),
+            permission="registry-write",
         ),
         cc.show_command("site", sites.get_site),
         cc.list_command("sites", sites.list_sites),
-        cc.status_command("site", SITE_STATUSES, sites.set_site_status),
+        cc.status_command("site", SITE_STATUSES, sites.set_site_status, "registry-write"),
     )
     cc.add_group(
         subparsers,
@@ -52,6 +59,7 @@ def register_registry(subparsers: Any) -> None:
                 cc.arg("--hourly-rate", default=None, dest="hourly_rate"),
                 cc.arg("--notes", default=""),
             ),
+            permission="registry-write",
         ),
         cc.show_command("telescope", telescopes.get_telescope),
         cc.list_command(
@@ -59,7 +67,9 @@ def register_registry(subparsers: Any) -> None:
             telescopes.list_telescopes,
             extra_args=(cc.arg("--site", default=None, dest="site_code"),),
         ),
-        cc.status_command("telescope", TELESCOPE_STATUSES, telescopes.set_telescope_status),
+        cc.status_command(
+            "telescope", TELESCOPE_STATUSES, telescopes.set_telescope_status, "registry-write"
+        ),
     )
     cc.add_group(
         subparsers,
@@ -77,6 +87,7 @@ def register_registry(subparsers: Any) -> None:
                 cc.arg("--pixel-scale", type=float, default=None, dest="pixel_scale_arcsec"),
                 cc.arg("--notes", default=""),
             ),
+            permission="registry-write",
         ),
         cc.show_command("instrument", instruments.get_instrument),
         cc.list_command(
@@ -89,17 +100,23 @@ def register_registry(subparsers: Any) -> None:
             "mount an instrument on a telescope",
             instruments.mount_instrument,
             args=(cc.arg("code"), cc.arg("--telescope", required=True, dest="telescope_code")),
+            permission="registry-write",
+        ),
+        cc.status_command(
+            "instrument", INSTRUMENT_STATUSES, instruments.set_instrument_status, "registry-write"
         ),
         cc.Command(
             "unmount",
             "unmount an instrument",
             instruments.unmount_instrument,
             args=(cc.arg("code"),),
+            permission="registry-write",
         ),
         cc.Command(
             "maintenance",
             "toggle maintenance state",
             instruments.set_instrument_maintenance,
             args=(cc.arg("code"), cc.arg("--on", action="store_true", dest="in_maintenance")),
+            permission="registry-write",
         ),
     )

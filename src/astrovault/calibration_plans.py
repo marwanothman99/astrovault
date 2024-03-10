@@ -51,7 +51,8 @@ def create_calibration_plan(
     kind: str,
     cadence: str,
     required_count: int,
-    exposure_seconds: str | int,
+    exposure_seconds: str | int | None = None,
+    exposure_ms: int | None = None,
     valid_from: str | None = None,
     valid_until: str | None = None,
     notes: str = "",
@@ -63,8 +64,14 @@ def create_calibration_plan(
     required_count = v.require_int(
         required_count, "required_count", minimum=1, maximum=MAX_REQUIRED_COUNT
     )
-    exposure_ms = v.parse_seconds_to_milliseconds(exposure_seconds, "exposure_seconds")
-    exposure_ms = v.require_int(exposure_ms, "exposure_ms", minimum=1, maximum=MAX_EXPOSURE_MS)
+    exposure_ms = v.require_int(
+        v.resolve_exact_unit(
+            exposure_seconds, exposure_ms, v.parse_seconds_to_milliseconds, "exposure_seconds"
+        ),
+        "exposure_ms",
+        minimum=1,
+        maximum=MAX_EXPOSURE_MS,
+    )
     start, end = _validity(valid_from, valid_until)
     notes = v.optional_text(notes, "notes")
     with store.transaction():
