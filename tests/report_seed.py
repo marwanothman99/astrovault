@@ -165,6 +165,14 @@ def seed_report_scenario(store: Store) -> None:
                 status=status,
                 submitted_at=submitted,
                 decided_at=decided,
+                created_at={
+                    "prop-1": "2027-01-20T00:00:00Z",
+                    "prop-2": "2027-01-21T00:00:00Z",
+                    "prop-3": "2027-01-22T00:00:00Z",
+                    "prop-4": "2027-02-15T00:00:00Z",
+                    "prop-5": "2027-03-05T00:00:00Z",
+                    "prop-6": "2027-01-23T00:00:00Z",
+                }[code],
             )
         ins("proposal_co_investigators", proposal_code="prop-1", investigator_code="co-1")
         ins("proposal_co_investigators", proposal_code="prop-4", investigator_code="pi-1")
@@ -182,7 +190,9 @@ def seed_report_scenario(store: Store) -> None:
                 reviewer_code=reviewer,
                 score=score,
                 recommendation="accept",
-                created_at="2027-02-10T00:00:00Z",
+                created_at="2027-03-10T00:00:00Z"
+                if proposal == "prop-4"
+                else "2027-02-10T00:00:00Z",
             )
         allocations = (
             (1, "prop-1", "tel-1", 480, "awarded"),
@@ -199,6 +209,7 @@ def seed_report_scenario(store: Store) -> None:
                 telescope_code=tel,
                 allocated_minutes=minutes,
                 status=status,
+                created_at="2027-03-21T00:00:00Z" if ident in (3, 5) else "2027-02-21T00:00:00Z",
             )
         for code in ("m31", "m42"):
             ins("targets", code=code, name=code, ra_deg=10.0, dec_deg=41.0, object_type="galaxy")
