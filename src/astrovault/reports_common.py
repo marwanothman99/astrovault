@@ -120,7 +120,7 @@ def known_code(store: Store, table: str, label: str, value: str | None, field: s
 
 def int_fields(row: Row | None, keys: tuple[str, ...]) -> dict[str, int]:
     """Integer fields of an aggregate row, NULL/absence read as zero."""
-    return {key: int(row[key]) if row and row[key] is not None else 0 for key in keys}
+    return {key: int(row[key]) if row and row.get(key) is not None else 0 for key in keys}
 
 
 def section(records: list[dict[str, Any]], total: int, limit: int, offset: int) -> Row:
