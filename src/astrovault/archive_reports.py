@@ -19,6 +19,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import PRODUCT_STATUSES, PRODUCT_TYPES
 from astrovault.errors import ValidationError
+from astrovault.reports_archive import embargo_counts
 from astrovault.store import Row, Store
 
 
@@ -78,32 +79,10 @@ def archive_search(
 
 def embargo_report(store: Store, *, on_date: str) -> dict[str, object]:
     """Public vs embargoed vs withdrawn counts and bytes as of a date."""
-    on = v.parse_date(on_date, "on_date").isoformat()
-    row = store.query_one(
-        "SELECT "
-        "SUM(CASE WHEN status = 'withdrawn' THEN 1 ELSE 0 END) AS withdrawn_count, "
-        "SUM(CASE WHEN status != 'withdrawn' AND (proprietary_until IS NULL "
-        "OR proprietary_until < ?) THEN 1 ELSE 0 END) AS public_count, "
-        "SUM(CASE WHEN status != 'withdrawn' AND proprietary_until >= ? "
-        "THEN 1 ELSE 0 END) AS embargoed_count, "
-        "COALESCE(SUM(CASE WHEN status != 'withdrawn' AND (proprietary_until IS NULL "
-        "OR proprietary_until < ?) THEN size_bytes ELSE 0 END), 0) AS public_bytes, "
-        "COALESCE(SUM(CASE WHEN status != 'withdrawn' AND proprietary_until >= ? "
-        "THEN size_bytes ELSE 0 END), 0) AS embargoed_bytes, "
-        "COUNT(*) AS total_count FROM data_products",
-        (on, on, on, on),
-    )
-    report: dict[str, object] = {"on_date": on}
-    for key in (
-        "public_count",
-        "embargoed_count",
-        "withdrawn_count",
-        "public_bytes",
-        "embargoed_bytes",
-        "total_count",
-    ):
-        report[key] = int(row[key]) if row and row[key] is not None else 0
-    return report
+    return {
+        "on_date": v.parse_date(on_date, "on_date").isoformat(),
+        **embargo_counts(store, on_date=on_date),
+    }
 
 
 def _lineage_cycles(parents: dict[str, str | None]) -> list[str]:

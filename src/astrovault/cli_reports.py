@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import cli_common as cc
-from astrovault import reports_proposals, reports_utilisation
+from astrovault import reports_archive, reports_proposals, reports_utilisation
 
 _RANGE_ARGS = (
     cc.arg("--from", default=None, dest="from_date", help="inclusive UTC start date YYYY-MM-DD"),
@@ -55,6 +55,21 @@ def register_reports(subparsers: Any) -> None:
             (
                 cc.arg("--cycle", default=None, dest="cycle_code"),
                 *_RANGE_ARGS,
+                *_PAGE_ARGS,
+            ),
+        ),
+        _report(
+            "archive",
+            "product holdings, embargo state, and growth by month",
+            reports_archive.archive_report,
+            (
+                *_RANGE_ARGS,
+                cc.arg(
+                    "--as-of",
+                    default=None,
+                    dest="as_of",
+                    help="embargo judgement date YYYY-MM-DD (default today)",
+                ),
                 *_PAGE_ARGS,
             ),
         ),
