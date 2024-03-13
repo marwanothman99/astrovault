@@ -14,6 +14,7 @@ from astrovault import (
     reports_archive,
     reports_billing,
     reports_proposals,
+    reports_safety,
     reports_utilisation,
 )
 
@@ -91,6 +92,22 @@ def register_reports(subparsers: Any) -> None:
                     default=None,
                     dest="as_of",
                     help="overdue judgement date YYYY-MM-DD (default today)",
+                ),
+                *_PAGE_ARGS,
+            ),
+        ),
+        _report(
+            "safety",
+            "incidents, interlocks, maintenance, and condition breaches",
+            reports_safety.safety_report,
+            (
+                cc.arg("--site", default=None, dest="site_code"),
+                *_RANGE_ARGS,
+                cc.arg(
+                    "--as-of",
+                    default=None,
+                    dest="as_of",
+                    help="open-interlock judgement datetime (default now)",
                 ),
                 *_PAGE_ARGS,
             ),
