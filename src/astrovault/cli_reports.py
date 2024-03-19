@@ -13,6 +13,8 @@ from astrovault import cli_common as cc
 from astrovault import (
     reports_archive,
     reports_billing,
+    reports_catalogue,
+    reports_observers,
     reports_proposals,
     reports_safety,
     reports_utilisation,
@@ -111,5 +113,24 @@ def register_reports(subparsers: Any) -> None:
                 ),
                 *_PAGE_ARGS,
             ),
+        ),
+        _report(
+            "observers",
+            "runs, targets, proposals, and reviews per investigator",
+            reports_observers.observers_report,
+            (
+                cc.arg("--institution", default=None, dest="institution_code"),
+                *_RANGE_ARGS,
+                *_PAGE_ARGS,
+            ),
+        ),
+        cc.Command(
+            "catalogue",
+            "list the available reports and their filters",
+            reports_catalogue.report_catalogue,
+            fields={},
+            mutating=False,
+            kind="report",
+            permission="read",
         ),
     )
