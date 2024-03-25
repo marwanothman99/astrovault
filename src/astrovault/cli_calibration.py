@@ -72,7 +72,7 @@ def register_calibration(subparsers: Any) -> None:
                 cc.arg("--kind", default=None, choices=CALIBRATION_KINDS),
             ),
             mutating=False,
-            kind="data",
+            kind="report",
             exit_code=cc.exit_if("deficit_count"),
             permission="read",
         ),

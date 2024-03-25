@@ -13,12 +13,9 @@ exits 1 with the full report still printed.
 
 from __future__ import annotations
 
-from datetime import timedelta
-
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import PRODUCT_STATUSES, PRODUCT_TYPES
-from astrovault.errors import ValidationError
 from astrovault.reports_archive import embargo_counts
 from astrovault.store import Row, Store
 
@@ -42,13 +39,7 @@ def archive_search(
     location_code = v.optional_code(location_code, "location_code")
     product_type = v.optional_choice(product_type, PRODUCT_TYPES, "product_type")
     status = v.optional_choice(status, PRODUCT_STATUSES, "status")
-    start = v.parse_date(from_date, "from_date") if from_date else None
-    end = v.parse_date(to_date, "to_date") if to_date else None
-    if start is not None and end is not None and end < start:
-        raise ValidationError(
-            f"to_date {end.isoformat()} is before from_date {start.isoformat()}",
-            code="invalid_date_range",
-        )
+    span = v.parse_range(from_date, to_date)
     return rc.paged_rows(
         store,
         select="p.*, e.target_code AS target_code",
@@ -68,8 +59,8 @@ def archive_search(
             "type": product_type,
             "status": status,
             "location": location_code,
-            "from_ts": f"{start.isoformat()}T00:00:00Z" if start else None,
-            "to_ts": f"{(end + timedelta(days=1)).isoformat()}T00:00:00Z" if end else None,
+            "from_ts": span.from_ts,
+            "to_ts": span.to_ts_exclusive,
         },
         order_by="p.created_at, p.code",
         limit=limit,

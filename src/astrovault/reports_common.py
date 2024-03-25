@@ -20,58 +20,26 @@ conventions live here so all six reports agree:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date, timedelta
 from typing import Any
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.errors import ValidationError
 from astrovault.store import Row, Store
+from astrovault.validation import DateRange, parse_range
 
-
-@dataclass(frozen=True)
-class DateRange:
-    """An inclusive UTC date range with SQL-ready bound spellings."""
-
-    from_date: date | None
-    to_date: date | None
-
-    @property
-    def from_ts(self) -> str | None:
-        return f"{self.from_date.isoformat()}T00:00:00Z" if self.from_date else None
-
-    @property
-    def to_ts_exclusive(self) -> str | None:
-        if self.to_date is None:
-            return None
-        return f"{(self.to_date + timedelta(days=1)).isoformat()}T00:00:00Z"
-
-    def filters(self) -> dict[str, object]:
-        return {
-            "from_date": self.from_date.isoformat() if self.from_date else None,
-            "to_date": self.to_date.isoformat() if self.to_date else None,
-        }
-
-    def params(self, prefix: str = "") -> dict[str, object]:
-        return {
-            f"{prefix}from_ts": self.from_ts,
-            f"{prefix}to_ts": self.to_ts_exclusive,
-            f"{prefix}from_date": self.from_date.isoformat() if self.from_date else None,
-            f"{prefix}to_date": self.to_date.isoformat() if self.to_date else None,
-        }
-
-
-def parse_range(from_date: str | None, to_date: str | None) -> DateRange:
-    """Validate an optional inclusive range; reversed bounds are refused."""
-    start = v.parse_date(from_date, "from_date") if from_date else None
-    end = v.parse_date(to_date, "to_date") if to_date else None
-    if start is not None and end is not None and end < start:
-        raise ValidationError(
-            f"to_date {end.isoformat()} is before from_date {start.isoformat()}",
-            code="invalid_date_range",
-        )
-    return DateRange(start, end)
+__all__ = [
+    "DateRange",
+    "basis_points",
+    "date_in_range",
+    "envelope",
+    "int_fields",
+    "known_code",
+    "mean_tenths",
+    "paged_section",
+    "parse_range",
+    "section",
+    "ts_in_range",
+]
 
 
 def ts_in_range(column: str, prefix: str = "") -> str:

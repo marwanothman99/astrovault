@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from datetime import date, datetime, timezone
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
 from astrovault.errors import ValidationError
@@ -158,6 +159,56 @@ def format_datetime(value: datetime) -> str:
 
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+@dataclass(frozen=True)
+class DateRange:
+    """An inclusive UTC date range with SQL-ready bound spellings.
+
+    Either bound may be omitted. A timestamp is in range when
+    ``fromT00:00:00Z <= value < (to + 1 day)T00:00:00Z``; a date when
+    ``from <= value <= to``. Reports, archive search, and calibration
+    coverage all share this one definition.
+    """
+
+    from_date: date | None
+    to_date: date | None
+
+    @property
+    def from_ts(self) -> str | None:
+        return f"{self.from_date.isoformat()}T00:00:00Z" if self.from_date else None
+
+    @property
+    def to_ts_exclusive(self) -> str | None:
+        if self.to_date is None:
+            return None
+        return f"{(self.to_date + timedelta(days=1)).isoformat()}T00:00:00Z"
+
+    def filters(self) -> dict[str, object]:
+        return {
+            "from_date": self.from_date.isoformat() if self.from_date else None,
+            "to_date": self.to_date.isoformat() if self.to_date else None,
+        }
+
+    def params(self, prefix: str = "") -> dict[str, object]:
+        return {
+            f"{prefix}from_ts": self.from_ts,
+            f"{prefix}to_ts": self.to_ts_exclusive,
+            f"{prefix}from_date": self.from_date.isoformat() if self.from_date else None,
+            f"{prefix}to_date": self.to_date.isoformat() if self.to_date else None,
+        }
+
+
+def parse_range(from_date: str | None, to_date: str | None) -> DateRange:
+    """Validate an optional inclusive range; reversed bounds are refused."""
+    start = parse_date(from_date, "from_date") if from_date else None
+    end = parse_date(to_date, "to_date") if to_date else None
+    if start is not None and end is not None and end < start:
+        raise ValidationError(
+            f"to_date {end.isoformat()} is before from_date {start.isoformat()}",
+            code="invalid_date_range",
+        )
+    return DateRange(start, end)
 
 
 def _decimal(value: str | int | None, field: str, code: str) -> Decimal:

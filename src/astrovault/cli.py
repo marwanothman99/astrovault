@@ -94,11 +94,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def _health(store: Store, args: argparse.Namespace) -> HandlerResult:
     report = health(store)
-    return report, "data", 0 if report["status"] == "ok" else 1
+    return report, "report", 0 if report["status"] == "ok" else 1
 
 
 def _metrics(store: Store, args: argparse.Namespace) -> tuple[Any, str]:
-    return metrics(store), "data"
+    return metrics(store), "report"
 
 
 def _emit(payload: Any, kind: str, as_json: bool) -> None:
