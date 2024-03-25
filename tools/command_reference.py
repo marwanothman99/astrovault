@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Generate docs/command-reference.md from the CLI parser.
+
+The reference is generated, never hand-edited: every leaf command, its
+help text, positionals, and flags come from ``build_parser()``, so the
+documentation cannot drift from the surface. A guard test regenerates
+the document in memory and compares it with the committed file, and
+independently parses the committed reference back against the parser.
+
+Usage: python tools/command_reference.py [--check]
+"""
+
+from __future__ import annotations
+
+import argparse
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "src"))
+
+from astrovault.cli import build_parser
+
+HEADER = """# Command reference
+
+Generated from the CLI parser by `tools/command_reference.py`; do not
+edit by hand. Regenerate after changing any command declaration:
+
+```bash
+python tools/command_reference.py
+```
+
+Global flags come before the command group. Exit codes: 0 answered,
+1 negative or partial answer, 2 unusable input or environment.
+Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
+"""
+
+# Partial-answer commands: the report prints in full and the exit code is
+# 1 while the named condition stands. Declared here because argparse
+# cannot express it; the guard test checks each name is a real command.
+PARTIAL_EXIT = {
+    "calibration-plan coverage": "exits 1 while any plan is in deficit",
+    "product access": "exits 1 while the product is embargoed",
+    "archive verify": "exits 1 on any reconciliation problem",
+    "maintenance create": "exits 1 when booked runs are affected",
+    "maintenance due": "exits 1 while anything is overdue",
+    "conditions evaluate": "exits 1 unless conditions are safe",
+    "credits verify": "exits 1 on any balance mismatch",
+    "invoice overdue": "exits 1 while anything is overdue",
+    "invoice verify": "exits 1 on any reconciliation problem",
+    "health": "exits 1 when a database check fails (degraded)",
+    "import": "exits 1 when any row fails or a status downgrades",
+    "backup info": "exits 1 when verification fails",
+}
+
+
+def _subparsers(parser: argparse.ArgumentParser) -> argparse._SubParsersAction | None:
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            return action
+    return None
+
+
+def _help_texts(parser: argparse.ArgumentParser) -> dict[str, str]:
+    action = _subparsers(parser)
+    if action is None:
+        return {}
+    return {choice.dest: (choice.help or "") for choice in action._choices_actions}
+
+
+def _leaves(
+    parser: argparse.ArgumentParser, path: tuple[str, ...] = ()
+) -> list[tuple[tuple[str, ...], argparse.ArgumentParser, str]]:
+    action = _subparsers(parser)
+    if action is None:
+        return [(path, parser, "")]
+    helps = _help_texts(parser)
+    leaves: list[tuple[tuple[str, ...], argparse.ArgumentParser, str]] = []
+    for name, sub in action.choices.items():
+        for leaf_path, leaf, _ in _leaves(sub, (*path, name)):
+            leaves.append(
+                (leaf_path, leaf, helps.get(name, "") if len(leaf_path) == len(path) + 1 else _)
+            )
+    return leaves
+
+
+def _describe(action: argparse.Action) -> str:
+    if action.option_strings:
+        label = ", ".join(f"`{flag}`" for flag in action.option_strings)
+        if action.metavar:
+            label += f" {action.metavar}"
+        elif action.nargs != 0 and action.const is None:
+            label += f" {action.dest.upper()}"
+    else:
+        label = f"`{action.dest}`"
+    notes = []
+    if action.required:
+        notes.append("required")
+    if action.choices:
+        notes.append("one of: " + ", ".join(f"`{choice}`" for choice in action.choices))
+    if action.default not in (None, False, "", argparse.SUPPRESS):
+        notes.append(f"default `{action.default}`")
+    if action.help:
+        notes.append(action.help)
+    return label + (" — " + "; ".join(notes) if notes else "")
+
+
+def _cell(text: str) -> str:
+    return text.replace("|", "\\|")
+
+
+def generate() -> str:
+    parser = build_parser()
+    lines = [HEADER, "## Global flags", ""]
+    for action in parser._actions:
+        if action.option_strings and "-h" not in action.option_strings:
+            lines.append(f"- {_describe(action)}")
+    lines.append("")
+    current_group: str | None = None
+    for path, leaf, help_text in _leaves(parser):
+        group = path[0] if len(path) > 1 else "top level"
+        if group != current_group:
+            lines.extend(
+                [
+                    f"## {group}",
+                    "",
+                    "| Command | Arguments | Description |",
+                    "| --- | --- | --- |",
+                ]
+            )
+            current_group = group
+        command = " ".join(path)
+        arguments = [
+            _describe(action) for action in leaf._actions if "-h" not in action.option_strings
+        ]
+        description = help_text[0].upper() + help_text[1:] + "." if help_text else ""
+        if command in PARTIAL_EXIT:
+            description += f" Partial answer: {PARTIAL_EXIT[command]}."
+        lines.append(
+            f"| `astrovault {command}` | {_cell('; '.join(arguments) or '—')} "
+            f"| {_cell(description)} |"
+        )
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = argv if argv is not None else sys.argv[1:]
+    target = pathlib.Path(__file__).resolve().parent.parent / "docs" / "command-reference.md"
+    rendered = generate()
+    if "--check" in args:
+        if target.read_text() != rendered:
+            print(f"{target} is stale; regenerate it", file=sys.stderr)
+            return 1
+        print(f"{target} is current")
+        return 0
+    target.write_text(rendered)
+    print(f"wrote {target} ({len(rendered.splitlines())} lines)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
