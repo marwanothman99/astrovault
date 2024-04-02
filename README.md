@@ -18,8 +18,9 @@ capacity-checked bookings and waitlist promotion; allocation credits with
 a reconciled ledger; invoicing with exact tax and payments; import/export of the registries as
 versioned JSON bundles or per-entity CSV; checksum-verified backup and
 atomic restore; registered actors with roles and opt-in strict-mode
-permission enforcement; a full audit trail; verified health and metrics
-reporting; and opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
+permission enforcement; a full audit trail; verified health and metrics;
+reporting and analytics over utilisation, proposals, the archive, billing,
+safety, and observers; and opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
 capacities as integer bytes, telescope charging is integer cents, and
@@ -30,13 +31,15 @@ network, every mutation is audited with a required actor, and every command
 speaks both human text and JSON with a strict exit-code contract
 (0 answered, 1 negative or partial answer, 2 unusable input or environment).
 
-### Roadmap (not yet built)
+### Future ideas (not present)
 
-Planned subsystems: reporting. Nothing in this list exists yet; the
-sections below describe only shipped behaviour.
+Ideas that do not exist today and are not claimed below: saved report
+definitions, a web dashboard, and federation across multiple databases.
+The sections below describe only shipped behaviour.
 
 ## Quick start
 
+<!-- astrovault:exec quick-start -->
 ```bash
 uv sync --locked
 export ASTROVAULT_DB=observatory.db
@@ -74,7 +77,11 @@ uv run astrovault run create run-1 --allocation 1 --telescope tel-1 \
 uv run astrovault run add-target run-1 --target m31 --sequence 1 --planned-minutes 90
 uv run astrovault run schedule --site cerro-alto --date 2027-03-01
 uv run astrovault calibration-plan create flat-nightly --instrument cam-1 \
-  --kind flat --cadence nightly --required-count 10 --exposure-seconds 2.5
+  --kind flat --cadence nightly --required-count 1 --exposure-seconds 2.5
+uv run astrovault calibration-frame record --plan flat-nightly --run run-1 \
+  --captured-at 2027-03-01T19:30:00Z --file cal/flat-1.fits \
+  --checksum aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+uv run astrovault calibration-frame accept 1
 uv run astrovault calibration-plan coverage --from 2027-03-01 --to 2027-03-01
 uv run astrovault exposure create --run run-1 --target m31 --instrument cam-1 \
   --started-at 2027-03-01T20:05:00Z --duration-seconds 600 --filter V
@@ -87,7 +94,7 @@ uv run astrovault maintenance create mirror-wash --scope-type telescope \
 uv run astrovault conditions add --site cerro-alto \
   --recorded-at 2027-03-01T19:00:00Z --temperature-c 8.5 --humidity 40 \
   --wind-speed-ms 6.2 --wind-direction 270 --pressure-hpa 780.4
-uv run astrovault conditions evaluate --site cerro-alto
+uv run astrovault conditions evaluate --site cerro-alto --at 2027-03-01T20:00:00Z
 uv run astrovault program create pub-night --site cerro-alto --name "Public Night" \
   --kind public-night --starts-at 2027-04-10T20:00:00Z \
   --ends-at 2027-04-10T23:00:00Z --capacity 40 --ticket-price 12.50 --guide pi-1
@@ -105,7 +112,7 @@ uv run astrovault invoice create inv-1 --institution astro-inst \
 uv run astrovault invoice add-line inv-1 --description "Telescope time" \
   --kind minutes --quantity-minutes 600 --unit-price 120.00 --source-allocation 1
 uv run astrovault invoice issue inv-1 --issued-on 2027-05-01 --due-on 2027-05-31
-uv run astrovault invoice pay inv-1 --amount 100.00 --paid-on 2027-05-10 \
+uv run astrovault invoice pay inv-1 --amount 1299.00 --paid-on 2027-05-10 \
   --method bank-transfer
 uv run astrovault invoice overdue --as-of 2027-06-15
 uv run astrovault actor create root --name "Root Operator" --role admin
@@ -113,6 +120,13 @@ uv run astrovault export --output bundle.json
 uv run astrovault backup create backups/nightly.db
 uv run astrovault health
 uv run astrovault metrics
+uv run astrovault report catalogue
+uv run astrovault report utilisation --from 2027-03-01 --to 2027-03-31
+uv run astrovault report proposals --cycle cycle-2027a
+uv run astrovault report archive --as-of 2027-03-31
+uv run astrovault --json report billing --as-of 2027-06-15
+uv run astrovault report safety --as-of 2027-03-31T00:00:00Z
+uv run astrovault report observers
 uv run astrovault --json site list
 ```
 
@@ -343,6 +357,37 @@ never the actor, database path, or record contents.
   schema-version check, then atomically renames over the target — a failed
   restore leaves the original untouched, and overwriting an existing
   database needs both `--force` and `--yes`. Restored files are `0600`.
+- **Reports** (`report utilisation|proposals|archive|billing|safety|observers`,
+  plus `report catalogue` listing each report and its filters) are
+  read-only, set-based analytics over the whole network. Every report
+  accepts `--from`/`--to` inclusive UTC dates (each report documents
+  which timestamp the range bounds), `--limit`/`--offset` paging for its
+  sections (each section carries its full `total`, so nothing is
+  silently truncated), and `--json` for the structured payload; text
+  mode lays the same payload out as tables. An empty database reports
+  zeros, never an error; an unknown filter code is a typed not-found
+  (exit 1) and a reversed range a validation error (exit 2). Minutes,
+  cents, and bytes stay exact integers; rates are basis points
+  (10000 = 100%) in round-half-even integer arithmetic, with a zero
+  denominator reading 0 bps. Utilisation compares awarded allocations
+  (by cycle/telescope/site) against scheduled, in-progress, completed
+  (actual minutes), weather-lost, and cancelled runs, with completion
+  and weather-loss rates over terminal runs. Proposals reports
+  acceptance (accepted over decided) and oversubscription
+  (ever-submitted requested over allocated, so it can exceed 10000 bps)
+  by cycle, science category, and PI institution, plus review score
+  count/min/max/mean in exact tenths. Archive reports holdings by
+  type/status/location, embargoed vs public as of a date, and growth by
+  creation month with cumulative totals. Billing reports invoiced,
+  paid (cash in range), outstanding, and overdue cents by institution
+  and month, credit minutes by kind and institution, and visitor
+  revenue/refunds by site and kind. Safety reports incidents by
+  severity/status/scope, interlock engagements and engaged minutes
+  (open interlocks counted to `--as-of`), maintenance windows by
+  kind/status, and conditions threshold breaches by site and threshold
+  against configured or default limits. Observers reports runs,
+  minutes, distinct targets observed, proposals as PI/co-I, and reviews
+  done per investigator.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -383,10 +428,14 @@ never the actor, database path, or record contents.
 | `actor` | `create`, `show`, `list`, `status`, `role` |
 | `backup` | `create`, `list`, `info`, `restore` |
 | `audit` | `list` (`--since`, `--until`) |
+| `report` | `utilisation`, `proposals`, `archive`, `billing`, `safety`, `observers`, `catalogue` |
 | (top level) | `health`, `metrics`, `export`, `import` |
 
 List commands accept `--limit`, `--offset`, `--search`, and `--status`
 plus entity-specific filters (for example `proposal list --cycle`).
+The full surface — every command, positional, and flag — is in
+`docs/command-reference.md`, generated from the parser and guarded by
+tests so it cannot drift.
 
 ## Errors and exit codes
 
@@ -422,6 +471,8 @@ see `SECURITY.md`.
 
 ## Documentation
 
+- `docs/command-reference.md` — every command and flag, generated
+  from the parser (`tools/command_reference.py`).
 - `docs/architecture.md` — layering, transactions, and schema migrations.
 - `docs/operations.md` — running, backing up, and auditing a deployment.
 - `SECURITY.md` — actor attribution, database permissions, dependency cap.
