@@ -25,6 +25,7 @@ from astrovault import (
 )
 from astrovault.reports_archive import archive_report
 from astrovault.reports_billing import billing_report
+from astrovault.reports_common import ReportWindow
 from astrovault.reports_observers import observers_report
 from astrovault.reports_proposals import proposals_report
 from astrovault.reports_safety import safety_report
@@ -181,5 +182,5 @@ def test_reports_at_seed_scale() -> None:
         assert billing_report(store)["totals"]["invoiced_cents"] == 0  # type: ignore[index]
         assert safety_report(store)["totals"]["incidents"] == 0  # type: ignore[index]
         # A one-year slice is exact too: 2027 has 365 run days.
-        year = utilisation_report(store, from_date="2027-01-01", to_date="2027-12-31")
+        year = utilisation_report(store, window=ReportWindow("2027-01-01", "2027-12-31"))
         assert year["totals"]["total_runs"] == 365  # type: ignore[index]

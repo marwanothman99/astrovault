@@ -157,17 +157,14 @@ def _growth(store: Store, params: dict[str, object], limit: int, offset: int) ->
 def archive_report(
     store: Store,
     *,
-    from_date: str | None = None,
-    to_date: str | None = None,
     as_of: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    window: rp.ReportWindow | None = None,
 ) -> dict[str, object]:
     """Holdings by type/status/location, embargo state, growth (module doc)."""
-    span = rp.parse_range(from_date, to_date)
-    as_of_date = (
-        v.parse_date(as_of, "as_of").isoformat() if as_of else v.utc_now().date().isoformat()
-    )
+    window = window or rp.ReportWindow()
+    span = window.span()
+    limit, offset = window.limit, window.offset
+    as_of_date = rp.as_of_date(as_of)
     params: dict[str, object] = {"as_of": as_of_date, **span.params()}
     totals_row = store.query_one(
         f"SELECT {_AGGREGATES} FROM data_products p {_WHERE}",  # noqa: S608

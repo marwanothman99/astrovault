@@ -84,15 +84,14 @@ def safety_report(
     store: Store,
     *,
     site_code: str | None = None,
-    from_date: str | None = None,
-    to_date: str | None = None,
     as_of: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    window: rp.ReportWindow | None = None,
 ) -> dict[str, object]:
     """Incident/interlock/maintenance/breach aggregates (module doc)."""
     site = rp.known_code(store, "sites", "site", site_code, "site_code")
-    span = rp.parse_range(from_date, to_date)
+    window = window or rp.ReportWindow()
+    span = window.span()
+    limit, offset = window.limit, window.offset
     as_of_moment = v.parse_datetime(as_of, "as_of") if as_of else v.utc_now()
     params: dict[str, object] = {
         "site": site,

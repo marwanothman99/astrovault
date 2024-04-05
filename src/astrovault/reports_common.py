@@ -20,6 +20,7 @@ conventions live here so all six reports agree:
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 from astrovault import registry_common as rc
@@ -29,6 +30,8 @@ from astrovault.validation import DateRange, parse_range
 
 __all__ = [
     "DateRange",
+    "ReportWindow",
+    "as_of_date",
     "basis_points",
     "date_in_range",
     "envelope",
@@ -40,6 +43,19 @@ __all__ = [
     "section",
     "ts_in_range",
 ]
+
+
+@dataclass(frozen=True)
+class ReportWindow:
+    """The shared report window: inclusive dates plus section paging."""
+
+    from_date: str | None = None
+    to_date: str | None = None
+    limit: int = 100
+    offset: int = 0
+
+    def span(self) -> DateRange:
+        return parse_range(self.from_date, self.to_date)
 
 
 def ts_in_range(column: str, prefix: str = "") -> str:
@@ -126,3 +142,8 @@ def envelope(
 ) -> dict[str, object]:
     """The one report payload shape: name, filters, totals, sections."""
     return {"report": report, "filters": filters, "totals": totals, **sections}
+
+
+def as_of_date(as_of: str | None) -> str:
+    """An as-of judgement date, defaulting to today (UTC)."""
+    return v.parse_date(as_of, "as_of").isoformat() if as_of else v.utc_now().date().isoformat()

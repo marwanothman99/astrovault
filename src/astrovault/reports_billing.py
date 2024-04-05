@@ -24,7 +24,6 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import reports_common as rp
-from astrovault import validation as v
 from astrovault.declarations import CREDIT_KINDS
 from astrovault.store import Row, Store
 
@@ -61,6 +60,15 @@ _INVOICE_AGG = (
     "COALESCE(SUM(CASE WHEN i.status = 'issued' AND i.due_on < :as_of "
     "AND i.total_cents > i.paid_to_as_of "
     "THEN i.total_cents - i.paid_to_as_of ELSE 0 END), 0) AS overdue_cents"
+)
+_INVOICE_COLUMNS = (
+    "COALESCE(inv.invoices, 0) AS invoices, "
+    "COALESCE(inv.invoiced_cents, 0) AS invoiced_cents, "
+    "COALESCE(pay.paid_cents, 0) AS paid_cents, "
+    "COALESCE(pay.payments, 0) AS payments, "
+    "COALESCE(inv.outstanding_cents, 0) AS outstanding_cents, "
+    "COALESCE(inv.overdue_invoices, 0) AS overdue_invoices, "
+    "COALESCE(inv.overdue_cents, 0) AS overdue_cents"
 )
 _PAYMENTS = (
     "SELECT i.institution_code AS institution_code, "
@@ -107,14 +115,10 @@ def _invoice_totals(store: Store, params: dict[str, object]) -> dict[str, int]:
 
 def _by_institution(store: Store, params: dict[str, object], limit: int, offset: int) -> Row:
     sql = (
-        _INVOICES + "SELECT inst.code AS institution_code, "  # noqa: S608
-        "COALESCE(inv.invoices, 0) AS invoices, "
-        "COALESCE(inv.invoiced_cents, 0) AS invoiced_cents, "
-        "COALESCE(pay.paid_cents, 0) AS paid_cents, "
-        "COALESCE(pay.payments, 0) AS payments, "
-        "COALESCE(inv.outstanding_cents, 0) AS outstanding_cents, "
-        "COALESCE(inv.overdue_invoices, 0) AS overdue_invoices, "
-        "COALESCE(inv.overdue_cents, 0) AS overdue_cents, "
+        _INVOICES  # noqa: S608
+        + "SELECT inst.code AS institution_code, "
+        + _INVOICE_COLUMNS
+        + ", "  # noqa: S608
         "COALESCE(d.draft_invoices, 0) AS draft_invoices, "
         "COALESCE(d.void_invoices, 0) AS void_invoices "
         "FROM institutions inst "
@@ -139,14 +143,10 @@ def _by_institution(store: Store, params: dict[str, object], limit: int, offset:
 
 def _by_month(store: Store, params: dict[str, object], limit: int, offset: int) -> Row:
     sql = (
-        _INVOICES + "SELECT keys.month AS month, "  # noqa: S608
-        "COALESCE(inv.invoices, 0) AS invoices, "
-        "COALESCE(inv.invoiced_cents, 0) AS invoiced_cents, "
-        "COALESCE(pay.paid_cents, 0) AS paid_cents, "
-        "COALESCE(pay.payments, 0) AS payments, "
-        "COALESCE(inv.outstanding_cents, 0) AS outstanding_cents, "
-        "COALESCE(inv.overdue_invoices, 0) AS overdue_invoices, "
-        "COALESCE(inv.overdue_cents, 0) AS overdue_cents "
+        _INVOICES  # noqa: S608
+        + "SELECT keys.month AS month, "
+        + _INVOICE_COLUMNS
+        + " "  # noqa: S608
         "FROM (SELECT substr(issued_on, 1, 7) AS month FROM inv_pop "
         f"UNION SELECT month FROM ({_PAYMENTS})) keys "
         "LEFT JOIN (SELECT substr(i.issued_on, 1, 7) AS month, "
@@ -237,21 +237,18 @@ def billing_report(
     *,
     institution_code: str | None = None,
     site_code: str | None = None,
-    from_date: str | None = None,
-    to_date: str | None = None,
     as_of: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    window: rp.ReportWindow | None = None,
 ) -> dict[str, object]:
     """Invoice, credit, and visitor-program money (see module doc)."""
     institution = rp.known_code(
         store, "institutions", "institution", institution_code, "institution_code"
     )
     site = rp.known_code(store, "sites", "site", site_code, "site_code")
-    span = rp.parse_range(from_date, to_date)
-    as_of_date = (
-        v.parse_date(as_of, "as_of").isoformat() if as_of else v.utc_now().date().isoformat()
-    )
+    window = window or rp.ReportWindow()
+    span = window.span()
+    limit, offset = window.limit, window.offset
+    as_of_date = rp.as_of_date(as_of)
     params: dict[str, object] = {
         "institution": institution,
         "site": site,

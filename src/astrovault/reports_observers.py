@@ -14,7 +14,7 @@ from typing import Any
 
 from astrovault import reports_common as rp
 from astrovault.runs import DURATION_SQL
-from astrovault.store import Row, Store
+from astrovault.store import Store
 
 _FIELDS = (
     "runs",
@@ -105,7 +105,7 @@ _COLUMNS = (
 _WHERE = "WHERE (:institution IS NULL OR inv.institution_code = :institution)"
 
 
-def _decorate(row: Row, *, with_identity: bool) -> dict[str, Any]:
+def _decorate(row: dict[str, Any], *, with_identity: bool) -> dict[str, Any]:
     record: dict[str, Any] = {}
     if with_identity:
         record["investigator_code"] = row["investigator_code"]
@@ -121,16 +121,15 @@ def observers_report(
     store: Store,
     *,
     institution_code: str | None = None,
-    from_date: str | None = None,
-    to_date: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    window: rp.ReportWindow | None = None,
 ) -> dict[str, object]:
     """Per-investigator observing/proposing/reviewing (module doc)."""
     institution = rp.known_code(
         store, "institutions", "institution", institution_code, "institution_code"
     )
-    span = rp.parse_range(from_date, to_date)
+    window = window or rp.ReportWindow()
+    span = window.span()
+    limit, offset = window.limit, window.offset
     params: dict[str, object] = {"institution": institution, **span.params()}
     rows, total = rp.paged_section(
         store,

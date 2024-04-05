@@ -1,20 +1,12 @@
-import pytest
-
 from astrovault import reports_billing as billing
 from astrovault.errors import NotFoundError, ValidationError
+from astrovault.reports_common import ReportWindow
 from astrovault.store import Store
 from tests.conftest import raises_code
-from tests.report_seed import seed_report_scenario
 
 
-@pytest.fixture()
-def seeded(store: Store) -> Store:
-    seed_report_scenario(store)
-    return store
-
-
-def test_totals_hand_computed(seeded: Store) -> None:
-    totals = billing.billing_report(seeded, as_of="2027-04-15")["totals"]
+def test_totals_hand_computed(report_store: Store) -> None:
+    totals = billing.billing_report(report_store, as_of="2027-04-15")["totals"]
     assert totals == {
         "invoices": 3,
         "invoiced_cents": 23000,
@@ -36,8 +28,8 @@ def test_totals_hand_computed(seeded: Store) -> None:
     }
 
 
-def test_sections(seeded: Store) -> None:
-    report = billing.billing_report(seeded, as_of="2027-04-15")
+def test_sections(report_store: Store) -> None:
+    report = billing.billing_report(report_store, as_of="2027-04-15")
     by_inst = {r["institution_code"]: r for r in report["invoices_by_institution"]["records"]}  # type: ignore[index]
     assert by_inst["inst-a"]["invoiced_cents"] == 15000
     assert by_inst["inst-a"]["overdue_cents"] == 5000
@@ -65,9 +57,9 @@ def test_sections(seeded: Store) -> None:
     assert visitor[("site-b", "lecture")]["revenue_cents"] == 3000
 
 
-def test_filters_and_range(seeded: Store) -> None:
+def test_filters_and_range(report_store: Store) -> None:
     march = billing.billing_report(
-        seeded, from_date="2027-03-01", to_date="2027-03-31", as_of="2027-04-15"
+        report_store, window=ReportWindow("2027-03-01", "2027-03-31"), as_of="2027-04-15"
     )
     assert march["totals"]["invoiced_cents"] == 15000  # type: ignore[index]
     assert march["totals"]["paid_cents"] == 9000  # type: ignore[index]
@@ -75,23 +67,23 @@ def test_filters_and_range(seeded: Store) -> None:
     assert march["totals"]["outstanding_cents"] == 5000  # type: ignore[index]
     assert march["totals"]["visitor_programs"] == 1  # type: ignore[index]
     assert march["totals"]["credit_net_minutes"] == 420  # type: ignore[index]
-    inst = billing.billing_report(seeded, institution_code="inst-b", as_of="2027-04-15")
+    inst = billing.billing_report(report_store, institution_code="inst-b", as_of="2027-04-15")
     assert inst["totals"]["invoiced_cents"] == 8000  # type: ignore[index]
     assert inst["invoices_by_institution"]["total"] == 1  # type: ignore[index]
-    site = billing.billing_report(seeded, site_code="site-b", as_of="2027-04-15")
+    site = billing.billing_report(report_store, site_code="site-b", as_of="2027-04-15")
     assert site["totals"]["visitor_revenue_cents"] == 3000  # type: ignore[index]
     # Before the due date nothing is overdue yet.
-    early = billing.billing_report(seeded, as_of="2027-03-31")
+    early = billing.billing_report(report_store, as_of="2027-03-31")
     assert early["totals"]["overdue_invoices"] == 0  # type: ignore[index]
 
 
-def test_unknown_filters_and_empty(seeded: Store) -> None:
+def test_unknown_filters_and_empty(report_store: Store) -> None:
     with raises_code(NotFoundError, "institution_not_found", 1):
-        billing.billing_report(seeded, institution_code="nowhere")
+        billing.billing_report(report_store, institution_code="nowhere")
     with raises_code(NotFoundError, "site_not_found", 1):
-        billing.billing_report(seeded, site_code="nowhere")
+        billing.billing_report(report_store, site_code="nowhere")
     with raises_code(ValidationError, "invalid_date_range", 2):
-        billing.billing_report(seeded, from_date="2027-04-01", to_date="2027-03-01")
+        billing.billing_report(report_store, window=ReportWindow("2027-04-01", "2027-03-01"))
     empty = billing.billing_report(Store(":memory:"), as_of="2027-04-15")
     assert empty["totals"]["invoiced_cents"] == 0  # type: ignore[index]
     assert empty["totals"]["visitor_revenue_cents"] == 0  # type: ignore[index]

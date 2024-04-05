@@ -1,22 +1,14 @@
-import pytest
-
 from astrovault import reports_safety as safety
 from astrovault.errors import NotFoundError, ValidationError
+from astrovault.reports_common import ReportWindow
 from astrovault.store import Store
 from tests.conftest import raises_code
-from tests.report_seed import seed_report_scenario
 
 AS_OF = "2027-04-03T10:00:00Z"
 
 
-@pytest.fixture()
-def seeded(store: Store) -> Store:
-    seed_report_scenario(store)
-    return store
-
-
-def test_totals_hand_computed(seeded: Store) -> None:
-    totals = safety.safety_report(seeded, as_of=AS_OF)["totals"]
+def test_totals_hand_computed(report_store: Store) -> None:
+    totals = safety.safety_report(report_store, as_of=AS_OF)["totals"]
     assert totals == {
         "incidents": 4,
         "open_incidents": 2,
@@ -34,8 +26,8 @@ def test_totals_hand_computed(seeded: Store) -> None:
     }
 
 
-def test_sections(seeded: Store) -> None:
-    report = safety.safety_report(seeded, as_of=AS_OF)
+def test_sections(report_store: Store) -> None:
+    report = safety.safety_report(report_store, as_of=AS_OF)
     by_severity = {
         (r["severity"], r["status"]): r["incidents"]
         for r in report["incidents_by_severity_status"]["records"]  # type: ignore[index]
@@ -77,8 +69,8 @@ def test_sections(seeded: Store) -> None:
     }
 
 
-def test_site_filter_covers_telescopes_and_instruments(seeded: Store) -> None:
-    report = safety.safety_report(seeded, site_code="site-a", as_of=AS_OF)
+def test_site_filter_covers_telescopes_and_instruments(report_store: Store) -> None:
+    report = safety.safety_report(report_store, site_code="site-a", as_of=AS_OF)
     assert report["totals"]["incidents"] == 3  # type: ignore[index]
     assert report["totals"]["interlock_engagements"] == 2  # type: ignore[index]
     assert report["totals"]["maintenance_windows"] == 3  # type: ignore[index]
@@ -86,26 +78,26 @@ def test_site_filter_covers_telescopes_and_instruments(seeded: Store) -> None:
     assert report["totals"]["breaches"] == 3  # type: ignore[index]
 
 
-def test_date_range_and_as_of_floor(seeded: Store) -> None:
+def test_date_range_and_as_of_floor(report_store: Store) -> None:
     march = safety.safety_report(
-        seeded, from_date="2027-03-01", to_date="2027-03-31", as_of="2027-03-03T10:00:00Z"
+        report_store, window=ReportWindow("2027-03-01", "2027-03-31"), as_of="2027-03-03T10:00:00Z"
     )
     assert march["totals"]["incidents"] == 2  # type: ignore[index]
     assert march["totals"]["interlock_engagements"] == 2  # type: ignore[index]
     # Open manual-hold: 2027-03-02T10:00 to as-of is exactly one day.
     assert march["totals"]["engaged_minutes"] == 150 + 1440  # type: ignore[index]
     assert march["totals"]["maintenance_windows"] == 2  # type: ignore[index]
-    early = safety.safety_report(seeded, as_of="2027-03-01T00:00:00Z")
+    early = safety.safety_report(report_store, as_of="2027-03-01T00:00:00Z")
     # As-of before the open engagement floors its minutes at zero;
     # released interlocks still count their full engaged span.
     assert early["totals"]["engaged_minutes"] == 150 + 60  # type: ignore[index]
 
 
-def test_unknown_site_and_empty(seeded: Store) -> None:
+def test_unknown_site_and_empty(report_store: Store) -> None:
     with raises_code(NotFoundError, "site_not_found", 1):
-        safety.safety_report(seeded, site_code="nowhere")
+        safety.safety_report(report_store, site_code="nowhere")
     with raises_code(ValidationError, "invalid_datetime", 2):
-        safety.safety_report(seeded, as_of="soon")
+        safety.safety_report(report_store, as_of="soon")
     empty = safety.safety_report(Store(":memory:"), as_of=AS_OF)
     assert empty["totals"]["incidents"] == 0  # type: ignore[index]
     assert empty["totals"]["engaged_minutes"] == 0  # type: ignore[index]

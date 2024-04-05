@@ -1,20 +1,12 @@
-import pytest
-
 from astrovault import reports_proposals as props
 from astrovault.errors import NotFoundError, ValidationError
+from astrovault.reports_common import ReportWindow
 from astrovault.store import Store
 from tests.conftest import raises_code
-from tests.report_seed import seed_report_scenario
 
 
-@pytest.fixture()
-def seeded(store: Store) -> Store:
-    seed_report_scenario(store)
-    return store
-
-
-def test_totals_hand_computed(seeded: Store) -> None:
-    totals = props.proposals_report(seeded)["totals"]
+def test_totals_hand_computed(report_store: Store) -> None:
+    totals = props.proposals_report(report_store)["totals"]
     assert totals == {
         "total_proposals": 6,
         "draft_proposals": 1,
@@ -37,8 +29,8 @@ def test_totals_hand_computed(seeded: Store) -> None:
     }
 
 
-def test_sections(seeded: Store) -> None:
-    report = props.proposals_report(seeded)
+def test_sections(report_store: Store) -> None:
+    report = props.proposals_report(report_store)
     by_cycle = {row["cycle_code"]: row for row in report["by_cycle"]["records"]}  # type: ignore[index]
     assert by_cycle["cyc-1"]["acceptance_rate_bps"] == 5000
     assert by_cycle["cyc-1"]["oversubscription_bps"] == 18500
@@ -59,26 +51,26 @@ def test_sections(seeded: Store) -> None:
     ]
 
 
-def test_cycle_filter_and_date_range(seeded: Store) -> None:
-    cyc1 = props.proposals_report(seeded, cycle_code="cyc-1")
+def test_cycle_filter_and_date_range(report_store: Store) -> None:
+    cyc1 = props.proposals_report(report_store, cycle_code="cyc-1")
     assert cyc1["totals"]["total_proposals"] == 4  # type: ignore[index]
-    february = props.proposals_report(seeded, from_date="2027-02-01", to_date="2027-02-28")
+    february = props.proposals_report(report_store, window=ReportWindow("2027-02-01", "2027-02-28"))
     # Submitted in February: prop-1/2/3/6 (prop-4 submitted in March,
     # the draft prop-5 was created in March).
     assert february["totals"]["total_proposals"] == 4  # type: ignore[index]
-    march = props.proposals_report(seeded, from_date="2027-03-01", to_date="2027-03-31")
+    march = props.proposals_report(report_store, window=ReportWindow("2027-03-01", "2027-03-31"))
     assert march["totals"]["total_proposals"] == 2  # type: ignore[index]
     assert march["totals"]["draft_proposals"] == 1  # type: ignore[index]
-    page = props.proposals_report(seeded, limit=2, offset=2)
+    page = props.proposals_report(report_store, window=ReportWindow(limit=2, offset=2))
     assert page["by_science_category"]["total"] == 4  # type: ignore[index]
     assert len(page["by_science_category"]["records"]) == 2  # type: ignore[index]
 
 
-def test_unknown_cycle_and_empty_database(seeded: Store, store: Store) -> None:
+def test_unknown_cycle_and_empty_database(report_store: Store, store: Store) -> None:
     with raises_code(NotFoundError, "cycle_not_found", 1):
-        props.proposals_report(seeded, cycle_code="nowhere")
+        props.proposals_report(report_store, cycle_code="nowhere")
     with raises_code(ValidationError, "invalid_date_range", 2):
-        props.proposals_report(seeded, from_date="2027-04-01", to_date="2027-03-01")
+        props.proposals_report(report_store, window=ReportWindow("2027-04-01", "2027-03-01"))
     empty = props.proposals_report(Store(":memory:"))
     assert empty["totals"]["total_proposals"] == 0  # type: ignore[index]
     assert empty["totals"]["review_score_mean_tenths"] is None  # type: ignore[index]

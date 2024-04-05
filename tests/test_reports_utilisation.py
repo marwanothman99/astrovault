@@ -1,17 +1,8 @@
-import pytest
-
 from astrovault import reports_utilisation as util
 from astrovault.errors import NotFoundError, ValidationError
-from astrovault.reports_common import basis_points, mean_tenths
+from astrovault.reports_common import ReportWindow, basis_points, mean_tenths
 from astrovault.store import Store
 from tests.conftest import raises_code
-from tests.report_seed import seed_report_scenario
-
-
-@pytest.fixture()
-def seeded(store: Store) -> Store:
-    seed_report_scenario(store)
-    return store
 
 
 def test_basis_points_rounding_and_zero_denominator() -> None:
@@ -25,8 +16,8 @@ def test_basis_points_rounding_and_zero_denominator() -> None:
     assert mean_tenths(0, 0) is None
 
 
-def test_totals_hand_computed(seeded: Store) -> None:
-    totals = util.utilisation_report(seeded)["totals"]
+def test_totals_hand_computed(report_store: Store) -> None:
+    totals = util.utilisation_report(report_store)["totals"]
     assert totals == {
         "allocated_minutes": 780,
         "total_runs": 7,
@@ -47,8 +38,8 @@ def test_totals_hand_computed(seeded: Store) -> None:
     }
 
 
-def test_sections_by_telescope_site_cycle(seeded: Store) -> None:
-    report = util.utilisation_report(seeded)
+def test_sections_by_telescope_site_cycle(report_store: Store) -> None:
+    report = util.utilisation_report(report_store)
     by_tel = report["by_telescope"]["records"]  # type: ignore[index]
     assert [row["telescope_code"] for row in by_tel] == ["tel-1", "tel-2"]
     tel1, tel2 = by_tel
@@ -73,50 +64,50 @@ def test_sections_by_telescope_site_cycle(seeded: Store) -> None:
     assert by_cycle[1]["actual_vs_allocated_bps"] == 10000
 
 
-def test_date_range_inclusive_bounds_run_starts(seeded: Store) -> None:
-    march = util.utilisation_report(seeded, from_date="2027-03-01", to_date="2027-03-31")
+def test_date_range_inclusive_bounds_run_starts(report_store: Store) -> None:
+    march = util.utilisation_report(report_store, window=ReportWindow("2027-03-01", "2027-03-31"))
     # run-7 starts 2027-03-31T23:00 (inside), April runs outside; allocated
     # minutes belong to their cycle and are not date-bounded.
     assert march["totals"]["total_runs"] == 5  # type: ignore[index]
     assert march["totals"]["allocated_minutes"] == 780  # type: ignore[index]
-    one_day = util.utilisation_report(seeded, from_date="2027-03-01", to_date="2027-03-01")
+    one_day = util.utilisation_report(report_store, window=ReportWindow("2027-03-01", "2027-03-01"))
     assert one_day["totals"]["total_runs"] == 2  # type: ignore[index]
-    april = util.utilisation_report(seeded, from_date="2027-04-01")
+    april = util.utilisation_report(report_store, window=ReportWindow("2027-04-01"))
     assert april["totals"]["total_runs"] == 2  # type: ignore[index]
-    before = util.utilisation_report(seeded, to_date="2027-02-28")
+    before = util.utilisation_report(report_store, window=ReportWindow(to_date="2027-02-28"))
     assert before["totals"]["total_runs"] == 0  # type: ignore[index]
     assert before["totals"]["completion_rate_bps"] == 0  # type: ignore[index]
 
 
-def test_filters_and_paging(seeded: Store) -> None:
-    site = util.utilisation_report(seeded, site_code="site-a")
+def test_filters_and_paging(report_store: Store) -> None:
+    site = util.utilisation_report(report_store, site_code="site-a")
     assert site["totals"]["allocated_minutes"] == 480  # type: ignore[index]
     assert site["by_telescope"]["total"] == 1  # type: ignore[index]
-    cycle = util.utilisation_report(seeded, cycle_code="cyc-2", telescope_code="tel-2")
+    cycle = util.utilisation_report(report_store, cycle_code="cyc-2", telescope_code="tel-2")
     assert cycle["totals"]["total_runs"] == 2  # type: ignore[index]
-    page = util.utilisation_report(seeded, limit=1, offset=1)
+    page = util.utilisation_report(report_store, window=ReportWindow(limit=1, offset=1))
     assert page["by_telescope"]["total"] == 2  # type: ignore[index]
     assert page["by_telescope"]["records"][0]["telescope_code"] == "tel-2"  # type: ignore[index]
     assert page["by_telescope"]["limit"] == 1  # type: ignore[index]
 
 
-def test_unknown_filters_and_reversed_range(seeded: Store) -> None:
+def test_unknown_filters_and_reversed_range(report_store: Store) -> None:
     with raises_code(NotFoundError, "site_not_found", 1):
-        util.utilisation_report(seeded, site_code="nowhere")
+        util.utilisation_report(report_store, site_code="nowhere")
     with raises_code(NotFoundError, "telescope_not_found", 1):
-        util.utilisation_report(seeded, telescope_code="nowhere")
+        util.utilisation_report(report_store, telescope_code="nowhere")
     with raises_code(NotFoundError, "cycle_not_found", 1):
-        util.utilisation_report(seeded, cycle_code="nowhere")
+        util.utilisation_report(report_store, cycle_code="nowhere")
     with raises_code(ValidationError, "invalid_date_range", 2):
-        util.utilisation_report(seeded, from_date="2027-04-01", to_date="2027-03-01")
+        util.utilisation_report(report_store, window=ReportWindow("2027-04-01", "2027-03-01"))
     with raises_code(ValidationError, "invalid_date", 2):
-        util.utilisation_report(seeded, from_date="March")
+        util.utilisation_report(report_store, window=ReportWindow("March"))
     with raises_code(ValidationError, "out_of_range", 2):
-        util.utilisation_report(seeded, limit=0)
+        util.utilisation_report(report_store, window=ReportWindow(limit=0))
 
 
 def test_empty_database_reports_zeros(store: Store) -> None:
-    report = util.utilisation_report(store, from_date="2027-03-01", to_date="2027-03-31")
+    report = util.utilisation_report(store, window=ReportWindow("2027-03-01", "2027-03-31"))
     assert report["totals"]["allocated_minutes"] == 0  # type: ignore[index]
     assert report["totals"]["total_runs"] == 0  # type: ignore[index]
     for section in ("by_telescope", "by_site", "by_cycle"):

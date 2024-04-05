@@ -140,14 +140,13 @@ def proposals_report(
     store: Store,
     *,
     cycle_code: str | None = None,
-    from_date: str | None = None,
-    to_date: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    window: rp.ReportWindow | None = None,
 ) -> dict[str, object]:
     """Decision counts, demand vs award, and review scores (module doc)."""
     cycle = rp.known_code(store, "observing_cycles", "cycle", cycle_code, "cycle_code")
-    span = rp.parse_range(from_date, to_date)
+    window = window or rp.ReportWindow()
+    span = window.span()
+    limit, offset = window.limit, window.offset
     params: dict[str, object] = {"cycle": cycle, **span.params()}
     totals = _query(store, params, None, limit, offset)[0][0]
     sections: dict[str, Row] = {}

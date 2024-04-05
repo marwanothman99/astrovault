@@ -136,16 +136,15 @@ def utilisation_report(
     site_code: str | None = None,
     telescope_code: str | None = None,
     cycle_code: str | None = None,
-    from_date: str | None = None,
-    to_date: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    window: rp.ReportWindow | None = None,
 ) -> dict[str, object]:
     """Allocated vs run minutes per telescope/site/cycle (see module doc)."""
     site = rp.known_code(store, "sites", "site", site_code, "site_code")
     telescope = rp.known_code(store, "telescopes", "telescope", telescope_code, "telescope_code")
     cycle = rp.known_code(store, "observing_cycles", "cycle", cycle_code, "cycle_code")
-    span = rp.parse_range(from_date, to_date)
+    window = window or rp.ReportWindow()
+    span = window.span()
+    limit, offset = window.limit, window.offset
     params: dict[str, object] = {
         "site": site,
         "telescope": telescope,
