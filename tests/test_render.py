@@ -53,3 +53,18 @@ def test_report_sections_scalars_and_nesting() -> None:
     assert "problems:\n  (none)" in text
     assert "- a" in text
     assert render_report({}) == "(empty report)"
+
+
+def test_render_report_scalar_lists_and_empty_values() -> None:
+    payload = {
+        "report": "demo",
+        "filters": {"site": None},
+        "totals": {"runs": 2},
+        "notes": ["first", "second"],
+        "empty_list": [],
+        "empty_map": {},
+    }
+    text = render_report(payload)
+    assert "- first" in text
+    assert "- second" in text
+    assert text.count("(none)") == 2

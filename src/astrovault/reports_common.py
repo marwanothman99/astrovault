@@ -38,6 +38,7 @@ __all__ = [
     "int_fields",
     "known_code",
     "mean_tenths",
+    "merge_totals",
     "paged_section",
     "parse_range",
     "section",
@@ -147,3 +148,12 @@ def envelope(
 def as_of_date(as_of: str | None) -> str:
     """An as-of judgement date, defaulting to today (UTC)."""
     return v.parse_date(as_of, "as_of").isoformat() if as_of else v.utc_now().date().isoformat()
+
+
+def merge_totals(*sources: Row | None) -> dict[str, int]:
+    """Merge aggregate rows into one totals dict, skipping absent rows."""
+    totals: dict[str, int] = {}
+    for source in sources:
+        if source:
+            totals.update({key: int(value) for key, value in source.items() if value is not None})
+    return totals

@@ -112,3 +112,9 @@ def test_empty_database_reports_zeros(store: Store) -> None:
     assert report["totals"]["total_runs"] == 0  # type: ignore[index]
     for section in ("by_telescope", "by_site", "by_cycle"):
         assert report[section] == {"records": [], "total": 0, "limit": 100, "offset": 0}
+
+
+def test_merge_totals_skips_absent_rows() -> None:
+    from astrovault.reports_common import merge_totals
+
+    assert merge_totals({"a": 1, "b": None}, None, {}, {"c": 3}) == {"a": 1, "c": 3}

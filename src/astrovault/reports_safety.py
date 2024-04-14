@@ -224,8 +224,4 @@ def _totals(
         "WHERE (:site IS NULL OR r.site_code = :site) AND " + rp.ts_in_range("r.recorded_at"),
         params,
     )
-    totals: dict[str, Any] = {}
-    for source in (incidents, interlocks, maintenance, readings):
-        if source:
-            totals.update({key: int(value) for key, value in source.items() if value is not None})
-    return totals
+    return rp.merge_totals(incidents, interlocks, maintenance, readings)

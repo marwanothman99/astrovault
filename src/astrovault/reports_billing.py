@@ -106,10 +106,7 @@ def _invoice_totals(store: Store, params: dict[str, object]) -> dict[str, int]:
         f"COALESCE(SUM(void_invoices), 0) AS void_invoices FROM ({_DRAFTS})",
         params,
     )
-    totals: dict[str, int] = {}
-    for source in (row, paid, drafts):
-        if source:
-            totals.update({key: int(value) for key, value in source.items() if value is not None})
+    totals = rp.merge_totals(row, paid, drafts)
     return {field: totals.get(field, 0) for field in _INVOICE_FIELDS}
 
 
