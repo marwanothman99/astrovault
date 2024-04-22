@@ -6,6 +6,51 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-22
+
+### Added
+
+- Reporting and analytics: `report utilisation` (allocated vs scheduled,
+  in-progress, completed, weather-lost, and cancelled minutes per
+  telescope/site/cycle, with completion, weather-loss, and
+  actual-vs-allocated rates), `report proposals` (decision counts,
+  acceptance and oversubscription by cycle, science category, and PI
+  institution, plus review score count/min/max/mean), `report archive`
+  (holdings by type/status/location, embargoed vs public as of a date,
+  growth by month with cumulative totals), `report billing` (invoiced,
+  paid, outstanding, and overdue cents by institution and month, credit
+  minutes by kind, visitor revenue/refunds by site and kind),
+  `report safety` (incidents by severity/status/scope, interlock
+  engagements and engaged minutes, maintenance by kind/status,
+  conditions threshold breaches by site and threshold), and
+  `report observers` (runs, minutes, distinct targets, proposals as
+  PI/co-I, and reviews per investigator). `report catalogue` lists the
+  reports and their filters. All reports are read-only, set-based, and
+  share one envelope (`report`, `filters`, `totals`, paged sections with
+  full totals), inclusive `--from`/`--to` UTC dates, `--json`, exact
+  integer minutes/cents/bytes, and basis-point rates in round-half-even
+  integer arithmetic (zero denominator reads 0 bps). Empty databases
+  report zeros; unknown filter codes are typed not-found errors.
+- `docs/command-reference.md`, generated from the CLI parser by
+  `tools/command_reference.py` and guarded by tests (every leaf command
+  documented, every documented flag real, report catalogue filters
+  matching the parser). The README quick start is marked for execution
+  and runs against a fresh database in the test suite.
+
+### Changed
+
+- Text output for lists and structured reports now uses one shared
+  aligned table renderer (`render.py`); report-like commands declare
+  kind `report` so their sections lay out as tables while `--json`
+  emits the payload unchanged.
+- Date-range parsing is shared (`validation.DateRange` /
+  `reports_common.ReportWindow`) across archive search, calibration
+  coverage, and the new reports; the archive embargo aggregate is
+  shared between `archive embargo` and `report archive`.
+- README, architecture, and operations documentation cover reporting;
+  the roadmap section is replaced with future ideas not claimed as
+  present, and duplicated runbook tutorials were deduplicated.
+
 ## [0.7.0] - 2026-12-22
 
 ### Added

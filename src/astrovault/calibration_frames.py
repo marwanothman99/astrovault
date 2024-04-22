@@ -17,8 +17,6 @@ answer, not an error: the report still prints in full).
 
 from __future__ import annotations
 
-from datetime import timedelta
-
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import (
@@ -205,11 +203,7 @@ def calibration_coverage(
     """
     start = v.parse_date(from_date, "from_date")
     end = v.parse_date(to_date, "to_date")
-    if end < start:
-        raise ValidationError(
-            f"to_date {end.isoformat()} is before from_date {start.isoformat()}",
-            code="invalid_date_range",
-        )
+    span = v.parse_range(start.isoformat(), end.isoformat())
     if (end - start).days > MAX_COVERAGE_DAYS:
         raise ValidationError(
             f"coverage range {start.isoformat()}..{end.isoformat()} "
@@ -232,8 +226,8 @@ def calibration_coverage(
         "GROUP BY p.code, p.instrument_code, p.kind, p.cadence, p.required_count "
         "ORDER BY p.instrument_code, p.kind, p.code",
         (
-            f"{start.isoformat()}T00:00:00Z",
-            f"{(end + timedelta(days=1)).isoformat()}T00:00:00Z",
+            span.from_ts,
+            span.to_ts_exclusive,
             end.isoformat(),
             start.isoformat(),
             instrument_code,

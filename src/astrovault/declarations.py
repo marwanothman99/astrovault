@@ -323,3 +323,58 @@ ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "billing": ("read", "billing"),
     "safety-officer": ("read", "safety"),
 }
+
+
+# --- Reporting and analytics ---
+#
+# The catalogue is declared here, once: report name, what it answers, and
+# the filter flags it accepts. The CLI registers one command per name and
+# a guard test compares these flags against the parser, so the catalogue
+# command and docs/command-reference.md cannot drift from the surface.
+# Every report also accepts --from/--to (inclusive UTC dates) and
+# --limit/--offset paging for its sections; those shared flags are listed
+# per report as well so the catalogue is complete on its own.
+
+REPORT_CATALOGUE: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    (
+        "utilisation",
+        "allocated vs scheduled/completed/weather-lost/cancelled minutes "
+        "per telescope, site, and cycle",
+        ("--site", "--telescope", "--cycle", "--from", "--to", "--limit", "--offset"),
+    ),
+    (
+        "proposals",
+        "submission/decision counts, acceptance and oversubscription, "
+        "requested vs allocated by category and institution, review scores",
+        ("--cycle", "--from", "--to", "--limit", "--offset"),
+    ),
+    (
+        "archive",
+        "data products by type, status, and location, embargoed vs public, " "and growth by month",
+        ("--from", "--to", "--as-of", "--limit", "--offset"),
+    ),
+    (
+        "billing",
+        "invoiced/paid/outstanding/overdue cents, credit minutes, and "
+        "visitor-program revenue by institution, month, site, and kind",
+        ("--institution", "--site", "--from", "--to", "--as-of", "--limit", "--offset"),
+    ),
+    (
+        "safety",
+        "incidents, interlock engagements and engaged minutes, maintenance "
+        "windows, and conditions threshold breaches",
+        ("--site", "--from", "--to", "--as-of", "--limit", "--offset"),
+    ),
+    (
+        "observers",
+        "runs, minutes, and targets observed per investigator, with "
+        "proposals as PI/co-I and reviews done",
+        ("--institution", "--from", "--to", "--limit", "--offset"),
+    ),
+    (
+        "catalogue",
+        "list the available reports and their filters",
+        (),
+    ),
+)
+REPORT_NAMES = tuple(name for name, _summary, _filters in REPORT_CATALOGUE)

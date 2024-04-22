@@ -70,7 +70,7 @@ def register_visitors(subparsers: Any) -> None:
             visitor_programs.program_report,
             args=(arg("code"),),
             mutating=False,
-            kind="data",
+            kind="report",
             permission="read",
         ),
     )

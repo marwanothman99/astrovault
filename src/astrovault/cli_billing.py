@@ -35,7 +35,7 @@ def _verify(help_text: str, func: Any) -> Command:
         func,
         fields={},
         mutating=False,
-        kind="data",
+        kind="report",
         exit_code=exit_unless("ok"),
         permission="read",
     )
@@ -190,7 +190,7 @@ def _invoices(subparsers: Any) -> None:
             invoice_payments.overdue_report,
             args=(arg("--as-of", default=None, dest="as_of"),),
             mutating=False,
-            kind="data",
+            kind="report",
             exit_code=exit_if("overdue_count"),
             permission="read",
         ),

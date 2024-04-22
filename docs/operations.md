@@ -59,49 +59,26 @@ are append-only and are not rolled back automatically.
 
 ## Proposal rounds
 
-A round is driven entirely through the CLI, in this order:
-
-```bash
-astrovault cycle create cycle-2027a --name 2027A --starts-on 2027-02-01 \
-  --ends-on 2027-07-31 --min-reviews 1 --max-requested-hours 100
-astrovault cycle status cycle-2027a open        # proposals may submit
-astrovault proposal submit prop-1
-astrovault cycle status cycle-2027a review      # reviews and decisions
-astrovault review add --proposal prop-1 --reviewer rev-1 --score 9 \
-  --recommendation accept
-astrovault proposal decide prop-1 accepted      # needs the review quorum
-astrovault allocation award --proposal prop-1 --telescope tel-1 --hours 30
-astrovault cycle status cycle-2027a closed
-```
-
-Every step is audited; `astrovault audit list --entity proposal
---entity-id prop-1` reconstructs one proposal's whole history. Hours are
-decimal text parsed exactly into minutes (`--hours 1.5`); fractional
-minutes are refused. Awards report `estimated_cost` priced from the
-telescope's `--hourly-rate` (0 = not charged).
+Drive a round in cycle order — create, `open` for submissions, `review`
+for reviews and decisions, award allocations, then `closed` (the README
+quick start walks one end to end). Every step is audited;
+`astrovault audit list --entity proposal --entity-id prop-1` reconstructs
+one proposal's whole history. Hours are decimal text parsed exactly into
+minutes (`--hours 1.5`); fractional minutes are refused. Awards report
+`estimated_cost` priced from the telescope's `--hourly-rate`
+(0 = not charged).
 
 ## Observing runs
 
-```bash
-astrovault target create m31 --name "Andromeda Galaxy" --object-type galaxy \
-  --ra 00:42:44.3 --dec=+41:16:09 --catalogue Messier
-astrovault run create run-1 --allocation 1 --telescope tel-1 \
-  --instrument cam-1 --observer pi-1 \
-  --starts-at 2027-03-01T20:00:00Z --ends-at 2027-03-01T23:00:00Z
-astrovault run add-target run-1 --target m31 --sequence 1 --planned-minutes 90
-astrovault run schedule --site cerro-alto --date 2027-03-01
-astrovault run start run-1
-astrovault run mark-target run-1 --target m31 observed
-astrovault run complete run-1 --actual-minutes 150
-```
-
-Booking refuses overlaps for the telescope, instrument, or observer
-(adjacency is fine), an instrument not mounted on the telescope, and any
-run that would overrun the allocation's minutes. `cancel` frees both the
-slot and the time; `weather-lost` frees the time but keeps the slot
-blocked. Completed runs consume their actual minutes against the
-allocation. The schedule report attributes runs to the UTC date they
-start on.
+Book runs against awarded allocations (`run create`, `run add-target`,
+`run schedule --site … --date …`, then `start` / `mark-target` /
+`complete --actual-minutes …`). Booking refuses overlaps for the
+telescope, instrument, or observer (adjacency is fine), an instrument not
+mounted on the telescope, and any run that would overrun the
+allocation's minutes. `cancel` frees both the slot and the time;
+`weather-lost` frees the time but keeps the slot blocked. Completed runs
+consume their actual minutes against the allocation. The schedule report
+attributes runs to the UTC date they start on.
 
 ## Calibration, exposures, and the archive
 
@@ -196,42 +173,21 @@ remains the lightweight liveness probe.
 
 ## Visitor programs and bookings
 
-```bash
-astrovault program create pub-night --site cerro-alto --name "Public Night" \
-  --kind public-night --starts-at 2027-04-10T20:00:00Z \
-  --ends-at 2027-04-10T23:00:00Z --capacity 40 --ticket-price 12.50 --guide pi-1
-astrovault program status pub-night open
-astrovault booking create bk-1 --program pub-night --visitor-name Ana \
-  --visitor-email ana@example.org --party-size 2
-astrovault booking create bk-2 --program pub-night --visitor-name Ben \
-  --visitor-email ben@example.org --party-size 4 --waitlist
-astrovault booking cancel bk-1        # refunds bk-1, promotes the waitlist
-astrovault booking check-in bk-2 --at 2027-04-10T19:45:00Z
-astrovault program report pub-night    # capacity, totals, revenue, refunds
-astrovault program status pub-night completed --at 2027-04-11T00:00:00Z
-```
-
-`full` is maintained by the booking rules, never set by hand. Waitlist
-promotion is in booking order and skips parties too large for the seats
-currently free. Cancelling a program refunds confirmed bookings in full
-and reports how many bookings were cancelled and how much was refunded;
+Create a program, `open` it, and take bookings (`--waitlist` when full);
+`program report` shows capacity, totals, revenue, and refunds. `full` is
+maintained by the booking rules, never set by hand. Waitlist promotion
+is in booking order and skips parties too large for the seats currently
+free. Cancelling a program refunds confirmed bookings in full and
+reports how many bookings were cancelled and how much was refunded;
 checked-in visitors already attended and are not refunded. Completing a
 program before it ends requires `--override-reason`, recorded in the
 audit trail.
 
 ## Allocation credits
 
-```bash
-astrovault credits open --institution astro-inst
-astrovault credits transact --institution astro-inst --delta-minutes 2400 \
-  --kind grant --reference 2027A-pool
-astrovault allocation award --proposal prop-1 --telescope tel-1 --hours 5 \
-  --charge-credits                 # debits the PI institution 300 minutes
-astrovault credits show --institution astro-inst
-astrovault credits ledger --institution astro-inst
-astrovault credits verify             # exit 1 if a balance disagrees with its ledger
-```
-
+Open an account per institution, grant minutes with `credits transact`,
+and award with `--charge-credits` to debit the PI institution;
+`credits verify` exits 1 if a balance disagrees with its ledger.
 Balances never go negative. A charged award against a short balance is
 refused unless `--allow-unfunded` records it unfunded (nothing debited,
 nothing to refund). Declining or expiring a charged award refunds the
@@ -260,6 +216,32 @@ the total settles the invoice. Only an unpaid invoice can be voided.
 `metrics` and `health` carry a `billing` summary (open programs,
 outstanding invoice cents, overdue invoices, total credit minutes) for
 dashboards and cron alerting.
+
+## Reporting
+
+```bash
+astrovault report catalogue
+astrovault report utilisation --site cerro-alto --from 2027-03-01 --to 2027-03-31
+astrovault report proposals --cycle cycle-2027a
+astrovault report archive --as-of 2027-03-31
+astrovault --json report billing --institution astro-inst --as-of 2027-06-15
+astrovault report safety --site cerro-alto --as-of 2027-03-31T00:00:00Z
+astrovault report observers --from 2027-03-01 --to 2027-03-31
+```
+
+Reports are read-only and need no actor. `--from`/`--to` are inclusive
+UTC dates; each report's README entry names the timestamp the range
+bounds (run starts, submission/creation, product creation, invoice
+issue/payment, incident/interlock/maintenance/reading times). Sections
+page with `--limit`/`--offset` and always carry their full `total`, so
+raise `--limit` rather than assuming a section is complete. Rates are
+basis points (10000 = 100%); oversubscription above 10000 bps means
+demand exceeded the award. `--as-of` fixes the judgement instant for
+embargo, overdue, and open-interlock minutes, which makes month-end
+reports reproducible; without it, today/now is used. An empty or
+out-of-range database reports zeros and exits 0 — alert on the figures,
+not the exit code. Pipe `--json` into a dashboard or spreadsheet; the
+text tables are for reading.
 
 ## Backup, restore, and import/export
 

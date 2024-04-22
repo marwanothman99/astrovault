@@ -29,17 +29,19 @@ from astrovault.cli_people import register_people
 from astrovault.cli_portability import register_portability
 from astrovault.cli_proposals import register_proposals
 from astrovault.cli_registry import register_registry
+from astrovault.cli_reports import register_reports
 from astrovault.cli_safety import register_safety
 from astrovault.cli_visitors import register_visitors
 from astrovault.errors import AstrovaultError
 from astrovault.health import health
 from astrovault.metrics import metrics
-from astrovault.render import render_json, render_row, render_rows
+from astrovault.render import render_json, render_report, render_row, render_rows
 from astrovault.store import Row, Store
 from astrovault.structured_log import log_event, logging_enabled
 from astrovault.validation import require_actor
 
-# A handler returns (payload, kind) where kind is "row", "rows", or "data",
+# A handler returns (payload, kind) where kind is "row", "rows", "data",
+# "report" (structured payload laid out as text tables), or "text",
 # optionally with a third element: the exit code for a negative-but-answered
 # result (a degraded health report exits 1 while still printing its payload).
 HandlerResult = tuple[Any, str] | tuple[Any, str, int]
@@ -86,16 +88,17 @@ def build_parser() -> argparse.ArgumentParser:
     register_visitors(subparsers)
     register_billing(subparsers)
     register_portability(subparsers)
+    register_reports(subparsers)
     return parser
 
 
 def _health(store: Store, args: argparse.Namespace) -> HandlerResult:
     report = health(store)
-    return report, "data", 0 if report["status"] == "ok" else 1
+    return report, "report", 0 if report["status"] == "ok" else 1
 
 
 def _metrics(store: Store, args: argparse.Namespace) -> tuple[Any, str]:
-    return metrics(store), "data"
+    return metrics(store), "report"
 
 
 def _emit(payload: Any, kind: str, as_json: bool) -> None:
@@ -114,6 +117,8 @@ def _emit(payload: Any, kind: str, as_json: bool) -> None:
     elif kind == "rows":
         rows, total = payload
         print(render_rows(rows, total))
+    elif kind == "report":
+        print(render_report(payload))
     else:
         print(render_json(payload))
 

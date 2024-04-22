@@ -120,3 +120,12 @@ def with_scope_override(
         kwargs["scope"] = AssetScope(str(scope_type), str(scope_code))
     kwargs.update(overrides)
     return kwargs
+
+
+@pytest.fixture()
+def report_store(store: Store) -> Store:
+    """The hand-computed reporting scenario (tests/report_seed.py)."""
+    from tests.report_seed import seed_report_scenario
+
+    seed_report_scenario(store)
+    return store

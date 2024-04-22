@@ -204,7 +204,7 @@ def _runs(subparsers: Any) -> None:
             ),
             fields={"site_code": "site_code", "on_date": "on_date"},
             mutating=False,
-            kind="data",
+            kind="report",
             permission="read",
         ),
     )

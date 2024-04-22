@@ -1,0 +1,300 @@
+# Command reference
+
+Generated from the CLI parser by `tools/command_reference.py`; do not
+edit by hand. Regenerate after changing any command declaration:
+
+```bash
+python tools/command_reference.py
+```
+
+Global flags come before the command group. Exit codes: 0 answered,
+1 negative or partial answer, 2 unusable input or environment.
+Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
+
+## Global flags
+
+- `--db` DB — SQLite database path
+- `--actor` ACTOR — actor recorded in the audit trail
+- `--json` — emit JSON instead of text
+- `--log-json` — log command start/finish as JSON lines on stderr (or ASTROVAULT_LOG_JSON=1)
+- `--strict-actors` — require a registered active actor with the command's permission group for mutations (or ASTROVAULT_STRICT_ACTORS=1)
+- `--version` — show program's version number and exit
+
+## top level
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault health` | — | Report version and record counts. Partial answer: exits 1 when a database check fails (degraded). |
+| `astrovault metrics` | — | Record counts by status for the main entities. |
+## site
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault site create` | `code` — required; `--name` NAME — required; `--latitude` LATITUDE_DEG — required; `--longitude` LONGITUDE_DEG — required; `--elevation-m` ELEVATION_M — required; `--country` COUNTRY; `--timezone` TIMEZONE — default `UTC`; `--notes` NOTES | Register a site. |
+| `astrovault site show` | `code` — required | Show one site. |
+| `astrovault site list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS | List sites. |
+| `astrovault site status` | `code` — required; `status` — required; one of: `active`, `maintenance`, `decommissioned` | Change a site status. |
+## telescope
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault telescope create` | `code` — required; `--site` SITE_CODE — required; `--name` NAME — required; `--aperture-m` APERTURE_M — required; `--focal-ratio` FOCAL_RATIO — required; `--mount` MOUNT_TYPE — required; one of: `equatorial`, `alt-azimuth`, `fork`, `german-equatorial`, `transit`; `--commissioned-on` COMMISSIONED_ON; `--hourly-rate` HOURLY_RATE; `--notes` NOTES | Register a telescope. |
+| `astrovault telescope show` | `code` — required | Show one telescope. |
+| `astrovault telescope list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--site` SITE_CODE | List telescopes. |
+| `astrovault telescope status` | `code` — required; `status` — required; one of: `operational`, `maintenance`, `offline`, `decommissioned` | Change a telescope status. |
+## instrument
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault instrument create` | `code` — required; `--name` NAME — required; `--kind` KIND — required; one of: `imager`, `spectrograph`, `photometer`, `polarimeter`, `coronagraph`, `interferometer`, `radio-receiver`, `lidar`; `--detector` DETECTOR; `--pixel-scale` PIXEL_SCALE_ARCSEC; `--notes` NOTES | Register an instrument. |
+| `astrovault instrument show` | `code` — required | Show one instrument. |
+| `astrovault instrument list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--telescope` TELESCOPE_CODE | List instruments. |
+| `astrovault instrument mount` | `code` — required; `--telescope` TELESCOPE_CODE — required | Mount an instrument on a telescope. |
+| `astrovault instrument status` | `code` — required; `status` — required; one of: `available`, `mounted`, `maintenance`, `retired` | Change a instrument status. |
+| `astrovault instrument unmount` | `code` — required | Unmount an instrument. |
+| `astrovault instrument maintenance` | `code` — required; `--on` | Toggle maintenance state. |
+## institution
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault institution create` | `code` — required; `--name` NAME — required; `--country` COUNTRY; `--contact-email` CONTACT_EMAIL | Register an institution. |
+| `astrovault institution show` | `code` — required | Show one institution. |
+| `astrovault institution list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS | List institutions. |
+| `astrovault institution status` | `code` — required; `status` — required; one of: `active`, `suspended`, `closed` | Change a institution status. |
+## investigator
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault investigator create` | `code` — required; `--institution` INSTITUTION_CODE — required; `--name` FULL_NAME — required; `--email` EMAIL — required; `--role` ROLE — one of: `principal-investigator`, `co-investigator`, `observer`, `student`; default `co-investigator` | Register an investigator. |
+| `astrovault investigator show` | `code` — required | Show one investigator. |
+| `astrovault investigator list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--institution` INSTITUTION_CODE | List investigators. |
+| `astrovault investigator status` | `code` — required; `status` — required; one of: `active`, `suspended`, `departed` | Change a investigator status. |
+## actor
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault actor create` | `code` — required; `--name` NAME — required; `--role` ROLE — one of: `admin`, `operator`, `observer`, `billing`, `safety-officer`; default `operator` | Register an actor (first actor bootstraps without authorisation). |
+| `astrovault actor show` | `code` — required | Show one actor. |
+| `astrovault actor list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--role` ROLE — one of: `admin`, `operator`, `observer`, `billing`, `safety-officer` | List actors. |
+| `astrovault actor status` | `code` — required; `status` — required; one of: `active`, `disabled` | Change a actor status. |
+| `astrovault actor role` | `code` — required; `role` — required; one of: `admin`, `operator`, `observer`, `billing`, `safety-officer` | Change an actor role. |
+## audit
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault audit list` | `--actor-filter` ACTOR_FILTER; `--entity` ENTITY; `--entity-id` ENTITY_ID; `--since` SINCE — only entries at/after this ISO datetime; `--until` UNTIL — only entries at/before this ISO datetime; `--limit` LIMIT — default `100`; `--offset` OFFSET | List audit entries, newest first. |
+## cycle
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault cycle create` | `code` — required; `--name` NAME — required; `--starts-on` STARTS_ON — required; `--ends-on` ENDS_ON — required; `--min-reviews` MIN_REVIEWS — default `2`; `--max-requested-hours` MAX_REQUESTED_HOURS — required | Register an observing cycle. |
+| `astrovault cycle show` | `code` — required | Show one cycle. |
+| `astrovault cycle list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS | List cycles. |
+| `astrovault cycle status` | `code` — required; `status` — required; one of: `draft`, `open`, `review`, `closed` | Change a cycle status. |
+## proposal
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault proposal create` | `code` — required; `--cycle` CYCLE_CODE — required; `--pi` PI_CODE — required; `--title` TITLE — required; `--abstract` ABSTRACT; `--science-category` SCIENCE_CATEGORY — required; one of: `exoplanets`, `stellar`, `galactic`, `extragalactic`, `cosmology`, `solar-system`, `transients`, `gravitational-waves`; `--requested-hours` REQUESTED_HOURS — required | Draft a proposal. |
+| `astrovault proposal show` | `code` — required | Show one proposal. |
+| `astrovault proposal list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--cycle` CYCLE_CODE; `--pi` PI_CODE | List proposals. |
+| `astrovault proposal submit` | `code` — required | Submit a draft proposal. |
+| `astrovault proposal withdraw` | `code` — required | Withdraw a proposal. |
+| `astrovault proposal decide` | `code` — required; `decision` — required; one of: `accepted`, `rejected` | Accept or reject a reviewed proposal. |
+| `astrovault proposal add-co-investigator` | `code` — required; `--investigator` INVESTIGATOR_CODE — required | Add a co-investigator to a draft. |
+| `astrovault proposal list-co-investigators` | `code` — required | List a proposal's co-investigators. |
+## review
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault review add` | `--proposal` PROPOSAL_CODE — required; `--reviewer` REVIEWER_CODE — required; `--score` SCORE — required; `--recommendation` RECOMMENDATION — required; one of: `accept`, `accept-with-conditions`, `revise`, `reject`; `--comment` COMMENT | Review a submitted proposal. |
+| `astrovault review list` | `--proposal` PROPOSAL_CODE — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | List reviews for a proposal. |
+## allocation
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault allocation award` | `--proposal` PROPOSAL_CODE — required; `--telescope` TELESCOPE_CODE — required; `--hours` ALLOCATED_HOURS — required; `--charge-credits` — debit the PI institution's credit account; `--allow-unfunded` — award recorded unfunded when credits are short | Award telescope hours to an accepted proposal. |
+| `astrovault allocation list` | `--proposal` PROPOSAL_CODE; `--telescope` TELESCOPE_CODE; `--status` STATUS — one of: `awarded`, `declined`, `expired`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List allocations. |
+| `astrovault allocation decline` | `allocation_id` — required | Decline an awarded allocation. |
+| `astrovault allocation expire` | `allocation_id` — required | Expire an awarded allocation. |
+## target
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault target create` | `code` — required; `--name` NAME — required; `--object-type` OBJECT_TYPE — required; one of: `star`, `galaxy`, `nebula`, `cluster`, `planet`, `asteroid`, `comet`, `supernova`, `other`; `--ra-deg` RA_DEG; `--dec-deg` DEC_DEG; `--ra` RA_SEXAGESIMAL — right ascension HH:MM:SS.ss; `--dec` DEC_SEXAGESIMAL — declination [+-]DD:MM:SS.s; `--magnitude` MAGNITUDE; `--catalogue` CATALOGUE; `--notes` NOTES | Register a target. |
+| `astrovault target show` | `code` — required | Show one target. |
+| `astrovault target list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--object-type` OBJECT_TYPE — one of: `star`, `galaxy`, `nebula`, `cluster`, `planet`, `asteroid`, `comet`, `supernova`, `other` | List targets. |
+| `astrovault target status` | `code` — required; `status` — required; one of: `active`, `retired` | Change a target status. |
+## run
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault run create` | `code` — required; `--allocation` ALLOCATION_ID — required; `--telescope` TELESCOPE_CODE — required; `--instrument` INSTRUMENT_CODE; `--observer` OBSERVER_CODE — required; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--notes` NOTES | Schedule an observing run against an allocation. |
+| `astrovault run show` | `code` — required | Show one run. |
+| `astrovault run list` | `--status` STATUS — one of: `scheduled`, `in_progress`, `completed`, `cancelled`, `weather_lost`; `--telescope` TELESCOPE_CODE; `--observer` OBSERVER_CODE; `--allocation` ALLOCATION_ID; `--search` SEARCH; `--limit` LIMIT — default `100`; `--offset` OFFSET | List observing runs. |
+| `astrovault run start` | `code` — required; `--override-conditions` OVERRIDE_CONDITIONS — reason to start despite unsafe conditions (audited) | Start a scheduled run (safety-gated). |
+| `astrovault run complete` | `code` — required; `--actual-minutes` ACTUAL_MINUTES | Complete an in-progress run. |
+| `astrovault run cancel` | `code` — required | Cancel a run. |
+| `astrovault run weather-lost` | `code` — required | Mark a run lost to weather. |
+| `astrovault run add-target` | `code` — required; `--target` TARGET_CODE — required; `--sequence` SEQUENCE — required; `--planned-minutes` PLANNED_MINUTES — required; `--priority` PRIORITY — one of: `critical`, `high`, `normal`, `low`; default `normal` | Plan a target on a scheduled run. |
+| `astrovault run remove-target` | `code` — required; `--target` TARGET_CODE — required | Remove a target from a scheduled run's plan. |
+| `astrovault run list-targets` | `code` — required | List a run's target plan in sequence order. |
+| `astrovault run reorder-targets` | `code` — required; `--order` ORDER — required; comma-separated target codes | Reorder a scheduled run's target plan. |
+| `astrovault run mark-target` | `code` — required; `--target` TARGET_CODE — required; `status` — required; one of: `planned`, `observed`, `skipped` | Mark a planned target observed or skipped. |
+| `astrovault run schedule` | `--site` SITE_CODE — required; `--date` ON_DATE — required | Night schedule for a site on a UTC date. |
+## calibration-plan
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault calibration-plan create` | `code` — required; `--instrument` INSTRUMENT_CODE — required; `--kind` KIND — required; one of: `bias`, `dark`, `flat`, `arc`, `standard-star`, `twilight-flat`; `--cadence` CADENCE — required; one of: `nightly`, `weekly`, `per-run`, `on-demand`; `--required-count` REQUIRED_COUNT — required; `--exposure-seconds` EXPOSURE_SECONDS — required; exact decimal seconds, stored as integer milliseconds; `--valid-from` VALID_FROM; `--valid-until` VALID_UNTIL; `--notes` NOTES | Declare a calibration plan for an instrument. |
+| `astrovault calibration-plan show` | `code` — required | Show one calibration plan. |
+| `astrovault calibration-plan list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--instrument` INSTRUMENT_CODE; `--kind` KIND — one of: `bias`, `dark`, `flat`, `arc`, `standard-star`, `twilight-flat` | List calibration plans. |
+| `astrovault calibration-plan status` | `code` — required; `status` — required; one of: `active`, `retired` | Change a calibration plan status. |
+| `astrovault calibration-plan coverage` | `--from` FROM_DATE — required; `--to` TO_DATE — required; `--instrument` INSTRUMENT_CODE; `--kind` KIND — one of: `bias`, `dark`, `flat`, `arc`, `standard-star`, `twilight-flat` | Accepted frames vs required per plan (exit 1 on any deficit). Partial answer: exits 1 while any plan is in deficit. |
+## calibration-frame
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault calibration-frame record` | `--plan` PLAN_CODE — required; `--run` RUN_CODE; `--captured-at` CAPTURED_AT — required; `--file` FILE_PATH — required; `--checksum` CHECKSUM_SHA256 — required; `--quality-notes` QUALITY_NOTES | Record a captured calibration frame. |
+| `astrovault calibration-frame show` | `id` — required | Show one calibration frame. |
+| `astrovault calibration-frame list` | `--plan` PLAN_CODE; `--run` RUN_CODE; `--status` STATUS — one of: `captured`, `accepted`, `rejected`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List calibration frames. |
+| `astrovault calibration-frame accept` | `id` — required; `--quality-notes` QUALITY_NOTES | Accept a captured calibration frame. |
+| `astrovault calibration-frame reject` | `id` — required; `--reason` REASON — required; `--quality-notes` QUALITY_NOTES | Reject a calibration frame (reason required). |
+## exposure
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault exposure create` | `--run` RUN_CODE — required; `--target` TARGET_CODE — required; `--instrument` INSTRUMENT_CODE — required; `--started-at` STARTED_AT — required; `--duration-seconds` DURATION_SECONDS — required; `--filter` FILTER_NAME — required; one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--readout-mode` READOUT_MODE — one of: `slow`, `fast`, `windowed`, `binned-2x2`, `binned-3x3`; default `slow`; `--seeing-arcsec` SEEING_ARCSEC; `--airmass` AIRMASS; `--notes` NOTES | Plan an exposure inside a run window. |
+| `astrovault exposure show` | `id` — required | Show one exposure. |
+| `astrovault exposure list` | `--run` RUN_CODE; `--target` TARGET_CODE; `--instrument` INSTRUMENT_CODE; `--status` STATUS — one of: `planned`, `captured`, `failed`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List exposures. |
+| `astrovault exposure capture` | `id` — required; `--seeing-arcsec` SEEING_ARCSEC; `--airmass` AIRMASS; `--notes` NOTES | Mark an exposure captured. |
+| `astrovault exposure fail` | `id` — required; `--reason` REASON | Mark an exposure failed. |
+## product
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault product create` | `code` — required; `--type` PRODUCT_TYPE — required; one of: `raw`, `reduced`, `calibrated`, `stack`, `spectrum`, `lightcurve`, `catalogue`; `--pipeline` PIPELINE_NAME — required; `--pipeline-version` PIPELINE_VERSION — required; `--file` FILE_PATH — required; `--size-bytes` SIZE_BYTES — required; `--checksum` CHECKSUM_SHA256 — required; `--exposure` EXPOSURE_ID; `--run` RUN_CODE; `--proprietary-until` PROPRIETARY_UNTIL; `--derived-from` DERIVED_FROM_CODE; `--notes` NOTES | Register a data product. |
+| `astrovault product show` | `code` — required | Show one product. |
+| `astrovault product list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--type` PRODUCT_TYPE — one of: `raw`, `reduced`, `calibrated`, `stack`, `spectrum`, `lightcurve`, `catalogue`; `--run` RUN_CODE | List products. |
+| `astrovault product validate` | `code` — required | Mark a product validated. |
+| `astrovault product withdraw` | `code` — required; `--reason` REASON | Withdraw a product (frees archive capacity). |
+| `astrovault product lineage` | `code` — required | Show a product and its ancestor chain. |
+| `astrovault product access` | `code` — required; `--on` ON_DATE | Public or embargoed on a date (exit 1 while embargoed/withdrawn). Partial answer: exits 1 while the product is embargoed. |
+## archive
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault archive location-create` | `code` — required; `--name` NAME — required; `--medium` MEDIUM — required; one of: `disk`, `tape`, `cloud`, `object-storage`; `--capacity-bytes` CAPACITY_BYTES — required; `--notes` NOTES | Register an archive location. |
+| `astrovault archive location-show` | `code` — required | Show one archive location. |
+| `astrovault archive location-list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--medium` MEDIUM — one of: `disk`, `tape`, `cloud`, `object-storage` | List archive locations. |
+| `astrovault archive location-status` | `code` — required; `status` — required; one of: `active`, `full`, `retired` | Change an archive location status. |
+| `astrovault archive add` | `code` — required; `--location` LOCATION_CODE — required | Archive a validated product at a location. |
+| `astrovault archive search` | `--target` TARGET_CODE; `--run` RUN_CODE; `--type` PRODUCT_TYPE — one of: `raw`, `reduced`, `calibrated`, `stack`, `spectrum`, `lightcurve`, `catalogue`; `--status` STATUS; `--location` LOCATION_CODE; `--from` FROM_DATE; `--to` TO_DATE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Search archived and unarchived products. |
+| `astrovault archive embargo` | `--on` ON_DATE | Public vs embargoed product counts and bytes. |
+| `astrovault archive verify` | — | Reconcile checksums, lineage, and capacity (exit 1 on problems). Partial answer: exits 1 on any reconciliation problem. |
+## maintenance
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault maintenance create` | `code` — required; `--scope-type` SCOPE_TYPE — required; one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE — required; `--kind` KIND — required; one of: `preventive`, `corrective`, `upgrade`, `inspection`, `emergency`; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--description` DESCRIPTION; `--assigned-to` ASSIGNED_TO; `--no-blocks-scheduling` — default `True`; window does not refuse overlapping run creation | Plan a maintenance window (exit 1 if booked runs are affected). Partial answer: exits 1 when booked runs are affected. |
+| `astrovault maintenance show` | `code` — required | Show one maintenance window. |
+| `astrovault maintenance list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--kind` KIND — one of: `preventive`, `corrective`, `upgrade`, `inspection`, `emergency`; `--scope-type` SCOPE_TYPE — one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE; `--assigned-to` ASSIGNED_TO | List maintenance windows. |
+| `astrovault maintenance status` | `code` — required; `status` — required; one of: `planned`, `active`, `completed`, `cancelled` | Change a maintenance window status. |
+| `astrovault maintenance due` | `--as-of` AS_OF; `--interval-days` INTERVAL_DAYS | Preventive-maintenance overdue report (exit 1 if any overdue). Partial answer: exits 1 while anything is overdue. |
+| `astrovault maintenance set-interval` | `--scope-type` SCOPE_TYPE — required; one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE — required; `--days` INTERVAL_DAYS — required | Set one asset's preventive-maintenance interval in days. |
+## interlock
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault interlock engage` | `code` — required; `--scope-type` SCOPE_TYPE — required; one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE — required; `--type` INTERLOCK_TYPE — required; one of: `wind-limit`, `humidity-limit`, `dome-fault`, `drive-fault`, `power`, `cooling`, `fire`, `manual-hold`; `--reason` REASON — required | Engage a safety interlock (reason required). |
+| `astrovault interlock release` | `code` — required; `--reason` REASON | Release an interlock (a different actor than the engager). |
+| `astrovault interlock show` | `code` — required | Show one safety interlock. |
+| `astrovault interlock list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--type` INTERLOCK_TYPE — one of: `wind-limit`, `humidity-limit`, `dome-fault`, `drive-fault`, `power`, `cooling`, `fire`, `manual-hold`; `--scope-type` SCOPE_TYPE — one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE | List safety interlocks. |
+## incident
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault incident create` | `code` — required; `--scope-type` SCOPE_TYPE — required; one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE — required; `--severity` SEVERITY — required; one of: `minor`, `major`, `critical`; `--title` TITLE — required; `--description` DESCRIPTION; `--occurred-at` OCCURRED_AT; `--maintenance-window` MAINTENANCE_WINDOW_CODE; `--run` RUN_CODE | Report an incident. |
+| `astrovault incident show` | `code` — required | Show one incident. |
+| `astrovault incident list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--severity` SEVERITY — one of: `minor`, `major`, `critical`; `--scope-type` SCOPE_TYPE — one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE | List incidents. |
+| `astrovault incident status` | `code` — required; `status` — required; one of: `open`, `investigating`, `resolved`, `closed`; `--resolution` RESOLUTION | Change an incident status (resolving requires --resolution). |
+| `astrovault incident escalate` | `code` — required; `--interlock` INTERLOCK_CODE — required; `--window` WINDOW_CODE — required; `--window-starts-at` WINDOW_STARTS_AT — required; `--window-ends-at` WINDOW_ENDS_AT — required; `--reason` REASON | Engage a manual hold and open emergency maintenance atomically. |
+## conditions
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault conditions add` | `--site` SITE_CODE — required; `--recorded-at` RECORDED_AT — required; `--temperature-c` TEMPERATURE_C — required; `--humidity` HUMIDITY_PERCENT — required; `--wind-speed-ms` WIND_SPEED_MS — required; `--wind-direction` WIND_DIRECTION_DEG — required; `--pressure-hpa` PRESSURE_HPA — required; `--seeing-arcsec` SEEING_ARCSEC; `--cloud-cover` CLOUD_COVER_PERCENT | Record an environmental reading (exact tenths). |
+| `astrovault conditions list` | `--site` SITE_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | List environmental readings, newest first. |
+| `astrovault conditions latest` | — | Latest reading per site. |
+| `astrovault conditions thresholds` | `--site` SITE_CODE — required | Show a site's safety thresholds (defaults if unconfigured). |
+| `astrovault conditions set-thresholds` | `--site` SITE_CODE — required; `--max-wind-ms` MAX_WIND_MS — required; `--max-humidity` MAX_HUMIDITY_PERCENT — required; `--min-temperature-c` MIN_TEMPERATURE_C — required; `--max-temperature-c` MAX_TEMPERATURE_C — required; `--max-reading-age-minutes` MAX_READING_AGE_MINUTES — default `180` | Configure a site's safety thresholds. |
+| `astrovault conditions evaluate` | `--site` SITE_CODE — required; `--at` AT | Evaluate site conditions (exit 1 unless safe). Partial answer: exits 1 unless conditions are safe. |
+## program
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault program create` | `code` — required; `--site` SITE_CODE — required; `--name` NAME — required; `--kind` KIND — required; one of: `public-night`, `school-visit`, `open-day`, `lecture`, `workshop`, `guided-tour`; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--capacity` CAPACITY — required; `--ticket-price` TICKET_PRICE — default `0`; decimal USD, exact cents (default free); `--guide` GUIDE_CODE; `--description` DESCRIPTION | Create a draft visitor program. |
+| `astrovault program show` | `code` — required | Show one visitor program. |
+| `astrovault program list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--site` SITE_CODE; `--kind` KIND — one of: `public-night`, `school-visit`, `open-day`, `lecture`, `workshop`, `guided-tour`; `--guide` GUIDE_CODE | List visitor programs. |
+| `astrovault program status` | `code` — required; `status` — required; one of: `draft`, `open`, `full`, `completed`, `cancelled`; `--at` AT — evaluation instant for completion; `--override-reason` OVERRIDE_REASON — complete before the program ends, audited | Open, complete, or cancel a program (full is system-maintained). |
+| `astrovault program report` | `code` — required | Capacity, booking totals, revenue, and refunds for one program. |
+## booking
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault booking create` | `code` — required; `--program` PROGRAM_CODE — required; `--visitor-name` VISITOR_NAME — required; `--visitor-email` VISITOR_EMAIL — required; `--party-size` PARTY_SIZE — required; `--waitlist` — join the waitlist when the party does not fit | Book a party onto an open program. |
+| `astrovault booking show` | `code` — required | Show one booking. |
+| `astrovault booking list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--program` PROGRAM_CODE | List bookings. |
+| `astrovault booking cancel` | `code` — required | Cancel a booking, refund it, and promote the waitlist. |
+| `astrovault booking check-in` | `code` — required; `--at` AT | Check in a confirmed booking (from 2h before the program starts). |
+| `astrovault booking no-show` | `code` — required; `--at` AT | Mark a confirmed booking no-show after the program ends. |
+## credits
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault credits open` | `--institution` INSTITUTION_CODE — required | Open a credit account for an institution. |
+| `astrovault credits show` | `--institution` INSTITUTION_CODE — required | Show one institution's credit balance. |
+| `astrovault credits list` | `--limit` LIMIT — default `100`; `--offset` OFFSET | List credit accounts. |
+| `astrovault credits transact` | `--institution` INSTITUTION_CODE — required; `--delta-minutes` DELTA_MINUTES — required; `--kind` KIND — required; one of: `grant`, `purchase`, `adjustment`, `expiry`; `--reference` REFERENCE; `--reason` REASON — required for adjustments | Post a grant, purchase, adjustment, or expiry to the ledger. |
+| `astrovault credits ledger` | `--institution` INSTITUTION_CODE; `--kind` KIND — one of: `grant`, `purchase`, `allocation-charge`, `refund`, `adjustment`, `expiry`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List credit ledger entries, newest first. |
+| `astrovault credits verify` | — | Reconcile balances against the ledger (exit 1 on mismatch). Partial answer: exits 1 on any balance mismatch. |
+## invoice
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault invoice create` | `code` — required; `--institution` INSTITUTION_CODE — required; `--tax-rate-basis-points` TAX_RATE_BASIS_POINTS; `--notes` NOTES | Create a draft invoice. |
+| `astrovault invoice show` | `code` — required | Show one invoice. |
+| `astrovault invoice list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--institution` INSTITUTION_CODE | List invoices. |
+| `astrovault invoice add-line` | `invoice_code` — required; `--description` DESCRIPTION — required; `--kind` LINE_KIND — one of: `quantity`, `minutes`; default `quantity`; `--quantity` QUANTITY; `--quantity-minutes` QUANTITY_MINUTES; `--unit-price` UNIT_PRICE — required; decimal USD; per unit, or per hour for minutes lines; `--source-allocation` SOURCE_ALLOCATION_ID; `--source-run` SOURCE_RUN_CODE; `--source-program` SOURCE_PROGRAM_CODE | Add a quantity or minutes line to a draft invoice. |
+| `astrovault invoice lines` | `invoice_code` — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | List an invoice's lines. |
+| `astrovault invoice issue` | `code` — required; `--issued-on` ISSUED_ON — required; `--due-on` DUE_ON — required | Issue a draft invoice with a due date. |
+| `astrovault invoice void` | `code` — required | Void an unpaid draft or issued invoice. |
+| `astrovault invoice pay` | `invoice_code` — required; `--amount` AMOUNT — required; decimal USD, exact cents; `--paid-on` PAID_ON — required; `--method` METHOD — required; one of: `bank-transfer`, `card`, `cash`, `credit`; `--reference` REFERENCE | Record a payment against an issued invoice. |
+| `astrovault invoice payments` | `invoice_code` — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | List an invoice's payments. |
+| `astrovault invoice overdue` | `--as-of` AS_OF | Issued invoices past due with money outstanding (exit 1 if any). Partial answer: exits 1 while anything is overdue. |
+| `astrovault invoice verify` | — | Reconcile totals, tax, and payments (exit 1 on problems). Partial answer: exits 1 on any reconciliation problem. |
+## top level
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault export` | `--format` OUTPUT_FORMAT — one of: `json`, `csv`; default `json`; `--entities` ENTITIES — comma-separated filter; entities: actors, sites, institutions, telescopes, instruments, investigators, cycles, targets, archive_locations, calibration_plans, proposals, visitor_programs; `--entity` ENTITY — single entity for CSV export; `--output` OUTPUT — output file (default: stdout) | Export a JSON bundle (or one entity as CSV) to a file or stdout. |
+| `astrovault import` | `path` — required; input file, or - for stdin; `--format` INPUT_FORMAT — one of: `json`, `csv`; default `json`; `--entity` ENTITY — entity for CSV import; `--skip-invalid`; `--update-existing`; `--dry-run` | Import a JSON bundle or per-entity CSV (all-or-nothing by default). Partial answer: exits 1 when any row fails or a status downgrades. |
+## backup
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault backup create` | `output` — required; `--force` — overwrite an existing backup | Create a backup file plus .meta.json sidecar (0600). |
+| `astrovault backup list` | `directory` — required | List backups in a directory by their sidecars. |
+| `astrovault backup info` | `path` — required | Show backup metadata and verify size/checksum. Partial answer: exits 1 when verification fails. |
+| `astrovault backup restore` | `backup` — required; `--target` TARGET — target database (default: --db path); `--force`; `--yes` — confirm overwriting the target | Restore a backup (checksum-verified, atomic rename). |
+## report
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault report utilisation` | `--site` SITE_CODE; `--telescope` TELESCOPE_CODE; `--cycle` CYCLE_CODE; `--from` FROM_DATE — inclusive UTC start date YYYY-MM-DD; `--to` TO_DATE — inclusive UTC end date YYYY-MM-DD; `--limit` LIMIT — default `100`; `--offset` OFFSET | Allocated vs run minutes per telescope, site, and cycle. |
+| `astrovault report proposals` | `--cycle` CYCLE_CODE; `--from` FROM_DATE — inclusive UTC start date YYYY-MM-DD; `--to` TO_DATE — inclusive UTC end date YYYY-MM-DD; `--limit` LIMIT — default `100`; `--offset` OFFSET | Proposal decisions, demand vs award, and review scores. |
+| `astrovault report archive` | `--from` FROM_DATE — inclusive UTC start date YYYY-MM-DD; `--to` TO_DATE — inclusive UTC end date YYYY-MM-DD; `--as-of` AS_OF — judgement date YYYY-MM-DD (default today); `--limit` LIMIT — default `100`; `--offset` OFFSET | Product holdings, embargo state, and growth by month. |
+| `astrovault report billing` | `--institution` INSTITUTION_CODE; `--site` SITE_CODE; `--from` FROM_DATE — inclusive UTC start date YYYY-MM-DD; `--to` TO_DATE — inclusive UTC end date YYYY-MM-DD; `--as-of` AS_OF — judgement date YYYY-MM-DD (default today); `--limit` LIMIT — default `100`; `--offset` OFFSET | Invoice, credit, and visitor-program money. |
+| `astrovault report safety` | `--site` SITE_CODE; `--from` FROM_DATE — inclusive UTC start date YYYY-MM-DD; `--to` TO_DATE — inclusive UTC end date YYYY-MM-DD; `--as-of` AS_OF — open-interlock judgement datetime (default now); `--limit` LIMIT — default `100`; `--offset` OFFSET | Incidents, interlocks, maintenance, and condition breaches. |
+| `astrovault report observers` | `--institution` INSTITUTION_CODE; `--from` FROM_DATE — inclusive UTC start date YYYY-MM-DD; `--to` TO_DATE — inclusive UTC end date YYYY-MM-DD; `--limit` LIMIT — default `100`; `--offset` OFFSET | Runs, targets, proposals, and reviews per investigator. |
+| `astrovault report catalogue` | — | List the available reports and their filters. |

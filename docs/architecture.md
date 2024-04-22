@@ -46,8 +46,29 @@ Astrovault is layered so each rule has exactly one home:
    partial-answer reports (calibration coverage deficits, embargoed
    product access, failed archive verification), which print in full and
    exit 1.
-   `render.py` formats rows as text or JSON and derives nothing.
-5. **Observability** (`structured_log.py`, `metrics.py`, `health.py`) —
+   `render.py` formats rows as text or JSON and derives nothing: lists
+   and report payloads share one aligned table renderer, and structured
+   report-like commands declare kind `report` so text mode lays their
+   sections out as tables while `--json` emits the payload unchanged.
+5. **Reporting** (`reports_common.py`, `reports_utilisation.py`,
+   `reports_proposals.py`, `reports_archive.py`, `reports_billing.py`,
+   `reports_safety.py`, `reports_observers.py`, `reports_catalogue.py`) —
+   read-only analytics. Each report is a handful of set-based aggregate
+   queries (conditional sums, `LEFT JOIN` zero-fill, window functions for
+   cumulative growth) assembled into one envelope: `report`, `filters`,
+   `totals`, and named sections, each section paged with its full
+   `total`. The shared `ReportWindow` carries the inclusive `--from`/
+   `--to` dates and paging; `validation.DateRange` (also used by archive
+   search and calibration coverage) turns dates into bound timestamp/date
+   predicates, so boundary semantics exist once. Rates are basis points
+   and review means exact tenths, both round-half-even integer
+   arithmetic in `reports_common`; a zero denominator reads 0 bps.
+   Unknown filter codes are typed not-found errors; an empty database
+   reports zeros. The catalogue is declared in
+   `declarations.REPORT_CATALOGUE` and a guard test compares its filters
+   with the parser, as another compares the generated
+   `docs/command-reference.md` with every leaf command and flag.
+6. **Observability** (`structured_log.py`, `metrics.py`, `health.py`) —
    opt-in JSON-lines command logging, set-based counts by status, and a
    health report that runs `integrity_check` and `foreign_key_check`,
    confirms schema currency, and reports the journal mode. Logging never
@@ -100,8 +121,9 @@ limit/offset paging. The one extra list filter is a typed
 with the value always bound — callers cannot pass raw SQL fragments, and
 table/column identifiers only ever come from the allowlist frozensets.
 No query runs inside a loop over rows, and aggregates (allocation sums,
-review counts, metrics) are computed by SQL rather than by loading tables
-into Python.
+review counts, metrics, and every report figure) are computed by SQL
+rather than by loading tables into Python; report totals sum the same
+per-group aggregates in SQL, never by re-adding section rows in Python.
 
 ## Proposal round rules
 
