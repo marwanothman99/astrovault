@@ -257,7 +257,7 @@ def test_proposal_withdrawn_and_noop_status(store: Store) -> None:
 
 def test_memory_store_opens() -> None:
     with Store(":memory:") as store:
-        assert store.schema_version() == 7
+        assert store.schema_version() == 8
 
 
 def test_remaining_validation_branches(store: Store) -> None:
