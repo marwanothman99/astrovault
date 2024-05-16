@@ -11,10 +11,13 @@ Allocations and runs inherit their proposal's profile.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
+from astrovault import astro, astro_bodies, visibility
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import TWILIGHT_LEVELS
-from astrovault.errors import StateError, ValidationError
+from astrovault.errors import ConflictError, StateError, ValidationError
 from astrovault.store import Row, Store
 from astrovault.visibility import ObservingConstraints
 
@@ -180,3 +183,104 @@ def proposal_for_run(store: Store, run_code: str) -> Row:
     )
     assert row is not None  # noqa: S101 - run verified by caller, FKs join through
     return row
+
+
+def site_for_telescope(store: Store, telescope_code: str) -> Row:
+    """The site hosting a telescope (its latitude/longitude drive astro)."""
+    telescope = store.fetch("telescopes", telescope_code, "telescope")
+    return store.fetch("sites", str(telescope["site_code"]), "site")
+
+
+def window_instants(starts: datetime, ends: datetime) -> list[datetime]:
+    """Start, midpoint, and end of a window: the sampled instants."""
+    return [starts, starts + timedelta(seconds=(ends - starts).total_seconds() / 2.0), ends]
+
+
+def _violation_summary(violations: list[dict[str, object]]) -> str:
+    return ", ".join(f"{item['code']} at {item['at']}" for item in violations[:4]) + (
+        f" and {len(violations) - 4} more" if len(violations) > 4 else ""
+    )
+
+
+def enforce_allocation_window(
+    store: Store,
+    *,
+    allocation_id: int,
+    telescope_code: str,
+    starts: datetime,
+    ends: datetime,
+) -> None:
+    """Refuse a run window violating twilight/Moon-illumination limits.
+
+    Run creation has no targets yet, so this checks the window itself
+    against the proposal profile; target altitude/airmass/Moon
+    separation are enforced per target when planning (add-target with
+    enforcement) and reported any time by ``run check-visibility``.
+    """
+    proposal = store.query_one(
+        "SELECT p.* FROM allocations a JOIN proposals p ON p.code = a.proposal_code "
+        "WHERE a.id = ?",
+        (allocation_id,),
+    )
+    assert proposal is not None  # noqa: S101 - allocation verified by caller
+    profile = profile_from_row(proposal)
+    site = site_for_telescope(store, telescope_code)
+    violations: list[dict[str, object]] = []
+    for moment in window_instants(starts, ends):
+        sun_altitude = astro_bodies.solar_altitude_degrees(
+            moment, float(site["latitude_deg"]), float(site["longitude_deg"])
+        )
+        if sun_altitude > -profile.depression_deg:
+            violations.append(
+                {
+                    "code": "twilight_not_dark",
+                    "at": astro_bodies.format_instant(moment),
+                    "measured": astro.rounded(sun_altitude),
+                    "required": -profile.depression_deg,
+                }
+            )
+        illumination = astro_bodies.moon_illumination(moment) * 100.0
+        if illumination > profile.max_moon_illumination_percent:
+            violations.append(
+                {
+                    "code": "moon_illumination_above_maximum",
+                    "at": astro_bodies.format_instant(moment),
+                    "measured": astro.rounded(illumination, 1),
+                    "required": float(profile.max_moon_illumination_percent),
+                }
+            )
+    if violations:
+        raise ConflictError(
+            f"run window violates {proposal['code']} constraints: "
+            + _violation_summary(violations),
+            code="visibility_violation",
+        )
+
+
+def enforce_target_on_run(store: Store, *, run: Row, target: Row) -> None:
+    """Refuse planning a target that violates the profile on this run."""
+    proposal = proposal_for_run(store, str(run["code"]))
+    profile = profile_from_row(proposal)
+    site = site_for_telescope(store, str(run["telescope_code"]))
+    starts = v.parse_datetime(str(run["starts_at"]), "starts_at")
+    ends = v.parse_datetime(str(run["ends_at"]), "ends_at")
+    violations: list[dict[str, object]] = []
+    for moment in window_instants(starts, ends):
+        evaluation = visibility.evaluate_instant(
+            latitude_deg=float(site["latitude_deg"]),
+            longitude_deg=float(site["longitude_deg"]),
+            ra_deg=float(target["ra_deg"]),
+            dec_deg=float(target["dec_deg"]),
+            moment=moment,
+            constraints=profile,
+        )
+        found = evaluation["violations"]
+        assert isinstance(found, list)  # noqa: S101 - built by evaluate_instant
+        for violation in found:
+            violations.append({**violation, "at": evaluation["at"]})
+    if violations:
+        raise ConflictError(
+            f"target {target['code']} violates {proposal['code']} constraints "
+            f"on run {run['code']}: " + _violation_summary(violations),
+            code="visibility_violation",
+        )
