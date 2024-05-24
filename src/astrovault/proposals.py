@@ -23,6 +23,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import PROPOSAL_STATUSES, PROPOSAL_TRANSITIONS, SCIENCE_CATEGORIES
 from astrovault.errors import ConflictError, StateError, ValidationError
+from astrovault.registry_shapes import getter
 from astrovault.store import Row, Store
 
 MAX_REQUESTED_MINUTES = 100_000 * 60
@@ -113,9 +114,7 @@ def create_proposal(
         return constraint_profiles.enrich_proposal(store.fetch("proposals", code, "proposal"))
 
 
-def get_proposal(store: Store, code: str) -> Row:
-    row = store.fetch("proposals", v.require_code(code), "proposal")
-    return constraint_profiles.enrich_proposal(row)
+get_proposal = getter("proposals", "proposal", constraint_profiles.enrich_proposal)
 
 
 def list_proposals(

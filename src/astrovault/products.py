@@ -21,6 +21,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import PRODUCT_STATUSES, PRODUCT_TRANSITIONS, PRODUCT_TYPES
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
+from astrovault.registry_shapes import getter
 from astrovault.store import Row, Store
 
 MAX_SIZE_BYTES = 10**15
@@ -149,8 +150,7 @@ def create_product(
         return store.fetch("data_products", code, "product")
 
 
-def get_product(store: Store, code: str) -> Row:
-    return store.fetch("data_products", v.require_code(code), "product")
+get_product = getter("data_products", "product")
 
 
 def list_products(

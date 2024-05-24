@@ -14,6 +14,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import CYCLE_STATUSES, CYCLE_TRANSITIONS
 from astrovault.errors import ValidationError
+from astrovault.registry_shapes import getter, lister, status_setter
 from astrovault.store import Row, Store
 
 MAX_MIN_REVIEWS = 20
@@ -68,29 +69,10 @@ def create_cycle(
         return store.fetch("observing_cycles", code, "cycle")
 
 
-def get_cycle(store: Store, code: str) -> Row:
-    return store.fetch("observing_cycles", v.require_code(code), "cycle")
+get_cycle = getter("observing_cycles", "cycle")
 
 
-def list_cycles(store: Store, page: rc.Page | None = None) -> tuple[list[Row], int]:
-    return rc.list_entities(
-        store,
-        "observing_cycles",
-        statuses=CYCLE_STATUSES,
-        search_columns=("code", "name"),
-        page=page,
-    )
+list_cycles = lister("observing_cycles", CYCLE_STATUSES, ("code", "name"))
 
 
-def set_cycle_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    return rc.set_status(
-        store,
-        actor=actor,
-        table="observing_cycles",
-        label="cycle",
-        code=code,
-        status=status,
-        statuses=CYCLE_STATUSES,
-        transitions=CYCLE_TRANSITIONS,
-        audit_action="cycle.status",
-    )
+set_cycle_status = status_setter("observing_cycles", "cycle", CYCLE_STATUSES, CYCLE_TRANSITIONS)

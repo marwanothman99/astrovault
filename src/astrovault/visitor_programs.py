@@ -30,6 +30,7 @@ from astrovault.declarations import (
     PROGRAM_TRANSITIONS,
 )
 from astrovault.errors import ConflictError, StateError
+from astrovault.registry_shapes import getter
 from astrovault.store import Row, Store
 
 MAX_PROGRAM_MINUTES = 7 * 24 * 60
@@ -111,8 +112,7 @@ def create_program(
         return get_program(store, code)
 
 
-def get_program(store: Store, code: str) -> Row:
-    return decorate_program(store.fetch("visitor_programs", v.require_code(code), "program"))
+get_program = getter("visitor_programs", "program", decorate_program)
 
 
 def list_programs(

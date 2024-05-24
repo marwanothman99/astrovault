@@ -21,6 +21,7 @@ from astrovault.coordinates import (
 )
 from astrovault.declarations import TARGET_OBJECT_TYPES, TARGET_STATUSES, TARGET_TRANSITIONS
 from astrovault.errors import ConflictError, ValidationError
+from astrovault.registry_shapes import getter, status_setter
 from astrovault.store import Row, Store
 
 
@@ -107,8 +108,7 @@ def create_target(
         return _enrich(store.fetch("targets", code, "target"))
 
 
-def get_target(store: Store, code: str) -> Row:
-    return _enrich(store.fetch("targets", v.require_code(code), "target"))
+get_target = getter("targets", "target", _enrich)
 
 
 def list_targets(
@@ -144,17 +144,11 @@ def _guard_target_retire(store: Store, target: Row, status: str) -> None:
         )
 
 
-def set_target_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    row = rc.set_status(
-        store,
-        actor=actor,
-        table="targets",
-        label="target",
-        code=code,
-        status=status,
-        statuses=TARGET_STATUSES,
-        transitions=TARGET_TRANSITIONS,
-        audit_action="target.status",
-        guard=_guard_target_retire,
-    )
-    return _enrich(row)
+set_target_status = status_setter(
+    "targets",
+    "target",
+    TARGET_STATUSES,
+    TARGET_TRANSITIONS,
+    guard=_guard_target_retire,
+    enrich=_enrich,
+)

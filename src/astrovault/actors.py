@@ -28,6 +28,7 @@ from astrovault.declarations import (
     ROLE_PERMISSIONS,
 )
 from astrovault.errors import conflict, denied
+from astrovault.registry_shapes import getter, status_setter
 from astrovault.store import Row, Store
 
 
@@ -59,8 +60,7 @@ def create_actor(store: Store, *, actor: str, code: str, name: str, role: str = 
         return store.fetch("actors", code, "actor")
 
 
-def get_actor(store: Store, code: str) -> Row:
-    return store.fetch("actors", v.require_code(code), "actor")
+get_actor = getter("actors", "actor")
 
 
 def list_actors(
@@ -76,18 +76,7 @@ def list_actors(
     )
 
 
-def set_actor_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    return rc.set_status(
-        store,
-        actor=actor,
-        table="actors",
-        label="actor",
-        code=code,
-        status=status,
-        statuses=ACTOR_STATUSES,
-        transitions=ACTOR_TRANSITIONS,
-        audit_action="actor.status",
-    )
+set_actor_status = status_setter("actors", "actor", ACTOR_STATUSES, ACTOR_TRANSITIONS)
 
 
 def set_actor_role(store: Store, *, actor: str, code: str, role: str) -> Row:

@@ -19,6 +19,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import INTERLOCK_STATUSES, INTERLOCK_TYPES
 from astrovault.errors import ConflictError, PermissionDeniedError, StateError
+from astrovault.registry_shapes import getter
 from astrovault.safety_common import (
     AssetScope,
     RunAssets,
@@ -142,8 +143,7 @@ def release_interlock(store: Store, *, actor: str, code: str, reason: str = "") 
         return store.fetch("safety_interlocks", code, "safety_interlock")
 
 
-def get_interlock(store: Store, code: str) -> Row:
-    return store.fetch("safety_interlocks", v.require_code(code), "safety_interlock")
+get_interlock = getter("safety_interlocks", "safety_interlock")
 
 
 def list_interlocks(

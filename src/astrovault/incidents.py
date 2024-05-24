@@ -18,6 +18,7 @@ from astrovault.declarations import INCIDENT_SEVERITIES, INCIDENT_STATUSES, INCI
 from astrovault.errors import ConflictError, StateError, ValidationError
 from astrovault.interlocks import InterlockSpec, insert_interlock
 from astrovault.maintenance import MAX_WINDOW_MINUTES, WindowSpec, insert_maintenance_window
+from astrovault.registry_shapes import getter
 from astrovault.safety_common import (
     AssetScope,
     optional_scope_filters,
@@ -112,8 +113,7 @@ def create_incident(
         return _enrich(store.fetch("incidents", code, "incident"))
 
 
-def get_incident(store: Store, code: str) -> Row:
-    return _enrich(store.fetch("incidents", v.require_code(code), "incident"))
+get_incident = getter("incidents", "incident", _enrich)
 
 
 def list_incidents(
