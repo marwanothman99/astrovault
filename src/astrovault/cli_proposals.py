@@ -5,9 +5,22 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import cli_common as cc
-from astrovault import cycles, proposals
-from astrovault.declarations import CYCLE_STATUSES, SCIENCE_CATEGORIES
+from astrovault import constraints, cycles, proposals
+from astrovault.declarations import CYCLE_STATUSES, SCIENCE_CATEGORIES, TWILIGHT_LEVELS
 from astrovault.proposals import DECISIONS
+
+_CONSTRAINT_ARGS = (
+    cc.arg("--min-altitude-deg", default=None, dest="min_altitude_deg"),
+    cc.arg("--max-airmass", default=None, dest="max_airmass"),
+    cc.arg(
+        "--max-moon-illumination-percent",
+        type=int,
+        default=None,
+        dest="max_moon_illumination_percent",
+    ),
+    cc.arg("--min-moon-separation-deg", default=None, dest="min_moon_separation_deg"),
+    cc.arg("--twilight-level", default=None, choices=TWILIGHT_LEVELS, dest="twilight_level"),
+)
 
 
 def register_proposals(subparsers: Any) -> None:
@@ -54,6 +67,7 @@ def register_proposals(subparsers: Any) -> None:
                     dest="science_category",
                 ),
                 cc.arg("--requested-hours", required=True, dest="requested_hours"),
+                *_CONSTRAINT_ARGS,
             ),
             permission="scheduling",
         ),
@@ -96,6 +110,32 @@ def register_proposals(subparsers: Any) -> None:
                 cc.arg("--investigator", required=True, dest="investigator_code"),
             ),
             fields={"proposal_code": "code", "investigator_code": "investigator_code"},
+            permission="scheduling",
+        ),
+        cc.Command(
+            "constraints",
+            "show a proposal's observing constraint profile",
+            constraints.get_proposal_constraints,
+            args=(cc.arg("code"),),
+            fields={"proposal_code": "code"},
+            mutating=False,
+            kind="report",
+            permission="read",
+        ),
+        cc.Command(
+            "set-constraints",
+            "revise part of a live proposal's constraint profile",
+            constraints.set_proposal_constraints,
+            args=(cc.arg("code"), *_CONSTRAINT_ARGS),
+            fields={
+                "proposal_code": "code",
+                "min_altitude_deg": "min_altitude_deg",
+                "max_airmass": "max_airmass",
+                "max_moon_illumination_percent": "max_moon_illumination_percent",
+                "min_moon_separation_deg": "min_moon_separation_deg",
+                "twilight_level": "twilight_level",
+            },
+            kind="report",
             permission="scheduling",
         ),
         cc.Command(

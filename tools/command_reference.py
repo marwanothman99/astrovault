@@ -50,6 +50,8 @@ PARTIAL_EXIT = {
     "health": "exits 1 when a database check fails (degraded)",
     "import": "exits 1 when any row fails or a status downgrades",
     "backup info": "exits 1 when verification fails",
+    "run check-visibility": "exits 1 while any planned target violates constraints",
+    "schedule suggest": "exits 1 while any candidate is unscheduled",
 }
 
 

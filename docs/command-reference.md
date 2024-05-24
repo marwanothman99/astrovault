@@ -95,13 +95,15 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 
 | Command | Arguments | Description |
 | --- | --- | --- |
-| `astrovault proposal create` | `code` — required; `--cycle` CYCLE_CODE — required; `--pi` PI_CODE — required; `--title` TITLE — required; `--abstract` ABSTRACT; `--science-category` SCIENCE_CATEGORY — required; one of: `exoplanets`, `stellar`, `galactic`, `extragalactic`, `cosmology`, `solar-system`, `transients`, `gravitational-waves`; `--requested-hours` REQUESTED_HOURS — required | Draft a proposal. |
+| `astrovault proposal create` | `code` — required; `--cycle` CYCLE_CODE — required; `--pi` PI_CODE — required; `--title` TITLE — required; `--abstract` ABSTRACT; `--science-category` SCIENCE_CATEGORY — required; one of: `exoplanets`, `stellar`, `galactic`, `extragalactic`, `cosmology`, `solar-system`, `transients`, `gravitational-waves`; `--requested-hours` REQUESTED_HOURS — required; `--min-altitude-deg` MIN_ALTITUDE_DEG; `--max-airmass` MAX_AIRMASS; `--max-moon-illumination-percent` MAX_MOON_ILLUMINATION_PERCENT; `--min-moon-separation-deg` MIN_MOON_SEPARATION_DEG; `--twilight-level` TWILIGHT_LEVEL — one of: `civil`, `nautical`, `astronomical` | Draft a proposal. |
 | `astrovault proposal show` | `code` — required | Show one proposal. |
 | `astrovault proposal list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--cycle` CYCLE_CODE; `--pi` PI_CODE | List proposals. |
 | `astrovault proposal submit` | `code` — required | Submit a draft proposal. |
 | `astrovault proposal withdraw` | `code` — required | Withdraw a proposal. |
 | `astrovault proposal decide` | `code` — required; `decision` — required; one of: `accepted`, `rejected` | Accept or reject a reviewed proposal. |
 | `astrovault proposal add-co-investigator` | `code` — required; `--investigator` INVESTIGATOR_CODE — required | Add a co-investigator to a draft. |
+| `astrovault proposal constraints` | `code` — required | Show a proposal's observing constraint profile. |
+| `astrovault proposal set-constraints` | `code` — required; `--min-altitude-deg` MIN_ALTITUDE_DEG; `--max-airmass` MAX_AIRMASS; `--max-moon-illumination-percent` MAX_MOON_ILLUMINATION_PERCENT; `--min-moon-separation-deg` MIN_MOON_SEPARATION_DEG; `--twilight-level` TWILIGHT_LEVEL — one of: `civil`, `nautical`, `astronomical` | Revise part of a live proposal's constraint profile. |
 | `astrovault proposal list-co-investigators` | `code` — required | List a proposal's co-investigators. |
 ## review
 
@@ -129,19 +131,40 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 
 | Command | Arguments | Description |
 | --- | --- | --- |
-| `astrovault run create` | `code` — required; `--allocation` ALLOCATION_ID — required; `--telescope` TELESCOPE_CODE — required; `--instrument` INSTRUMENT_CODE; `--observer` OBSERVER_CODE — required; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--notes` NOTES | Schedule an observing run against an allocation. |
+| `astrovault run create` | `code` — required; `--allocation` ALLOCATION_ID — required; `--telescope` TELESCOPE_CODE — required; `--instrument` INSTRUMENT_CODE; `--observer` OBSERVER_CODE — required; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--notes` NOTES; `--enforce-visibility` — refuse windows violating twilight/Moon constraints | Schedule an observing run against an allocation. |
 | `astrovault run show` | `code` — required | Show one run. |
 | `astrovault run list` | `--status` STATUS — one of: `scheduled`, `in_progress`, `completed`, `cancelled`, `weather_lost`; `--telescope` TELESCOPE_CODE; `--observer` OBSERVER_CODE; `--allocation` ALLOCATION_ID; `--search` SEARCH; `--limit` LIMIT — default `100`; `--offset` OFFSET | List observing runs. |
 | `astrovault run start` | `code` — required; `--override-conditions` OVERRIDE_CONDITIONS — reason to start despite unsafe conditions (audited) | Start a scheduled run (safety-gated). |
 | `astrovault run complete` | `code` — required; `--actual-minutes` ACTUAL_MINUTES | Complete an in-progress run. |
 | `astrovault run cancel` | `code` — required | Cancel a run. |
 | `astrovault run weather-lost` | `code` — required | Mark a run lost to weather. |
-| `astrovault run add-target` | `code` — required; `--target` TARGET_CODE — required; `--sequence` SEQUENCE — required; `--planned-minutes` PLANNED_MINUTES — required; `--priority` PRIORITY — one of: `critical`, `high`, `normal`, `low`; default `normal` | Plan a target on a scheduled run. |
+| `astrovault run add-target` | `code` — required; `--target` TARGET_CODE — required; `--sequence` SEQUENCE — required; `--planned-minutes` PLANNED_MINUTES — required; `--priority` PRIORITY — one of: `critical`, `high`, `normal`, `low`; default `normal`; `--enforce-visibility` — refuse targets violating the constraint profile | Plan a target on a scheduled run. |
 | `astrovault run remove-target` | `code` — required; `--target` TARGET_CODE — required | Remove a target from a scheduled run's plan. |
 | `astrovault run list-targets` | `code` — required | List a run's target plan in sequence order. |
 | `astrovault run reorder-targets` | `code` — required; `--order` ORDER — required; comma-separated target codes | Reorder a scheduled run's target plan. |
 | `astrovault run mark-target` | `code` — required; `--target` TARGET_CODE — required; `status` — required; one of: `planned`, `observed`, `skipped` | Mark a planned target observed or skipped. |
+| `astrovault run check-visibility` | `code` — required | Check planned targets against the proposal constraints. Partial answer: exits 1 while any planned target violates constraints. |
 | `astrovault run schedule` | `--site` SITE_CODE — required; `--date` ON_DATE — required | Night schedule for a site on a UTC date. |
+## astro
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault astro lst` | `--site` SITE_CODE; `--longitude` LONGITUDE_DEG; `--at` AT — UTC instant (default: now) | GMST and local sidereal time at an instant. |
+| `astrovault astro altaz` | `--site` SITE_CODE — required; `--target` TARGET_CODE; `--ra-deg` RA_DEG; `--dec-deg` DEC_DEG; `--at` AT — UTC instant (default: now) | Altitude/azimuth of a target or coordinates from a site. |
+| `astrovault astro separation` | `target_a` — required; `target_b` — required | Angular separation between two targets. |
+| `astrovault astro twilight` | `--site` SITE_CODE — required; `--date` ON_DATE — required | Sunset and civil/nautical/astronomical twilight for a night. |
+| `astrovault astro moon` | `--at` AT — UTC instant (default: now); `--target` TARGET_CODE | Moon age, illumination, phase, and position. |
+## visibility
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault visibility target` | `target_code` — required; `--site` SITE_CODE — required; `--date` ON_DATE — required; `--min-altitude` MIN_ALTITUDE_DEG | Transit, rise/set, and dark visible minutes for one night. |
+## schedule
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault schedule suggest` | `--telescope` TELESCOPE_CODE — required; `--date` ON_DATE — required; `--allocation` ALLOCATION_ID; `--candidate` CODE:MINUTES[:PRIORITY] — candidate target; repeatable (default: derive from planned targets) | Propose an ordered block plan for one night (no writes). Partial answer: exits 1 while any candidate is unscheduled. |
+| `astrovault schedule apply` | `run_code` — required; `--telescope` TELESCOPE_CODE — required; `--date` ON_DATE — required; `--allocation` ALLOCATION_ID — required; `--observer` OBSERVER_CODE — required; `--instrument` INSTRUMENT_CODE; `--candidate` CODE:MINUTES[:PRIORITY] — candidate target; repeatable (default: derive from planned targets) | Book the suggested plan as a run with its target plan. |
 ## calibration-plan
 
 | Command | Arguments | Description |

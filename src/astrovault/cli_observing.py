@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import cli_common as cc
-from astrovault import run_lifecycle, run_targets, runs, schedule, targets
+from astrovault import run_lifecycle, run_targets, run_visibility, runs, schedule, targets
 from astrovault.declarations import (
     RUN_STATUSES,
     RUN_TARGET_PRIORITIES,
@@ -77,6 +77,12 @@ def _runs(subparsers: Any) -> None:
                 cc.arg("--starts-at", required=True, dest="starts_at"),
                 cc.arg("--ends-at", required=True, dest="ends_at"),
                 cc.arg("--notes", default=""),
+                cc.arg(
+                    "--enforce-visibility",
+                    action="store_true",
+                    dest="enforce_visibility",
+                    help="refuse windows violating twilight/Moon constraints",
+                ),
             ),
             permission="scheduling",
         ),
@@ -142,6 +148,12 @@ def _runs(subparsers: Any) -> None:
                 cc.arg("--sequence", type=int, required=True),
                 cc.arg("--planned-minutes", type=int, required=True, dest="planned_minutes"),
                 cc.arg("--priority", default="normal", choices=RUN_TARGET_PRIORITIES),
+                cc.arg(
+                    "--enforce-visibility",
+                    action="store_true",
+                    dest="enforce_visibility",
+                    help="refuse targets violating the constraint profile",
+                ),
             ),
             fields={
                 "run_code": "code",
@@ -149,6 +161,7 @@ def _runs(subparsers: Any) -> None:
                 "sequence": "sequence",
                 "planned_minutes": "planned_minutes",
                 "priority": "priority",
+                "enforce_visibility": "enforce_visibility",
             },
             permission="scheduling",
         ),
@@ -193,6 +206,17 @@ def _runs(subparsers: Any) -> None:
             ),
             fields={"run_code": "code", "target_code": "target_code", "status": "status"},
             permission="scheduling",
+        ),
+        cc.Command(
+            "check-visibility",
+            "check planned targets against the proposal constraints",
+            run_visibility.check_run_visibility,
+            args=(cc.arg("code"),),
+            fields={"run_code": "code"},
+            mutating=False,
+            kind="report",
+            permission="read",
+            exit_code=cc.exit_unless("ok"),
         ),
         cc.Command(
             "schedule",

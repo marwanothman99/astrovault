@@ -21,6 +21,7 @@ from typing import Any
 
 from astrovault import __version__, actors
 from astrovault.cli_allocation import register_allocation
+from astrovault.cli_astro import register_astro
 from astrovault.cli_billing import register_billing
 from astrovault.cli_calibration import register_calibration
 from astrovault.cli_data import register_data
@@ -82,6 +83,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_proposals(subparsers)
     register_allocation(subparsers)
     register_observing(subparsers)
+    register_astro(subparsers)
     register_calibration(subparsers)
     register_data(subparsers)
     register_safety(subparsers)
