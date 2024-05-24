@@ -7,8 +7,6 @@ Site cerro-alto (-30.2, -70.7): local midnight is about 04:43 UTC, so
 
 from datetime import datetime, timezone
 
-import pytest
-
 from astrovault import astro, constraints
 from astrovault.errors import ConflictError, NotFoundError
 from astrovault.run_targets import add_run_target
