@@ -11,7 +11,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import MOUNT_TYPES, TELESCOPE_STATUSES, TELESCOPE_TRANSITIONS
 from astrovault.errors import ConflictError
-from astrovault.registry_shapes import getter, lister, status_setter
+from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
 MAX_HOURLY_RATE_CENTS = 10_000_000  # $100,000 per hour
@@ -64,15 +64,14 @@ def create_telescope(
                 f"site {site_code} is decommissioned and cannot host new telescopes",
                 code="site_decommissioned",
             )
-        rc.insert_row(store, "telescopes", values)
-        store.audit(
-            actor,
-            "telescope.create",
+        return insert_audited(
+            store,
+            "telescopes",
             "telescope",
-            code,
-            {"site": site_code, "hourly_rate_cents": values["hourly_rate_cents"]},
+            values,
+            actor=actor,
+            detail={"site": site_code, "hourly_rate_cents": values["hourly_rate_cents"]},
         )
-        return store.fetch("telescopes", code, "telescope")
 
 
 get_telescope = getter("telescopes", "telescope")

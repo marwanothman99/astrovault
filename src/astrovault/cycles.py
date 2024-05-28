@@ -14,7 +14,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import CYCLE_STATUSES, CYCLE_TRANSITIONS
 from astrovault.errors import ValidationError
-from astrovault.registry_shapes import getter, lister, status_setter
+from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
 MAX_MIN_REVIEWS = 20
@@ -64,9 +64,14 @@ def create_cycle(
     }
     with store.transaction():
         rc.ensure_absent(store, "observing_cycles", code, "cycle")
-        rc.insert_row(store, "observing_cycles", values)
-        store.audit(actor, "cycle.create", "cycle", code, {"name": values["name"]})
-        return store.fetch("observing_cycles", code, "cycle")
+        return insert_audited(
+            store,
+            "observing_cycles",
+            "cycle",
+            values,
+            actor=actor,
+            detail={"name": values["name"]},
+        )
 
 
 get_cycle = getter("observing_cycles", "cycle")

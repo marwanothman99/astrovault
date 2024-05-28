@@ -21,7 +21,7 @@ from astrovault.coordinates import (
 )
 from astrovault.declarations import TARGET_OBJECT_TYPES, TARGET_STATUSES, TARGET_TRANSITIONS
 from astrovault.errors import ConflictError, ValidationError
-from astrovault.registry_shapes import getter, status_setter
+from astrovault.registry_shapes import getter, insert_audited, status_setter
 from astrovault.store import Row, Store
 
 
@@ -103,9 +103,15 @@ def create_target(
     }
     with store.transaction():
         rc.ensure_absent(store, "targets", code, "target")
-        rc.insert_row(store, "targets", values)
-        store.audit(actor, "target.create", "target", code, {"object_type": values["object_type"]})
-        return _enrich(store.fetch("targets", code, "target"))
+        return insert_audited(
+            store,
+            "targets",
+            "target",
+            values,
+            actor=actor,
+            detail={"object_type": values["object_type"]},
+            enrich=_enrich,
+        )
 
 
 get_target = getter("targets", "target", _enrich)

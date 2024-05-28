@@ -15,7 +15,7 @@ from astrovault.declarations import (
     INSTRUMENT_TRANSITIONS,
 )
 from astrovault.errors import ConflictError, StateError
-from astrovault.registry_shapes import getter, lister
+from astrovault.registry_shapes import getter, insert_audited, lister
 from astrovault.store import Row, Store
 
 
@@ -48,9 +48,14 @@ def create_instrument(
     }
     with store.transaction():
         rc.ensure_absent(store, "instruments", code, "instrument")
-        rc.insert_row(store, "instruments", values)
-        store.audit(actor, "instrument.create", "instrument", code, {"kind": values["kind"]})
-        return store.fetch("instruments", code, "instrument")
+        return insert_audited(
+            store,
+            "instruments",
+            "instrument",
+            values,
+            actor=actor,
+            detail={"kind": values["kind"]},
+        )
 
 
 get_instrument = getter("instruments", "instrument")

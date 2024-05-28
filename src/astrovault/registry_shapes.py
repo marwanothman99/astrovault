@@ -9,7 +9,7 @@ between entities because there is only one implementation, in
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 from astrovault import registry_common as rc
 from astrovault.errors import ValidationError
@@ -104,3 +104,25 @@ def lister(
         )
 
     return list_records
+
+
+def insert_audited(
+    store: Store,
+    table: str,
+    label: str,
+    values: Mapping[str, object],
+    *,
+    actor: str,
+    detail: Mapping[str, object],
+    enrich: Enrich | None = None,
+) -> Row:
+    """Insert one code-keyed record, audit ``<label>.create``, return it.
+
+    The shared creator tail: callers validate and run cross-entity
+    checks inside their transaction first, in their own order.
+    """
+    code = str(values["code"])
+    rc.insert_row(store, table, values)
+    store.audit(actor, f"{label}.create", label, code, detail)
+    row = store.fetch(table, code, label)
+    return enrich(row) if enrich is not None else row

@@ -6,7 +6,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import SITE_STATUSES, SITE_TRANSITIONS
 from astrovault.errors import ConflictError
-from astrovault.registry_shapes import getter, lister, status_setter
+from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
 
@@ -39,9 +39,9 @@ def create_site(
     }
     with store.transaction():
         rc.ensure_absent(store, "sites", code, "site")
-        rc.insert_row(store, "sites", values)
-        store.audit(actor, "site.create", "site", code, {"name": values["name"]})
-        return store.fetch("sites", code, "site")
+        return insert_audited(
+            store, "sites", "site", values, actor=actor, detail={"name": values["name"]}
+        )
 
 
 get_site = getter("sites", "site")

@@ -28,7 +28,7 @@ from astrovault.declarations import (
     ROLE_PERMISSIONS,
 )
 from astrovault.errors import conflict, denied
-from astrovault.registry_shapes import getter, status_setter
+from astrovault.registry_shapes import getter, insert_audited, status_setter
 from astrovault.store import Row, Store
 
 
@@ -49,15 +49,14 @@ def create_actor(store: Store, *, actor: str, code: str, name: str, role: str = 
                 f"actor name already registered to {clash['code']}: {values['name']}",
             )
         bootstrap = actors_empty(store)
-        rc.insert_row(store, "actors", values)
-        store.audit(
-            actor,
-            "actor.create",
+        return insert_audited(
+            store,
+            "actors",
             "actor",
-            code,
-            {"name": values["name"], "role": values["role"], "bootstrap": bootstrap},
+            values,
+            actor=actor,
+            detail={"name": values["name"], "role": values["role"], "bootstrap": bootstrap},
         )
-        return store.fetch("actors", code, "actor")
 
 
 get_actor = getter("actors", "actor")

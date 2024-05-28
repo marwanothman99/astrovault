@@ -14,7 +14,7 @@ from astrovault.declarations import (
     INVESTIGATOR_TRANSITIONS,
 )
 from astrovault.errors import ConflictError
-from astrovault.registry_shapes import getter, lister, status_setter
+from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
 
@@ -32,9 +32,14 @@ def create_institution(
     }
     with store.transaction():
         rc.ensure_absent(store, "institutions", code, "institution")
-        rc.insert_row(store, "institutions", values)
-        store.audit(actor, "institution.create", "institution", code, {"name": values["name"]})
-        return store.fetch("institutions", code, "institution")
+        return insert_audited(
+            store,
+            "institutions",
+            "institution",
+            values,
+            actor=actor,
+            detail={"name": values["name"]},
+        )
 
 
 get_institution = getter("institutions", "institution")

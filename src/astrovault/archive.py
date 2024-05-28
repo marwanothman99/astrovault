@@ -21,7 +21,7 @@ from astrovault.declarations import (
     PRODUCT_TRANSITIONS,
 )
 from astrovault.errors import ConflictError
-from astrovault.registry_shapes import getter, status_setter
+from astrovault.registry_shapes import getter, insert_audited, status_setter
 from astrovault.store import Row, Store
 
 MAX_CAPACITY_BYTES = 10**18
@@ -51,9 +51,10 @@ def create_archive_location(
     notes = v.optional_text(notes, "notes")
     with store.transaction():
         rc.ensure_absent(store, "archive_locations", code, "archive_location")
-        rc.insert_row(
+        return insert_audited(
             store,
             "archive_locations",
+            "archive_location",
             {
                 "code": code,
                 "name": name,
@@ -63,15 +64,10 @@ def create_archive_location(
                 "status": "active",
                 "notes": notes,
             },
+            actor=actor,
+            detail={"medium": medium, "capacity_bytes": capacity_bytes},
+            enrich=enrich_location,
         )
-        store.audit(
-            actor,
-            "archive_location.create",
-            "archive_location",
-            code,
-            {"medium": medium, "capacity_bytes": capacity_bytes},
-        )
-        return enrich_location(store.fetch("archive_locations", code, "archive_location"))
 
 
 get_archive_location = getter("archive_locations", "archive_location", enrich_location)
