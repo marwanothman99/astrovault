@@ -25,7 +25,7 @@ def register_observing(subparsers: Any) -> None:
             "register a target",
             targets.create_target,
             args=(
-                cc.arg("code"),
+                cc.CODE,
                 cc.arg("--name", required=True),
                 cc.arg(
                     "--object-type", required=True, choices=TARGET_OBJECT_TYPES, dest="object_type"
@@ -69,7 +69,7 @@ def _runs(subparsers: Any) -> None:
             "schedule an observing run against an allocation",
             runs.create_run,
             args=(
-                cc.arg("code"),
+                cc.CODE,
                 cc.arg("--allocation", type=int, required=True, dest="allocation_id"),
                 cc.arg("--telescope", required=True, dest="telescope_code"),
                 cc.arg("--instrument", default=None, dest="instrument_code"),
@@ -104,7 +104,7 @@ def _runs(subparsers: Any) -> None:
             "start a scheduled run (safety-gated)",
             run_lifecycle.start_run,
             args=(
-                cc.arg("code"),
+                cc.CODE,
                 cc.arg(
                     "--override-conditions",
                     default=None,
@@ -119,7 +119,7 @@ def _runs(subparsers: Any) -> None:
             "complete an in-progress run",
             run_lifecycle.complete_run,
             args=(
-                cc.arg("code"),
+                cc.CODE,
                 cc.arg("--actual-minutes", type=int, default=None, dest="actual_minutes"),
             ),
             permission="scheduling",
@@ -128,14 +128,14 @@ def _runs(subparsers: Any) -> None:
             "cancel",
             "cancel a run",
             run_lifecycle.cancel_run,
-            args=(cc.arg("code"),),
+            args=(cc.CODE,),
             permission="scheduling",
         ),
         cc.Command(
             "weather-lost",
             "mark a run lost to weather",
             run_lifecycle.weather_lost_run,
-            args=(cc.arg("code"),),
+            args=(cc.CODE,),
             permission="scheduling",
         ),
         cc.Command(
@@ -143,7 +143,7 @@ def _runs(subparsers: Any) -> None:
             "plan a target on a scheduled run",
             run_targets.add_run_target,
             args=(
-                cc.arg("code"),
+                cc.CODE,
                 cc.arg("--target", required=True, dest="target_code"),
                 cc.arg("--sequence", type=int, required=True),
                 cc.arg("--planned-minutes", type=int, required=True, dest="planned_minutes"),
@@ -169,26 +169,24 @@ def _runs(subparsers: Any) -> None:
             "remove-target",
             "remove a target from a scheduled run's plan",
             run_targets.remove_run_target,
-            args=(cc.arg("code"), cc.arg("--target", required=True, dest="target_code")),
+            args=(cc.CODE, cc.arg("--target", required=True, dest="target_code")),
             fields={"run_code": "code", "target_code": "target_code"},
             permission="scheduling",
         ),
-        cc.Command(
+        cc.read_command(
             "list-targets",
             "list a run's target plan in sequence order",
             run_targets.list_run_targets,
-            args=(cc.arg("code"),),
+            args=(cc.CODE,),
             fields={"run_code": "code"},
-            mutating=False,
             kind="rows",
-            permission="read",
         ),
         cc.Command(
             "reorder-targets",
             "reorder a scheduled run's target plan",
             run_targets.reorder_run_targets,
             args=(
-                cc.arg("code"),
+                cc.CODE,
                 cc.arg("--order", required=True, help="comma-separated target codes"),
             ),
             fields={"run_code": "code", "order": "order"},
@@ -200,25 +198,23 @@ def _runs(subparsers: Any) -> None:
             "mark a planned target observed or skipped",
             run_targets.mark_run_target,
             args=(
-                cc.arg("code"),
+                cc.CODE,
                 cc.arg("--target", required=True, dest="target_code"),
                 cc.arg("status", choices=RUN_TARGET_STATUSES),
             ),
             fields={"run_code": "code", "target_code": "target_code", "status": "status"},
             permission="scheduling",
         ),
-        cc.Command(
+        cc.read_command(
             "check-visibility",
             "check planned targets against the proposal constraints",
             run_visibility.check_run_visibility,
-            args=(cc.arg("code"),),
+            args=(cc.CODE,),
             fields={"run_code": "code"},
-            mutating=False,
             kind="report",
-            permission="read",
             exit_code=cc.exit_unless("ok"),
         ),
-        cc.Command(
+        cc.read_command(
             "schedule",
             "night schedule for a site on a UTC date",
             schedule.night_schedule,
@@ -227,8 +223,6 @@ def _runs(subparsers: Any) -> None:
                 cc.arg("--date", required=True, dest="on_date"),
             ),
             fields={"site_code": "site_code", "on_date": "on_date"},
-            mutating=False,
             kind="report",
-            permission="read",
         ),
     )

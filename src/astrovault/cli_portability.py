@@ -70,27 +70,23 @@ def register_portability(subparsers: Any) -> None:
             kind="data",
             permission="backup",
         ),
-        cc.Command(
+        cc.read_command(
             "list",
             "list backups in a directory by their sidecars",
             backup.list_backups,
             args=(cc.arg("directory"),),
             fields={"directory": "directory"},
-            mutating=False,
             kind="rows",
             raw_result=True,
-            permission="read",
         ),
-        cc.Command(
+        cc.read_command(
             "info",
             "show backup metadata and verify size/checksum",
             backup.backup_info,
             args=(cc.arg("path"),),
             fields={"path": "path"},
-            mutating=False,
             kind="data",
             raw_result=True,
-            permission="read",
         ),
         cc.Command(
             "restore",

@@ -22,7 +22,7 @@ def register_astro(subparsers: Any) -> None:
         subparsers,
         "astro",
         "astronomy calculations (planning-grade approximations)",
-        cc.Command(
+        cc.read_command(
             "lst",
             "GMST and local sidereal time at an instant",
             astro_queries.lst_report,
@@ -31,11 +31,9 @@ def register_astro(subparsers: Any) -> None:
                 cc.arg("--longitude", type=float, default=None, dest="longitude_deg"),
                 cc.arg("--at", default=None, help="UTC instant (default: now)"),
             ),
-            mutating=False,
             kind="report",
-            permission="read",
         ),
-        cc.Command(
+        cc.read_command(
             "altaz",
             "altitude/azimuth of a target or coordinates from a site",
             astro_queries.altaz_report,
@@ -46,20 +44,16 @@ def register_astro(subparsers: Any) -> None:
                 cc.arg("--dec-deg", type=float, default=None, dest="dec_deg"),
                 cc.arg("--at", default=None, help="UTC instant (default: now)"),
             ),
-            mutating=False,
             kind="report",
-            permission="read",
         ),
-        cc.Command(
+        cc.read_command(
             "separation",
             "angular separation between two targets",
             astro_queries.separation_report,
             args=(cc.arg("target_a"), cc.arg("target_b")),
-            mutating=False,
             kind="report",
-            permission="read",
         ),
-        cc.Command(
+        cc.read_command(
             "twilight",
             "sunset and civil/nautical/astronomical twilight for a night",
             astro_queries.twilight_query,
@@ -67,11 +61,9 @@ def register_astro(subparsers: Any) -> None:
                 cc.arg("--site", required=True, dest="site_code"),
                 cc.arg("--date", required=True, dest="on_date"),
             ),
-            mutating=False,
             kind="report",
-            permission="read",
         ),
-        cc.Command(
+        cc.read_command(
             "moon",
             "Moon age, illumination, phase, and position",
             astro_queries.moon_report,
@@ -79,16 +71,14 @@ def register_astro(subparsers: Any) -> None:
                 cc.arg("--at", default=None, help="UTC instant (default: now)"),
                 cc.arg("--target", default=None, dest="target_code"),
             ),
-            mutating=False,
             kind="report",
-            permission="read",
         ),
     )
     cc.add_group(
         subparsers,
         "visibility",
         "target visibility reports",
-        cc.Command(
+        cc.read_command(
             "target",
             "transit, rise/set, and dark visible minutes for one night",
             astro_queries.visibility_query,
@@ -98,16 +88,14 @@ def register_astro(subparsers: Any) -> None:
                 cc.arg("--date", required=True, dest="on_date"),
                 cc.arg("--min-altitude", type=float, default=None, dest="min_altitude_deg"),
             ),
-            mutating=False,
             kind="report",
-            permission="read",
         ),
     )
     cc.add_group(
         subparsers,
         "schedule",
         "queue scheduling assistant",
-        cc.Command(
+        cc.read_command(
             "suggest",
             "propose an ordered block plan for one night (no writes)",
             queue_schedule.suggest_schedule,
@@ -117,9 +105,7 @@ def register_astro(subparsers: Any) -> None:
                 cc.arg("--allocation", type=int, default=None, dest="allocation_id"),
                 _CANDIDATE_ARG,
             ),
-            mutating=False,
             kind="report",
-            permission="read",
             exit_code=cc.exit_if("unscheduled"),
         ),
         cc.Command(

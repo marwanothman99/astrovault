@@ -25,7 +25,7 @@ def register_registry(subparsers: Any) -> None:
             "register a site",
             sites.create_site,
             args=(
-                cc.arg("code"),
+                cc.CODE,
                 cc.arg("--name", required=True),
                 cc.arg("--latitude", type=float, required=True, dest="latitude_deg"),
                 cc.arg("--longitude", type=float, required=True, dest="longitude_deg"),
@@ -49,7 +49,7 @@ def register_registry(subparsers: Any) -> None:
             "register a telescope",
             telescopes.create_telescope,
             args=(
-                cc.arg("code"),
+                cc.CODE,
                 cc.arg("--site", required=True, dest="site_code"),
                 cc.arg("--name", required=True),
                 cc.arg("--aperture-m", type=float, required=True, dest="aperture_m"),
@@ -80,7 +80,7 @@ def register_registry(subparsers: Any) -> None:
             "register an instrument",
             instruments.create_instrument,
             args=(
-                cc.arg("code"),
+                cc.CODE,
                 cc.arg("--name", required=True),
                 cc.arg("--kind", required=True, choices=INSTRUMENT_KINDS),
                 cc.arg("--detector", default=""),
@@ -99,7 +99,7 @@ def register_registry(subparsers: Any) -> None:
             "mount",
             "mount an instrument on a telescope",
             instruments.mount_instrument,
-            args=(cc.arg("code"), cc.arg("--telescope", required=True, dest="telescope_code")),
+            args=(cc.CODE, cc.arg("--telescope", required=True, dest="telescope_code")),
             permission="registry-write",
         ),
         cc.status_command(
@@ -109,14 +109,14 @@ def register_registry(subparsers: Any) -> None:
             "unmount",
             "unmount an instrument",
             instruments.unmount_instrument,
-            args=(cc.arg("code"),),
+            args=(cc.CODE,),
             permission="registry-write",
         ),
         cc.Command(
             "maintenance",
             "toggle maintenance state",
             instruments.set_instrument_maintenance,
-            args=(cc.arg("code"), cc.arg("--on", action="store_true", dest="in_maintenance")),
+            args=(cc.CODE, cc.arg("--on", action="store_true", dest="in_maintenance")),
             permission="registry-write",
         ),
     )

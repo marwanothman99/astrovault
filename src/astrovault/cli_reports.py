@@ -44,16 +44,14 @@ def _window(args: Any) -> ReportWindow:
 
 
 def _report(name: str, help_text: str, func: Any, args: tuple[cc.Arg, ...]) -> cc.Command:
-    return cc.Command(
+    return cc.read_command(
         name,
         help_text,
         func,
         args=args,
         fields={arg.dest: arg.dest for arg in args if arg.dest not in _WINDOW_DESTS},
         derived={"window": _window},
-        mutating=False,
         kind="report",
-        permission="read",
     )
 
 
@@ -124,13 +122,11 @@ def register_reports(subparsers: Any) -> None:
                 *_PAGE_ARGS,
             ),
         ),
-        cc.Command(
+        cc.read_command(
             "catalogue",
             "list the available reports and their filters",
             reports_catalogue.report_catalogue,
             fields={},
-            mutating=False,
             kind="report",
-            permission="read",
         ),
     )

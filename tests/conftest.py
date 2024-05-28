@@ -66,6 +66,16 @@ def run_json(db: Path, capsys: pytest.CaptureFixture[str], command: str) -> Any:
     return json.loads(capsys.readouterr().out)
 
 
+def json_cmd(
+    db: Path, capsys: pytest.CaptureFixture[str], command: str, actor: str = "ops"
+) -> tuple[int, Any]:
+    """Run one CLI command with --json; return (exit code, parsed payload)."""
+    capsys.readouterr()
+    code = main(["--db", str(db), "--actor", actor, "--json", *shlex.split(command)])
+    out = capsys.readouterr().out
+    return code, json.loads(out) if out.strip() else {}
+
+
 # One CLI seed for a working network: site/telescope/instrument, people,
 # an accepted proposal with an allocation, a target, and run-1 with the
 # target planned. Shared so CLI tests do not each restate the setup.

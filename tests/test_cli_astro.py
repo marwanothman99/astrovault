@@ -1,22 +1,10 @@
 """CLI surface for astro/visibility/schedule and constraint flags."""
 
-import json
-import shlex
 from pathlib import Path
 
 import pytest
 
-from astrovault.cli import main
-from tests.conftest import run_cmd, run_json
-
-
-def json_cmd(
-    db: Path, capsys: pytest.CaptureFixture[str], command: str, actor: str = "ops"
-) -> tuple[int, dict]:
-    capsys.readouterr()
-    code = main(["--db", str(db), "--actor", actor, "--json", *shlex.split(command)])
-    out = capsys.readouterr().out
-    return code, json.loads(out) if out.strip() else {}
+from tests.conftest import json_cmd, run_cmd, run_json
 
 
 def test_astro_lst_altaz_separation(db: Path, capsys) -> None:  # type: ignore[no-untyped-def]
