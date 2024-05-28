@@ -20,7 +20,10 @@ versioned JSON bundles or per-entity CSV; checksum-verified backup and
 atomic restore; registered actors with roles and opt-in strict-mode
 permission enforcement; a full audit trail; verified health and metrics;
 reporting and analytics over utilisation, proposals, the archive, billing,
-safety, and observers; and opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
+safety, and observers; a planning-grade astronomy engine (sidereal time,
+alt-az, Sun/Moon approximations, twilight, target visibility) with
+per-proposal observing constraints and a queue scheduling assistant; and
+opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
 capacities as integer bytes, telescope charging is integer cents, and
@@ -75,6 +78,13 @@ uv run astrovault run create run-1 --allocation 1 --telescope tel-1 \
   --instrument cam-1 --observer pi-1 \
   --starts-at 2027-03-01T20:00:00Z --ends-at 2027-03-01T23:00:00Z
 uv run astrovault run add-target run-1 --target m31 --sequence 1 --planned-minutes 90
+uv run astrovault target create south-1 --name "Southern Target" --object-type star \
+  --ra-deg 160 --dec-deg -30
+uv run astrovault astro twilight --site cerro-alto --date 2027-03-01
+uv run astrovault visibility target south-1 --site cerro-alto --date 2027-03-01
+uv run astrovault proposal constraints prop-1
+uv run astrovault schedule suggest --telescope tel-1 --date 2027-03-01 \
+  --allocation 1 --candidate south-1:60
 uv run astrovault run schedule --site cerro-alto --date 2027-03-01
 uv run astrovault calibration-plan create flat-nightly --instrument cam-1 \
   --kind flat --cadence nightly --required-count 1 --exposure-seconds 2.5
@@ -388,6 +398,52 @@ never the actor, database path, or record contents.
   against configured or default limits. Observers reports runs,
   minutes, distinct targets observed, proposals as PI/co-I, and reviews
   done per investigator.
+- **Astronomy, visibility, and queue scheduling** are planning-grade
+  approximations, honestly labelled: sidereal time and alt-az transforms
+  are exact spherical astronomy on the coordinates as given (no
+  precession, nutation, or refraction), the Sun's position is accurate
+  to about 0.01 degrees and the Moon's to about 0.1-0.3 degrees, and
+  Moon illumination derives from the Sun-Moon elongation. That decides
+  whether a target is up in darkness and clear of the Moon; it is not
+  ephemeris grade. `astro lst|altaz|separation|twilight|moon` answers
+  point questions; a night is the 24 hours centred on local apparent
+  midnight, so twilight, visibility, and scheduling all mean the same
+  night at any longitude, with polar day/night reported as
+  `always_light`/`always_dark` rather than failing. `visibility target`
+  reports transit time/altitude, rise/set at an altitude limit
+  (default 20 degrees), minutes above the limit during astronomical
+  darkness, airmass at transit, Moon illumination/separation, and an
+  observable flag with reasons (`never_above_limit`,
+  `no_astronomical_night`, `not_up_during_darkness`); circumpolar and
+  never-rising targets are classifications, not errors. Every proposal
+  carries an **observing constraint profile** — minimum altitude and
+  Moon separation in exact tenths of a degree, maximum airmass in exact
+  tenths, maximum Moon illumination in whole percent, required twilight
+  level (civil/nautical/astronomical) — set at creation
+  (`--min-altitude-deg 25.5 --max-airmass 1.8 ...`, fractional tenths
+  refused) or revised with `proposal set-constraints` while the
+  proposal is live; defaults are 20 degrees, airmass 2.0, any
+  illumination, no separation floor, astronomical darkness.
+  `run check-visibility` evaluates each planned target at the run's
+  start, midpoint, and end against its proposal's profile, listing
+  every violation with measured and required values and **exiting 1**
+  while any stand. Enforcement is opt-in: `run create
+  --enforce-visibility` refuses windows violating twilight/Moon limits,
+  and `run add-target --enforce-visibility` refuses targets violating
+  the full profile. `schedule suggest --telescope CODE --date DATE
+  [--allocation ID] [--candidate CODE:MINUTES[:PRIORITY]]...` proposes
+  an ordered block plan by a deterministic greedy (best score at the
+  cursor; priority, altitude, and Moon components reported per block;
+  ties by target code), listing unscheduled candidates with reasons
+  (`never_visible`, `moon_illumination`, `insufficient_dark_time`,
+  `constraint_violation`, `no_dark_time`) and **exiting 1** while any
+  are unscheduled. Without `--candidate`, candidates derive from
+  planned-but-unobserved run targets on awarded allocations for the
+  telescope, strictest profile winning. Suggesting writes nothing and
+  ignores existing bookings; `schedule apply RUN-CODE ... --observer
+  CODE` books the plan as one run plus target plan in a single
+  transaction through the usual conflict and allocation rules, so a
+  clash refuses the whole apply.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -407,11 +463,11 @@ never the actor, database path, or record contents.
 | --- | --- |
 | `site`, `telescope`, `institution`, `investigator`, `cycle` | `create`, `show`, `list`, `status` |
 | `instrument` | `create`, `show`, `list`, `mount`, `unmount`, `maintenance`, `status` |
-| `proposal` | `create`, `show`, `list`, `submit`, `withdraw`, `decide`, `add-co-investigator`, `list-co-investigators` |
+| `proposal` | `create` (constraint flags), `show`, `list`, `submit`, `withdraw`, `decide`, `add-co-investigator`, `list-co-investigators`, `constraints`, `set-constraints` |
 | `review` | `add`, `list` |
 | `allocation` | `award` (`--charge-credits`, `--allow-unfunded`), `list`, `decline`, `expire` |
 | `target` | `create`, `show`, `list`, `status` |
-| `run` | `create`, `show`, `list`, `start`, `complete`, `cancel`, `weather-lost`, `add-target`, `remove-target`, `list-targets`, `reorder-targets`, `mark-target`, `schedule` |
+| `run` | `create` (`--enforce-visibility`), `show`, `list`, `start`, `complete`, `cancel`, `weather-lost`, `add-target` (`--enforce-visibility`), `remove-target`, `list-targets`, `reorder-targets`, `mark-target`, `check-visibility` (exit 1 on violations), `schedule` |
 | `calibration-plan` | `create`, `show`, `list`, `status`, `coverage` (exit 1 on deficit) |
 | `calibration-frame` | `record`, `show`, `list`, `accept`, `reject` |
 | `exposure` | `create`, `show`, `list`, `capture`, `fail` |
@@ -429,6 +485,9 @@ never the actor, database path, or record contents.
 | `backup` | `create`, `list`, `info`, `restore` |
 | `audit` | `list` (`--since`, `--until`) |
 | `report` | `utilisation`, `proposals`, `archive`, `billing`, `safety`, `observers`, `catalogue` |
+| `astro` | `lst`, `altaz`, `separation`, `twilight`, `moon` |
+| `visibility` | `target` |
+| `schedule` | `suggest` (exit 1 while candidates unscheduled), `apply` |
 | (top level) | `health`, `metrics`, `export`, `import` |
 
 List commands accept `--limit`, `--offset`, `--search`, and `--status`

@@ -6,6 +6,53 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-22
+
+### Added
+
+- Astronomy engine: Julian date, GMST/LST, hour angle, altitude/azimuth,
+  capped secant airmass (refused below the horizon), parallactic angle,
+  and angular separation as pure functions; low-precision Sun (about
+  0.01 degrees) and Moon (about 0.1-0.3 degrees) positions, Moon
+  age/illumination/phase, and civil/nautical/astronomical twilight by
+  root-finding over the night window centred on local apparent
+  midnight, with polar day/night reported as always-light/always-dark.
+  CLI: `astro lst|altaz|separation|twilight|moon`. Accuracy limits are
+  documented; this is planning-grade, not ephemeris-grade.
+- Target visibility: `visibility target` reports transit time/altitude,
+  rise/set at an altitude limit (default 20 degrees), minutes above
+  the limit during astronomical darkness, airmass at transit, Moon
+  illumination/separation, classification
+  (circumpolar/never-above-limit/rises-and-sets), and an observable
+  flag with reasons.
+- Observing constraint profiles on proposals (schema migration 8):
+  minimum altitude and Moon separation in exact tenths of a degree,
+  maximum airmass in exact tenths, maximum Moon illumination percent,
+  required twilight level; set at proposal creation or revised with
+  `proposal set-constraints` while live, shown by
+  `proposal constraints`, and carried in import/export bundles (older
+  bundles take network defaults). `run check-visibility` evaluates
+  planned targets at run start/midpoint/end and exits 1 while
+  violations stand; `run create --enforce-visibility` and
+  `run add-target --enforce-visibility` refuse violating windows and
+  targets at booking time.
+- Queue scheduling assistant: `schedule suggest --telescope CODE
+  --date DATE [--allocation ID] [--candidate
+  CODE:MINUTES[:PRIORITY]]...` proposes a deterministic greedy block
+  plan with per-block score breakdown (priority/altitude/Moon) and
+  unscheduled candidates with reasons, exiting 1 while any candidate
+  is unscheduled; candidates derive from planned-but-unobserved run
+  targets when none are given. `schedule apply` books the plan as one
+  run plus target plan in a single transaction through the usual
+  conflict and allocation rules.
+
+### Changed
+
+- Registry entities declare getter/status-setter/lister shapes and the
+  insert-audited creator tail once (`registry_shapes.py`); CLI read
+  commands declare through `cli_common.read_command` with a shared
+  `CODE` positional. Behaviour is unchanged.
+
 ## [0.8.0] - 2026-12-22
 
 ### Added

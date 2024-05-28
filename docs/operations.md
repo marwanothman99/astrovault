@@ -80,6 +80,39 @@ allocation's minutes. `cancel` frees both the slot and the time;
 consume their actual minutes against the allocation. The schedule report
 attributes runs to the UTC date they start on.
 
+## Astronomy, visibility, and queue scheduling
+
+```bash
+astrovault astro lst --site cerro-alto --at 2027-03-02T04:43:00Z
+astrovault astro altaz --site cerro-alto --target m31
+astrovault astro twilight --site cerro-alto --date 2027-03-01
+astrovault astro moon --target m31
+astrovault visibility target south-1 --site cerro-alto --date 2027-03-01
+astrovault proposal set-constraints prop-1 --max-airmass 1.8 \
+  --max-moon-illumination-percent 60 --twilight-level nautical
+astrovault run check-visibility run-1   # exit 1 while violations stand
+astrovault schedule suggest --telescope tel-1 --date 2027-03-01 \
+  --allocation 1 --candidate south-1:60:high --candidate m31:45
+# exit 1 while any candidate is unscheduled; reasons are in the payload
+astrovault schedule apply queue-1 --telescope tel-1 --date 2027-03-01 \
+  --allocation 1 --observer pi-1 --instrument cam-1 \
+  --candidate south-1:60:high
+```
+
+A `--date` names the night centred on local apparent midnight at the
+site, which may span two UTC dates. Positions are planning-grade
+(Sun about 0.01 degrees, Moon about 0.1-0.3 degrees, no precession or
+refraction): use them to plan and to check constraints, not to point.
+`schedule suggest` writes nothing and ignores existing bookings;
+`schedule apply` rechecks telescope/instrument/observer overlap,
+maintenance windows, and allocation minutes, refusing the whole plan
+on any clash. Without `--candidate`, suggest derives candidates from
+planned-but-unobserved run targets on awarded allocations. Enforce
+constraints at booking time with `run create --enforce-visibility`
+(window twilight/Moon) and `run add-target --enforce-visibility`
+(full profile per target), or check after the fact with
+`run check-visibility`.
+
 ## Calibration, exposures, and the archive
 
 ```bash
