@@ -61,7 +61,7 @@ def _scoped(
     )
 
 
-SITE_ARG = cc.arg("--site", required=True, dest="site_code")
+SITE_ARG = cc.site_arg()
 
 
 def register_safety(subparsers: Any) -> None:
@@ -238,7 +238,7 @@ def _conditions(subparsers: Any) -> None:
             "list",
             "list environmental readings, newest first",
             conditions.list_readings,
-            args=(cc.arg("--site", default=None, dest="site_code"),),
+            args=(cc.site_arg(required=False),),
         ),
         cc.read_command(
             "latest",

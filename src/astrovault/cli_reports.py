@@ -26,7 +26,7 @@ _RANGE_ARGS = (
     cc.arg("--to", default=None, dest="to_date", help="inclusive UTC end date YYYY-MM-DD"),
 )
 _PAGE_ARGS = (cc.arg("--limit", type=int, default=100), cc.arg("--offset", type=int, default=0))
-_SITE_ARG = cc.arg("--site", default=None, dest="site_code")
+_SITE_ARG = cc.site_arg(required=False)
 _CYCLE_ARG = cc.arg("--cycle", default=None, dest="cycle_code")
 _INSTITUTION_ARG = cc.arg("--institution", default=None, dest="institution_code")
 _AS_OF_DATE_ARG = cc.arg(
@@ -66,7 +66,7 @@ def register_reports(subparsers: Any) -> None:
             reports_utilisation.utilisation_report,
             (
                 _SITE_ARG,
-                cc.arg("--telescope", default=None, dest="telescope_code"),
+                cc.telescope_arg(required=False),
                 _CYCLE_ARG,
                 *_WINDOW_ARGS,
             ),

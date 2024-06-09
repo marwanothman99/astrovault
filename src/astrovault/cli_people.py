@@ -27,7 +27,7 @@ def register_people(subparsers: Any) -> None:
             people.create_institution,
             args=(
                 cc.CODE,
-                cc.arg("--name", required=True),
+                cc.NAME,
                 cc.arg("--country", default=""),
                 cc.arg("--contact-email", default="", dest="contact_email"),
             ),
@@ -76,7 +76,7 @@ def register_people(subparsers: Any) -> None:
             actors.create_actor,
             args=(
                 cc.CODE,
-                cc.arg("--name", required=True),
+                cc.NAME,
                 cc.arg("--role", default="operator", choices=ACTOR_ROLES),
             ),
             permission="admin",

@@ -26,7 +26,7 @@ def register_observing(subparsers: Any) -> None:
             targets.create_target,
             args=(
                 cc.CODE,
-                cc.arg("--name", required=True),
+                cc.NAME,
                 cc.arg(
                     "--object-type", required=True, choices=TARGET_OBJECT_TYPES, dest="object_type"
                 ),
@@ -40,7 +40,7 @@ def register_observing(subparsers: Any) -> None:
                 ),
                 cc.arg("--magnitude", type=float, default=None),
                 cc.arg("--catalogue", default=""),
-                cc.arg("--notes", default=""),
+                cc.NOTES,
             ),
             permission="registry-write",
         ),
@@ -71,12 +71,12 @@ def _runs(subparsers: Any) -> None:
             args=(
                 cc.CODE,
                 cc.arg("--allocation", type=int, required=True, dest="allocation_id"),
-                cc.arg("--telescope", required=True, dest="telescope_code"),
-                cc.arg("--instrument", default=None, dest="instrument_code"),
+                cc.telescope_arg(),
+                cc.instrument_arg(required=False),
                 cc.arg("--observer", required=True, dest="observer_code"),
                 cc.arg("--starts-at", required=True, dest="starts_at"),
                 cc.arg("--ends-at", required=True, dest="ends_at"),
-                cc.arg("--notes", default=""),
+                cc.NOTES,
                 cc.arg(
                     "--enforce-visibility",
                     action="store_true",
@@ -93,7 +93,7 @@ def _runs(subparsers: Any) -> None:
             runs.list_runs,
             args=(
                 cc.arg("--status", default=None, choices=RUN_STATUSES),
-                cc.arg("--telescope", default=None, dest="telescope_code"),
+                cc.telescope_arg(required=False),
                 cc.arg("--observer", default=None, dest="observer_code"),
                 cc.arg("--allocation", type=int, default=None, dest="allocation_id"),
                 cc.arg("--search", default=None),
@@ -144,7 +144,7 @@ def _runs(subparsers: Any) -> None:
             run_targets.add_run_target,
             args=(
                 cc.CODE,
-                cc.arg("--target", required=True, dest="target_code"),
+                cc.target_arg(),
                 cc.arg("--sequence", type=int, required=True),
                 cc.arg("--planned-minutes", type=int, required=True, dest="planned_minutes"),
                 cc.arg("--priority", default="normal", choices=RUN_TARGET_PRIORITIES),
@@ -169,7 +169,7 @@ def _runs(subparsers: Any) -> None:
             "remove-target",
             "remove a target from a scheduled run's plan",
             run_targets.remove_run_target,
-            args=(cc.CODE, cc.arg("--target", required=True, dest="target_code")),
+            args=(cc.CODE, cc.target_arg()),
             fields={"run_code": "code", "target_code": "target_code"},
             permission="scheduling",
         ),
@@ -199,7 +199,7 @@ def _runs(subparsers: Any) -> None:
             run_targets.mark_run_target,
             args=(
                 cc.CODE,
-                cc.arg("--target", required=True, dest="target_code"),
+                cc.target_arg(),
                 cc.arg("status", choices=RUN_TARGET_STATUSES),
             ),
             fields={"run_code": "code", "target_code": "target_code", "status": "status"},
@@ -219,8 +219,8 @@ def _runs(subparsers: Any) -> None:
             "night schedule for a site on a UTC date",
             schedule.night_schedule,
             args=(
-                cc.arg("--site", required=True, dest="site_code"),
-                cc.arg("--date", required=True, dest="on_date"),
+                cc.site_arg(),
+                cc.date_arg(),
             ),
             fields={"site_code": "site_code", "on_date": "on_date"},
             kind="report",

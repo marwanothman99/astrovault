@@ -21,15 +21,14 @@ from astrovault.registry_common import Page
 from astrovault.sites import get_site
 from astrovault.store import Store
 from astrovault.telescopes import get_telescope, list_telescopes
-from tests.conftest import ACTOR, raises_code
+from tests.conftest import ACTOR, make_institution, make_investigator, raises_code
 from tests.test_registry import seed_telescope
 
 
 def test_institution_lifecycle(store: Store) -> None:
-    create_institution(
+    make_institution(
         store,
-        actor=ACTOR,
-        code="inst-a",
+        "inst-a",
         name="Institute A",
         country="Exampleland",
         contact_email="office@example.org",
@@ -41,13 +40,13 @@ def test_institution_lifecycle(store: Store) -> None:
         set_institution_status(store, actor=ACTOR, code="inst-a", status="active")
     set_institution_status(store, actor=ACTOR, code="inst-a", status="suspended")
     with pytest.raises(ConflictError):
-        create_investigator(
+        make_investigator(
             store,
-            actor=ACTOR,
-            code="inv-1",
+            "inv-1",
             institution_code="inst-a",
             full_name="Ivy",
             email="ivy@example.org",
+            role="co-investigator",
         )
     set_institution_status(store, actor=ACTOR, code="inst-a", status="closed")
     with pytest.raises(StateError):
@@ -55,11 +54,10 @@ def test_institution_lifecycle(store: Store) -> None:
 
 
 def test_investigator_lifecycle(store: Store) -> None:
-    create_institution(store, actor=ACTOR, code="inst-b", name="Institute B")
-    create_investigator(
+    make_institution(store, "inst-b", name="Institute B")
+    make_investigator(
         store,
-        actor=ACTOR,
-        code="inv-9",
+        "inv-9",
         institution_code="inst-b",
         full_name="Nia Nine",
         email="nia@example.org",

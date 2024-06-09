@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import allocations, reviews
-from astrovault.cli_common import Command, add_group, arg, paged_command
+from astrovault.cli_common import Command, add_group, arg, paged_command, telescope_arg
 from astrovault.declarations import ALLOCATION_STATUSES, REVIEW_RECOMMENDATIONS
 
 
@@ -44,7 +44,7 @@ def register_allocation(subparsers: Any) -> None:
             allocations.award_allocation,
             args=(
                 arg("--proposal", required=True, dest="proposal_code"),
-                arg("--telescope", required=True, dest="telescope_code"),
+                telescope_arg(),
                 arg("--hours", required=True, dest="allocated_hours"),
                 arg(
                     "--charge-credits",
@@ -67,7 +67,7 @@ def register_allocation(subparsers: Any) -> None:
             allocations.list_allocations,
             args=(
                 arg("--proposal", default=None, dest="proposal_code"),
-                arg("--telescope", default=None, dest="telescope_code"),
+                telescope_arg(required=False),
                 arg("--status", default=None, choices=ALLOCATION_STATUSES),
             ),
         ),

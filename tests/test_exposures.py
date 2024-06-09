@@ -8,11 +8,10 @@ from astrovault.exposures import (
     get_exposure,
     list_exposures,
 )
-from astrovault.instruments import create_instrument
 from astrovault.run_lifecycle import cancel_run, complete_run, start_run
 from astrovault.run_targets import add_run_target
 from astrovault.store import Store
-from tests.conftest import ACTOR, raises_code
+from tests.conftest import ACTOR, make_instrument, raises_code
 from tests.test_runs import NIGHT, book, seed_network
 from tests.test_targets import seed_target
 
@@ -75,7 +74,7 @@ def test_exposure_window_strictly_inside_run(store: Store) -> None:
 
 def test_exposure_plan_instrument_and_overlap_rules(store: Store) -> None:
     seed_run_with_target(store)
-    create_instrument(store, actor=ACTOR, code="spec-1", name="Spectrograph", kind="spectrograph")
+    make_instrument(store, "spec-1", name="Spectrograph", kind="spectrograph")
     with raises_code(ConflictError, "target_not_planned"):
         exposure(store, target_code="m42")
     with raises_code(ConflictError, "exposure_instrument_mismatch"):

@@ -7,11 +7,9 @@ from astrovault.errors import ConflictError, NotFoundError, ValidationError
 from astrovault.queue_candidates import parse_candidate_spec
 from astrovault.queue_schedule import apply_schedule, suggest_schedule
 from astrovault.run_targets import add_run_target, list_run_targets
-from astrovault.sites import create_site
 from astrovault.store import Store
 from astrovault.targets import create_target, set_target_status
-from astrovault.telescopes import create_telescope
-from tests.conftest import ACTOR, raises_code
+from tests.conftest import ACTOR, make_site, make_target, make_telescope, raises_code
 from tests.test_runs import book, seed_network, seed_second_telescope
 
 DATE = "2027-03-01"  # night of 2027-03-01/02 at cerro-alto
@@ -52,14 +50,15 @@ def test_suggest_orders_by_sky_and_priority(store: Store) -> None:
     allocation_id = seed_network(store)
     _target(store, "early-1", 2)
     _target(store, "late-1", 7)
-    create_target(
+    make_target(
         store,
-        actor=ACTOR,
-        code="north-1",
+        "north-1",
         name="North",
         object_type="star",
         ra_deg=10.0,
         dec_deg=85.0,
+        ra_sexagesimal=None,
+        dec_sexagesimal=None,
     )
     plan = _suggest(store, allocation_id, ["late-1:60", "early-1:60", "north-1:30"])
     assert [b["target_code"] for b in plan["blocks"]] == ["early-1", "late-1"]  # type: ignore[union-attr]
@@ -132,25 +131,8 @@ def test_suggest_constraint_violation_reason(store: Store) -> None:
 
 def test_suggest_no_dark_time_polar_day(store: Store) -> None:
     seed_network(store)
-    create_site(
-        store,
-        actor=ACTOR,
-        code="pole",
-        name="Pole",
-        latitude_deg=90.0,
-        longitude_deg=0.0,
-        elevation_m=0.0,
-    )
-    create_telescope(
-        store,
-        actor=ACTOR,
-        code="tel-pole",
-        site_code="pole",
-        name="Polar",
-        aperture_m=1.0,
-        focal_ratio=8.0,
-        mount_type="equatorial",
-    )
+    make_site(store, "pole", name="Pole", latitude_deg=90.0, longitude_deg=0.0, elevation_m=0.0)
+    make_telescope(store, "tel-pole", site_code="pole", name="Polar", aperture_m=1.0)
     _target(store, "early-1", 2)
     plan = suggest_schedule(
         store, telescope_code="tel-pole", on_date="2027-06-21", candidates=["early-1:60"]
@@ -260,14 +242,15 @@ def test_apply_conflict_refused_atomically(store: Store) -> None:
 
 def test_apply_nothing_schedulable(store: Store) -> None:
     allocation_id = seed_network(store)
-    create_target(
+    make_target(
         store,
-        actor=ACTOR,
-        code="north-1",
+        "north-1",
         name="North",
         object_type="star",
         ra_deg=10.0,
         dec_deg=85.0,
+        ra_sexagesimal=None,
+        dec_sexagesimal=None,
     )
     with raises_code(ConflictError, "no_schedulable_blocks", 1):
         apply_schedule(

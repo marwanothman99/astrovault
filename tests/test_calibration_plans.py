@@ -8,14 +8,13 @@ from astrovault.calibration_plans import (
 )
 from astrovault.declarations import INSTRUMENT_STATUSES, INSTRUMENT_TRANSITIONS
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
-from astrovault.instruments import create_instrument
 from astrovault.registry_common import Page, set_status
 from astrovault.store import Store
-from tests.conftest import ACTOR, raises_code
+from tests.conftest import ACTOR, make_instrument, raises_code
 
 
 def seed_instrument(store: Store, code: str = "cam-1") -> None:
-    create_instrument(store, actor=ACTOR, code=code, name="Camera", kind="imager")
+    make_instrument(store, code)
 
 
 def plan(store: Store, code: str = "flat-nightly", **overrides: object) -> dict:

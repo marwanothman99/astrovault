@@ -12,7 +12,7 @@ import pytest
 from astrovault import backup, sites
 from astrovault.errors import ConflictError, ValidationError
 from astrovault.store import Store
-from tests.conftest import ACTOR, raises_code
+from tests.conftest import ACTOR, make_site, raises_code
 from tests.test_portability import seed_rich
 
 
@@ -99,15 +99,7 @@ def test_restore_overwrite_guards(store: Store, tmp_path: Path) -> None:
 def test_restore_over_open_database(store: Store, tmp_path: Path) -> None:
     seed_rich(store)
     target = make_backup(store, tmp_path)
-    sites.create_site(
-        store,
-        actor=ACTOR,
-        code="later",
-        name="Later",
-        latitude_deg=0,
-        longitude_deg=0,
-        elevation_m=0,
-    )
+    make_site(store, "later", name="Later", latitude_deg=0, longitude_deg=0, elevation_m=0)
     backup.restore_backup(store, actor=ACTOR, backup=str(target), force=True, yes=True)
     with Store(store.path) as check:
         assert check.exists("sites", "cerro")

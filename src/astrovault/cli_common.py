@@ -105,6 +105,37 @@ class Command:
 # The code positional nearly every command takes, declared once.
 CODE = arg("code")
 
+# Repeated flag shapes, declared once so dests cannot drift: a --site
+# flag always feeds site_code, a --date always on_date, and so on.
+NAME = arg("--name", required=True)
+NOTES = arg("--notes", default="")
+
+
+def _code_flag(flag: str, dest: str, required: bool) -> Arg:
+    if required:
+        return arg(flag, required=True, dest=dest)
+    return arg(flag, default=None, dest=dest)
+
+
+def site_arg(required: bool = True) -> Arg:
+    return _code_flag("--site", "site_code", required)
+
+
+def telescope_arg(required: bool = True) -> Arg:
+    return _code_flag("--telescope", "telescope_code", required)
+
+
+def instrument_arg(required: bool = True) -> Arg:
+    return _code_flag("--instrument", "instrument_code", required)
+
+
+def target_arg(required: bool = True) -> Arg:
+    return _code_flag("--target", "target_code", required)
+
+
+def date_arg() -> Arg:
+    return arg("--date", required=True, dest="on_date")
+
 
 def read_command(name: str, help_text: str, func: Callable[..., Any], **kwargs: Any) -> Command:
     """A non-mutating command: read permission, no actor required."""

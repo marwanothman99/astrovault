@@ -11,6 +11,7 @@ from typing import Any
 from astrovault import credits, invoice_lines, invoice_payments, invoices
 from astrovault.cli_common import (
     CODE,
+    NOTES,
     Command,
     add_group,
     arg,
@@ -107,7 +108,7 @@ def _invoices(subparsers: Any) -> None:
                 CODE,
                 arg("--institution", required=True, dest="institution_code"),
                 arg("--tax-rate-basis-points", type=int, default=0, dest="tax_rate_basis_points"),
-                arg("--notes", default=""),
+                NOTES,
             ),
             permission="billing",
         ),

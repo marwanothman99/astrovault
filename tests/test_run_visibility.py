@@ -14,7 +14,7 @@ from astrovault.run_visibility import check_run_visibility
 from astrovault.runs import create_run
 from astrovault.store import Store
 from astrovault.targets import create_target
-from tests.conftest import ACTOR, raises_code
+from tests.conftest import ACTOR, make_target, raises_code
 from tests.test_runs import book, seed_network
 
 DARK_START = "2027-03-02T02:00:00Z"
@@ -137,14 +137,15 @@ def test_enforce_visibility_on_add_target(store: Store) -> None:
     )
     assert entry["target_code"] == "up-1"
     # A far-northern target never reaches 20 degrees from cerro-alto.
-    create_target(
+    make_target(
         store,
-        actor=ACTOR,
-        code="north-1",
+        "north-1",
         name="North",
         object_type="star",
         ra_deg=10.0,
         dec_deg=85.0,
+        ra_sexagesimal=None,
+        dec_sexagesimal=None,
     )
     with raises_code(ConflictError, "visibility_violation", 1):
         add_run_target(

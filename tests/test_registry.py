@@ -12,34 +12,16 @@ from astrovault.registry_common import Page
 from astrovault.sites import create_site, list_sites, set_site_status
 from astrovault.store import Store
 from astrovault.telescopes import create_telescope, set_telescope_status
-from tests.conftest import ACTOR, raises_code
+from tests.conftest import ACTOR, make_site, make_telescope, raises_code
 
 
 def seed_site(store: Store) -> None:
-    create_site(
-        store,
-        actor=ACTOR,
-        code="cerro-alto",
-        name="Cerro Alto",
-        latitude_deg=-30.2,
-        longitude_deg=-70.7,
-        elevation_m=2200.0,
-    )
+    make_site(store)
 
 
 def seed_telescope(store: Store, *, hourly_rate: str | None = None) -> None:
     seed_site(store)
-    create_telescope(
-        store,
-        actor=ACTOR,
-        code="tel-1",
-        site_code="cerro-alto",
-        name="Reflector One",
-        aperture_m=2.2,
-        focal_ratio=8.0,
-        mount_type="equatorial",
-        hourly_rate=hourly_rate,
-    )
+    make_telescope(store, hourly_rate=hourly_rate)
 
 
 def test_site_validation_and_duplicate(store: Store) -> None:

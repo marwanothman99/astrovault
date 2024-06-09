@@ -13,23 +13,12 @@ from astrovault.coordinates import (
 from astrovault.errors import ConflictError, NotFoundError, ValidationError
 from astrovault.registry_common import Page
 from astrovault.store import Store
-from astrovault.targets import create_target, get_target, list_targets, set_target_status
-from tests.conftest import ACTOR, raises_code, run_cmd
+from astrovault.targets import get_target, list_targets, set_target_status
+from tests.conftest import ACTOR, make_target, raises_code, run_cmd
 
 
 def seed_target(store: Store, code: str = "m31", **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
-        "code": code,
-        "name": "Andromeda Galaxy",
-        "object_type": "galaxy",
-        "ra_sexagesimal": "00:42:44.3",
-        "dec_sexagesimal": "+41:16:09",
-        "magnitude": 3.4,
-        "catalogue": "Messier",
-    }
-    kwargs.update(overrides)
-    return create_target(store, **kwargs)  # type: ignore[arg-type]
+    return make_target(store, code, **overrides)
 
 
 def test_sexagesimal_parsing_exact() -> None:

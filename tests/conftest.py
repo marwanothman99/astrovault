@@ -132,6 +132,82 @@ def with_scope_override(
     return kwargs
 
 
+# Shared record factories: one home for the default site/telescope/people/
+# target shapes every seed helper used to restate. Overrides pass through
+# to the domain creator, so a test states only what it varies.
+def _factory(creator: Any, defaults: dict[str, Any]) -> Any:
+    def make(store: Store, code: str | None = None, **overrides: Any) -> Any:
+        kwargs = {**defaults, **overrides}
+        if code is not None:
+            kwargs["code"] = code
+        return creator(store, actor=ACTOR, **kwargs)
+
+    return make
+
+
+def _make_factories() -> tuple[Any, ...]:
+    from astrovault import instruments, people, sites, targets, telescopes
+
+    return (
+        _factory(
+            sites.create_site,
+            {
+                "code": "cerro-alto",
+                "name": "Cerro Alto",
+                "latitude_deg": -30.2,
+                "longitude_deg": -70.7,
+                "elevation_m": 2200.0,
+            },
+        ),
+        _factory(
+            telescopes.create_telescope,
+            {
+                "code": "tel-1",
+                "site_code": "cerro-alto",
+                "name": "Reflector One",
+                "aperture_m": 2.2,
+                "focal_ratio": 8.0,
+                "mount_type": "equatorial",
+            },
+        ),
+        _factory(
+            instruments.create_instrument,
+            {"code": "cam-1", "name": "Camera", "kind": "imager"},
+        ),
+        _factory(
+            people.create_institution,
+            {"code": "astro-inst", "name": "Astronomy Institute"},
+        ),
+        _factory(
+            people.create_investigator,
+            {
+                "code": "pi-1",
+                "institution_code": "astro-inst",
+                "full_name": "Pat Investigator",
+                "email": "pi-1@example.org",
+                "role": "principal-investigator",
+            },
+        ),
+        _factory(
+            targets.create_target,
+            {
+                "code": "m31",
+                "name": "Andromeda Galaxy",
+                "object_type": "galaxy",
+                "ra_sexagesimal": "00:42:44.3",
+                "dec_sexagesimal": "+41:16:09",
+                "magnitude": 3.4,
+                "catalogue": "Messier",
+            },
+        ),
+    )
+
+
+make_site, make_telescope, make_instrument, make_institution, make_investigator, make_target = (
+    _make_factories()
+)
+
+
 @pytest.fixture()
 def report_store(store: Store) -> Store:
     """The hand-computed reporting scenario (tests/report_seed.py)."""

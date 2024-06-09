@@ -26,13 +26,13 @@ def register_registry(subparsers: Any) -> None:
             sites.create_site,
             args=(
                 cc.CODE,
-                cc.arg("--name", required=True),
+                cc.NAME,
                 cc.arg("--latitude", type=float, required=True, dest="latitude_deg"),
                 cc.arg("--longitude", type=float, required=True, dest="longitude_deg"),
                 cc.arg("--elevation-m", type=float, required=True, dest="elevation_m"),
                 cc.arg("--country", default=""),
                 cc.arg("--timezone", default="UTC"),
-                cc.arg("--notes", default=""),
+                cc.NOTES,
             ),
             permission="registry-write",
         ),
@@ -50,14 +50,14 @@ def register_registry(subparsers: Any) -> None:
             telescopes.create_telescope,
             args=(
                 cc.CODE,
-                cc.arg("--site", required=True, dest="site_code"),
-                cc.arg("--name", required=True),
+                cc.site_arg(),
+                cc.NAME,
                 cc.arg("--aperture-m", type=float, required=True, dest="aperture_m"),
                 cc.arg("--focal-ratio", type=float, required=True, dest="focal_ratio"),
                 cc.arg("--mount", required=True, choices=MOUNT_TYPES, dest="mount_type"),
                 cc.arg("--commissioned-on", default=None, dest="commissioned_on"),
                 cc.arg("--hourly-rate", default=None, dest="hourly_rate"),
-                cc.arg("--notes", default=""),
+                cc.NOTES,
             ),
             permission="registry-write",
         ),
@@ -65,7 +65,7 @@ def register_registry(subparsers: Any) -> None:
         cc.list_command(
             "telescopes",
             telescopes.list_telescopes,
-            extra_args=(cc.arg("--site", default=None, dest="site_code"),),
+            extra_args=(cc.site_arg(required=False),),
         ),
         cc.status_command(
             "telescope", TELESCOPE_STATUSES, telescopes.set_telescope_status, "registry-write"
@@ -81,11 +81,11 @@ def register_registry(subparsers: Any) -> None:
             instruments.create_instrument,
             args=(
                 cc.CODE,
-                cc.arg("--name", required=True),
+                cc.NAME,
                 cc.arg("--kind", required=True, choices=INSTRUMENT_KINDS),
                 cc.arg("--detector", default=""),
                 cc.arg("--pixel-scale", type=float, default=None, dest="pixel_scale_arcsec"),
-                cc.arg("--notes", default=""),
+                cc.NOTES,
             ),
             permission="registry-write",
         ),
@@ -93,13 +93,13 @@ def register_registry(subparsers: Any) -> None:
         cc.list_command(
             "instruments",
             instruments.list_instruments,
-            extra_args=(cc.arg("--telescope", default=None, dest="telescope_code"),),
+            extra_args=(cc.telescope_arg(required=False),),
         ),
         cc.Command(
             "mount",
             "mount an instrument on a telescope",
             instruments.mount_instrument,
-            args=(cc.CODE, cc.arg("--telescope", required=True, dest="telescope_code")),
+            args=(cc.CODE, cc.telescope_arg()),
             permission="registry-write",
         ),
         cc.status_command(

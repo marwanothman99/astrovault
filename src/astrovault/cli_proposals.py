@@ -34,7 +34,7 @@ def register_proposals(subparsers: Any) -> None:
             cycles.create_cycle,
             args=(
                 cc.CODE,
-                cc.arg("--name", required=True),
+                cc.NAME,
                 cc.arg("--starts-on", required=True, dest="starts_on"),
                 cc.arg("--ends-on", required=True, dest="ends_on"),
                 cc.arg("--min-reviews", type=int, default=2, dest="min_reviews"),
