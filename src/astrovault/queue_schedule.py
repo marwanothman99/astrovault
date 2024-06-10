@@ -21,7 +21,7 @@ from typing import cast
 from astrovault import astro, astro_bodies, visibility
 from astrovault import constraints as constraint_profiles
 from astrovault import validation as v
-from astrovault.allocations import fetch_allocation
+from astrovault.allocations import fetch_allocation, require_allocation_telescope
 from astrovault.errors import ConflictError
 from astrovault.queue_candidates import Candidate, derived_candidates, explicit_candidates
 from astrovault.run_targets import add_run_target
@@ -153,12 +153,7 @@ def suggest_schedule(
     require_live_telescope(store, telescope_code)
     if allocation_id is not None:
         allocation = fetch_allocation(store, allocation_id)
-        if allocation["telescope_code"] != telescope_code:
-            raise ConflictError(
-                f"allocation {allocation_id} is for telescope "
-                f"{allocation['telescope_code']}, not {telescope_code}",
-                code="allocation_telescope_mismatch",
-            )
+        require_allocation_telescope(allocation, telescope_code)
     site = constraint_profiles.site_for_telescope(store, telescope_code)
     pool = (
         explicit_candidates(store, candidates, allocation_id)

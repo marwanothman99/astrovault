@@ -114,7 +114,6 @@ def _maintenance(subparsers: Any) -> None:
                 cc.arg("--as-of", default=None, dest="as_of"),
                 cc.arg("--interval-days", type=int, default=None, dest="interval_days"),
             ),
-            kind="report",
             exit_code=cc.exit_if("overdue_count"),
         ),
         _scoped(
@@ -280,7 +279,6 @@ def _conditions(subparsers: Any) -> None:
                 SITE_ARG,
                 cc.arg("--at", default=None),
             ),
-            kind="report",
             exit_code=cc.exit_unless("safe"),
         ),
     )

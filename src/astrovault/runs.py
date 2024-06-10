@@ -31,7 +31,7 @@ from datetime import datetime
 from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.allocations import fetch_allocation, with_cost
+from astrovault.allocations import fetch_allocation, require_allocation_telescope, with_cost
 from astrovault.declarations import RUN_STATUSES
 from astrovault.errors import ConflictError, NotFoundError, StateError
 from astrovault.interlocks import engaged_interlocks_for_run
@@ -137,12 +137,7 @@ def create_run(
                 "runs book against awarded allocations",
                 code="allocation_not_awarded",
             )
-        if allocation["telescope_code"] != telescope_code:
-            raise ConflictError(
-                f"allocation {allocation_id} is for telescope "
-                f"{allocation['telescope_code']}, not {telescope_code}",
-                code="allocation_telescope_mismatch",
-            )
+        require_allocation_telescope(allocation, telescope_code)
         telescope = require_live_telescope(store, telescope_code)
         observer = store.fetch("investigators", observer_code, "investigator")
         if observer["status"] != "active":

@@ -31,7 +31,6 @@ def register_astro(subparsers: Any) -> None:
                 cc.arg("--longitude", type=float, default=None, dest="longitude_deg"),
                 cc.arg("--at", default=None, help="UTC instant (default: now)"),
             ),
-            kind="report",
         ),
         cc.read_command(
             "altaz",
@@ -44,14 +43,12 @@ def register_astro(subparsers: Any) -> None:
                 cc.arg("--dec-deg", type=float, default=None, dest="dec_deg"),
                 cc.arg("--at", default=None, help="UTC instant (default: now)"),
             ),
-            kind="report",
         ),
         cc.read_command(
             "separation",
             "angular separation between two targets",
             astro_queries.separation_report,
             args=(cc.arg("target_a"), cc.arg("target_b")),
-            kind="report",
         ),
         cc.read_command(
             "twilight",
@@ -61,7 +58,6 @@ def register_astro(subparsers: Any) -> None:
                 cc.site_arg(),
                 cc.date_arg(),
             ),
-            kind="report",
         ),
         cc.read_command(
             "moon",
@@ -71,7 +67,6 @@ def register_astro(subparsers: Any) -> None:
                 cc.arg("--at", default=None, help="UTC instant (default: now)"),
                 cc.target_arg(required=False),
             ),
-            kind="report",
         ),
     )
     cc.add_group(
@@ -88,7 +83,6 @@ def register_astro(subparsers: Any) -> None:
                 cc.date_arg(),
                 cc.arg("--min-altitude", type=float, default=None, dest="min_altitude_deg"),
             ),
-            kind="report",
         ),
     )
     cc.add_group(
@@ -105,7 +99,6 @@ def register_astro(subparsers: Any) -> None:
                 cc.arg("--allocation", type=int, default=None, dest="allocation_id"),
                 _CANDIDATE_ARG,
             ),
-            kind="report",
             exit_code=cc.exit_if("unscheduled"),
         ),
         cc.Command(

@@ -138,7 +138,12 @@ def date_arg() -> Arg:
 
 
 def read_command(name: str, help_text: str, func: Callable[..., Any], **kwargs: Any) -> Command:
-    """A non-mutating command: read permission, no actor required."""
+    """A non-mutating command: read permission, no actor, report layout.
+
+    Most reads return structured reports; row/list reads pass
+    ``kind="row"``/``kind="rows"`` explicitly.
+    """
+    kwargs.setdefault("kind", "report")
     return Command(name, help_text, func, mutating=False, permission="read", **kwargs)
 
 
@@ -171,7 +176,7 @@ _LIMIT_OFFSET_DERIVED: dict[str, Callable[[argparse.Namespace], Any]] = {
 
 
 def show_command(noun: str, getter: Callable[..., Any]) -> Command:
-    return read_command("show", f"show one {noun}", getter, args=(CODE,))
+    return read_command("show", f"show one {noun}", getter, args=(CODE,), kind="row")
 
 
 def status_command(

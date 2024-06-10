@@ -79,7 +79,6 @@ def register_visitors(subparsers: Any) -> None:
             "capacity, booking totals, revenue, and refunds for one program",
             visitor_programs.program_report,
             args=(CODE,),
-            kind="report",
         ),
     )
     add_group(

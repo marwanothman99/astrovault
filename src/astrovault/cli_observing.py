@@ -211,7 +211,6 @@ def _runs(subparsers: Any) -> None:
             run_visibility.check_run_visibility,
             args=(cc.CODE,),
             fields={"run_code": "code"},
-            kind="report",
             exit_code=cc.exit_unless("ok"),
         ),
         cc.read_command(
@@ -223,6 +222,5 @@ def _runs(subparsers: Any) -> None:
                 cc.date_arg(),
             ),
             fields={"site_code": "site_code", "on_date": "on_date"},
-            kind="report",
         ),
     )

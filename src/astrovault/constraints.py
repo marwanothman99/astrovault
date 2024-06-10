@@ -54,9 +54,9 @@ def resolve_constraint_columns(
     max_airmass: str | int | None = None,
     max_airmass_tenths: int | None = None,
     max_moon_illumination_percent: int | None = None,
+    twilight_level: str | None = None,
     min_moon_separation_deg: str | int | None = None,
     min_moon_separation_tenths: int | None = None,
-    twilight_level: str | None = None,
     with_defaults: bool,
 ) -> dict[str, object]:
     """Validate constraint inputs into stored columns.
@@ -135,27 +135,27 @@ def set_proposal_constraints(
     *,
     actor: str,
     proposal_code: str,
+    twilight_level: str | None = None,
+    max_moon_illumination_percent: int | None = None,
+    min_moon_separation_deg: str | int | None = None,
+    min_moon_separation_tenths: int | None = None,
     min_altitude_deg: str | int | None = None,
     min_altitude_tenths: int | None = None,
     max_airmass: str | int | None = None,
     max_airmass_tenths: int | None = None,
-    max_moon_illumination_percent: int | None = None,
-    min_moon_separation_deg: str | int | None = None,
-    min_moon_separation_tenths: int | None = None,
-    twilight_level: str | None = None,
 ) -> dict[str, object]:
     """Revise part of a live proposal's profile; audited, partial update."""
     actor = v.require_actor(actor)
     proposal_code = v.require_code(proposal_code, "proposal_code")
     columns = resolve_constraint_columns(
+        twilight_level=twilight_level,
+        max_moon_illumination_percent=max_moon_illumination_percent,
+        min_moon_separation_deg=min_moon_separation_deg,
+        min_moon_separation_tenths=min_moon_separation_tenths,
         min_altitude_deg=min_altitude_deg,
         min_altitude_tenths=min_altitude_tenths,
         max_airmass=max_airmass,
         max_airmass_tenths=max_airmass_tenths,
-        max_moon_illumination_percent=max_moon_illumination_percent,
-        min_moon_separation_deg=min_moon_separation_deg,
-        min_moon_separation_tenths=min_moon_separation_tenths,
-        twilight_level=twilight_level,
         with_defaults=False,
     )
     if not columns:

@@ -66,6 +66,7 @@ def _exposures(subparsers: Any) -> None:
             exposures.get_exposure,
             args=(cc.arg("id", type=int),),
             fields={"exposure_id": "id"},
+            kind="row",
         ),
         cc.paged_command(
             "list",
@@ -166,7 +167,6 @@ def _products(subparsers: Any) -> None:
             "show a product and its ancestor chain",
             products.product_lineage,
             args=(cc.CODE,),
-            kind="report",
         ),
         cc.read_command(
             "access",
@@ -175,7 +175,6 @@ def _products(subparsers: Any) -> None:
             args=(cc.CODE, cc.arg("--on", default=None, dest="on_date")),
             fields={"code": "code"},
             derived={"on_date": _on_date},
-            kind="report",
             exit_code=cc.exit_unless("public"),
         ),
     )
@@ -204,6 +203,7 @@ def _archive(subparsers: Any) -> None:
             "show one archive location",
             archive.get_archive_location,
             args=(cc.CODE,),
+            kind="row",
         ),
         cc.list_command(
             "archive locations",
@@ -256,13 +256,11 @@ def _archive(subparsers: Any) -> None:
             args=(cc.arg("--on", default=None, dest="on_date"),),
             fields={},
             derived={"on_date": _on_date},
-            kind="report",
         ),
         cc.read_command(
             "verify",
             "reconcile checksums, lineage, and capacity (exit 1 on problems)",
             archive_reports.archive_verify,
-            kind="report",
             exit_code=cc.exit_unless("ok"),
         ),
     )

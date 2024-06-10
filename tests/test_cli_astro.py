@@ -124,6 +124,14 @@ def test_run_check_visibility_cli_partial_exit(db: Path, capsys) -> None:  # typ
     assert code == 0 and payload["ok"] is True  # empty plan
 
 
+def _suggest(db: Path, capsys, candidates: str):  # type: ignore[no-untyped-def]
+    return json_cmd(
+        db,
+        capsys,
+        f"schedule suggest --telescope tel-1 --date 2027-03-01 --allocation 1 {candidates}",
+    )
+
+
 def test_schedule_suggest_and_apply_cli(db: Path, capsys) -> None:  # type: ignore[no-untyped-def]
     # m31 from cerro-alto on 2027-03-01 night: check suggest exit semantics
     # with a schedulable and an unschedulable candidate mix.
@@ -134,12 +142,7 @@ def test_schedule_suggest_and_apply_cli(db: Path, capsys) -> None:  # type: igno
         )
         == 0
     )
-    code, payload = json_cmd(
-        db,
-        capsys,
-        "schedule suggest --telescope tel-1 --date 2027-03-01 --allocation 1 "
-        "--candidate south-1:60",
-    )
+    code, payload = _suggest(db, capsys, "--candidate south-1:60")
     assert code == 0, payload
     assert payload["blocks"][0]["target_code"] == "south-1"
     assert (
@@ -148,12 +151,7 @@ def test_schedule_suggest_and_apply_cli(db: Path, capsys) -> None:  # type: igno
         )
         == 0
     )
-    code, payload = json_cmd(
-        db,
-        capsys,
-        "schedule suggest --telescope tel-1 --date 2027-03-01 --allocation 1 "
-        "--candidate south-1:60 --candidate north-1:30",
-    )
+    code, payload = _suggest(db, capsys, "--candidate south-1:60 --candidate north-1:30")
     assert code == 1  # partial: north-1 unscheduled
     assert payload["unscheduled"][0]["reason"] == "never_visible"
     code, payload = json_cmd(

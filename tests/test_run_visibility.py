@@ -14,7 +14,7 @@ from astrovault.run_visibility import check_run_visibility
 from astrovault.runs import create_run
 from astrovault.store import Store
 from astrovault.targets import create_target
-from tests.conftest import ACTOR, make_target, raises_code
+from tests.conftest import ACTOR, make_north_target, raises_code
 from tests.test_runs import book, seed_network
 
 DARK_START = "2027-03-02T02:00:00Z"
@@ -38,18 +38,23 @@ def _dark_run(store: Store, allocation_id: int, code: str = "run-dark") -> dict:
     return book(store, allocation_id, code=code, starts_at=DARK_START, ends_at=DARK_END)
 
 
+def _add(store: Store, target_code: str, sequence: int, minutes: int, **overrides: object) -> dict:
+    return add_run_target(
+        store,
+        actor=ACTOR,
+        run_code="run-dark",
+        target_code=target_code,
+        sequence=sequence,
+        planned_minutes=minutes,
+        **overrides,  # type: ignore[arg-type]
+    )
+
+
 def test_check_visibility_ok_in_darkness(store: Store) -> None:
     allocation_id = seed_network(store)
     _dark_run(store, allocation_id)
     _target_up_at_midnight(store)
-    add_run_target(
-        store,
-        actor=ACTOR,
-        run_code="run-dark",
-        target_code="up-1",
-        sequence=1,
-        planned_minutes=60,
-    )
+    _add(store, "up-1", 1, 60)
     report = check_run_visibility(store, "run-dark")
     assert report["ok"] is True and report["violation_count"] == 0
     assert report["site_code"] == "cerro-alto"
@@ -126,46 +131,14 @@ def test_enforce_visibility_on_add_target(store: Store) -> None:
     allocation_id = seed_network(store)
     _dark_run(store, allocation_id)
     _target_up_at_midnight(store)
-    entry = add_run_target(
-        store,
-        actor=ACTOR,
-        run_code="run-dark",
-        target_code="up-1",
-        sequence=1,
-        planned_minutes=60,
-        enforce_visibility=True,
-    )
+    entry = _add(store, "up-1", 1, 60, enforce_visibility=True)
     assert entry["target_code"] == "up-1"
     # A far-northern target never reaches 20 degrees from cerro-alto.
-    make_target(
-        store,
-        "north-1",
-        name="North",
-        object_type="star",
-        ra_deg=10.0,
-        dec_deg=85.0,
-        ra_sexagesimal=None,
-        dec_sexagesimal=None,
-    )
+    make_north_target(store)
     with raises_code(ConflictError, "visibility_violation", 1):
-        add_run_target(
-            store,
-            actor=ACTOR,
-            run_code="run-dark",
-            target_code="north-1",
-            sequence=2,
-            planned_minutes=30,
-            enforce_visibility=True,
-        )
+        _add(store, "north-1", 2, 30, enforce_visibility=True)
     # Without enforcement it plans fine; the check report flags it.
-    add_run_target(
-        store,
-        actor=ACTOR,
-        run_code="run-dark",
-        target_code="north-1",
-        sequence=2,
-        planned_minutes=30,
-    )
+    _add(store, "north-1", 2, 30)
     report = check_run_visibility(store, "run-dark")
     assert report["ok"] is False
     codes = {v["code"] for v in report["violations"]}  # type: ignore[union-attr]

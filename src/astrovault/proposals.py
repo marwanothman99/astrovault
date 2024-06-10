@@ -42,14 +42,14 @@ def create_proposal(
     requested_hours: str | int | None = None,
     requested_minutes: int | None = None,
     abstract: str = "",
-    min_altitude_deg: str | int | None = None,
-    min_altitude_tenths: int | None = None,
     max_airmass: str | int | None = None,
     max_airmass_tenths: int | None = None,
+    twilight_level: str | None = None,
+    min_altitude_deg: str | int | None = None,
+    min_altitude_tenths: int | None = None,
     max_moon_illumination_percent: int | None = None,
     min_moon_separation_deg: str | int | None = None,
     min_moon_separation_tenths: int | None = None,
-    twilight_level: str | None = None,
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
     cycle_code = v.require_code(cycle_code, "cycle_code")

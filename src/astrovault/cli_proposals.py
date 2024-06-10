@@ -118,7 +118,6 @@ def register_proposals(subparsers: Any) -> None:
             constraints.get_proposal_constraints,
             args=(cc.CODE,),
             fields={"proposal_code": "code"},
-            kind="report",
         ),
         cc.Command(
             "set-constraints",

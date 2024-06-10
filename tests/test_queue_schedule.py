@@ -9,7 +9,7 @@ from astrovault.queue_schedule import apply_schedule, suggest_schedule
 from astrovault.run_targets import add_run_target, list_run_targets
 from astrovault.store import Store
 from astrovault.targets import create_target, set_target_status
-from tests.conftest import ACTOR, make_site, make_target, make_telescope, raises_code
+from tests.conftest import ACTOR, make_north_target, make_site, make_telescope, raises_code
 from tests.test_runs import book, seed_network, seed_second_telescope
 
 DATE = "2027-03-01"  # night of 2027-03-01/02 at cerro-alto
@@ -50,16 +50,7 @@ def test_suggest_orders_by_sky_and_priority(store: Store) -> None:
     allocation_id = seed_network(store)
     _target(store, "early-1", 2)
     _target(store, "late-1", 7)
-    make_target(
-        store,
-        "north-1",
-        name="North",
-        object_type="star",
-        ra_deg=10.0,
-        dec_deg=85.0,
-        ra_sexagesimal=None,
-        dec_sexagesimal=None,
-    )
+    make_north_target(store)
     plan = _suggest(store, allocation_id, ["late-1:60", "early-1:60", "north-1:30"])
     assert [b["target_code"] for b in plan["blocks"]] == ["early-1", "late-1"]  # type: ignore[union-attr]
     assert plan["scheduled_minutes"] == 120
@@ -186,21 +177,25 @@ def test_suggest_derived_candidates_from_plans(store: Store) -> None:
     assert plan["blocks"][0]["priority"] == "high"  # type: ignore[index]
 
 
+def _apply(store: Store, allocation_id: int, candidates: list[str], **overrides: object) -> dict:
+    kwargs: dict[str, object] = {
+        "actor": ACTOR,
+        "run_code": "queue-1",
+        "telescope_code": "tel-1",
+        "on_date": DATE,
+        "allocation_id": allocation_id,
+        "observer_code": "pi-1",
+        "candidates": candidates,
+    }
+    kwargs.update(overrides)
+    return apply_schedule(store, **kwargs)  # type: ignore[arg-type]
+
+
 def test_apply_creates_run_and_plan(store: Store) -> None:
     allocation_id = seed_network(store)
     _target(store, "early-1", 2)
     _target(store, "late-1", 7)
-    plan = apply_schedule(
-        store,
-        actor=ACTOR,
-        run_code="queue-1",
-        telescope_code="tel-1",
-        on_date=DATE,
-        allocation_id=allocation_id,
-        observer_code="pi-1",
-        instrument_code="cam-1",
-        candidates=["early-1:60", "late-1:60"],
-    )
+    plan = _apply(store, allocation_id, ["early-1:60", "late-1:60"], instrument_code="cam-1")
     assert plan["applied"] is True
     run = plan["run"]  # type: ignore[assignment]
     assert run["code"] == "queue-1" and run["status"] == "scheduled"
@@ -215,52 +210,16 @@ def test_apply_creates_run_and_plan(store: Store) -> None:
 def test_apply_conflict_refused_atomically(store: Store) -> None:
     allocation_id = seed_network(store)
     _target(store, "early-1", 2)
-    apply_schedule(
-        store,
-        actor=ACTOR,
-        run_code="queue-1",
-        telescope_code="tel-1",
-        on_date=DATE,
-        allocation_id=allocation_id,
-        observer_code="pi-1",
-        candidates=["early-1:60"],
-    )
+    _apply(store, allocation_id, ["early-1:60"])
     # Same night again: the telescope slot is taken, whole apply refuses.
     with raises_code(ConflictError, "telescope_overlap", 1):
-        apply_schedule(
-            store,
-            actor=ACTOR,
-            run_code="queue-2",
-            telescope_code="tel-1",
-            on_date=DATE,
-            allocation_id=allocation_id,
-            observer_code="pi-1",
-            candidates=["early-1:60"],
-        )
+        _apply(store, allocation_id, ["early-1:60"], run_code="queue-2")
     assert store.exists("observing_runs", "queue-2") is False
 
 
 def test_apply_nothing_schedulable(store: Store) -> None:
     allocation_id = seed_network(store)
-    make_target(
-        store,
-        "north-1",
-        name="North",
-        object_type="star",
-        ra_deg=10.0,
-        dec_deg=85.0,
-        ra_sexagesimal=None,
-        dec_sexagesimal=None,
-    )
+    make_north_target(store)
     with raises_code(ConflictError, "no_schedulable_blocks", 1):
-        apply_schedule(
-            store,
-            actor=ACTOR,
-            run_code="queue-1",
-            telescope_code="tel-1",
-            on_date=DATE,
-            allocation_id=allocation_id,
-            observer_code="pi-1",
-            candidates=["north-1:30"],
-        )
+        _apply(store, allocation_id, ["north-1:30"])
     assert store.exists("observing_runs", "queue-1") is False

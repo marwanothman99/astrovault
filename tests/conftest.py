@@ -208,6 +208,20 @@ make_site, make_telescope, make_instrument, make_institution, make_investigator,
 )
 
 
+def make_north_target(store: Store) -> Any:
+    """A far-northern target that never clears southern-site limits."""
+    return make_target(
+        store,
+        "north-1",
+        name="North",
+        object_type="star",
+        ra_deg=10.0,
+        dec_deg=85.0,
+        ra_sexagesimal=None,
+        dec_sexagesimal=None,
+    )
+
+
 @pytest.fixture()
 def report_store(store: Store) -> Store:
     """The hand-computed reporting scenario (tests/report_seed.py)."""

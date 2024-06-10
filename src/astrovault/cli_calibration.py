@@ -71,7 +71,6 @@ def register_calibration(subparsers: Any) -> None:
                 cc.instrument_arg(required=False),
                 cc.arg("--kind", default=None, choices=CALIBRATION_KINDS),
             ),
-            kind="report",
             exit_code=cc.exit_if("deficit_count"),
         ),
     )
@@ -99,6 +98,7 @@ def register_calibration(subparsers: Any) -> None:
             calibration_frames.get_calibration_frame,
             args=(cc.arg("id", type=int),),
             fields={"frame_id": "id"},
+            kind="row",
         ),
         cc.paged_command(
             "list",

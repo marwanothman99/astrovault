@@ -37,7 +37,6 @@ def _verify(help_text: str, func: Any) -> Command:
         help_text,
         func,
         fields={},
-        kind="report",
         exit_code=exit_unless("ok"),
     )
 
@@ -65,6 +64,7 @@ def _credits(subparsers: Any) -> None:
             "show one institution's credit balance",
             credits.get_credit_account,
             args=(institution,),
+            kind="row",
         ),
         paged_command("list", "list credit accounts", credits.list_credit_accounts),
         Command(
@@ -188,7 +188,6 @@ def _invoices(subparsers: Any) -> None:
             "issued invoices past due with money outstanding (exit 1 if any)",
             invoice_payments.overdue_report,
             args=(arg("--as-of", default=None, dest="as_of"),),
-            kind="report",
             exit_code=exit_if("overdue_count"),
         ),
         _verify(
