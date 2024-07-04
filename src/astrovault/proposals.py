@@ -10,16 +10,20 @@ Rules, each re-read inside the write transaction:
 - A decision (accept/reject) needs the cycle in review and at least the
   cycle's ``min_reviews`` reviews on record.
 - Withdrawal is possible from draft, submitted, or under_review only.
+- Every proposal carries an observing-constraint profile (see
+  ``constraints.py``), defaulted at creation and revisable while live.
 """
 
 from __future__ import annotations
 
 import sqlite3
 
+from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import PROPOSAL_STATUSES, PROPOSAL_TRANSITIONS, SCIENCE_CATEGORIES
 from astrovault.errors import ConflictError, StateError, ValidationError
+from astrovault.registry_shapes import getter
 from astrovault.store import Row, Store
 
 MAX_REQUESTED_MINUTES = 100_000 * 60
@@ -38,6 +42,14 @@ def create_proposal(
     requested_hours: str | int | None = None,
     requested_minutes: int | None = None,
     abstract: str = "",
+    max_airmass: str | int | None = None,
+    max_airmass_tenths: int | None = None,
+    twilight_level: str | None = None,
+    min_altitude_deg: str | int | None = None,
+    min_altitude_tenths: int | None = None,
+    max_moon_illumination_percent: int | None = None,
+    min_moon_separation_deg: str | int | None = None,
+    min_moon_separation_tenths: int | None = None,
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
     cycle_code = v.require_code(cycle_code, "cycle_code")
@@ -61,6 +73,17 @@ def create_proposal(
         ),
         "requested_minutes": minutes,
         "status": "draft",
+        **constraint_profiles.resolve_constraint_columns(
+            min_altitude_deg=min_altitude_deg,
+            min_altitude_tenths=min_altitude_tenths,
+            max_airmass=max_airmass,
+            max_airmass_tenths=max_airmass_tenths,
+            max_moon_illumination_percent=max_moon_illumination_percent,
+            min_moon_separation_deg=min_moon_separation_deg,
+            min_moon_separation_tenths=min_moon_separation_tenths,
+            twilight_level=twilight_level,
+            with_defaults=True,
+        ),
     }
     with store.transaction():
         rc.ensure_absent(store, "proposals", code, "proposal")
@@ -88,11 +111,10 @@ def create_proposal(
         store.audit(
             actor, "proposal.create", "proposal", code, {"cycle": cycle_code, "pi": pi_code}
         )
-        return store.fetch("proposals", code, "proposal")
+        return constraint_profiles.enrich_proposal(store.fetch("proposals", code, "proposal"))
 
 
-def get_proposal(store: Store, code: str) -> Row:
-    return store.fetch("proposals", v.require_code(code), "proposal")
+get_proposal = getter("proposals", "proposal", constraint_profiles.enrich_proposal)
 
 
 def list_proposals(
@@ -111,7 +133,7 @@ def list_proposals(
     equality: tuple[str, object] = (
         ("pi_code", pi_code) if pi_code is not None else ("cycle_code", cycle_code)
     )
-    return rc.list_entities(
+    rows, total = rc.list_entities(
         store,
         "proposals",
         statuses=PROPOSAL_STATUSES,
@@ -119,6 +141,7 @@ def list_proposals(
         page=page,
         equality=equality,
     )
+    return [constraint_profiles.enrich_proposal(row) for row in rows], total
 
 
 def add_co_investigator(
@@ -207,7 +230,7 @@ def submit_proposal(store: Store, *, actor: str, code: str) -> Row:
             store, "proposals", code, {"status": "submitted", "submitted_at": rc.now_text()}
         )
         store.audit(actor, "proposal.submit", "proposal", code, {"cycle": cycle["code"]})
-        return store.fetch("proposals", code, "proposal")
+        return constraint_profiles.enrich_proposal(store.fetch("proposals", code, "proposal"))
 
 
 def withdraw_proposal(store: Store, *, actor: str, code: str) -> Row:
@@ -217,7 +240,7 @@ def withdraw_proposal(store: Store, *, actor: str, code: str) -> Row:
         rc.check_transition(str(proposal["status"]), "withdrawn", PROPOSAL_TRANSITIONS, "proposal")
         rc.update_row(store, "proposals", code, {"status": "withdrawn"})
         store.audit(actor, "proposal.withdraw", "proposal", code, {"from": proposal["status"]})
-        return store.fetch("proposals", code, "proposal")
+        return constraint_profiles.enrich_proposal(store.fetch("proposals", code, "proposal"))
 
 
 def decide_proposal(store: Store, *, actor: str, code: str, decision: str) -> Row:
@@ -246,4 +269,4 @@ def decide_proposal(store: Store, *, actor: str, code: str, decision: str) -> Ro
         store.audit(
             actor, "proposal.decide", "proposal", code, {"decision": decision, "reviews": reviews}
         )
-        return store.fetch("proposals", code, "proposal")
+        return constraint_profiles.enrich_proposal(store.fetch("proposals", code, "proposal"))

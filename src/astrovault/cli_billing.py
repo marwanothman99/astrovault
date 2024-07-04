@@ -10,6 +10,8 @@ from typing import Any
 
 from astrovault import credits, invoice_lines, invoice_payments, invoices
 from astrovault.cli_common import (
+    CODE,
+    NOTES,
     Command,
     add_group,
     arg,
@@ -17,6 +19,7 @@ from astrovault.cli_common import (
     exit_unless,
     list_command,
     paged_command,
+    read_command,
     show_command,
 )
 from astrovault.declarations import (
@@ -29,15 +32,12 @@ from astrovault.declarations import (
 
 def _verify(help_text: str, func: Any) -> Command:
     """A reconciliation report command: full payload, exit 1 when not ok."""
-    return Command(
+    return read_command(
         "verify",
         help_text,
         func,
         fields={},
-        mutating=False,
-        kind="report",
         exit_code=exit_unless("ok"),
-        permission="read",
     )
 
 
@@ -59,13 +59,12 @@ def _credits(subparsers: Any) -> None:
             args=(institution,),
             permission="billing",
         ),
-        Command(
+        read_command(
             "show",
             "show one institution's credit balance",
             credits.get_credit_account,
             args=(institution,),
-            mutating=False,
-            permission="read",
+            kind="row",
         ),
         paged_command("list", "list credit accounts", credits.list_credit_accounts),
         Command(
@@ -106,10 +105,10 @@ def _invoices(subparsers: Any) -> None:
             "create a draft invoice",
             invoices.create_invoice,
             args=(
-                arg("code"),
+                CODE,
                 arg("--institution", required=True, dest="institution_code"),
                 arg("--tax-rate-basis-points", type=int, default=0, dest="tax_rate_basis_points"),
-                arg("--notes", default=""),
+                NOTES,
             ),
             permission="billing",
         ),
@@ -152,7 +151,7 @@ def _invoices(subparsers: Any) -> None:
             "issue a draft invoice with a due date",
             invoices.issue_invoice,
             args=(
-                arg("code"),
+                CODE,
                 arg("--issued-on", required=True, dest="issued_on"),
                 arg("--due-on", required=True, dest="due_on"),
             ),
@@ -162,7 +161,7 @@ def _invoices(subparsers: Any) -> None:
             "void",
             "void an unpaid draft or issued invoice",
             invoices.void_invoice,
-            args=(arg("code"),),
+            args=(CODE,),
             permission="billing",
         ),
         Command(
@@ -184,15 +183,12 @@ def _invoices(subparsers: Any) -> None:
             invoice_payments.list_payments,
             args=(arg("invoice_code", metavar="code"),),
         ),
-        Command(
+        read_command(
             "overdue",
             "issued invoices past due with money outstanding (exit 1 if any)",
             invoice_payments.overdue_report,
             args=(arg("--as-of", default=None, dest="as_of"),),
-            mutating=False,
-            kind="report",
             exit_code=exit_if("overdue_count"),
-            permission="read",
         ),
         _verify(
             "reconcile totals, tax, and payments (exit 1 on problems)",

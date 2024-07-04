@@ -15,6 +15,7 @@ from astrovault.declarations import (
     INSTRUMENT_TRANSITIONS,
 )
 from astrovault.errors import ConflictError, StateError
+from astrovault.registry_shapes import getter, insert_audited, lister
 from astrovault.store import Row, Store
 
 
@@ -47,26 +48,25 @@ def create_instrument(
     }
     with store.transaction():
         rc.ensure_absent(store, "instruments", code, "instrument")
-        rc.insert_row(store, "instruments", values)
-        store.audit(actor, "instrument.create", "instrument", code, {"kind": values["kind"]})
-        return store.fetch("instruments", code, "instrument")
+        return insert_audited(
+            store,
+            "instruments",
+            "instrument",
+            values,
+            actor=actor,
+            detail={"kind": values["kind"]},
+        )
 
 
-def get_instrument(store: Store, code: str) -> Row:
-    return store.fetch("instruments", v.require_code(code), "instrument")
+get_instrument = getter("instruments", "instrument")
 
 
-def list_instruments(
-    store: Store, *, telescope_code: str | None = None, page: rc.Page | None = None
-) -> tuple[list[Row], int]:
-    return rc.list_entities(
-        store,
-        "instruments",
-        statuses=INSTRUMENT_STATUSES,
-        search_columns=("code", "name", "detector"),
-        page=page,
-        equality=("telescope_code", telescope_code),
-    )
+list_instruments = lister(
+    "instruments",
+    INSTRUMENT_STATUSES,
+    ("code", "name", "detector"),
+    equality_column="telescope_code",
+)
 
 
 def mount_instrument(store: Store, *, actor: str, code: str, telescope_code: str) -> Row:

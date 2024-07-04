@@ -5,11 +5,14 @@ once observing starts the plan is the record of intent and only each
 target's outcome (``planned``/``observed``/``skipped``) may change.
 Sequences are unique per run, and the planned minutes may not exceed the
 run window — a plan that cannot fit the night is refused at booking time,
-not discovered at 3 a.m.
+not discovered at 3 a.m. With ``enforce_visibility`` the target must
+also satisfy the proposal's constraint profile at the run's start,
+midpoint, and end.
 """
 
 from __future__ import annotations
 
+from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import RUN_TARGET_PRIORITIES, RUN_TARGET_STATUSES, RUN_TARGET_TRANSITIONS
@@ -55,6 +58,7 @@ def add_run_target(
     sequence: int,
     planned_minutes: int,
     priority: str = "normal",
+    enforce_visibility: bool = False,
 ) -> Row:
     actor = v.require_actor(actor)
     run_code = v.require_code(run_code, "run_code")
@@ -87,6 +91,8 @@ def add_run_target(
                 f"{clash['target_code']}; reorder the plan instead",
                 code="sequence_taken",
             )
+        if enforce_visibility:
+            constraint_profiles.enforce_target_on_run(store, run=run, target=target)
         planned = store.query_one(
             "SELECT COALESCE(SUM(planned_minutes), 0) AS total FROM run_targets "
             "WHERE run_code = ?",

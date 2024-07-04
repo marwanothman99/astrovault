@@ -2,7 +2,7 @@ import pytest
 
 from astrovault.cycles import create_cycle, get_cycle, list_cycles, set_cycle_status
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
-from astrovault.people import create_institution, create_investigator, set_investigator_status
+from astrovault.people import set_investigator_status
 from astrovault.proposals import (
     add_co_investigator,
     create_proposal,
@@ -16,7 +16,7 @@ from astrovault.proposals import (
 from astrovault.registry_common import Page
 from astrovault.reviews import add_review
 from astrovault.store import Store
-from tests.conftest import ACTOR, raises_code
+from tests.conftest import ACTOR, make_institution, make_investigator, raises_code
 
 
 def file_review(
@@ -33,21 +33,15 @@ def file_review(
 
 
 def seed_people(store: Store) -> None:
-    create_institution(store, actor=ACTOR, code="astro-inst", name="Astronomy Institute")
+    make_institution(store)
     for code, role in (
         ("pi-1", "principal-investigator"),
         ("co-1", "co-investigator"),
         ("rev-1", "observer"),
         ("rev-2", "observer"),
     ):
-        create_investigator(
-            store,
-            actor=ACTOR,
-            code=code,
-            institution_code="astro-inst",
-            full_name=f"Person {code}",
-            email=f"{code}@example.org",
-            role=role,
+        make_investigator(
+            store, code, full_name=f"Person {code}", email=f"{code}@example.org", role=role
         )
 
 

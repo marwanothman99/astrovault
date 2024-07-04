@@ -29,6 +29,7 @@ from astrovault.declarations import (
     PROGRAM_BOOKABLE_STATUSES,
 )
 from astrovault.errors import ConflictError, StateError
+from astrovault.registry_shapes import getter
 from astrovault.store import Row, Store
 from astrovault.visitor_programs import decorate_program, seated_seats, sync_program_fullness
 
@@ -113,8 +114,7 @@ def create_booking(
         return get_booking(store, code)
 
 
-def get_booking(store: Store, code: str) -> Row:
-    return decorate_booking(store.fetch("bookings", v.require_code(code), "booking"))
+get_booking = getter("bookings", "booking", decorate_booking)
 
 
 def list_bookings(

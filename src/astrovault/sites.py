@@ -6,6 +6,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import SITE_STATUSES, SITE_TRANSITIONS
 from astrovault.errors import ConflictError
+from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
 
@@ -38,23 +39,15 @@ def create_site(
     }
     with store.transaction():
         rc.ensure_absent(store, "sites", code, "site")
-        rc.insert_row(store, "sites", values)
-        store.audit(actor, "site.create", "site", code, {"name": values["name"]})
-        return store.fetch("sites", code, "site")
+        return insert_audited(
+            store, "sites", "site", values, actor=actor, detail={"name": values["name"]}
+        )
 
 
-def get_site(store: Store, code: str) -> Row:
-    return store.fetch("sites", v.require_code(code), "site")
+get_site = getter("sites", "site")
 
 
-def list_sites(store: Store, page: rc.Page | None = None) -> tuple[list[Row], int]:
-    return rc.list_entities(
-        store,
-        "sites",
-        statuses=SITE_STATUSES,
-        search_columns=("code", "name", "country"),
-        page=page,
-    )
+list_sites = lister("sites", SITE_STATUSES, ("code", "name", "country"))
 
 
 def _guard_site_decommission(store: Store, site: Row, status: str) -> None:
@@ -72,16 +65,6 @@ def _guard_site_decommission(store: Store, site: Row, status: str) -> None:
         )
 
 
-def set_site_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    return rc.set_status(
-        store,
-        actor=actor,
-        table="sites",
-        label="site",
-        code=code,
-        status=status,
-        statuses=SITE_STATUSES,
-        transitions=SITE_TRANSITIONS,
-        audit_action="site.status",
-        guard=_guard_site_decommission,
-    )
+set_site_status = status_setter(
+    "sites", "site", SITE_STATUSES, SITE_TRANSITIONS, guard=_guard_site_decommission
+)

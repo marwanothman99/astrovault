@@ -26,7 +26,7 @@ _RANGE_ARGS = (
     cc.arg("--to", default=None, dest="to_date", help="inclusive UTC end date YYYY-MM-DD"),
 )
 _PAGE_ARGS = (cc.arg("--limit", type=int, default=100), cc.arg("--offset", type=int, default=0))
-_SITE_ARG = cc.arg("--site", default=None, dest="site_code")
+_SITE_ARG = cc.site_arg(required=False)
 _CYCLE_ARG = cc.arg("--cycle", default=None, dest="cycle_code")
 _INSTITUTION_ARG = cc.arg("--institution", default=None, dest="institution_code")
 _AS_OF_DATE_ARG = cc.arg(
@@ -44,16 +44,13 @@ def _window(args: Any) -> ReportWindow:
 
 
 def _report(name: str, help_text: str, func: Any, args: tuple[cc.Arg, ...]) -> cc.Command:
-    return cc.Command(
+    return cc.read_command(
         name,
         help_text,
         func,
         args=args,
         fields={arg.dest: arg.dest for arg in args if arg.dest not in _WINDOW_DESTS},
         derived={"window": _window},
-        mutating=False,
-        kind="report",
-        permission="read",
     )
 
 
@@ -68,7 +65,7 @@ def register_reports(subparsers: Any) -> None:
             reports_utilisation.utilisation_report,
             (
                 _SITE_ARG,
-                cc.arg("--telescope", default=None, dest="telescope_code"),
+                cc.telescope_arg(required=False),
                 _CYCLE_ARG,
                 *_WINDOW_ARGS,
             ),
@@ -124,13 +121,10 @@ def register_reports(subparsers: Any) -> None:
                 *_PAGE_ARGS,
             ),
         ),
-        cc.Command(
+        cc.read_command(
             "catalogue",
             "list the available reports and their filters",
             reports_catalogue.report_catalogue,
             fields={},
-            mutating=False,
-            kind="report",
-            permission="read",
         ),
     )

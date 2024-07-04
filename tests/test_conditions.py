@@ -8,9 +8,8 @@ from astrovault.site_thresholds import (
     get_site_thresholds,
     set_site_thresholds,
 )
-from astrovault.sites import create_site
 from astrovault.store import Store
-from tests.conftest import ACTOR, raises_code
+from tests.conftest import ACTOR, make_site, raises_code
 
 EVENING = "2027-03-01T20:00:00Z"
 
@@ -53,14 +52,8 @@ def test_record_reading_exact_tenths(assets: Store) -> None:
 
 
 def test_latest_reading_per_site(assets: Store) -> None:
-    create_site(
-        assets,
-        actor=ACTOR,
-        code="puna",
-        name="Puna",
-        latitude_deg=-24.0,
-        longitude_deg=-67.0,
-        elevation_m=4800.0,
+    make_site(
+        assets, "puna", name="Puna", latitude_deg=-24.0, longitude_deg=-67.0, elevation_m=4800.0
     )
     record(assets)
     record(assets, recorded_at="2027-03-01T21:00:00Z", wind_speed_ms="9")

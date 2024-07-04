@@ -20,6 +20,7 @@ from astrovault.declarations import (
     CALIBRATION_PLAN_TRANSITIONS,
 )
 from astrovault.errors import ConflictError, ValidationError
+from astrovault.registry_shapes import getter, insert_audited, status_setter
 from astrovault.store import Row, Store
 
 MAX_REQUIRED_COUNT = 10_000
@@ -82,9 +83,10 @@ def create_calibration_plan(
                 f"instrument {instrument_code} is retired; it takes no new calibration plans",
                 code="instrument_retired",
             )
-        rc.insert_row(
+        return insert_audited(
             store,
             "calibration_plans",
+            "calibration_plan",
             {
                 "code": code,
                 "instrument_code": instrument_code,
@@ -97,19 +99,13 @@ def create_calibration_plan(
                 "valid_until": end,
                 "notes": notes,
             },
+            actor=actor,
+            detail={"instrument": instrument_code, "kind": kind, "required_count": required_count},
+            enrich=enrich_plan,
         )
-        store.audit(
-            actor,
-            "calibration_plan.create",
-            "calibration_plan",
-            code,
-            {"instrument": instrument_code, "kind": kind, "required_count": required_count},
-        )
-        return enrich_plan(store.fetch("calibration_plans", code, "calibration_plan"))
 
 
-def get_calibration_plan(store: Store, code: str) -> Row:
-    return enrich_plan(store.fetch("calibration_plans", v.require_code(code), "calibration_plan"))
+get_calibration_plan = getter("calibration_plans", "calibration_plan", enrich_plan)
 
 
 def list_calibration_plans(
@@ -132,16 +128,10 @@ def list_calibration_plans(
     return [enrich_plan(row) for row in rows], total
 
 
-def set_calibration_plan_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    row = rc.set_status(
-        store,
-        actor=actor,
-        table="calibration_plans",
-        label="calibration_plan",
-        code=code,
-        status=status,
-        statuses=CALIBRATION_PLAN_STATUSES,
-        transitions=CALIBRATION_PLAN_TRANSITIONS,
-        audit_action="calibration_plan.status",
-    )
-    return enrich_plan(row)
+set_calibration_plan_status = status_setter(
+    "calibration_plans",
+    "calibration_plan",
+    CALIBRATION_PLAN_STATUSES,
+    CALIBRATION_PLAN_TRANSITIONS,
+    enrich=enrich_plan,
+)

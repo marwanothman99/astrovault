@@ -378,3 +378,12 @@ REPORT_CATALOGUE: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ),
 )
 REPORT_NAMES = tuple(name for name, _summary, _filters in REPORT_CATALOGUE)
+
+
+# --- Astronomy and observing constraints ---
+#
+# Twilight levels by solar depression below the horizon. The depression
+# angles live with the astronomy code (astro_bodies.TWILIGHT_DEPRESSIONS);
+# this tuple is the closed vocabulary proposals store and the CLI offers.
+
+TWILIGHT_LEVELS = ("civil", "nautical", "astronomical")

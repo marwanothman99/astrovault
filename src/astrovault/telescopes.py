@@ -11,6 +11,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import MOUNT_TYPES, TELESCOPE_STATUSES, TELESCOPE_TRANSITIONS
 from astrovault.errors import ConflictError
+from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
 MAX_HOURLY_RATE_CENTS = 10_000_000  # $100,000 per hour
@@ -63,32 +64,22 @@ def create_telescope(
                 f"site {site_code} is decommissioned and cannot host new telescopes",
                 code="site_decommissioned",
             )
-        rc.insert_row(store, "telescopes", values)
-        store.audit(
-            actor,
-            "telescope.create",
+        return insert_audited(
+            store,
+            "telescopes",
             "telescope",
-            code,
-            {"site": site_code, "hourly_rate_cents": values["hourly_rate_cents"]},
+            values,
+            actor=actor,
+            detail={"site": site_code, "hourly_rate_cents": values["hourly_rate_cents"]},
         )
-        return store.fetch("telescopes", code, "telescope")
 
 
-def get_telescope(store: Store, code: str) -> Row:
-    return store.fetch("telescopes", v.require_code(code), "telescope")
+get_telescope = getter("telescopes", "telescope")
 
 
-def list_telescopes(
-    store: Store, *, site_code: str | None = None, page: rc.Page | None = None
-) -> tuple[list[Row], int]:
-    return rc.list_entities(
-        store,
-        "telescopes",
-        statuses=TELESCOPE_STATUSES,
-        search_columns=("code", "name"),
-        page=page,
-        equality=("site_code", site_code),
-    )
+list_telescopes = lister(
+    "telescopes", TELESCOPE_STATUSES, ("code", "name"), equality_column="site_code"
+)
 
 
 def _guard_telescope_decommission(store: Store, telescope: Row, status: str) -> None:
@@ -104,19 +95,13 @@ def _guard_telescope_decommission(store: Store, telescope: Row, status: str) -> 
         )
 
 
-def set_telescope_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    return rc.set_status(
-        store,
-        actor=actor,
-        table="telescopes",
-        label="telescope",
-        code=code,
-        status=status,
-        statuses=TELESCOPE_STATUSES,
-        transitions=TELESCOPE_TRANSITIONS,
-        audit_action="telescope.status",
-        guard=_guard_telescope_decommission,
-    )
+set_telescope_status = status_setter(
+    "telescopes",
+    "telescope",
+    TELESCOPE_STATUSES,
+    TELESCOPE_TRANSITIONS,
+    guard=_guard_telescope_decommission,
+)
 
 
 def require_live_telescope(store: Store, code: str) -> Row:

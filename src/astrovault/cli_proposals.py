@@ -5,9 +5,22 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import cli_common as cc
-from astrovault import cycles, proposals
-from astrovault.declarations import CYCLE_STATUSES, SCIENCE_CATEGORIES
+from astrovault import constraints, cycles, proposals
+from astrovault.declarations import CYCLE_STATUSES, SCIENCE_CATEGORIES, TWILIGHT_LEVELS
 from astrovault.proposals import DECISIONS
+
+_CONSTRAINT_ARGS = (
+    cc.arg("--min-altitude-deg", default=None, dest="min_altitude_deg"),
+    cc.arg("--max-airmass", default=None, dest="max_airmass"),
+    cc.arg(
+        "--max-moon-illumination-percent",
+        type=int,
+        default=None,
+        dest="max_moon_illumination_percent",
+    ),
+    cc.arg("--min-moon-separation-deg", default=None, dest="min_moon_separation_deg"),
+    cc.arg("--twilight-level", default=None, choices=TWILIGHT_LEVELS, dest="twilight_level"),
+)
 
 
 def register_proposals(subparsers: Any) -> None:
@@ -20,8 +33,8 @@ def register_proposals(subparsers: Any) -> None:
             "register an observing cycle",
             cycles.create_cycle,
             args=(
-                cc.arg("code"),
-                cc.arg("--name", required=True),
+                cc.CODE,
+                cc.NAME,
                 cc.arg("--starts-on", required=True, dest="starts_on"),
                 cc.arg("--ends-on", required=True, dest="ends_on"),
                 cc.arg("--min-reviews", type=int, default=2, dest="min_reviews"),
@@ -42,7 +55,7 @@ def register_proposals(subparsers: Any) -> None:
             "draft a proposal",
             proposals.create_proposal,
             args=(
-                cc.arg("code"),
+                cc.CODE,
                 cc.arg("--cycle", required=True, dest="cycle_code"),
                 cc.arg("--pi", required=True, dest="pi_code"),
                 cc.arg("--title", required=True),
@@ -54,6 +67,7 @@ def register_proposals(subparsers: Any) -> None:
                     dest="science_category",
                 ),
                 cc.arg("--requested-hours", required=True, dest="requested_hours"),
+                *_CONSTRAINT_ARGS,
             ),
             permission="scheduling",
         ),
@@ -70,21 +84,21 @@ def register_proposals(subparsers: Any) -> None:
             "submit",
             "submit a draft proposal",
             proposals.submit_proposal,
-            args=(cc.arg("code"),),
+            args=(cc.CODE,),
             permission="scheduling",
         ),
         cc.Command(
             "withdraw",
             "withdraw a proposal",
             proposals.withdraw_proposal,
-            args=(cc.arg("code"),),
+            args=(cc.CODE,),
             permission="scheduling",
         ),
         cc.Command(
             "decide",
             "accept or reject a reviewed proposal",
             proposals.decide_proposal,
-            args=(cc.arg("code"), cc.arg("decision", choices=DECISIONS)),
+            args=(cc.CODE, cc.arg("decision", choices=DECISIONS)),
             permission="scheduling",
         ),
         cc.Command(
@@ -92,20 +106,41 @@ def register_proposals(subparsers: Any) -> None:
             "add a co-investigator to a draft",
             proposals.add_co_investigator,
             args=(
-                cc.arg("code"),
+                cc.CODE,
                 cc.arg("--investigator", required=True, dest="investigator_code"),
             ),
             fields={"proposal_code": "code", "investigator_code": "investigator_code"},
             permission="scheduling",
         ),
+        cc.read_command(
+            "constraints",
+            "show a proposal's observing constraint profile",
+            constraints.get_proposal_constraints,
+            args=(cc.CODE,),
+            fields={"proposal_code": "code"},
+        ),
         cc.Command(
+            "set-constraints",
+            "revise part of a live proposal's constraint profile",
+            constraints.set_proposal_constraints,
+            args=(cc.CODE, *_CONSTRAINT_ARGS),
+            fields={
+                "proposal_code": "code",
+                "min_altitude_deg": "min_altitude_deg",
+                "max_airmass": "max_airmass",
+                "max_moon_illumination_percent": "max_moon_illumination_percent",
+                "min_moon_separation_deg": "min_moon_separation_deg",
+                "twilight_level": "twilight_level",
+            },
+            kind="report",
+            permission="scheduling",
+        ),
+        cc.read_command(
             "list-co-investigators",
             "list a proposal's co-investigators",
             proposals.list_co_investigators,
-            args=(cc.arg("code"),),
+            args=(cc.CODE,),
             fields={"proposal_code": "code"},
-            mutating=False,
             kind="rows",
-            permission="read",
         ),
     )

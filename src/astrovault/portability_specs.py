@@ -54,6 +54,9 @@ class Field:
     maximum: float | None = None
     max_length: int = 500
     ref: tuple[str, str] | None = None
+    # Stored form when a bundle omits the field (older bundles predate
+    # newer columns); None keeps the kind's generic absent value.
+    default: object = None
 
     def __post_init__(self) -> None:
         if self.creator is None and self.kind != "status":
@@ -258,6 +261,31 @@ ENTITIES: tuple[EntitySpec, ...] = (
             _f("abstract", "opt_text", required=False, max_length=10_000),
             _f("science_category", "choice", choices=d.SCIENCE_CATEGORIES),
             _f("requested_minutes", "int", minimum=1, maximum=100_000 * 60),
+            _f("min_altitude_tenths", "int", required=False, minimum=0, maximum=900, default=200),
+            _f("max_airmass_tenths", "int", required=False, minimum=10, maximum=400, default=20),
+            _f(
+                "max_moon_illumination_percent",
+                "int",
+                required=False,
+                minimum=0,
+                maximum=100,
+                default=100,
+            ),
+            _f(
+                "min_moon_separation_tenths",
+                "int",
+                required=False,
+                minimum=0,
+                maximum=1800,
+                default=0,
+            ),
+            _f(
+                "twilight_level",
+                "choice",
+                required=False,
+                choices=d.TWILIGHT_LEVELS,
+                default="astronomical",
+            ),
         ),
         proposals.create_proposal,
         d.PROPOSAL_TRANSITIONS,

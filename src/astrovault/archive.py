@@ -21,6 +21,7 @@ from astrovault.declarations import (
     PRODUCT_TRANSITIONS,
 )
 from astrovault.errors import ConflictError
+from astrovault.registry_shapes import getter, insert_audited, status_setter
 from astrovault.store import Row, Store
 
 MAX_CAPACITY_BYTES = 10**18
@@ -50,9 +51,10 @@ def create_archive_location(
     notes = v.optional_text(notes, "notes")
     with store.transaction():
         rc.ensure_absent(store, "archive_locations", code, "archive_location")
-        rc.insert_row(
+        return insert_audited(
             store,
             "archive_locations",
+            "archive_location",
             {
                 "code": code,
                 "name": name,
@@ -62,21 +64,13 @@ def create_archive_location(
                 "status": "active",
                 "notes": notes,
             },
+            actor=actor,
+            detail={"medium": medium, "capacity_bytes": capacity_bytes},
+            enrich=enrich_location,
         )
-        store.audit(
-            actor,
-            "archive_location.create",
-            "archive_location",
-            code,
-            {"medium": medium, "capacity_bytes": capacity_bytes},
-        )
-        return enrich_location(store.fetch("archive_locations", code, "archive_location"))
 
 
-def get_archive_location(store: Store, code: str) -> Row:
-    return enrich_location(
-        store.fetch("archive_locations", v.require_code(code), "archive_location")
-    )
+get_archive_location = getter("archive_locations", "archive_location", enrich_location)
 
 
 def list_archive_locations(
@@ -110,20 +104,14 @@ def _guard_location_retire(store: Store, location: Row, status: str) -> None:
         )
 
 
-def set_archive_location_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    row = rc.set_status(
-        store,
-        actor=actor,
-        table="archive_locations",
-        label="archive_location",
-        code=code,
-        status=status,
-        statuses=ARCHIVE_LOCATION_STATUSES,
-        transitions=ARCHIVE_LOCATION_TRANSITIONS,
-        audit_action="archive_location.status",
-        guard=_guard_location_retire,
-    )
-    return enrich_location(row)
+set_archive_location_status = status_setter(
+    "archive_locations",
+    "archive_location",
+    ARCHIVE_LOCATION_STATUSES,
+    ARCHIVE_LOCATION_TRANSITIONS,
+    guard=_guard_location_retire,
+    enrich=enrich_location,
+)
 
 
 def archive_product(store: Store, *, actor: str, code: str, location_code: str) -> Row:

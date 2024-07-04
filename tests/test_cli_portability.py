@@ -76,7 +76,7 @@ def test_backup_cli_cycle(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     backup_path = tmp_path / "backups" / "nightly.db"
     assert run_cmd(db, f"backup create {backup_path}") == 0
     created = json.loads(capsys.readouterr().out)
-    assert created["sha256"] and created["schema_version"] == 7
+    assert created["sha256"] and created["schema_version"] == 8
     assert run_cmd(db, f"backup create {backup_path}") == 1
     capsys.readouterr()
     payload = run_json(db, capsys, f"backup list {backup_path.parent}")

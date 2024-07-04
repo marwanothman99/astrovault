@@ -245,3 +245,13 @@ def fetch_allocation(store: Store, allocation_id: int) -> Row:
     if row is None:
         raise NotFoundError(f"allocation not found: {allocation_id}", code="allocation_not_found")
     return with_cost(row)
+
+
+def require_allocation_telescope(allocation: Row, telescope_code: str) -> None:
+    """Refuse booking/scheduling an allocation against another telescope."""
+    if allocation["telescope_code"] != telescope_code:
+        raise ConflictError(
+            f"allocation {allocation['id']} is for telescope "
+            f"{allocation['telescope_code']}, not {telescope_code}",
+            code="allocation_telescope_mismatch",
+        )

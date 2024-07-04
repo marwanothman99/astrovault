@@ -20,7 +20,6 @@ from astrovault import (
     run_targets,
     runs,
     sites,
-    targets,
     telescopes,
 )
 from astrovault.reports_archive import archive_report
@@ -31,6 +30,7 @@ from astrovault.reports_proposals import proposals_report
 from astrovault.reports_safety import safety_report
 from astrovault.reports_utilisation import utilisation_report
 from astrovault.store import Store
+from tests.conftest import make_institution, make_instrument, make_target
 
 ACTOR = "ops"
 COUNT = 2000
@@ -60,9 +60,9 @@ def seed_bulk(store: Store, count: int = COUNT) -> None:
         focal_ratio=8.0,
         mount_type="equatorial",
     )
-    instruments.create_instrument(store, actor=ACTOR, code="cam-1", name="C", kind="imager")
+    make_instrument(store, name="C")
     instruments.mount_instrument(store, actor=ACTOR, code="cam-1", telescope_code="tel-1")
-    people.create_institution(store, actor=ACTOR, code="inst-a", name="I")
+    make_institution(store, "inst-a", name="I")
     people.create_investigator(
         store,
         actor=ACTOR,
@@ -121,14 +121,8 @@ def seed_bulk(store: Store, count: int = COUNT) -> None:
         telescope_code="tel-1",
         allocated_hours="100000",
     )
-    targets.create_target(
-        store,
-        actor=ACTOR,
-        code="m31",
-        name="M31",
-        object_type="galaxy",
-        ra_deg=10.0,
-        dec_deg=41.0,
+    make_target(
+        store, name="M31", ra_deg=10.0, dec_deg=41.0, ra_sexagesimal=None, dec_sexagesimal=None
     )
     base = datetime(2027, 1, 1, 20, tzinfo=timezone.utc)
     with store.transaction():

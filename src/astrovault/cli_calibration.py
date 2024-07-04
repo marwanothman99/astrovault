@@ -29,8 +29,8 @@ def register_calibration(subparsers: Any) -> None:
             "declare a calibration plan for an instrument",
             calibration_plans.create_calibration_plan,
             args=(
-                cc.arg("code"),
-                cc.arg("--instrument", required=True, dest="instrument_code"),
+                cc.CODE,
+                cc.instrument_arg(),
                 cc.arg("--kind", required=True, choices=CALIBRATION_KINDS),
                 cc.arg("--cadence", required=True, choices=CALIBRATION_CADENCES),
                 cc.arg("--required-count", type=int, required=True, dest="required_count"),
@@ -42,7 +42,7 @@ def register_calibration(subparsers: Any) -> None:
                 ),
                 cc.arg("--valid-from", default=None, dest="valid_from"),
                 cc.arg("--valid-until", default=None, dest="valid_until"),
-                cc.arg("--notes", default=""),
+                cc.NOTES,
             ),
             permission="registry-write",
         ),
@@ -51,7 +51,7 @@ def register_calibration(subparsers: Any) -> None:
             "calibration plans",
             calibration_plans.list_calibration_plans,
             extra_args=(
-                cc.arg("--instrument", default=None, dest="instrument_code"),
+                cc.instrument_arg(required=False),
                 cc.arg("--kind", default=None, choices=CALIBRATION_KINDS),
             ),
         ),
@@ -61,20 +61,17 @@ def register_calibration(subparsers: Any) -> None:
             calibration_plans.set_calibration_plan_status,
             "registry-write",
         ),
-        cc.Command(
+        cc.read_command(
             "coverage",
             "accepted frames vs required per plan (exit 1 on any deficit)",
             calibration_frames.calibration_coverage,
             args=(
                 cc.arg("--from", required=True, dest="from_date"),
                 cc.arg("--to", required=True, dest="to_date"),
-                cc.arg("--instrument", default=None, dest="instrument_code"),
+                cc.instrument_arg(required=False),
                 cc.arg("--kind", default=None, choices=CALIBRATION_KINDS),
             ),
-            mutating=False,
-            kind="report",
             exit_code=cc.exit_if("deficit_count"),
-            permission="read",
         ),
     )
     cc.add_group(
@@ -95,14 +92,13 @@ def register_calibration(subparsers: Any) -> None:
             ),
             permission="registry-write",
         ),
-        cc.Command(
+        cc.read_command(
             "show",
             "show one calibration frame",
             calibration_frames.get_calibration_frame,
             args=(cc.arg("id", type=int),),
             fields={"frame_id": "id"},
-            mutating=False,
-            permission="read",
+            kind="row",
         ),
         cc.paged_command(
             "list",

@@ -99,6 +99,8 @@ def validate_value(field: Field, value: object) -> object:
 
 def _absent(field: Field) -> object:
     """Stored form of an absent/null optional field."""
+    if field.default is not None:
+        return field.default
     if field.kind in ("opt_text", "opt_email"):
         return ""
     if field.kind == "status":

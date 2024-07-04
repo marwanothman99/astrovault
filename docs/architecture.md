@@ -22,7 +22,10 @@ Astrovault is layered so each rule has exactly one home:
    `bookings.py`, `credits.py`, `invoices.py`, `invoice_lines.py`,
    `invoice_payments.py`, `actors.py`, `portability_specs.py`,
    `portability_export.py`, `portability_rows.py`, `portability_status.py`,
-   `portability_import.py`, `backup.py`) —
+   `portability_import.py`, `backup.py`, `astro.py`, `astro_bodies.py`,
+   `visibility.py`, `constraints.py`, `run_visibility.py`,
+   `queue_candidates.py`, `queue_schedule.py`, `astro_queries.py`,
+   `registry_shapes.py`) —
    validation, cross-entity rules, conflict detection, and state
    transitions. Domain functions take the store and a required actor for
    mutations, and return plain row dictionaries. Status changes all flow
@@ -266,3 +269,43 @@ is missing. Strict-mode enforcement lives in the CLI layer
 (`actors.authorize` before the handler, with the empty-actors bootstrap
 exception for the first `actor create`); the domain layer is unchanged,
 so default attribution-only behaviour is byte-for-byte the old contract.
+
+## Astronomy, constraints, and queue scheduling
+
+`astro.py` is pure spherical astronomy (Julian date, GMST/LST, hour
+angle, alt-az via horizontal unit-vector components so zenith altitude
+stays accurate, capped secant airmass refused below the horizon,
+parallactic angle, stable atan2 separation). `astro_bodies.py` adds
+the honestly-labelled approximations: truncated-series Sun (about
+0.01 degrees) and Moon (about 0.1-0.3 degrees) positions, Moon
+age/illumination/phase, and twilight by scanning plus bisection on
+solar altitude over the night window — the 24 hours centred on local
+apparent midnight, so one window always holds exactly one local night
+and polar day/night surface as `always_light`/`always_dark`/`partial`
+dark-interval summaries instead of dusk/dawn pairs that do not exist.
+`visibility.py` intersects the above-altitude-limit span (closed-form
+hour-angle limit, sidereal-day neighbours included) with astronomical
+darkness and evaluates a constraint profile instant by instant,
+returning stable violation codes with measured/required values.
+
+Constraint profiles are stored on proposals (migration 8) in exact
+integer units — tenths of a degree, tenths of airmass, whole percent —
+with network defaults backfilled for existing proposals, and travel in
+import/export bundles (older bundles omitting them take the defaults
+through the declared field default). `run_visibility.py` samples each
+planned target at run start/midpoint/end; enforcement hooks live in
+`constraints.py` so run creation (window twilight/Moon) and target
+planning (full profile) share one implementation without import
+cycles. The queue scheduler (`queue_candidates.py`,
+`queue_schedule.py`) is a deterministic time-stepping greedy over
+five-minute cursor steps: feasible blocks are scored on priority,
+midpoint altitude, and Moon, ties break by target code, and
+unscheduled candidates are classified by re-scanning the night
+(never visible, Moon-blocked, displaced, longer than the darkness, or
+other constraint codes). Applying composes `create_run` and
+`add_run_target` inside one transaction, so overlap, maintenance, and
+allocation accounting are rechecked by the domain rules themselves.
+Registry entities declare their getter/status-setter/lister shapes and
+creator tail once in `registry_shapes.py`; the CLI likewise declares
+read commands through `cli_common.read_command` and the shared `CODE`
+positional.

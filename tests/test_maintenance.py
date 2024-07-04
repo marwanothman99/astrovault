@@ -1,7 +1,7 @@
 import pytest
 
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
-from astrovault.instruments import create_instrument, mount_instrument
+from astrovault.instruments import mount_instrument
 from astrovault.maintenance import (
     create_maintenance_window,
     get_maintenance_window,
@@ -12,7 +12,7 @@ from astrovault.maintenance_reports import maintenance_due, set_maintenance_inte
 from astrovault.registry_common import Page
 from astrovault.safety_common import AssetScope
 from astrovault.store import Store
-from tests.conftest import ACTOR, raises_code, with_scope_override
+from tests.conftest import ACTOR, make_instrument, raises_code, with_scope_override
 from tests.test_proposals import seed_people
 from tests.test_registry import seed_telescope
 
@@ -22,7 +22,7 @@ DAY = "2027-03-10"
 def seed_assets(store: Store) -> None:
     """Site cerro-alto, telescope tel-1, mounted cam-1, and investigators."""
     seed_telescope(store)
-    create_instrument(store, actor=ACTOR, code="cam-1", name="Camera", kind="imager")
+    make_instrument(store)
     mount_instrument(store, actor=ACTOR, code="cam-1", telescope_code="tel-1")
     seed_people(store)
 

@@ -26,8 +26,8 @@ def register_people(subparsers: Any) -> None:
             "register an institution",
             people.create_institution,
             args=(
-                cc.arg("code"),
-                cc.arg("--name", required=True),
+                cc.CODE,
+                cc.NAME,
                 cc.arg("--country", default=""),
                 cc.arg("--contact-email", default="", dest="contact_email"),
             ),
@@ -48,7 +48,7 @@ def register_people(subparsers: Any) -> None:
             "register an investigator",
             people.create_investigator,
             args=(
-                cc.arg("code"),
+                cc.CODE,
                 cc.arg("--institution", required=True, dest="institution_code"),
                 cc.arg("--name", required=True, dest="full_name"),
                 cc.arg("--email", required=True),
@@ -75,8 +75,8 @@ def register_people(subparsers: Any) -> None:
             "register an actor (first actor bootstraps without authorisation)",
             actors.create_actor,
             args=(
-                cc.arg("code"),
-                cc.arg("--name", required=True),
+                cc.CODE,
+                cc.NAME,
                 cc.arg("--role", default="operator", choices=ACTOR_ROLES),
             ),
             permission="admin",
@@ -92,7 +92,7 @@ def register_people(subparsers: Any) -> None:
             "role",
             "change an actor role",
             actors.set_actor_role,
-            args=(cc.arg("code"), cc.arg("role", choices=ACTOR_ROLES)),
+            args=(cc.CODE, cc.arg("role", choices=ACTOR_ROLES)),
             permission="admin",
         ),
     )

@@ -48,7 +48,7 @@ def _scoped(
     name: str, help_text: str, func: Any, *args: cc.Arg, code: bool = True, **kwargs: Any
 ) -> cc.Command:
     """A command taking an asset scope, built into one AssetScope kwarg."""
-    lead = (cc.arg("code"),) if code else ()
+    lead = (cc.CODE,) if code else ()
     return cc.Command(
         name,
         help_text,
@@ -61,7 +61,7 @@ def _scoped(
     )
 
 
-SITE_ARG = cc.arg("--site", required=True, dest="site_code")
+SITE_ARG = cc.site_arg()
 
 
 def register_safety(subparsers: Any) -> None:
@@ -106,7 +106,7 @@ def _maintenance(subparsers: Any) -> None:
         cc.status_command(
             "maintenance window", MAINTENANCE_STATUSES, maintenance.set_maintenance_status, "safety"
         ),
-        cc.Command(
+        cc.read_command(
             "due",
             "preventive-maintenance overdue report (exit 1 if any overdue)",
             maintenance_reports.maintenance_due,
@@ -114,10 +114,7 @@ def _maintenance(subparsers: Any) -> None:
                 cc.arg("--as-of", default=None, dest="as_of"),
                 cc.arg("--interval-days", type=int, default=None, dest="interval_days"),
             ),
-            mutating=False,
-            kind="report",
             exit_code=cc.exit_if("overdue_count"),
-            permission="read",
         ),
         _scoped(
             "set-interval",
@@ -145,7 +142,7 @@ def _interlocks(subparsers: Any) -> None:
             "release",
             "release an interlock (a different actor than the engager)",
             interlocks.release_interlock,
-            args=(cc.arg("code"), cc.arg("--reason", default="")),
+            args=(cc.CODE, cc.arg("--reason", default="")),
             permission="safety",
         ),
         cc.show_command("safety interlock", interlocks.get_interlock),
@@ -190,7 +187,7 @@ def _incidents(subparsers: Any) -> None:
             "change an incident status (resolving requires --resolution)",
             incidents.set_incident_status,
             args=(
-                cc.arg("code"),
+                cc.CODE,
                 cc.arg("status", choices=INCIDENT_STATUSES),
                 cc.arg("--resolution", default=""),
             ),
@@ -201,7 +198,7 @@ def _incidents(subparsers: Any) -> None:
             "engage a manual hold and open emergency maintenance atomically",
             incidents.escalate_incident,
             args=(
-                cc.arg("code"),
+                cc.CODE,
                 cc.arg("--interlock", required=True, dest="interlock_code"),
                 cc.arg("--window", required=True, dest="window_code"),
                 cc.arg("--window-starts-at", required=True, dest="window_starts_at"),
@@ -240,24 +237,20 @@ def _conditions(subparsers: Any) -> None:
             "list",
             "list environmental readings, newest first",
             conditions.list_readings,
-            args=(cc.arg("--site", default=None, dest="site_code"),),
+            args=(cc.site_arg(required=False),),
         ),
-        cc.Command(
+        cc.read_command(
             "latest",
             "latest reading per site",
             conditions.latest_readings_per_site,
             fields={},
-            mutating=False,
             kind="rows",
-            permission="read",
         ),
-        cc.Command(
+        cc.read_command(
             "thresholds",
             "show a site's safety thresholds (defaults if unconfigured)",
             site_thresholds.get_site_thresholds,
             args=(SITE_ARG,),
-            mutating=False,
-            permission="read",
         ),
         cc.Command(
             "set-thresholds",
@@ -278,7 +271,7 @@ def _conditions(subparsers: Any) -> None:
             ),
             permission="safety",
         ),
-        cc.Command(
+        cc.read_command(
             "evaluate",
             "evaluate site conditions (exit 1 unless safe)",
             site_thresholds.evaluate_conditions,
@@ -286,9 +279,6 @@ def _conditions(subparsers: Any) -> None:
                 SITE_ARG,
                 cc.arg("--at", default=None),
             ),
-            mutating=False,
-            kind="report",
             exit_code=cc.exit_unless("safe"),
-            permission="read",
         ),
     )

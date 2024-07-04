@@ -7,8 +7,8 @@ from astrovault.people import set_investigator_status
 from astrovault.run_lifecycle import cancel_run, complete_run, start_run, weather_lost_run
 from astrovault.runs import create_run, get_run, list_runs
 from astrovault.store import Store
-from astrovault.telescopes import create_telescope, set_telescope_status
-from tests.conftest import ACTOR, raises_code
+from astrovault.telescopes import set_telescope_status
+from tests.conftest import ACTOR, make_instrument, make_telescope, raises_code
 from tests.test_reviews_allocations import accepted_proposal
 
 NIGHT = "2027-03-01"
@@ -24,21 +24,14 @@ def seed_allocation(store: Store, *, hours: str = "10", telescope: str = "tel-1"
 def seed_network(store: Store, *, hours: str = "10") -> int:
     """Accepted proposal, tel-1 with cam-1 mounted, one awarded allocation."""
     accepted_proposal(store)
-    create_instrument(store, actor=ACTOR, code="cam-1", name="Camera", kind="imager")
+    make_instrument(store)
     mount_instrument(store, actor=ACTOR, code="cam-1", telescope_code="tel-1")
     return seed_allocation(store, hours=hours)
 
 
 def seed_second_telescope(store: Store) -> int:
-    create_telescope(
-        store,
-        actor=ACTOR,
-        code="tel-2",
-        site_code="cerro-alto",
-        name="Second",
-        aperture_m=1.0,
-        focal_ratio=10.0,
-        mount_type="fork",
+    make_telescope(
+        store, "tel-2", name="Second", aperture_m=1.0, focal_ratio=10.0, mount_type="fork"
     )
     return seed_allocation(store, telescope="tel-2")
 

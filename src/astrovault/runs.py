@@ -15,6 +15,9 @@ Conflict rules, all re-read inside the write transaction:
   planned duration, completed runs consume their actual minutes, cancelled
   and weather-lost runs consume nothing. The total may never exceed the
   allocated minutes.
+- With ``enforce_visibility``, the window itself must satisfy the
+  proposal's twilight and Moon-illumination constraints at its start,
+  midpoint, and end (targets are enforced when planned).
 - No overlap with a live blocking maintenance window covering the site,
   telescope, or instrument. Engaged safety interlocks do not refuse
   creation (the run may be planned ahead) but are flagged on the result;
@@ -25,9 +28,10 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.allocations import fetch_allocation, with_cost
+from astrovault.allocations import fetch_allocation, require_allocation_telescope, with_cost
 from astrovault.declarations import RUN_STATUSES
 from astrovault.errors import ConflictError, NotFoundError, StateError
 from astrovault.interlocks import engaged_interlocks_for_run
@@ -112,6 +116,7 @@ def create_run(
     ends_at: str,
     instrument_code: str | None = None,
     notes: str = "",
+    enforce_visibility: bool = False,
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
     allocation_id = v.require_int(allocation_id, "allocation_id", minimum=1, maximum=10**12)
@@ -132,12 +137,7 @@ def create_run(
                 "runs book against awarded allocations",
                 code="allocation_not_awarded",
             )
-        if allocation["telescope_code"] != telescope_code:
-            raise ConflictError(
-                f"allocation {allocation_id} is for telescope "
-                f"{allocation['telescope_code']}, not {telescope_code}",
-                code="allocation_telescope_mismatch",
-            )
+        require_allocation_telescope(allocation, telescope_code)
         telescope = require_live_telescope(store, telescope_code)
         observer = store.fetch("investigators", observer_code, "investigator")
         if observer["status"] != "active":
@@ -166,6 +166,14 @@ def create_run(
                 label=label,
                 starts_text=starts_text,
                 ends_text=ends_text,
+            )
+        if enforce_visibility:
+            constraint_profiles.enforce_allocation_window(
+                store,
+                allocation_id=allocation_id,
+                telescope_code=telescope_code,
+                starts=starts,
+                ends=ends,
             )
         assets = RunAssets(str(telescope["site_code"]), telescope_code, instrument_code)
         ensure_no_blocking_window(store, assets, starts_text=starts_text, ends_text=ends_text)

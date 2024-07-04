@@ -24,6 +24,7 @@ from astrovault.declarations import (
     MAINTENANCE_TRANSITIONS,
 )
 from astrovault.errors import ConflictError
+from astrovault.registry_shapes import getter
 from astrovault.store import Row, Store
 
 MAX_WINDOW_MINUTES = 366 * 24 * 60
@@ -159,8 +160,7 @@ def create_maintenance_window(
         return window
 
 
-def get_maintenance_window(store: Store, code: str) -> Row:
-    return _enrich(store.fetch("maintenance_windows", v.require_code(code), "maintenance_window"))
+get_maintenance_window = getter("maintenance_windows", "maintenance_window", _enrich)
 
 
 def list_maintenance_windows(

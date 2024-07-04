@@ -102,6 +102,51 @@ class Command:
         return handle
 
 
+# The code positional nearly every command takes, declared once.
+CODE = arg("code")
+
+# Repeated flag shapes, declared once so dests cannot drift: a --site
+# flag always feeds site_code, a --date always on_date, and so on.
+NAME = arg("--name", required=True)
+NOTES = arg("--notes", default="")
+
+
+def _code_flag(flag: str, dest: str, required: bool) -> Arg:
+    if required:
+        return arg(flag, required=True, dest=dest)
+    return arg(flag, default=None, dest=dest)
+
+
+def site_arg(required: bool = True) -> Arg:
+    return _code_flag("--site", "site_code", required)
+
+
+def telescope_arg(required: bool = True) -> Arg:
+    return _code_flag("--telescope", "telescope_code", required)
+
+
+def instrument_arg(required: bool = True) -> Arg:
+    return _code_flag("--instrument", "instrument_code", required)
+
+
+def target_arg(required: bool = True) -> Arg:
+    return _code_flag("--target", "target_code", required)
+
+
+def date_arg() -> Arg:
+    return arg("--date", required=True, dest="on_date")
+
+
+def read_command(name: str, help_text: str, func: Callable[..., Any], **kwargs: Any) -> Command:
+    """A non-mutating command: read permission, no actor, report layout.
+
+    Most reads return structured reports; row/list reads pass
+    ``kind="row"``/``kind="rows"`` explicitly.
+    """
+    kwargs.setdefault("kind", "report")
+    return Command(name, help_text, func, mutating=False, permission="read", **kwargs)
+
+
 def add_command(subparsers: Any, command: Command) -> None:
     """Register one command spec on a subparsers action."""
     parser = subparsers.add_parser(command.name, help=command.help)
@@ -131,14 +176,7 @@ _LIMIT_OFFSET_DERIVED: dict[str, Callable[[argparse.Namespace], Any]] = {
 
 
 def show_command(noun: str, getter: Callable[..., Any]) -> Command:
-    return Command(
-        "show",
-        f"show one {noun}",
-        getter,
-        args=(arg("code"),),
-        mutating=False,
-        permission="read",
-    )
+    return read_command("show", f"show one {noun}", getter, args=(CODE,), kind="row")
 
 
 def status_command(
@@ -162,16 +200,14 @@ def list_command(
     name: str = "list",
 ) -> Command:
     """The paged list shape: --limit/--offset/--search/--status plus filters."""
-    return Command(
+    return read_command(
         name,
         f"list {noun}",
         func,
         args=(*PAGE_ARGS, *extra_args),
         fields=fields if fields is not None else {item.dest: item.dest for item in extra_args},
         derived={"page": page_from_args},
-        mutating=False,
         kind="rows",
-        permission="read",
     )
 
 
@@ -184,16 +220,14 @@ def paged_command(
     fields: Mapping[str, str] | None = None,
 ) -> Command:
     """A read command taking --limit/--offset but no search/status page."""
-    return Command(
+    return read_command(
         name,
         help_text,
         func,
         args=(*args, *LIMIT_OFFSET_ARGS),
         fields=fields if fields is not None else {item.dest: item.dest for item in args},
         derived=_LIMIT_OFFSET_DERIVED,
-        mutating=False,
         kind="rows",
-        permission="read",
     )
 
 

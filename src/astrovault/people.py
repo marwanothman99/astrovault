@@ -14,6 +14,7 @@ from astrovault.declarations import (
     INVESTIGATOR_TRANSITIONS,
 )
 from astrovault.errors import ConflictError
+from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
 
@@ -31,37 +32,25 @@ def create_institution(
     }
     with store.transaction():
         rc.ensure_absent(store, "institutions", code, "institution")
-        rc.insert_row(store, "institutions", values)
-        store.audit(actor, "institution.create", "institution", code, {"name": values["name"]})
-        return store.fetch("institutions", code, "institution")
+        return insert_audited(
+            store,
+            "institutions",
+            "institution",
+            values,
+            actor=actor,
+            detail={"name": values["name"]},
+        )
 
 
-def get_institution(store: Store, code: str) -> Row:
-    return store.fetch("institutions", v.require_code(code), "institution")
+get_institution = getter("institutions", "institution")
 
 
-def list_institutions(store: Store, page: rc.Page | None = None) -> tuple[list[Row], int]:
-    return rc.list_entities(
-        store,
-        "institutions",
-        statuses=INSTITUTION_STATUSES,
-        search_columns=("code", "name", "country"),
-        page=page,
-    )
+list_institutions = lister("institutions", INSTITUTION_STATUSES, ("code", "name", "country"))
 
 
-def set_institution_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    return rc.set_status(
-        store,
-        actor=actor,
-        table="institutions",
-        label="institution",
-        code=code,
-        status=status,
-        statuses=INSTITUTION_STATUSES,
-        transitions=INSTITUTION_TRANSITIONS,
-        audit_action="institution.status",
-    )
+set_institution_status = status_setter(
+    "institutions", "institution", INSTITUTION_STATUSES, INSTITUTION_TRANSITIONS
+)
 
 
 def create_investigator(
@@ -122,32 +111,17 @@ def create_investigator(
         return store.fetch("investigators", code, "investigator")
 
 
-def get_investigator(store: Store, code: str) -> Row:
-    return store.fetch("investigators", v.require_code(code), "investigator")
+get_investigator = getter("investigators", "investigator")
 
 
-def list_investigators(
-    store: Store, *, institution_code: str | None = None, page: rc.Page | None = None
-) -> tuple[list[Row], int]:
-    return rc.list_entities(
-        store,
-        "investigators",
-        statuses=INVESTIGATOR_STATUSES,
-        search_columns=("code", "full_name", "email"),
-        page=page,
-        equality=("institution_code", institution_code),
-    )
+list_investigators = lister(
+    "investigators",
+    INVESTIGATOR_STATUSES,
+    ("code", "full_name", "email"),
+    equality_column="institution_code",
+)
 
 
-def set_investigator_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    return rc.set_status(
-        store,
-        actor=actor,
-        table="investigators",
-        label="investigator",
-        code=code,
-        status=status,
-        statuses=INVESTIGATOR_STATUSES,
-        transitions=INVESTIGATOR_TRANSITIONS,
-        audit_action="investigator.status",
-    )
+set_investigator_status = status_setter(
+    "investigators", "investigator", INVESTIGATOR_STATUSES, INVESTIGATOR_TRANSITIONS
+)

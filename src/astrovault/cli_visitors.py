@@ -5,7 +5,17 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import bookings, visitor_programs
-from astrovault.cli_common import Command, add_group, arg, list_command, show_command
+from astrovault.cli_common import (
+    CODE,
+    NAME,
+    Command,
+    add_group,
+    arg,
+    list_command,
+    read_command,
+    show_command,
+    site_arg,
+)
 from astrovault.declarations import PROGRAM_KINDS, PROGRAM_STATUSES
 
 
@@ -19,9 +29,9 @@ def register_visitors(subparsers: Any) -> None:
             "create a draft visitor program",
             visitor_programs.create_program,
             args=(
-                arg("code"),
-                arg("--site", required=True, dest="site_code"),
-                arg("--name", required=True),
+                CODE,
+                site_arg(),
+                NAME,
                 arg("--kind", required=True, choices=PROGRAM_KINDS),
                 arg("--starts-at", required=True, dest="starts_at"),
                 arg("--ends-at", required=True, dest="ends_at"),
@@ -42,7 +52,7 @@ def register_visitors(subparsers: Any) -> None:
             "visitor programs",
             visitor_programs.list_programs,
             extra_args=(
-                arg("--site", default=None, dest="site_code"),
+                site_arg(required=False),
                 arg("--kind", default=None, choices=PROGRAM_KINDS),
                 arg("--guide", default=None, dest="guide_code"),
             ),
@@ -52,7 +62,7 @@ def register_visitors(subparsers: Any) -> None:
             "open, complete, or cancel a program (full is system-maintained)",
             visitor_programs.set_program_status,
             args=(
-                arg("code"),
+                CODE,
                 arg("status", choices=PROGRAM_STATUSES),
                 arg("--at", default=None, help="evaluation instant for completion"),
                 arg(
@@ -64,14 +74,11 @@ def register_visitors(subparsers: Any) -> None:
             ),
             permission="scheduling",
         ),
-        Command(
+        read_command(
             "report",
             "capacity, booking totals, revenue, and refunds for one program",
             visitor_programs.program_report,
-            args=(arg("code"),),
-            mutating=False,
-            kind="report",
-            permission="read",
+            args=(CODE,),
         ),
     )
     add_group(
@@ -83,7 +90,7 @@ def register_visitors(subparsers: Any) -> None:
             "book a party onto an open program",
             bookings.create_booking,
             args=(
-                arg("code"),
+                CODE,
                 arg("--program", required=True, dest="program_code"),
                 arg("--visitor-name", required=True, dest="visitor_name"),
                 arg("--visitor-email", required=True, dest="visitor_email"),
@@ -106,21 +113,21 @@ def register_visitors(subparsers: Any) -> None:
             "cancel",
             "cancel a booking, refund it, and promote the waitlist",
             bookings.cancel_booking,
-            args=(arg("code"),),
+            args=(CODE,),
             permission="scheduling",
         ),
         Command(
             "check-in",
             "check in a confirmed booking (from 2h before the program starts)",
             bookings.check_in_booking,
-            args=(arg("code"), arg("--at", default=None)),
+            args=(CODE, arg("--at", default=None)),
             permission="scheduling",
         ),
         Command(
             "no-show",
             "mark a confirmed booking no-show after the program ends",
             bookings.mark_no_show,
-            args=(arg("code"), arg("--at", default=None)),
+            args=(CODE, arg("--at", default=None)),
             permission="scheduling",
         ),
     )

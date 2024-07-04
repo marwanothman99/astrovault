@@ -30,6 +30,7 @@ from astrovault.declarations import (
     PROGRAM_TRANSITIONS,
 )
 from astrovault.errors import ConflictError, StateError
+from astrovault.registry_shapes import getter, insert_audited
 from astrovault.store import Row, Store
 
 MAX_PROGRAM_MINUTES = 7 * 24 * 60
@@ -100,19 +101,18 @@ def create_program(
                     f"guide {guide_code} is {guide['status']}; guides must be active",
                     code="guide_not_active",
                 )
-        rc.insert_row(store, "visitor_programs", values)
-        store.audit(
-            actor,
-            "program.create",
+        return insert_audited(
+            store,
+            "visitor_programs",
             "program",
-            code,
-            {"site": site_code, "kind": values["kind"], "capacity": values["capacity"]},
+            values,
+            actor=actor,
+            detail={"site": site_code, "kind": values["kind"], "capacity": values["capacity"]},
+            enrich=decorate_program,
         )
-        return get_program(store, code)
 
 
-def get_program(store: Store, code: str) -> Row:
-    return decorate_program(store.fetch("visitor_programs", v.require_code(code), "program"))
+get_program = getter("visitor_programs", "program", decorate_program)
 
 
 def list_programs(
