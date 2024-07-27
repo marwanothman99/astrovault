@@ -244,7 +244,7 @@ def test_migrations_upgrade_v05_database(tmp_path, monkeypatch) -> None:  # type
     monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
     monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
     with Store(path) as store:
-        assert store.schema_version() == 8 == LATEST_VERSION
+        assert store.schema_version() == 9 == LATEST_VERSION
         assert store.exists("institutions", "astro-inst")
         assert_tables_exist(
             store,

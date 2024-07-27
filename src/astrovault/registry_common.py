@@ -37,7 +37,16 @@ def now_text() -> str:
 
 # Tables keyed by an integer id rather than a stable code.
 _ID_TABLES = frozenset(
-    {"calibration_frames", "exposures", "credit_transactions", "invoice_lines", "invoice_payments"}
+    {
+        "calibration_frames",
+        "exposures",
+        "credit_transactions",
+        "invoice_lines",
+        "invoice_payments",
+        "staff_certifications",
+        "handover_items",
+        "night_log_entries",
+    }
 )
 
 
@@ -66,6 +75,7 @@ _INSERT_TABLES = (
         "site_conditions",
         "asset_maintenance_config",
         "credit_accounts",
+        "site_staffing_requirements",
     }
 )
 
@@ -106,6 +116,8 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "calibration_frames": "id",
     "exposures": "id",
     "credit_accounts": "institution_code",
+    "staff_certifications": "id",
+    "handover_items": "id",
 }
 
 
@@ -307,6 +319,7 @@ _CHILD_PARENTS = {
     "reviews": ("proposals", "proposal", "proposal_code"),
     "invoice_lines": ("invoices", "invoice", "invoice_code"),
     "invoice_payments": ("invoices", "invoice", "invoice_code"),
+    "handover_items": ("handovers", "handover", "handover_code"),
 }
 
 
@@ -392,6 +405,8 @@ _SEARCH_COLUMNS = frozenset(
         "scope_code",
         "visitor_name",
         "visitor_email",
+        "summary",
+        "notes",
     }
 )
 _EQUALITY_COLUMNS = frozenset(
@@ -415,5 +430,15 @@ _EQUALITY_COLUMNS = frozenset(
         "program_code",
         "guide_code",
         "role",
+        "staff_role",
+        "home_site_code",
+        "staff_code",
+        "shift_kind",
+        "shift_code",
+        "requested_by",
+        "replacement_staff_code",
+        "outgoing_staff_code",
+        "incoming_staff_code",
+        "assigned_staff_code",
     }
 )

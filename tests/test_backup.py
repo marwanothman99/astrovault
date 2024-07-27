@@ -40,7 +40,7 @@ def test_backup_restore_round_trip(store: Store, tmp_path: Path) -> None:
     seed_rich(store)
     target = tmp_path / "backups" / "nightly.db"
     result = backup.create_backup(store, actor=ACTOR, output=str(target))
-    assert result["schema_version"] == 8 and result["size_bytes"] == target.stat().st_size
+    assert result["schema_version"] == 9 and result["size_bytes"] == target.stat().st_size
     assert mode(target) == 0o600
     sidecar = Path(f"{target}.meta.json")
     assert mode(sidecar) == 0o600
@@ -50,7 +50,7 @@ def test_backup_restore_round_trip(store: Store, tmp_path: Path) -> None:
     assert code == 0 and info["verified"] is True
     restored = tmp_path / "restored.db"
     outcome = restore(store, target, restored)
-    assert outcome["restored_schema_version"] == 8
+    assert outcome["restored_schema_version"] == 9
     assert mode(restored) == 0o600
     with Store(restored) as check:
         assert sites.get_site(check, "cerro")["name"] == "=Cerro Alto"
@@ -130,7 +130,7 @@ def write_sidecar(backup_path: Path, **overrides: object) -> None:
         "format": "astrovault-backup",
         "format_version": 1,
         "created_at": "2026-12-22T00:00:00Z",
-        "schema_version": 8,
+        "schema_version": 9,
         "size_bytes": backup_path.stat().st_size,
         "sha256": hashlib.sha256(backup_path.read_bytes()).hexdigest(),
         "source_name": "n.db",
