@@ -30,7 +30,7 @@ from astrovault.declarations import (
     PROGRAM_TRANSITIONS,
 )
 from astrovault.errors import ConflictError, StateError
-from astrovault.registry_shapes import getter, insert_audited
+from astrovault.registry_shapes import getter, insert_audited, lister
 from astrovault.store import Row, Store
 
 MAX_PROGRAM_MINUTES = 7 * 24 * 60
@@ -115,27 +115,13 @@ def create_program(
 get_program = getter("visitor_programs", "program", decorate_program)
 
 
-def list_programs(
-    store: Store,
-    *,
-    site_code: str | None = None,
-    kind: str | None = None,
-    guide_code: str | None = None,
-    page: rc.Page | None = None,
-) -> tuple[list[Row], int]:
-    rows, total = rc.list_entities(
-        store,
-        "visitor_programs",
-        statuses=PROGRAM_STATUSES,
-        search_columns=("code", "name"),
-        page=page,
-        filters=(
-            ("site_code", v.optional_code(site_code, "site_code")),
-            ("kind", v.optional_choice(kind, PROGRAM_KINDS, "kind")),
-            ("guide_code", v.optional_code(guide_code, "guide_code")),
-        ),
-    )
-    return [decorate_program(row) for row in rows], total
+list_programs = lister(
+    "visitor_programs",
+    PROGRAM_STATUSES,
+    ("code", "name"),
+    filters=(("site_code", None), ("kind", PROGRAM_KINDS), ("guide_code", None)),
+    enrich=decorate_program,
+)
 
 
 def seated_seats(store: Store, program_code: str) -> int:

@@ -21,7 +21,7 @@ from astrovault.declarations import (
     PRODUCT_TRANSITIONS,
 )
 from astrovault.errors import ConflictError
-from astrovault.registry_shapes import getter, insert_audited, status_setter
+from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
 MAX_CAPACITY_BYTES = 10**18
@@ -73,19 +73,13 @@ def create_archive_location(
 get_archive_location = getter("archive_locations", "archive_location", enrich_location)
 
 
-def list_archive_locations(
-    store: Store, *, medium: str | None = None, page: rc.Page | None = None
-) -> tuple[list[Row], int]:
-    medium = v.optional_choice(medium, ARCHIVE_MEDIA, "medium")
-    rows, total = rc.list_entities(
-        store,
-        "archive_locations",
-        statuses=ARCHIVE_LOCATION_STATUSES,
-        search_columns=("code", "name"),
-        page=page,
-        equality=("medium", medium),
-    )
-    return [enrich_location(row) for row in rows], total
+list_archive_locations = lister(
+    "archive_locations",
+    ARCHIVE_LOCATION_STATUSES,
+    ("code", "name"),
+    filters=(("medium", ARCHIVE_MEDIA),),
+    enrich=enrich_location,
+)
 
 
 def _guard_location_retire(store: Store, location: Row, status: str) -> None:

@@ -20,7 +20,7 @@ from astrovault.declarations import (
     CALIBRATION_PLAN_TRANSITIONS,
 )
 from astrovault.errors import ConflictError, ValidationError
-from astrovault.registry_shapes import getter, insert_audited, status_setter
+from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
 MAX_REQUIRED_COUNT = 10_000
@@ -108,24 +108,13 @@ def create_calibration_plan(
 get_calibration_plan = getter("calibration_plans", "calibration_plan", enrich_plan)
 
 
-def list_calibration_plans(
-    store: Store,
-    *,
-    instrument_code: str | None = None,
-    kind: str | None = None,
-    page: rc.Page | None = None,
-) -> tuple[list[Row], int]:
-    instrument_code = v.optional_code(instrument_code, "instrument_code")
-    kind = v.optional_choice(kind, CALIBRATION_KINDS, "kind")
-    rows, total = rc.list_entities(
-        store,
-        "calibration_plans",
-        statuses=CALIBRATION_PLAN_STATUSES,
-        search_columns=("code",),
-        page=page,
-        filters=(("instrument_code", instrument_code), ("kind", kind)),
-    )
-    return [enrich_plan(row) for row in rows], total
+list_calibration_plans = lister(
+    "calibration_plans",
+    CALIBRATION_PLAN_STATUSES,
+    ("code",),
+    filters=(("instrument_code", None), ("kind", CALIBRATION_KINDS)),
+    enrich=enrich_plan,
+)
 
 
 set_calibration_plan_status = status_setter(

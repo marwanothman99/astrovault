@@ -14,14 +14,18 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import INCIDENT_SEVERITIES, INCIDENT_STATUSES, INCIDENT_TRANSITIONS
+from astrovault.declarations import (
+    ASSET_SCOPES,
+    INCIDENT_SEVERITIES,
+    INCIDENT_STATUSES,
+    INCIDENT_TRANSITIONS,
+)
 from astrovault.errors import ConflictError, StateError, ValidationError
 from astrovault.interlocks import InterlockSpec, insert_interlock
 from astrovault.maintenance import MAX_WINDOW_MINUTES, WindowSpec, insert_maintenance_window
-from astrovault.registry_shapes import getter, insert_audited
+from astrovault.registry_shapes import getter, insert_audited, lister
 from astrovault.safety_common import (
     AssetScope,
-    optional_scope_filters,
     require_scope_asset,
     run_matches_scope,
 )
@@ -116,28 +120,17 @@ def create_incident(
 get_incident = getter("incidents", "incident", _enrich)
 
 
-def list_incidents(
-    store: Store,
-    *,
-    severity: str | None = None,
-    scope_type: str | None = None,
-    scope_code: str | None = None,
-    page: rc.Page | None = None,
-) -> tuple[list[Row], int]:
-    scope_type, scope_code = optional_scope_filters(scope_type, scope_code)
-    rows, total = rc.list_entities(
-        store,
-        "incidents",
-        statuses=INCIDENT_STATUSES,
-        search_columns=("code", "title", "description", "scope_code"),
-        page=page,
-        filters=(
-            ("severity", v.optional_choice(severity, INCIDENT_SEVERITIES, "severity")),
-            ("scope_type", scope_type),
-            ("scope_code", scope_code),
-        ),
-    )
-    return [_enrich(row) for row in rows], total
+list_incidents = lister(
+    "incidents",
+    INCIDENT_STATUSES,
+    ("code", "title", "description", "scope_code"),
+    filters=(
+        ("severity", INCIDENT_SEVERITIES),
+        ("scope_type", ASSET_SCOPES),
+        ("scope_code", None),
+    ),
+    enrich=_enrich,
+)
 
 
 def set_incident_status(
