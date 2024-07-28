@@ -9,12 +9,14 @@ between entities because there is only one implementation, in
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Callable, Mapping
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.errors import ValidationError
+from astrovault.errors import ConflictError, ValidationError
 from astrovault.registry_common import Page, StatusGuard
+from astrovault.schema import CODE_TABLES
 from astrovault.store import Row, Store
 from astrovault.validation import require_code
 
@@ -149,3 +151,40 @@ def insert_audited(
     store.audit(actor, f"{label}.create", label, code, detail)
     row = store.fetch(table, code, label)
     return enrich(row) if enrich is not None else row
+
+
+def insert_with_unique_email(
+    store: Store,
+    table: str,
+    label: str,
+    values: Mapping[str, object],
+    *,
+    actor: str,
+    detail: Mapping[str, object],
+    enrich: Enrich | None = None,
+) -> Row:
+    """Insert a record whose email is unique in its table, audited.
+
+    The pre-check names the holder; it cannot close the race with a
+    concurrent writer, so the UNIQUE constraint remains the real arbiter
+    and its violation maps to the same typed conflict. Investigators and
+    staff members share this one implementation.
+    """
+    if table not in CODE_TABLES:
+        raise ValidationError(f"cannot insert into {table!r}", code="unknown_table")
+    email = str(values["email"])
+    duplicate = store.query_one(f"SELECT code FROM {table} WHERE email = ?", (email,))  # noqa: S608
+    if duplicate is not None:
+        raise ConflictError(
+            f"email {email} already belongs to {label} {duplicate['code']}", code="email_taken"
+        )
+    try:
+        return insert_audited(
+            store, table, label, values, actor=actor, detail=detail, enrich=enrich
+        )
+    except sqlite3.IntegrityError as exc:
+        if "email" not in str(exc):
+            raise
+        raise ConflictError(
+            f"email {email} already belongs to another {label}", code="email_taken"
+        ) from exc

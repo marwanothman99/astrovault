@@ -146,7 +146,7 @@ def _factory(creator: Any, defaults: dict[str, Any]) -> Any:
 
 
 def _make_factories() -> tuple[Any, ...]:
-    from astrovault import instruments, people, sites, targets, telescopes
+    from astrovault import instruments, people, sites, staff, targets, telescopes
 
     return (
         _factory(
@@ -189,6 +189,15 @@ def _make_factories() -> tuple[Any, ...]:
             },
         ),
         _factory(
+            staff.create_staff_member,
+            {
+                "code": "op-1",
+                "full_name": "Olive Operator",
+                "email": "op-1@example.org",
+                "staff_role": "operator",
+            },
+        ),
+        _factory(
             targets.create_target,
             {
                 "code": "m31",
@@ -203,9 +212,15 @@ def _make_factories() -> tuple[Any, ...]:
     )
 
 
-make_site, make_telescope, make_instrument, make_institution, make_investigator, make_target = (
-    _make_factories()
-)
+(
+    make_site,
+    make_telescope,
+    make_instrument,
+    make_institution,
+    make_investigator,
+    make_staff,
+    make_target,
+) = _make_factories()
 
 
 def make_north_target(store: Store) -> Any:
