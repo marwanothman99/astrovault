@@ -18,6 +18,9 @@ Conflict rules, all re-read inside the write transaction:
 - With ``enforce_visibility``, the window itself must satisfy the
   proposal's twilight and Moon-illumination constraints at its start,
   midpoint, and end (targets are enforced when planned).
+- An optional duty operator (staff) must be active and hold a night
+  shift at the telescope's site covering the whole run window;
+  naming one who is not on shift refuses the booking.
 - No overlap with a live blocking maintenance window covering the site,
   telescope, or instrument. Engaged safety interlocks do not refuse
   creation (the run may be planned ahead) but are flagged on the result;
@@ -37,6 +40,7 @@ from astrovault.errors import ConflictError, NotFoundError, StateError
 from astrovault.interlocks import engaged_interlocks_for_run
 from astrovault.maintenance import ensure_no_blocking_window
 from astrovault.safety_common import RunAssets
+from astrovault.shifts import require_duty_operator
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 
@@ -117,6 +121,7 @@ def create_run(
     instrument_code: str | None = None,
     notes: str = "",
     enforce_visibility: bool = False,
+    duty_operator_code: str | None = None,
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
     allocation_id = v.require_int(allocation_id, "allocation_id", minimum=1, maximum=10**12)
@@ -128,6 +133,7 @@ def create_run(
     starts, ends, minutes = parse_window(starts_at, ends_at)
     starts_text, ends_text = v.format_datetime(starts), v.format_datetime(ends)
     notes = v.optional_text(notes, "notes")
+    duty_operator_code = v.optional_code(duty_operator_code, "duty_operator_code")
     with store.transaction():
         rc.ensure_absent(store, "observing_runs", code, "run")
         allocation = fetch_allocation(store, allocation_id)
@@ -139,6 +145,14 @@ def create_run(
             )
         require_allocation_telescope(allocation, telescope_code)
         telescope = require_live_telescope(store, telescope_code)
+        if duty_operator_code is not None:
+            require_duty_operator(
+                store,
+                staff_code=duty_operator_code,
+                site_code=str(telescope["site_code"]),
+                starts=starts,
+                ends=ends,
+            )
         observer = store.fetch("investigators", observer_code, "investigator")
         if observer["status"] != "active":
             raise ConflictError(
@@ -198,6 +212,7 @@ def create_run(
                 "ends_at": ends_text,
                 "status": "scheduled",
                 "notes": notes,
+                "duty_operator_code": duty_operator_code,
             },
         )
         store.audit(
@@ -210,6 +225,7 @@ def create_run(
                 "telescope": telescope_code,
                 "observer": observer_code,
                 "minutes": minutes,
+                "duty_operator": duty_operator_code,
             },
         )
         created = fetch_run(store, code)
@@ -230,6 +246,7 @@ def list_runs(
     telescope_code: str | None = None,
     observer_code: str | None = None,
     allocation_id: int | None = None,
+    duty_operator_code: str | None = None,
     search: str | None = None,
     limit: int = 100,
     offset: int = 0,
@@ -246,6 +263,7 @@ def list_runs(
             "AND (:telescope IS NULL OR r.telescope_code = :telescope) "
             "AND (:observer IS NULL OR r.observer_code = :observer) "
             "AND (:allocation IS NULL OR r.allocation_id = :allocation) "
+            "AND (:duty IS NULL OR r.duty_operator_code = :duty) "
             "AND (:pattern IS NULL OR r.code LIKE :pattern ESCAPE '\\' "
             "OR r.notes LIKE :pattern ESCAPE '\\')"
         ),
@@ -254,6 +272,7 @@ def list_runs(
             "telescope": v.optional_code(telescope_code, "telescope_code"),
             "observer": v.optional_code(observer_code, "observer_code"),
             "allocation": v.optional_int(allocation_id, "allocation_id", minimum=1, maximum=10**12),
+            "duty": v.optional_code(duty_operator_code, "duty_operator_code"),
             "pattern": f"%{v.escape_like(search)}%" if search else None,
         },
         order_by="r.starts_at, r.code",

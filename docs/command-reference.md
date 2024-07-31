@@ -131,14 +131,14 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 
 | Command | Arguments | Description |
 | --- | --- | --- |
-| `astrovault run create` | `code` — required; `--allocation` ALLOCATION_ID — required; `--telescope` TELESCOPE_CODE — required; `--instrument` INSTRUMENT_CODE; `--observer` OBSERVER_CODE — required; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--notes` NOTES; `--enforce-visibility` — refuse windows violating twilight/Moon constraints | Schedule an observing run against an allocation. |
+| `astrovault run create` | `code` — required; `--allocation` ALLOCATION_ID — required; `--telescope` TELESCOPE_CODE — required; `--instrument` INSTRUMENT_CODE; `--observer` OBSERVER_CODE — required; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--notes` NOTES; `--duty-operator` DUTY_OPERATOR_CODE; `--enforce-visibility` — refuse windows violating twilight/Moon constraints | Schedule an observing run against an allocation. |
 | `astrovault run show` | `code` — required | Show one run. |
-| `astrovault run list` | `--status` STATUS — one of: `scheduled`, `in_progress`, `completed`, `cancelled`, `weather_lost`; `--telescope` TELESCOPE_CODE; `--observer` OBSERVER_CODE; `--allocation` ALLOCATION_ID; `--search` SEARCH; `--limit` LIMIT — default `100`; `--offset` OFFSET | List observing runs. |
+| `astrovault run list` | `--status` STATUS — one of: `scheduled`, `in_progress`, `completed`, `cancelled`, `weather_lost`; `--telescope` TELESCOPE_CODE; `--observer` OBSERVER_CODE; `--allocation` ALLOCATION_ID; `--duty-operator` DUTY_OPERATOR_CODE; `--search` SEARCH; `--limit` LIMIT — default `100`; `--offset` OFFSET | List observing runs. |
 | `astrovault run start` | `code` — required; `--override-conditions` OVERRIDE_CONDITIONS — reason to start despite unsafe conditions (audited) | Start a scheduled run (safety-gated). |
 | `astrovault run complete` | `code` — required; `--actual-minutes` ACTUAL_MINUTES | Complete an in-progress run. |
 | `astrovault run cancel` | `code` — required | Cancel a run. |
 | `astrovault run weather-lost` | `code` — required | Mark a run lost to weather. |
-| `astrovault run add-target` | `code` — required; `--target` TARGET_CODE — required; `--sequence` SEQUENCE — required; `--planned-minutes` PLANNED_MINUTES — required; `--priority` PRIORITY — one of: `critical`, `high`, `normal`, `low`; default `normal`; `--enforce-visibility` — refuse targets violating the constraint profile | Plan a target on a scheduled run. |
+| `astrovault run add-target` | `code` — required; `--target` TARGET_CODE — required; `--sequence` SEQUENCE — required; `--planned-minutes` PLANNED_MINUTES — required; `--priority` PRIORITY — one of: `critical`, `high`, `normal`, `low`; default `normal`; `--duty-operator` DUTY_OPERATOR_CODE; `--enforce-visibility` — refuse targets violating the constraint profile | Plan a target on a scheduled run. |
 | `astrovault run remove-target` | `code` — required; `--target` TARGET_CODE — required | Remove a target from a scheduled run's plan. |
 | `astrovault run list-targets` | `code` — required | List a run's target plan in sequence order. |
 | `astrovault run reorder-targets` | `code` — required; `--order` ORDER — required; comma-separated target codes | Reorder a scheduled run's target plan. |
@@ -237,9 +237,10 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 
 | Command | Arguments | Description |
 | --- | --- | --- |
-| `astrovault incident create` | `code` — required; `--scope-type` SCOPE_TYPE — required; one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE — required; `--severity` SEVERITY — required; one of: `minor`, `major`, `critical`; `--title` TITLE — required; `--description` DESCRIPTION; `--occurred-at` OCCURRED_AT; `--maintenance-window` MAINTENANCE_WINDOW_CODE; `--run` RUN_CODE | Report an incident. |
+| `astrovault incident create` | `code` — required; `--scope-type` SCOPE_TYPE — required; one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE — required; `--severity` SEVERITY — required; one of: `minor`, `major`, `critical`; `--title` TITLE — required; `--description` DESCRIPTION; `--occurred-at` OCCURRED_AT; `--maintenance-window` MAINTENANCE_WINDOW_CODE; `--run` RUN_CODE; `--assigned-staff` ASSIGNED_STAFF_CODE | Report an incident. |
 | `astrovault incident show` | `code` — required | Show one incident. |
-| `astrovault incident list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--severity` SEVERITY — one of: `minor`, `major`, `critical`; `--scope-type` SCOPE_TYPE — one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE | List incidents. |
+| `astrovault incident list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--severity` SEVERITY — one of: `minor`, `major`, `critical`; `--scope-type` SCOPE_TYPE — one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE; `--assigned-staff` ASSIGNED_STAFF_CODE | List incidents. |
+| `astrovault incident assign` | `code` — required; `--staff` STAFF_CODE; `--clear` | Assign an open incident to a staff member (or --clear). |
 | `astrovault incident status` | `code` — required; `status` — required; one of: `open`, `investigating`, `resolved`, `closed`; `--resolution` RESOLUTION | Change an incident status (resolving requires --resolution). |
 | `astrovault incident escalate` | `code` — required; `--interlock` INTERLOCK_CODE — required; `--window` WINDOW_CODE — required; `--window-starts-at` WINDOW_STARTS_AT — required; `--window-ends-at` WINDOW_ENDS_AT — required; `--reason` REASON | Engage a manual hold and open emergency maintenance atomically. |
 ## conditions

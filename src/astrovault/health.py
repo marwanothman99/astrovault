@@ -10,7 +10,7 @@ failure instead of a cheerful ``ok`` over a corrupt file.
 from __future__ import annotations
 
 from astrovault import __version__
-from astrovault.metrics import ENTITIES, billing_counts
+from astrovault.metrics import ENTITIES, billing_counts, staffing_counts
 from astrovault.safety_common import safety_counts
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
@@ -41,6 +41,9 @@ def health(store: Store) -> dict[str, object]:
         ("credit_transactions", "credit_transactions"),
         ("invoice_lines", "invoice_lines"),
         ("invoice_payments", "invoice_payments"),
+        ("staff_certifications", "staff_certifications"),
+        ("handover_items", "handover_items"),
+        ("night_log_entries", "night_log_entries"),
     ]
     counts_sql = ", ".join(
         f"(SELECT COUNT(*) FROM {table}) AS {label}"  # noqa: S608 - static names
@@ -57,4 +60,5 @@ def health(store: Store) -> dict[str, object]:
         # Informational only: engaged interlocks do not degrade DB health.
         "safety": safety_counts(store),
         "billing": billing_counts(store),
+        "staffing": staffing_counts(store),
     }

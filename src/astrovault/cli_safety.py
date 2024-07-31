@@ -172,6 +172,7 @@ def _incidents(subparsers: Any) -> None:
             cc.arg("--occurred-at", default=None, dest="occurred_at"),
             cc.arg("--maintenance-window", default=None, dest="maintenance_window_code"),
             cc.arg("--run", default=None, dest="run_code"),
+            cc.opt("--assigned-staff", "assigned_staff_code"),
         ),
         cc.show_command("incident", incidents.get_incident),
         cc.list_command(
@@ -180,7 +181,19 @@ def _incidents(subparsers: Any) -> None:
             extra_args=(
                 cc.arg("--severity", default=None, choices=INCIDENT_SEVERITIES),
                 *SCOPE_FILTER_ARGS,
+                cc.opt("--assigned-staff", "assigned_staff_code"),
             ),
+        ),
+        cc.Command(
+            "assign",
+            "assign an open incident to a staff member (or --clear)",
+            incidents.assign_incident,
+            args=(
+                cc.CODE,
+                cc.opt("--staff", "staff_code"),
+                cc.arg("--clear", action="store_true"),
+            ),
+            permission="safety",
         ),
         cc.Command(
             "status",

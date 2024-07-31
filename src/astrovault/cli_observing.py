@@ -77,6 +77,7 @@ def _runs(subparsers: Any) -> None:
                 cc.arg("--starts-at", required=True, dest="starts_at"),
                 cc.arg("--ends-at", required=True, dest="ends_at"),
                 cc.NOTES,
+                cc.opt("--duty-operator", "duty_operator_code"),
                 cc.arg(
                     "--enforce-visibility",
                     action="store_true",
@@ -96,6 +97,7 @@ def _runs(subparsers: Any) -> None:
                 cc.telescope_arg(required=False),
                 cc.arg("--observer", default=None, dest="observer_code"),
                 cc.arg("--allocation", type=int, default=None, dest="allocation_id"),
+                cc.opt("--duty-operator", "duty_operator_code"),
                 cc.arg("--search", default=None),
             ),
         ),
@@ -148,6 +150,7 @@ def _runs(subparsers: Any) -> None:
                 cc.arg("--sequence", type=int, required=True),
                 cc.arg("--planned-minutes", type=int, required=True, dest="planned_minutes"),
                 cc.arg("--priority", default="normal", choices=RUN_TARGET_PRIORITIES),
+                cc.opt("--duty-operator", "duty_operator_code"),
                 cc.arg(
                     "--enforce-visibility",
                     action="store_true",
