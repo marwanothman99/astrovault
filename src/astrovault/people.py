@@ -15,7 +15,6 @@ from astrovault.errors import ConflictError
 from astrovault.registry_shapes import (
     getter,
     insert_audited,
-    insert_with_unique_email,
     lister,
     status_setter,
 )
@@ -86,13 +85,14 @@ def create_investigator(
                 "investigators can only join active institutions",
                 code="institution_not_active",
             )
-        return insert_with_unique_email(
+        return insert_audited(
             store,
             "investigators",
             "investigator",
             values,
             actor=actor,
             detail={"institution": institution_code, "role": values["role"]},
+            unique_email=True,
         )
 
 

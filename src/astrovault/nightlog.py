@@ -17,11 +17,11 @@ from astrovault.declarations import NIGHT_LOG_CATEGORIES
 from astrovault.errors import ConflictError, NotFoundError
 from astrovault.store import Row, Store
 
-_SELECT = (
-    "SELECT e.*, (SELECT GROUP_CONCAT(c.id) FROM night_log_entries c "
-    "WHERE c.corrects_entry_id = e.id) AS corrected_by_entry_ids "
-    "FROM night_log_entries e"
+_COLUMNS = (
+    "e.*, (SELECT GROUP_CONCAT(c.id) FROM night_log_entries c "
+    "WHERE c.corrects_entry_id = e.id) AS corrected_by_entry_ids"
 )
+_SELECT = f"SELECT {_COLUMNS} FROM night_log_entries e"  # noqa: S608
 
 
 def _enrich(row: Row) -> Row:
@@ -109,10 +109,7 @@ def list_entries(
 ) -> tuple[list[Row], int]:
     rows, total = rc.paged_rows(
         store,
-        select=(
-            "e.*, (SELECT GROUP_CONCAT(c.id) FROM night_log_entries c "
-            "WHERE c.corrects_entry_id = e.id) AS corrected_by_entry_ids"
-        ),
+        select=_COLUMNS,
         from_sql="FROM night_log_entries e",
         where=(
             "WHERE (:site IS NULL OR e.site_code = :site) "

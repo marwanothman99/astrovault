@@ -140,51 +140,39 @@ def insert_audited(
     actor: str,
     detail: Mapping[str, object],
     enrich: Enrich | None = None,
+    unique_email: bool = False,
 ) -> Row:
     """Insert one code-keyed record, audit ``<label>.create``, return it.
 
     The shared creator tail: callers validate and run cross-entity
-    checks inside their transaction first, in their own order.
+    checks inside their transaction first, in their own order. With
+    ``unique_email`` (investigators, staff members) the email must be
+    unique in the table: the pre-check names the holder, and the UNIQUE
+    constraint remains the real arbiter under a concurrent writer, its
+    violation mapping to the same typed conflict.
     """
+    email = str(values["email"]) if unique_email else None
+    if email is not None:
+        if table not in CODE_TABLES:
+            raise ValidationError(f"cannot insert into {table!r}", code="unknown_table")
+        duplicate = store.query_one(
+            f"SELECT code FROM {table} WHERE email = ?",  # noqa: S608
+            (email,),
+        )
+        if duplicate is not None:
+            raise ConflictError(
+                f"email {email} already belongs to {label} {duplicate['code']}",
+                code="email_taken",
+            )
     code = str(values["code"])
-    rc.insert_row(store, table, values)
-    store.audit(actor, f"{label}.create", label, code, detail)
-    row = store.fetch(table, code, label)
-    return enrich(row) if enrich is not None else row
-
-
-def insert_with_unique_email(
-    store: Store,
-    table: str,
-    label: str,
-    values: Mapping[str, object],
-    *,
-    actor: str,
-    detail: Mapping[str, object],
-    enrich: Enrich | None = None,
-) -> Row:
-    """Insert a record whose email is unique in its table, audited.
-
-    The pre-check names the holder; it cannot close the race with a
-    concurrent writer, so the UNIQUE constraint remains the real arbiter
-    and its violation maps to the same typed conflict. Investigators and
-    staff members share this one implementation.
-    """
-    if table not in CODE_TABLES:
-        raise ValidationError(f"cannot insert into {table!r}", code="unknown_table")
-    email = str(values["email"])
-    duplicate = store.query_one(f"SELECT code FROM {table} WHERE email = ?", (email,))  # noqa: S608
-    if duplicate is not None:
-        raise ConflictError(
-            f"email {email} already belongs to {label} {duplicate['code']}", code="email_taken"
-        )
     try:
-        return insert_audited(
-            store, table, label, values, actor=actor, detail=detail, enrich=enrich
-        )
+        rc.insert_row(store, table, values)
     except sqlite3.IntegrityError as exc:
-        if "email" not in str(exc):
+        if email is None or "email" not in str(exc):
             raise
         raise ConflictError(
             f"email {email} already belongs to another {label}", code="email_taken"
         ) from exc
+    store.audit(actor, f"{label}.create", label, code, detail)
+    row = store.fetch(table, code, label)
+    return enrich(row) if enrich is not None else row

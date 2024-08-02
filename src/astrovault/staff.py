@@ -26,7 +26,7 @@ from astrovault.declarations import (
     STAFF_TRANSITIONS,
 )
 from astrovault.errors import ConflictError, ValidationError
-from astrovault.registry_shapes import getter, insert_with_unique_email, lister, status_setter
+from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
 MIN_SHIFT_MINUTES = 30
@@ -75,13 +75,14 @@ def create_staff_member(
                     f"site {site['code']} is decommissioned and cannot be a home site",
                     code="home_site_decommissioned",
                 )
-        return insert_with_unique_email(
+        return insert_audited(
             store,
             "staff_members",
             "staff_member",
             values,
             actor=actor,
             detail={"staff_role": values["staff_role"], "home_site": values["home_site_code"]},
+            unique_email=True,
         )
 
 
