@@ -31,12 +31,12 @@ from astrovault.declarations import (
 from astrovault.safety_common import AssetScope
 
 SCOPE_ARGS = (
-    cc.arg("--scope-type", required=True, choices=ASSET_SCOPES, dest="scope_type"),
-    cc.arg("--scope-code", required=True, dest="scope_code"),
+    cc.choice("--scope-type", ASSET_SCOPES, required=True, dest="scope_type"),
+    cc.req("--scope-code", "scope_code"),
 )
 SCOPE_FILTER_ARGS = (
-    cc.arg("--scope-type", default=None, choices=ASSET_SCOPES, dest="scope_type"),
-    cc.arg("--scope-code", default=None, dest="scope_code"),
+    cc.choice("--scope-type", ASSET_SCOPES, dest="scope_type"),
+    cc.opt("--scope-code", "scope_code"),
 )
 
 
@@ -57,7 +57,6 @@ def _scoped(
         omit=("scope_type", "scope_code"),
         derived={"scope": _scope},
         **kwargs,
-        permission="safety",
     )
 
 
@@ -80,11 +79,11 @@ def _maintenance(subparsers: Any) -> None:
             "create",
             "plan a maintenance window (exit 1 if booked runs are affected)",
             maintenance.create_maintenance_window,
-            cc.arg("--kind", required=True, choices=MAINTENANCE_KINDS),
-            cc.arg("--starts-at", required=True, dest="starts_at"),
-            cc.arg("--ends-at", required=True, dest="ends_at"),
-            cc.arg("--description", default=""),
-            cc.arg("--assigned-to", default=None, dest="assigned_to"),
+            cc.choice("--kind", MAINTENANCE_KINDS, required=True),
+            cc.STARTS_AT,
+            cc.ENDS_AT,
+            cc.DESCRIPTION,
+            cc.opt("--assigned-to", "assigned_to"),
             cc.arg(
                 "--no-blocks-scheduling",
                 action="store_false",
@@ -98,9 +97,9 @@ def _maintenance(subparsers: Any) -> None:
             "maintenance windows",
             maintenance.list_maintenance_windows,
             extra_args=(
-                cc.arg("--kind", default=None, choices=MAINTENANCE_KINDS),
+                cc.choice("--kind", MAINTENANCE_KINDS),
                 *SCOPE_FILTER_ARGS,
-                cc.arg("--assigned-to", default=None, dest="assigned_to"),
+                cc.opt("--assigned-to", "assigned_to"),
             ),
         ),
         cc.status_command(
@@ -111,8 +110,8 @@ def _maintenance(subparsers: Any) -> None:
             "preventive-maintenance overdue report (exit 1 if any overdue)",
             maintenance_reports.maintenance_due,
             args=(
-                cc.arg("--as-of", default=None, dest="as_of"),
-                cc.arg("--interval-days", type=int, default=None, dest="interval_days"),
+                cc.opt("--as-of", "as_of"),
+                cc.int_arg("--interval-days", dest="interval_days"),
             ),
             exit_code=cc.exit_if("overdue_count"),
         ),
@@ -120,9 +119,10 @@ def _maintenance(subparsers: Any) -> None:
             "set-interval",
             "set one asset's preventive-maintenance interval in days",
             maintenance_reports.set_maintenance_interval,
-            cc.arg("--days", type=int, required=True, dest="interval_days"),
+            cc.int_arg("--days", required=True, dest="interval_days"),
             code=False,
         ),
+        permission="safety",
     )
 
 
@@ -135,25 +135,25 @@ def _interlocks(subparsers: Any) -> None:
             "engage",
             "engage a safety interlock (reason required)",
             interlocks.engage_interlock,
-            cc.arg("--type", required=True, choices=INTERLOCK_TYPES, dest="interlock_type"),
-            cc.arg("--reason", required=True),
+            cc.choice("--type", INTERLOCK_TYPES, required=True, dest="interlock_type"),
+            cc.req("--reason"),
         ),
         cc.Command(
             "release",
             "release an interlock (a different actor than the engager)",
             interlocks.release_interlock,
-            args=(cc.CODE, cc.arg("--reason", default="")),
-            permission="safety",
+            args=(cc.CODE, cc.REASON),
         ),
         cc.show_command("safety interlock", interlocks.get_interlock),
         cc.list_command(
             "safety interlocks",
             interlocks.list_interlocks,
             extra_args=(
-                cc.arg("--type", default=None, choices=INTERLOCK_TYPES, dest="interlock_type"),
+                cc.choice("--type", INTERLOCK_TYPES, dest="interlock_type"),
                 *SCOPE_FILTER_ARGS,
             ),
         ),
+        permission="safety",
     )
 
 
@@ -166,12 +166,12 @@ def _incidents(subparsers: Any) -> None:
             "create",
             "report an incident",
             incidents.create_incident,
-            cc.arg("--severity", required=True, choices=INCIDENT_SEVERITIES),
-            cc.arg("--title", required=True),
-            cc.arg("--description", default=""),
-            cc.arg("--occurred-at", default=None, dest="occurred_at"),
-            cc.arg("--maintenance-window", default=None, dest="maintenance_window_code"),
-            cc.arg("--run", default=None, dest="run_code"),
+            cc.choice("--severity", INCIDENT_SEVERITIES, required=True),
+            cc.req("--title"),
+            cc.DESCRIPTION,
+            cc.opt("--occurred-at", "occurred_at"),
+            cc.opt("--maintenance-window", "maintenance_window_code"),
+            cc.opt("--run", "run_code"),
             cc.opt("--assigned-staff", "assigned_staff_code"),
         ),
         cc.show_command("incident", incidents.get_incident),
@@ -179,7 +179,7 @@ def _incidents(subparsers: Any) -> None:
             "incidents",
             incidents.list_incidents,
             extra_args=(
-                cc.arg("--severity", default=None, choices=INCIDENT_SEVERITIES),
+                cc.choice("--severity", INCIDENT_SEVERITIES),
                 *SCOPE_FILTER_ARGS,
                 cc.opt("--assigned-staff", "assigned_staff_code"),
             ),
@@ -193,7 +193,6 @@ def _incidents(subparsers: Any) -> None:
                 cc.opt("--staff", "staff_code"),
                 cc.arg("--clear", action="store_true"),
             ),
-            permission="safety",
         ),
         cc.Command(
             "status",
@@ -202,9 +201,8 @@ def _incidents(subparsers: Any) -> None:
             args=(
                 cc.CODE,
                 cc.arg("status", choices=INCIDENT_STATUSES),
-                cc.arg("--resolution", default=""),
+                cc.text_arg("--resolution"),
             ),
-            permission="safety",
         ),
         cc.Command(
             "escalate",
@@ -212,15 +210,15 @@ def _incidents(subparsers: Any) -> None:
             incidents.escalate_incident,
             args=(
                 cc.CODE,
-                cc.arg("--interlock", required=True, dest="interlock_code"),
-                cc.arg("--window", required=True, dest="window_code"),
-                cc.arg("--window-starts-at", required=True, dest="window_starts_at"),
-                cc.arg("--window-ends-at", required=True, dest="window_ends_at"),
-                cc.arg("--reason", default=""),
+                cc.req("--interlock", "interlock_code"),
+                cc.req("--window", "window_code"),
+                cc.req("--window-starts-at", "window_starts_at"),
+                cc.req("--window-ends-at", "window_ends_at"),
+                cc.REASON,
             ),
             kind="report",
-            permission="safety",
         ),
+        permission="safety",
     )
 
 
@@ -235,16 +233,15 @@ def _conditions(subparsers: Any) -> None:
             conditions.record_reading,
             args=(
                 SITE_ARG,
-                cc.arg("--recorded-at", required=True, dest="recorded_at"),
-                cc.arg("--temperature-c", required=True, dest="temperature_c"),
-                cc.arg("--humidity", type=int, required=True, dest="humidity_percent"),
-                cc.arg("--wind-speed-ms", required=True, dest="wind_speed_ms"),
-                cc.arg("--wind-direction", type=int, required=True, dest="wind_direction_deg"),
-                cc.arg("--pressure-hpa", required=True, dest="pressure_hpa"),
-                cc.arg("--seeing-arcsec", default=None, dest="seeing_arcsec"),
-                cc.arg("--cloud-cover", type=int, default=None, dest="cloud_cover_percent"),
+                cc.req("--recorded-at", "recorded_at"),
+                cc.req("--temperature-c", "temperature_c"),
+                cc.int_arg("--humidity", required=True, dest="humidity_percent"),
+                cc.req("--wind-speed-ms", "wind_speed_ms"),
+                cc.int_arg("--wind-direction", required=True, dest="wind_direction_deg"),
+                cc.req("--pressure-hpa", "pressure_hpa"),
+                cc.opt("--seeing-arcsec", "seeing_arcsec"),
+                cc.int_arg("--cloud-cover", dest="cloud_cover_percent"),
             ),
-            permission="safety",
         ),
         cc.paged_command(
             "list",
@@ -271,10 +268,10 @@ def _conditions(subparsers: Any) -> None:
             site_thresholds.set_site_thresholds,
             args=(
                 SITE_ARG,
-                cc.arg("--max-wind-ms", required=True, dest="max_wind_ms"),
-                cc.arg("--max-humidity", type=int, required=True, dest="max_humidity_percent"),
-                cc.arg("--min-temperature-c", required=True, dest="min_temperature_c"),
-                cc.arg("--max-temperature-c", required=True, dest="max_temperature_c"),
+                cc.req("--max-wind-ms", "max_wind_ms"),
+                cc.int_arg("--max-humidity", required=True, dest="max_humidity_percent"),
+                cc.req("--min-temperature-c", "min_temperature_c"),
+                cc.req("--max-temperature-c", "max_temperature_c"),
                 cc.arg(
                     "--max-reading-age-minutes",
                     type=int,
@@ -282,7 +279,6 @@ def _conditions(subparsers: Any) -> None:
                     dest="max_reading_age_minutes",
                 ),
             ),
-            permission="safety",
         ),
         cc.read_command(
             "evaluate",
@@ -290,8 +286,9 @@ def _conditions(subparsers: Any) -> None:
             site_thresholds.evaluate_conditions,
             args=(
                 SITE_ARG,
-                cc.arg("--at", default=None),
+                cc.opt("--at"),
             ),
             exit_code=cc.exit_unless("safe"),
         ),
+        permission="safety",
     )

@@ -25,10 +25,10 @@ _RANGE_ARGS = (
     cc.arg("--from", default=None, dest="from_date", help="inclusive UTC start date YYYY-MM-DD"),
     cc.arg("--to", default=None, dest="to_date", help="inclusive UTC end date YYYY-MM-DD"),
 )
-_PAGE_ARGS = (cc.arg("--limit", type=int, default=100), cc.arg("--offset", type=int, default=0))
+_PAGE_ARGS = (cc.int_arg("--limit", default=100), cc.int_arg("--offset", default=0))
 _SITE_ARG = cc.site_arg(required=False)
-_CYCLE_ARG = cc.arg("--cycle", default=None, dest="cycle_code")
-_INSTITUTION_ARG = cc.arg("--institution", default=None, dest="institution_code")
+_CYCLE_ARG = cc.opt("--cycle", "cycle_code")
+_INSTITUTION_ARG = cc.opt("--institution", "institution_code")
 _AS_OF_DATE_ARG = cc.arg(
     "--as-of", default=None, dest="as_of", help="judgement date YYYY-MM-DD (default today)"
 )

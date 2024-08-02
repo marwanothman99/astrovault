@@ -10,16 +10,16 @@ from astrovault.declarations import CYCLE_STATUSES, SCIENCE_CATEGORIES, TWILIGHT
 from astrovault.proposals import DECISIONS
 
 _CONSTRAINT_ARGS = (
-    cc.arg("--min-altitude-deg", default=None, dest="min_altitude_deg"),
-    cc.arg("--max-airmass", default=None, dest="max_airmass"),
+    cc.opt("--min-altitude-deg", "min_altitude_deg"),
+    cc.opt("--max-airmass", "max_airmass"),
     cc.arg(
         "--max-moon-illumination-percent",
         type=int,
         default=None,
         dest="max_moon_illumination_percent",
     ),
-    cc.arg("--min-moon-separation-deg", default=None, dest="min_moon_separation_deg"),
-    cc.arg("--twilight-level", default=None, choices=TWILIGHT_LEVELS, dest="twilight_level"),
+    cc.opt("--min-moon-separation-deg", "min_moon_separation_deg"),
+    cc.choice("--twilight-level", TWILIGHT_LEVELS, dest="twilight_level"),
 )
 
 
@@ -35,16 +35,16 @@ def register_proposals(subparsers: Any) -> None:
             args=(
                 cc.CODE,
                 cc.NAME,
-                cc.arg("--starts-on", required=True, dest="starts_on"),
-                cc.arg("--ends-on", required=True, dest="ends_on"),
-                cc.arg("--min-reviews", type=int, default=2, dest="min_reviews"),
-                cc.arg("--max-requested-hours", required=True, dest="max_requested_hours"),
+                cc.req("--starts-on", "starts_on"),
+                cc.req("--ends-on", "ends_on"),
+                cc.int_arg("--min-reviews", dest="min_reviews", default=2),
+                cc.req("--max-requested-hours", "max_requested_hours"),
             ),
-            permission="scheduling",
         ),
         cc.show_command("cycle", cycles.get_cycle),
         cc.list_command("cycles", cycles.list_cycles),
-        cc.status_command("cycle", CYCLE_STATUSES, cycles.set_cycle_status, "scheduling"),
+        cc.status_command("cycle", CYCLE_STATUSES, cycles.set_cycle_status),
+        permission="scheduling",
     )
     cc.add_group(
         subparsers,
@@ -56,28 +56,27 @@ def register_proposals(subparsers: Any) -> None:
             proposals.create_proposal,
             args=(
                 cc.CODE,
-                cc.arg("--cycle", required=True, dest="cycle_code"),
-                cc.arg("--pi", required=True, dest="pi_code"),
-                cc.arg("--title", required=True),
-                cc.arg("--abstract", default=""),
+                cc.req("--cycle", "cycle_code"),
+                cc.req("--pi", "pi_code"),
+                cc.req("--title"),
+                cc.text_arg("--abstract"),
                 cc.arg(
                     "--science-category",
                     required=True,
                     choices=SCIENCE_CATEGORIES,
                     dest="science_category",
                 ),
-                cc.arg("--requested-hours", required=True, dest="requested_hours"),
+                cc.req("--requested-hours", "requested_hours"),
                 *_CONSTRAINT_ARGS,
             ),
-            permission="scheduling",
         ),
         cc.show_command("proposal", proposals.get_proposal),
         cc.list_command(
             "proposals",
             proposals.list_proposals,
             extra_args=(
-                cc.arg("--cycle", default=None, dest="cycle_code"),
-                cc.arg("--pi", default=None, dest="pi_code"),
+                cc.opt("--cycle", "cycle_code"),
+                cc.opt("--pi", "pi_code"),
             ),
         ),
         cc.Command(
@@ -85,21 +84,18 @@ def register_proposals(subparsers: Any) -> None:
             "submit a draft proposal",
             proposals.submit_proposal,
             args=(cc.CODE,),
-            permission="scheduling",
         ),
         cc.Command(
             "withdraw",
             "withdraw a proposal",
             proposals.withdraw_proposal,
             args=(cc.CODE,),
-            permission="scheduling",
         ),
         cc.Command(
             "decide",
             "accept or reject a reviewed proposal",
             proposals.decide_proposal,
             args=(cc.CODE, cc.arg("decision", choices=DECISIONS)),
-            permission="scheduling",
         ),
         cc.Command(
             "add-co-investigator",
@@ -107,10 +103,9 @@ def register_proposals(subparsers: Any) -> None:
             proposals.add_co_investigator,
             args=(
                 cc.CODE,
-                cc.arg("--investigator", required=True, dest="investigator_code"),
+                cc.req("--investigator", "investigator_code"),
             ),
             fields={"proposal_code": "code", "investigator_code": "investigator_code"},
-            permission="scheduling",
         ),
         cc.read_command(
             "constraints",
@@ -133,7 +128,6 @@ def register_proposals(subparsers: Any) -> None:
                 "twilight_level": "twilight_level",
             },
             kind="report",
-            permission="scheduling",
         ),
         cc.read_command(
             "list-co-investigators",
@@ -143,4 +137,5 @@ def register_proposals(subparsers: Any) -> None:
             fields={"proposal_code": "code"},
             kind="rows",
         ),
+        permission="scheduling",
     )

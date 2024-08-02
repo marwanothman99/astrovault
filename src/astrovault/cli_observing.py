@@ -39,10 +39,9 @@ def register_observing(subparsers: Any) -> None:
                     "--dec", default=None, dest="dec_sexagesimal", help="declination [+-]DD:MM:SS.s"
                 ),
                 cc.arg("--magnitude", type=float, default=None),
-                cc.arg("--catalogue", default=""),
+                cc.text_arg("--catalogue"),
                 cc.NOTES,
             ),
-            permission="registry-write",
         ),
         cc.show_command("target", targets.get_target),
         cc.list_command(
@@ -54,7 +53,8 @@ def register_observing(subparsers: Any) -> None:
                 ),
             ),
         ),
-        cc.status_command("target", TARGET_STATUSES, targets.set_target_status, "registry-write"),
+        cc.status_command("target", TARGET_STATUSES, targets.set_target_status),
+        permission="registry-write",
     )
     _runs(subparsers)
 
@@ -70,12 +70,12 @@ def _runs(subparsers: Any) -> None:
             runs.create_run,
             args=(
                 cc.CODE,
-                cc.arg("--allocation", type=int, required=True, dest="allocation_id"),
+                cc.int_arg("--allocation", required=True, dest="allocation_id"),
                 cc.telescope_arg(),
                 cc.instrument_arg(required=False),
-                cc.arg("--observer", required=True, dest="observer_code"),
-                cc.arg("--starts-at", required=True, dest="starts_at"),
-                cc.arg("--ends-at", required=True, dest="ends_at"),
+                cc.req("--observer", "observer_code"),
+                cc.STARTS_AT,
+                cc.ENDS_AT,
                 cc.NOTES,
                 cc.opt("--duty-operator", "duty_operator_code"),
                 cc.arg(
@@ -85,7 +85,6 @@ def _runs(subparsers: Any) -> None:
                     help="refuse windows violating twilight/Moon constraints",
                 ),
             ),
-            permission="scheduling",
         ),
         cc.show_command("run", runs.get_run),
         cc.paged_command(
@@ -93,12 +92,12 @@ def _runs(subparsers: Any) -> None:
             "list observing runs",
             runs.list_runs,
             args=(
-                cc.arg("--status", default=None, choices=RUN_STATUSES),
+                cc.choice("--status", RUN_STATUSES),
                 cc.telescope_arg(required=False),
-                cc.arg("--observer", default=None, dest="observer_code"),
-                cc.arg("--allocation", type=int, default=None, dest="allocation_id"),
+                cc.opt("--observer", "observer_code"),
+                cc.int_arg("--allocation", dest="allocation_id"),
                 cc.opt("--duty-operator", "duty_operator_code"),
-                cc.arg("--search", default=None),
+                cc.opt("--search"),
             ),
         ),
         cc.Command(
@@ -114,7 +113,6 @@ def _runs(subparsers: Any) -> None:
                     help="reason to start despite unsafe conditions (audited)",
                 ),
             ),
-            permission="scheduling",
         ),
         cc.Command(
             "complete",
@@ -122,23 +120,20 @@ def _runs(subparsers: Any) -> None:
             run_lifecycle.complete_run,
             args=(
                 cc.CODE,
-                cc.arg("--actual-minutes", type=int, default=None, dest="actual_minutes"),
+                cc.int_arg("--actual-minutes", dest="actual_minutes"),
             ),
-            permission="scheduling",
         ),
         cc.Command(
             "cancel",
             "cancel a run",
             run_lifecycle.cancel_run,
             args=(cc.CODE,),
-            permission="scheduling",
         ),
         cc.Command(
             "weather-lost",
             "mark a run lost to weather",
             run_lifecycle.weather_lost_run,
             args=(cc.CODE,),
-            permission="scheduling",
         ),
         cc.Command(
             "add-target",
@@ -147,8 +142,8 @@ def _runs(subparsers: Any) -> None:
             args=(
                 cc.CODE,
                 cc.target_arg(),
-                cc.arg("--sequence", type=int, required=True),
-                cc.arg("--planned-minutes", type=int, required=True, dest="planned_minutes"),
+                cc.int_arg("--sequence", required=True),
+                cc.int_arg("--planned-minutes", required=True, dest="planned_minutes"),
                 cc.arg("--priority", default="normal", choices=RUN_TARGET_PRIORITIES),
                 cc.opt("--duty-operator", "duty_operator_code"),
                 cc.arg(
@@ -166,7 +161,6 @@ def _runs(subparsers: Any) -> None:
                 "priority": "priority",
                 "enforce_visibility": "enforce_visibility",
             },
-            permission="scheduling",
         ),
         cc.Command(
             "remove-target",
@@ -174,7 +168,6 @@ def _runs(subparsers: Any) -> None:
             run_targets.remove_run_target,
             args=(cc.CODE, cc.target_arg()),
             fields={"run_code": "code", "target_code": "target_code"},
-            permission="scheduling",
         ),
         cc.read_command(
             "list-targets",
@@ -194,7 +187,6 @@ def _runs(subparsers: Any) -> None:
             ),
             fields={"run_code": "code", "order": "order"},
             kind="rows",
-            permission="scheduling",
         ),
         cc.Command(
             "mark-target",
@@ -206,7 +198,6 @@ def _runs(subparsers: Any) -> None:
                 cc.arg("status", choices=RUN_TARGET_STATUSES),
             ),
             fields={"run_code": "code", "target_code": "target_code", "status": "status"},
-            permission="scheduling",
         ),
         cc.read_command(
             "check-visibility",
@@ -226,4 +217,5 @@ def _runs(subparsers: Any) -> None:
             ),
             fields={"site_code": "site_code", "on_date": "on_date"},
         ),
+        permission="scheduling",
     )

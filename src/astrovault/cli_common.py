@@ -241,8 +241,12 @@ def show_command(noun: str, getter: Callable[..., Any]) -> Command:
 
 
 def status_command(
-    noun: str, statuses: tuple[str, ...], setter: Callable[..., Any], permission: str
+    noun: str,
+    statuses: tuple[str, ...],
+    setter: Callable[..., Any],
+    permission: str | None = None,
 ) -> Command:
+    """A lifecycle status command; permission defaults to the group's."""
     return Command(
         "status",
         f"change a {noun} status",

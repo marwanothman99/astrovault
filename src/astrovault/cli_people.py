@@ -28,16 +28,14 @@ def register_people(subparsers: Any) -> None:
             args=(
                 cc.CODE,
                 cc.NAME,
-                cc.arg("--country", default=""),
+                cc.text_arg("--country"),
                 cc.arg("--contact-email", default="", dest="contact_email"),
             ),
-            permission="registry-write",
         ),
         cc.show_command("institution", people.get_institution),
         cc.list_command("institutions", people.list_institutions),
-        cc.status_command(
-            "institution", INSTITUTION_STATUSES, people.set_institution_status, "registry-write"
-        ),
+        cc.status_command("institution", INSTITUTION_STATUSES, people.set_institution_status),
+        permission="registry-write",
     )
     cc.add_group(
         subparsers,
@@ -49,22 +47,20 @@ def register_people(subparsers: Any) -> None:
             people.create_investigator,
             args=(
                 cc.CODE,
-                cc.arg("--institution", required=True, dest="institution_code"),
-                cc.arg("--name", required=True, dest="full_name"),
-                cc.arg("--email", required=True),
+                cc.req("--institution", "institution_code"),
+                cc.req("--name", "full_name"),
+                cc.req("--email"),
                 cc.arg("--role", default="co-investigator", choices=INVESTIGATOR_ROLES),
             ),
-            permission="registry-write",
         ),
         cc.show_command("investigator", people.get_investigator),
         cc.list_command(
             "investigators",
             people.list_investigators,
-            extra_args=(cc.arg("--institution", default=None, dest="institution_code"),),
+            extra_args=(cc.opt("--institution", "institution_code"),),
         ),
-        cc.status_command(
-            "investigator", INVESTIGATOR_STATUSES, people.set_investigator_status, "registry-write"
-        ),
+        cc.status_command("investigator", INVESTIGATOR_STATUSES, people.set_investigator_status),
+        permission="registry-write",
     )
     cc.add_group(
         subparsers,
@@ -79,22 +75,21 @@ def register_people(subparsers: Any) -> None:
                 cc.NAME,
                 cc.arg("--role", default="operator", choices=ACTOR_ROLES),
             ),
-            permission="admin",
         ),
         cc.show_command("actor", actors.get_actor),
         cc.list_command(
             "actors",
             actors.list_actors,
-            extra_args=(cc.arg("--role", default=None, choices=ACTOR_ROLES),),
+            extra_args=(cc.choice("--role", ACTOR_ROLES),),
         ),
-        cc.status_command("actor", ACTOR_STATUSES, actors.set_actor_status, "admin"),
+        cc.status_command("actor", ACTOR_STATUSES, actors.set_actor_status),
         cc.Command(
             "role",
             "change an actor role",
             actors.set_actor_role,
             args=(cc.CODE, cc.arg("role", choices=ACTOR_ROLES)),
-            permission="admin",
         ),
+        permission="admin",
     )
     cc.add_group(
         subparsers,
@@ -105,9 +100,9 @@ def register_people(subparsers: Any) -> None:
             "list audit entries, newest first",
             list_audit,
             args=(
-                cc.arg("--actor-filter", default=None, dest="actor_filter"),
-                cc.arg("--entity", default=None),
-                cc.arg("--entity-id", default=None, dest="entity_id"),
+                cc.opt("--actor-filter", "actor_filter"),
+                cc.opt("--entity"),
+                cc.opt("--entity-id", "entity_id"),
                 cc.arg("--since", default=None, help="only entries at/after this ISO datetime"),
                 cc.arg("--until", default=None, help="only entries at/before this ISO datetime"),
             ),

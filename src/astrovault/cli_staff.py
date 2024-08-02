@@ -58,7 +58,7 @@ def _staff(subparsers: Any) -> None:
                 cc.opt("--home-site", "home_site_code"),
             ),
         ),
-        cc.status_command("staff member", STAFF_STATUSES, staff.set_staff_status, "registry-write"),
+        cc.status_command("staff member", STAFF_STATUSES, staff.set_staff_status),
         cc.Command(
             "certify",
             "record a dated certification for a staff member",
@@ -110,7 +110,7 @@ def _shifts(subparsers: Any) -> None:
                 cc.choice("--kind", SHIFT_KINDS, dest="shift_kind"),
             ),
         ),
-        cc.status_command("shift", SHIFT_STATUSES, shifts.set_shift_status, "scheduling"),
+        cc.status_command("shift", SHIFT_STATUSES, shifts.set_shift_status),
         cc.Command(
             "set-requirement",
             "set a site's minimum roster for a shift kind",

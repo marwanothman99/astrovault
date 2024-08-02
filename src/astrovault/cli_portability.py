@@ -68,7 +68,6 @@ def register_portability(subparsers: Any) -> None:
                 cc.arg("--force", action="store_true", help="overwrite an existing backup"),
             ),
             kind="data",
-            permission="backup",
         ),
         cc.read_command(
             "list",
@@ -99,6 +98,6 @@ def register_portability(subparsers: Any) -> None:
                 cc.arg("--yes", action="store_true", help="confirm overwriting the target"),
             ),
             kind="data",
-            permission="backup",
         ),
+        permission="backup",
     )
