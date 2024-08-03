@@ -7,10 +7,12 @@ after creation, and the field rules the update path validates with. Export,
 CSV, JSON import, and update-existing all read this one registry; there is
 no per-entity copy of the plumbing.
 
-Portable entities are the registries plus cycles, proposals, targets,
-calibration plans, archive locations, visitor programs, and actors.
-Operational history (runs, allocations, reviews, exposures, products,
-bookings, credits, invoices, audit) is deliberately not in a bundle: those
+Portable entities are the registries (including staff members) plus
+cycles, proposals, targets, calibration plans, archive locations,
+visitor programs, and actors. Operational history (runs, allocations,
+reviews, exposures, products, bookings, credits, invoices, shifts,
+swaps, handovers, night-log entries, certifications, audit) is
+deliberately not in a bundle: those
 rows encode other records and derived state, and backup/restore is the
 full-fidelity path for them.
 """
@@ -24,7 +26,7 @@ from typing import Any
 from astrovault import declarations as d
 from astrovault.errors import refuse
 from astrovault import actors, archive, calibration_plans, cycles, instruments, people
-from astrovault import proposals, sites, targets, telescopes, visitor_programs
+from astrovault import proposals, sites, staff, targets, telescopes, visitor_programs
 
 Creator = Callable[..., Any]
 
@@ -194,6 +196,20 @@ ENTITIES: tuple[EntitySpec, ...] = (
         people.create_investigator,
         d.INVESTIGATOR_TRANSITIONS,
         people.set_investigator_status,
+    ),
+    EntitySpec(
+        "staff_members",
+        (
+            _f("full_name", max_length=200),
+            _f("email", "email"),
+            _f("staff_role", "choice", choices=d.STAFF_ROLES),
+            _f("home_site_code", "opt_code", required=False, ref=("sites", "site")),
+            _f("max_shift_minutes", "int", required=False, minimum=30, maximum=1440),
+            _f("min_rest_minutes", "int", required=False, minimum=0, maximum=2880),
+        ),
+        staff.create_staff_member,
+        d.STAFF_TRANSITIONS,
+        staff.set_staff_status,
     ),
     EntitySpec(
         "cycles",

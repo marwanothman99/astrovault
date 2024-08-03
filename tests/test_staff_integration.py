@@ -190,3 +190,30 @@ def test_migration_9_upgrades_schema_8_database(tmp_path, monkeypatch) -> None: 
         assert incident["assigned_staff_code"] is None
         columns = {row["name"] for row in store.query("PRAGMA table_info(observing_runs)")}
         assert "duty_operator_code" in columns
+
+
+def test_staff_members_travel_in_portability_bundle(store: Store, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    """Staff registry exports/imports; operational shifts stay behind."""
+    import json
+
+    from astrovault.portability_export import build_bundle
+    from astrovault.portability_import import import_data
+    from astrovault.portability_specs import ENTITIES
+
+    make_site(store)
+    make_staff(store, home_site_code="cerro-alto", max_shift_minutes=600)
+    make_staff(store, "op-2", email="op-2@example.org", staff_role="manager")
+    staff.set_staff_status(store, actor=ACTOR, code="op-2", status="on-leave")
+    bundle = build_bundle(store, ENTITIES)
+    assert bundle["counts"]["staff_members"] == 2  # type: ignore[index]
+    assert "shifts" not in bundle["entities"]  # type: ignore[operator]
+    path = tmp_path / "bundle.json"
+    path.write_text(json.dumps(bundle))
+    with Store(tmp_path / "fresh.db") as fresh:
+        report, _kind, code = import_data(fresh, actor=ACTOR, path=str(path))
+        assert code == 0, report
+        assert report["failures"] == [], report
+        member = staff.get_staff_member(fresh, "op-1")
+        assert member["home_site_code"] == "cerro-alto"
+        assert member["max_shift_minutes"] == 600 and member["min_rest_minutes"] == 480
+        assert staff.get_staff_member(fresh, "op-2")["status"] == "on-leave"

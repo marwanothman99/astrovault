@@ -216,3 +216,23 @@ def test_coverage_gaps_merge_and_report(rota: Store) -> None:
             starts_at="2027-01-01T00:00:00Z",
             ends_at="2028-06-01T00:00:00Z",
         )
+
+
+def test_request_on_cancelled_shift_and_holder_changed(roster: Store) -> None:
+    request(roster)
+    # Simulate a concurrent reassignment between request and approval.
+    roster.conn.execute("UPDATE shifts SET staff_code = 'op-3' WHERE code = 'shift-1'")
+    with raises_code(errors.ConflictError, "swap_requester_mismatch", 1):
+        shift_swaps.approve_swap(roster, actor="mgr-1", code="swap-1")
+    roster.conn.execute("UPDATE shifts SET staff_code = 'op-1' WHERE code = 'shift-1'")
+    shift_swaps.cancel_swap(roster, actor="op-1", code="swap-1")
+    shifts.set_shift_status(roster, actor=ACTOR, code="shift-1", status="cancelled")
+    with raises_code(errors.StateError, "shift_not_swappable", 1):
+        request(roster, code="swap-2")
+
+
+def test_on_call_defaults_to_now(rota: Store) -> None:
+    payload = oncall.on_call_at(rota, site_code="cerro-alto")
+    assert payload["site_code"] == "cerro-alto" and payload["at"]
+    nxt = oncall.next_on_call(rota, site_code="cerro-alto")
+    assert "found" in nxt

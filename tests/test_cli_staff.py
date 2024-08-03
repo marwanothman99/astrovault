@@ -177,3 +177,22 @@ def test_handover_and_nightlog_cli(db: Path, capsys: pytest.CaptureFixture[str])
 def test_mutations_require_actor(db: Path) -> None:
     argv = ["--db", str(db), "staff", "status", "op-1", "on-leave"]
     assert main(argv) == 2
+
+
+def test_cli_common_helpers_and_permission_guards() -> None:
+    import argparse
+
+    from astrovault import cli_common as cc
+
+    assert cc.req("--email").options == {"required": True}
+    assert cc.opt("--site", "site_code").dest == "site_code"
+    assert cc.choice("--kind", ("night",), required=True).options["choices"] == ("night",)
+    assert cc.int_arg("--days", required=True).options["type"] is int
+    assert cc.text_arg("--reason", required=True).options == {"required": True}
+    assert cc.text_arg("--reason").options == {"default": ""}
+    parser = argparse.ArgumentParser()
+    subparsers = parser.add_subparsers()
+    with pytest.raises(ValueError, match="declares no permission"):
+        cc.add_command(subparsers, cc.Command("x", "x", lambda store: None))
+    with pytest.raises(ValueError, match="unknown permission"):
+        cc.add_group(subparsers, "g", "g", permission="everything")

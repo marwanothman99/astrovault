@@ -169,3 +169,53 @@ def test_staff_mutations_are_audited(store: Store) -> None:
             email="op-9@example.org",
             staff_role="operator",
         )
+
+
+def test_list_filter_guards(store: Store) -> None:
+    make_staff(store)
+    with raises_code(ValidationError, "unknown_filter", 2):
+        staff.list_staff_members(store, nickname="olive")  # type: ignore[call-arg]
+    with raises_code(ValidationError, "invalid_filter", 2):
+        staff.list_staff_members(store, staff_role=7)  # type: ignore[arg-type]
+
+
+def test_unique_email_insert_guards(store: Store, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """The UNIQUE-constraint race maps to email_taken; other faults re-raise."""
+    import sqlite3
+
+    from astrovault import registry_common as rc
+    from astrovault.registry_shapes import insert_audited
+
+    values = {"code": "op-1", "email": "op-1@example.org"}
+    with raises_code(ValidationError, "unknown_table", 2):
+        insert_audited(
+            store,
+            "audit_log",
+            "staff_member",
+            values,
+            actor=ACTOR,
+            detail={},
+            unique_email=True,
+        )
+
+    def email_race(*_args: object, **_kwargs: object) -> int:
+        raise sqlite3.IntegrityError("UNIQUE constraint failed: staff_members.email")
+
+    monkeypatch.setattr(rc, "insert_row", email_race)
+    with raises_code(ConflictError, "email_taken", 1):
+        insert_audited(
+            store,
+            "staff_members",
+            "staff_member",
+            values,
+            actor=ACTOR,
+            detail={},
+            unique_email=True,
+        )
+
+    def other_fault(*_args: object, **_kwargs: object) -> int:
+        raise sqlite3.IntegrityError("CHECK constraint failed: max_shift_minutes")
+
+    monkeypatch.setattr(rc, "insert_row", other_fault)
+    with pytest.raises(sqlite3.IntegrityError):
+        insert_audited(store, "staff_members", "staff_member", values, actor=ACTOR, detail={})

@@ -200,3 +200,8 @@ def test_night_log_is_immutable(roster: Store) -> None:
     with pytest.raises(sqlite3.IntegrityError, match="immutable"):
         roster.conn.execute("DELETE FROM night_log_entries WHERE id = ?", (entry["id"],))
     assert nightlog.get_entry(roster, entry["id"])["text"].startswith("Opened at")
+
+
+def test_get_missing_handover(roster: Store) -> None:
+    with raises_code(NotFoundError, "handover_not_found", 1):
+        handovers.get_handover(roster, "ghost-1")

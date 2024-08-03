@@ -55,6 +55,7 @@ STATUS_ORDER = (
     "instruments",
     "telescopes",
     "investigators",
+    "staff_members",
     "institutions",
     "sites",
     "actors",
