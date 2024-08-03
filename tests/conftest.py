@@ -140,6 +140,8 @@ def _factory(creator: Any, defaults: dict[str, Any]) -> Any:
         kwargs = {**defaults, **overrides}
         if code is not None:
             kwargs["code"] = code
+            if "email" in defaults and "email" not in overrides:
+                kwargs["email"] = f"{code}@example.org"
         return creator(store, actor=ACTOR, **kwargs)
 
     return make
@@ -255,4 +257,13 @@ def report_store(store: Store) -> Store:
     from tests.report_seed import seed_report_scenario
 
     seed_report_scenario(store)
+    return store
+
+
+@pytest.fixture()
+def roster(store: Store) -> Store:
+    """Site cerro-alto with op-1 (operator) and op-2 (engineer) on staff."""
+    make_site(store)
+    make_staff(store)
+    make_staff(store, "op-2", staff_role="engineer")
     return store

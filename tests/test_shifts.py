@@ -1,21 +1,11 @@
 """Shifts: overlap, rest boundaries, length, certification, coverage."""
 
-import pytest
-
 from astrovault import shifts, staff, staffing
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.registry_common import Page
 from astrovault.store import Store
-from tests.conftest import ACTOR, make_shift, make_site, make_staff, raises_code
+from tests.conftest import ACTOR, make_shift, make_staff, raises_code
 from tests.test_staff import certify
-
-
-@pytest.fixture()
-def roster(store: Store) -> Store:
-    make_site(store)
-    make_staff(store)  # op-1: max 720, rest 480
-    make_staff(store, "op-2", email="op-2@example.org", staff_role="engineer")
-    return store
 
 
 def test_create_and_list(roster: Store) -> None:
@@ -130,7 +120,7 @@ def test_rest_boundaries_both_neighbours(roster: Store) -> None:
 
 
 def test_zero_rest_minimum_allows_adjacency(roster: Store) -> None:
-    make_staff(roster, "op-3", email="op-3@example.org", min_rest_minutes=0)
+    make_staff(roster, "op-3", min_rest_minutes=0)
     make_shift(
         roster,
         "shift-1",

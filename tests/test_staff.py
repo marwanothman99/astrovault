@@ -57,9 +57,7 @@ def test_create_validation(store: Store, overrides: dict, code: str) -> None:
 def test_create_limit_boundaries_accepted(store: Store) -> None:
     member = make_staff(store, max_shift_minutes=30, min_rest_minutes=0)
     assert member["max_shift_minutes"] == 30 and member["min_rest_minutes"] == 0
-    other = make_staff(
-        store, "op-2", email="op-2@example.org", max_shift_minutes=1440, min_rest_minutes=2880
-    )
+    other = make_staff(store, "op-2", max_shift_minutes=1440, min_rest_minutes=2880)
     assert other["max_shift_minutes"] == 1440 and other["min_rest_minutes"] == 2880
 
 
@@ -68,7 +66,7 @@ def test_duplicate_code_and_email_conflict(store: Store) -> None:
     with raises_code(ConflictError, "staff_member_exists", 1):
         make_staff(store, email="other@example.org")
     with raises_code(ConflictError, "email_taken", 1) as caught:
-        make_staff(store, "op-2")
+        make_staff(store, "op-2", email="op-1@example.org")
     assert "op-1" in str(caught.value)
 
 
@@ -187,35 +185,30 @@ def test_unique_email_insert_guards(store: Store, monkeypatch) -> None:  # type:
     from astrovault.registry_shapes import insert_audited
 
     values = {"code": "op-1", "email": "op-1@example.org"}
+
+    def attempt(table: str = "staff_members", **kwargs: object) -> object:
+        return insert_audited(
+            store,
+            table,
+            "staff_member",
+            values,
+            actor=ACTOR,
+            detail={},
+            **kwargs,  # type: ignore[arg-type]
+        )
+
     with raises_code(ValidationError, "unknown_table", 2):
-        insert_audited(
-            store,
-            "audit_log",
-            "staff_member",
-            values,
-            actor=ACTOR,
-            detail={},
-            unique_email=True,
-        )
+        attempt("audit_log", unique_email=True)
 
-    def email_race(*_args: object, **_kwargs: object) -> int:
-        raise sqlite3.IntegrityError("UNIQUE constraint failed: staff_members.email")
+    def fault(message: str) -> object:
+        def raiser(*_args: object, **_kwargs: object) -> int:
+            raise sqlite3.IntegrityError(message)
 
-    monkeypatch.setattr(rc, "insert_row", email_race)
+        return raiser
+
+    monkeypatch.setattr(rc, "insert_row", fault("UNIQUE constraint failed: staff_members.email"))
     with raises_code(ConflictError, "email_taken", 1):
-        insert_audited(
-            store,
-            "staff_members",
-            "staff_member",
-            values,
-            actor=ACTOR,
-            detail={},
-            unique_email=True,
-        )
-
-    def other_fault(*_args: object, **_kwargs: object) -> int:
-        raise sqlite3.IntegrityError("CHECK constraint failed: max_shift_minutes")
-
-    monkeypatch.setattr(rc, "insert_row", other_fault)
+        attempt(unique_email=True)
+    monkeypatch.setattr(rc, "insert_row", fault("CHECK constraint failed: max_shift_minutes"))
     with pytest.raises(sqlite3.IntegrityError):
-        insert_audited(store, "staff_members", "staff_member", values, actor=ACTOR, detail={})
+        attempt()

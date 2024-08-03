@@ -17,7 +17,7 @@ from tests.test_runs import book, seed_network
 def network(store: Store) -> tuple[Store, int]:
     allocation_id = seed_network(store)  # site cerro-alto, tel-1, run window 20:00-23:00
     make_staff(store)
-    make_staff(store, "op-2", email="op-2@example.org", staff_role="engineer")
+    make_staff(store, "op-2", staff_role="engineer")
     return store, allocation_id
 
 
@@ -106,7 +106,7 @@ def test_incident_assignment_lifecycle(network: tuple[Store, int]) -> None:
 def test_metrics_and_health_staffing_counts(store: Store) -> None:
     make_site(store)
     make_staff(store, min_rest_minutes=0)
-    make_staff(store, "op-2", email="op-2@example.org", min_rest_minutes=0)
+    make_staff(store, "op-2", min_rest_minutes=0)
     now = datetime.now(timezone.utc).replace(second=0, microsecond=0)
     stamp = lambda moment: moment.strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
     make_shift(
@@ -202,7 +202,7 @@ def test_staff_members_travel_in_portability_bundle(store: Store, tmp_path) -> N
 
     make_site(store)
     make_staff(store, home_site_code="cerro-alto", max_shift_minutes=600)
-    make_staff(store, "op-2", email="op-2@example.org", staff_role="manager")
+    make_staff(store, "op-2", staff_role="manager")
     staff.set_staff_status(store, actor=ACTOR, code="op-2", status="on-leave")
     bundle = build_bundle(store, ENTITIES)
     assert bundle["counts"]["staff_members"] == 2  # type: ignore[index]

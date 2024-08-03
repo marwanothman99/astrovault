@@ -8,7 +8,7 @@ from astrovault import handover_items, handovers, incidents, nightlog, shifts, s
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.safety_common import AssetScope
 from astrovault.store import Store
-from tests.conftest import ACTOR, call_with, make_shift, make_site, make_staff, raises_code
+from tests.conftest import ACTOR, call_with, make_shift, make_site, raises_code
 
 HANDOVER = {
     "actor": ACTOR,
@@ -27,14 +27,6 @@ def hand_over(store: Store, **overrides: object) -> dict:
 def add_item(store: Store, **overrides: object) -> dict:
     defaults = {"actor": ACTOR, "handover_code": "ho-1", "text": "Check shutter motor"}
     return call_with(store, handover_items.add_handover_item, defaults, overrides)
-
-
-@pytest.fixture()
-def roster(store: Store) -> Store:
-    make_site(store)
-    make_staff(store)
-    make_staff(store, "op-2", email="op-2@example.org", staff_role="engineer")
-    return store
 
 
 def test_create_with_shift_links(roster: Store) -> None:
