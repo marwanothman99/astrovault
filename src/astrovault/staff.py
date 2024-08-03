@@ -138,7 +138,7 @@ def certification_status(row: Row, as_of: date) -> str:
     return "valid"
 
 
-def _enrich_certification(row: Row, as_of: date) -> Row:
+def enrich_certification(row: Row, as_of: date) -> Row:
     row["certification_status"] = certification_status(row, as_of)
     row["days_until_expiry"] = (v.parse_date(str(row["expires_on"]), "expires_on") - as_of).days
     return row
@@ -199,7 +199,7 @@ def add_certification(
             {"certification": certification, "expires_on": expires.isoformat()},
         )
         row = rc.fetch_by_id(store, "staff_certifications", row_id, "staff_certification")
-        return _enrich_certification(row, v.utc_now().date())
+        return enrich_certification(row, v.utc_now().date())
 
 
 def list_certifications(
@@ -223,7 +223,7 @@ def list_certifications(
         limit=limit,
         offset=offset,
     )
-    return [_enrich_certification(row, on) for row in rows], total
+    return [enrich_certification(row, on) for row in rows], total
 
 
 def require_certification(

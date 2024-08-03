@@ -30,7 +30,7 @@ from astrovault.declarations import (
     SHIFT_STATUSES,
     SHIFT_TRANSITIONS,
 )
-from astrovault.errors import ConflictError
+from astrovault.errors import ConflictError, NotFoundError
 from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
@@ -136,6 +136,34 @@ def check_shift_eligibility(
     check_staff_availability(store, member, starts, ends, exclude_shift_code=exclude_shift_code)
 
 
+def _require_rosterable(
+    store: Store,
+    site_code: str,
+    staff_code: str,
+    starts: datetime,
+    ends: datetime,
+    minutes: int,
+    required_certification: str | None,
+) -> Row:
+    """Live site, active member, and full eligibility for one assignment."""
+    site = store.fetch("sites", site_code, "site")
+    if site["status"] == "decommissioned":
+        raise ConflictError(
+            f"site {site_code} is decommissioned; no shifts are rostered there",
+            code="site_decommissioned",
+        )
+    member = staff_domain.require_active_staff(store, staff_code)
+    check_shift_eligibility(
+        store,
+        member,
+        starts=starts,
+        ends=ends,
+        minutes=minutes,
+        required_certification=required_certification,
+    )
+    return member
+
+
 def create_shift(
     store: Store,
     *,
@@ -168,16 +196,10 @@ def create_shift(
     }
     with store.transaction():
         rc.ensure_absent(store, "shifts", code, "shift")
-        site = store.fetch("sites", site_code, "site")
-        if site["status"] == "decommissioned":
-            raise ConflictError(
-                f"site {site_code} is decommissioned; no shifts are rostered there",
-                code="site_decommissioned",
-            )
-        member = staff_domain.require_active_staff(store, staff_code)
-        check_shift_eligibility(
+        _require_rosterable(
             store,
-            member,
+            site_code=site_code,
+            staff_code=staff_code,
             starts=starts,
             ends=ends,
             minutes=minutes,
@@ -237,3 +259,45 @@ def require_duty_operator(
             code="duty_operator_not_on_shift",
         )
     return member
+
+
+def check_shift_candidate(
+    store: Store,
+    *,
+    staff_code: str,
+    site_code: str,
+    shift_kind: str,
+    starts_at: str,
+    ends_at: str,
+    required_certification: str | None = None,
+) -> dict[str, object]:
+    """Dry-run a proposed shift: would the roster accept it, and why not?
+
+    Runs exactly the creation checks (active staff, live site, length,
+    certification, overlap, rest) without writing, so a coordinator can
+    test a roster change before committing it. A refusal is a partial
+    answer carrying the typed code creation would have raised.
+    """
+    staff_code = v.require_code(staff_code, "staff_code")
+    site_code = v.require_code(site_code, "site_code")
+    shift_kind = v.require_choice(shift_kind, SHIFT_KINDS, "shift_kind")
+    starts, ends, minutes = v.parse_time_window(starts_at, ends_at, noun="shift")
+    certification = v.optional_choice(
+        required_certification, CERTIFICATIONS, "required_certification"
+    )
+    result: dict[str, object] = {
+        "staff_code": staff_code,
+        "site_code": site_code,
+        "shift_kind": shift_kind,
+        "starts_at": v.format_datetime(starts),
+        "ends_at": v.format_datetime(ends),
+        "duration_minutes": minutes,
+        "ok": True,
+        "conflict_code": None,
+        "message": "shift can be rostered as proposed",
+    }
+    try:
+        _require_rosterable(store, site_code, staff_code, starts, ends, minutes, certification)
+    except (ConflictError, NotFoundError) as error:
+        result.update(ok=False, conflict_code=error.code, message=error.message)
+    return result

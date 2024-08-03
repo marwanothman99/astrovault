@@ -70,6 +70,19 @@ def _staff(subparsers: Any) -> None:
                 cc.req("--expires-on", "expires_on"),
             ),
         ),
+        cc.read_command(
+            "expiring",
+            "certifications expired or expiring soon (exit 1 if any expired)",
+            staffing.certification_expiry_report,
+            args=(
+                cc.opt("--as-of", "as_of"),
+                cc.int_arg("--within-days", dest="within_days", default=30),
+                *cc.LIMIT_OFFSET_ARGS,
+            ),
+            fields={"as_of": "as_of", "within_days": "within_days"},
+            derived={"limit": lambda a: a.limit, "offset": lambda a: a.offset},
+            exit_code=cc.exit_if("expired_count"),
+        ),
         cc.paged_command(
             "certifications",
             "list a staff member's certifications with derived status",
@@ -78,6 +91,17 @@ def _staff(subparsers: Any) -> None:
         ),
         permission="registry-write",
     )
+
+
+# The rostered-shift argument shape, shared by create and its dry-run.
+_SHIFT_ARGS = (
+    cc.site_arg(),
+    cc.staff_arg(),
+    cc.choice("--kind", SHIFT_KINDS, required=True, dest="shift_kind"),
+    cc.STARTS_AT,
+    cc.ENDS_AT,
+    cc.choice("--required-certification", CERTIFICATIONS),
+)
 
 
 def _shifts(subparsers: Any) -> None:
@@ -89,16 +113,7 @@ def _shifts(subparsers: Any) -> None:
             "create",
             "roster a shift (overlap, rest, length, certification checked)",
             shifts.create_shift,
-            args=(
-                cc.CODE,
-                cc.site_arg(),
-                cc.staff_arg(),
-                cc.choice("--kind", SHIFT_KINDS, required=True, dest="shift_kind"),
-                cc.STARTS_AT,
-                cc.ENDS_AT,
-                cc.choice("--required-certification", CERTIFICATIONS),
-                cc.NOTES,
-            ),
+            args=(cc.CODE, *_SHIFT_ARGS, cc.NOTES),
         ),
         cc.show_command("shift", shifts.get_shift),
         cc.list_command(
@@ -126,6 +141,26 @@ def _shifts(subparsers: Any) -> None:
             "list site staffing requirements",
             staffing.list_staffing_requirements,
             args=(cc.site_arg(required=False),),
+        ),
+        cc.read_command(
+            "check",
+            "dry-run a proposed shift (exit 1 if it would be refused)",
+            shifts.check_shift_candidate,
+            args=_SHIFT_ARGS,
+            exit_code=cc.exit_unless("ok"),
+        ),
+        cc.read_command(
+            "workload",
+            "rostered minutes and outcomes per staff member over a range",
+            staffing.workload_report,
+            args=(
+                cc.req("--from", "from_date"),
+                cc.req("--to", "to_date"),
+                cc.site_arg(required=False),
+                *cc.LIMIT_OFFSET_ARGS,
+            ),
+            fields={"from_date": "from_date", "to_date": "to_date", "site_code": "site_code"},
+            derived={"limit": lambda a: a.limit, "offset": lambda a: a.offset},
         ),
         cc.read_command(
             "coverage",

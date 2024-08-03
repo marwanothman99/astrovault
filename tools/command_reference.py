@@ -53,6 +53,8 @@ PARTIAL_EXIT = {
     "run check-visibility": "exits 1 while any planned target violates constraints",
     "schedule suggest": "exits 1 while any candidate is unscheduled",
     "shift coverage": "exits 1 while any shift kind is understaffed",
+    "shift check": "exits 1 when the proposed shift would be refused",
+    "staff expiring": "exits 1 while any certification is expired",
     "oncall at": "exits 1 when nobody is on call",
     "oncall next": "exits 1 when no on-call shift is rostered",
     "oncall gaps": "exits 1 while any coverage gap stands",

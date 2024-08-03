@@ -301,7 +301,7 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 
 | Command | Arguments | Description |
 | --- | --- | --- |
-| `astrovault export` | `--format` OUTPUT_FORMAT — one of: `json`, `csv`; default `json`; `--entities` ENTITIES — comma-separated filter; entities: actors, sites, institutions, telescopes, instruments, investigators, cycles, targets, archive_locations, calibration_plans, proposals, visitor_programs; `--entity` ENTITY — single entity for CSV export; `--output` OUTPUT — output file (default: stdout) | Export a JSON bundle (or one entity as CSV) to a file or stdout. |
+| `astrovault export` | `--format` OUTPUT_FORMAT — one of: `json`, `csv`; default `json`; `--entities` ENTITIES — comma-separated filter; entities: actors, sites, institutions, telescopes, instruments, investigators, staff_members, cycles, targets, archive_locations, calibration_plans, proposals, visitor_programs; `--entity` ENTITY — single entity for CSV export; `--output` OUTPUT — output file (default: stdout) | Export a JSON bundle (or one entity as CSV) to a file or stdout. |
 | `astrovault import` | `path` — required; input file, or - for stdin; `--format` INPUT_FORMAT — one of: `json`, `csv`; default `json`; `--entity` ENTITY — entity for CSV import; `--skip-invalid`; `--update-existing`; `--dry-run` | Import a JSON bundle or per-entity CSV (all-or-nothing by default). Partial answer: exits 1 when any row fails or a status downgrades. |
 ## backup
 
@@ -331,6 +331,7 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault staff list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--role` STAFF_ROLE — one of: `operator`, `engineer`, `astronomer-on-duty`, `safety-officer`, `manager`, `technician`; `--home-site` HOME_SITE_CODE | List staff members. |
 | `astrovault staff status` | `code` — required; `status` — required; one of: `active`, `on-leave`, `departed` | Change a staff member status. |
 | `astrovault staff certify` | `--staff` STAFF_CODE — required; `--certification` CERTIFICATION — required; one of: `dome-operations`, `laser-safety`, `cryogenics`, `electrical`, `high-altitude`, `first-aid`, `instrument-specialist`; `--issued-on` ISSUED_ON — required; `--expires-on` EXPIRES_ON — required | Record a dated certification for a staff member. |
+| `astrovault staff expiring` | `--as-of` AS_OF; `--within-days` WITHIN_DAYS — default `30`; `--limit` LIMIT — default `100`; `--offset` OFFSET | Certifications expired or expiring soon (exit 1 if any expired). Partial answer: exits 1 while any certification is expired. |
 | `astrovault staff certifications` | `--staff` STAFF_CODE — required; `--as-of` AS_OF; `--limit` LIMIT — default `100`; `--offset` OFFSET | List a staff member's certifications with derived status. |
 ## shift
 
@@ -342,6 +343,8 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault shift status` | `code` — required; `status` — required; one of: `scheduled`, `active`, `completed`, `cancelled`, `no-show` | Change a shift status. |
 | `astrovault shift set-requirement` | `--site` SITE_CODE — required; `--kind` SHIFT_KIND — required; one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program`; `--min-staff` MIN_STAFF — required | Set a site's minimum roster for a shift kind. |
 | `astrovault shift requirements` | `--site` SITE_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | List site staffing requirements. |
+| `astrovault shift check` | `--site` SITE_CODE — required; `--staff` STAFF_CODE — required; `--kind` SHIFT_KIND — required; one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program`; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--required-certification` REQUIRED_CERTIFICATION — one of: `dome-operations`, `laser-safety`, `cryogenics`, `electrical`, `high-altitude`, `first-aid`, `instrument-specialist` | Dry-run a proposed shift (exit 1 if it would be refused). Partial answer: exits 1 when the proposed shift would be refused. |
+| `astrovault shift workload` | `--from` FROM_DATE — required; `--to` TO_DATE — required; `--site` SITE_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Rostered minutes and outcomes per staff member over a range. |
 | `astrovault shift coverage` | `--site` SITE_CODE — required; `--date` ON_DATE — required; `--kind` SHIFT_KIND — one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program` | Rostered vs minimum staff per kind (exit 1 if understaffed). Partial answer: exits 1 while any shift kind is understaffed. |
 ## swap
 
