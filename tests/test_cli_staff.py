@@ -15,38 +15,44 @@ SETUP = (
     "staff create op-2 --name Erin --email op-2@example.org --role engineer",
     "staff create mgr-1 --name Mara --email mgr-1@example.org --role manager",
 )
+NIGHT_SHIFT = (
+    "shift create shift-1 --site cerro-alto --staff op-1 --kind night "
+    "--starts-at 2027-03-01T20:00:00Z --ends-at 2027-03-02T04:00:00Z"
+)
+
+
+def ok(db: Path, command: str, actor: str = "ops") -> None:
+    assert run_cmd(db, command, actor=actor) == 0, command
+
+
+def fails(db: Path, command: str, actor: str = "ops") -> None:
+    assert run_cmd(db, command, actor=actor) == 1, command
 
 
 @pytest.fixture()
 def db(tmp_path: Path) -> Path:
     path = tmp_path / "n.db"
     for command in SETUP:
-        assert run_cmd(path, command) == 0, command
+        ok(path, command)
     return path
 
 
 def test_staff_and_certification_cli(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
     code, payload = json_cmd(db, capsys, "staff show op-1")
     assert code == 0 and payload["max_shift_minutes"] == 720
-    assert (
-        run_cmd(
-            db,
-            "staff certify --staff op-1 --certification dome-operations "
-            "--issued-on 2027-01-01 --expires-on 2027-12-31",
-        )
-        == 0
+    ok(
+        db,
+        "staff certify --staff op-1 --certification dome-operations "
+        "--issued-on 2027-01-01 --expires-on 2027-12-31",
     )
     code, payload = json_cmd(db, capsys, "staff certifications --staff op-1 --as-of 2028-01-01")
     assert code == 0 and payload["records"][0]["certification_status"] == "expired"
     code, payload = json_cmd(db, capsys, "staff list --role operator")
     assert payload["total"] == 1 and payload["records"][0]["code"] == "op-1"
-    assert run_cmd(db, "staff status op-2 on-leave") == 0
-    assert run_cmd(db, "staff status op-2 active") == 0
-    # Duplicate email is a conflict (exit 1), bad role is argparse (exit 2 via SystemExit).
-    assert (
-        run_cmd(db, "staff create op-9 --name Copy --email op-1@example.org " "--role operator")
-        == 1
-    )
+    ok(db, "staff status op-2 on-leave")
+    ok(db, "staff status op-2 active")
+    # Duplicate email conflicts (exit 1); a bad role is argparse (exit 2).
+    fails(db, "staff create op-9 --name Copy --email op-1@example.org --role operator")
     with pytest.raises(SystemExit) as caught:
         main(
             [
@@ -56,11 +62,11 @@ def test_staff_and_certification_cli(db: Path, capsys: pytest.CaptureFixture[str
                 "ops",
                 "staff",
                 "create",
-                "op-9",
+                "op-8",
                 "--name",
-                "X",
+                "Y",
                 "--email",
-                "x@example.org",
+                "y@example.org",
                 "--role",
                 "captain",
             ]
@@ -69,39 +75,25 @@ def test_staff_and_certification_cli(db: Path, capsys: pytest.CaptureFixture[str
 
 
 def test_shift_coverage_and_oncall_cli(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert run_cmd(db, "shift set-requirement --site cerro-alto --kind night --min-staff 1") == 0
+    ok(db, "shift set-requirement --site cerro-alto --kind night --min-staff 1")
     code, payload = json_cmd(
-        db, capsys, "shift coverage --site cerro-alto --date 2027-03-01 --kind night"
+        db, capsys, "shift coverage --site cerro-alto " "--date 2027-03-01 --kind night"
     )
     assert code == 1 and payload["understaffed"] is True  # partial answer
-    assert (
-        run_cmd(
-            db,
-            "shift create shift-1 --site cerro-alto --staff op-1 --kind night "
-            "--starts-at 2027-03-01T20:00:00Z --ends-at 2027-03-02T04:00:00Z",
-        )
-        == 0
-    )
+    ok(db, NIGHT_SHIFT)
     code, payload = json_cmd(db, capsys, "shift coverage --site cerro-alto --date 2027-03-01")
     assert code == 0 and payload["understaffed"] is False
     code, payload = json_cmd(db, capsys, "shift list --staff op-1 --kind night")
     assert payload["total"] == 1 and payload["records"][0]["duration_minutes"] == 480
-    # Overlapping shift for op-1 conflicts.
-    assert (
-        run_cmd(
-            db,
-            "shift create shift-2 --site cerro-alto --staff op-1 --kind day "
-            "--starts-at 2027-03-02T00:00:00Z --ends-at 2027-03-02T04:00:00Z",
-        )
-        == 1
+    fails(
+        db,
+        "shift create shift-2 --site cerro-alto --staff op-1 --kind day "
+        "--starts-at 2027-03-02T00:00:00Z --ends-at 2027-03-02T04:00:00Z",
     )
-    assert (
-        run_cmd(
-            db,
-            "shift create oc-1 --site cerro-alto --staff op-2 --kind on-call "
-            "--starts-at 2027-03-01T00:00:00Z --ends-at 2027-03-01T12:00:00Z",
-        )
-        == 0
+    ok(
+        db,
+        "shift create oc-1 --site cerro-alto --staff op-2 --kind on-call "
+        "--starts-at 2027-03-01T00:00:00Z --ends-at 2027-03-01T12:00:00Z",
     )
     code, payload = json_cmd(db, capsys, "oncall at --site cerro-alto --at 2027-03-01T06:00:00Z")
     assert code == 0 and payload["staff_codes"] == ["op-2"]
@@ -112,7 +104,7 @@ def test_shift_coverage_and_oncall_cli(db: Path, capsys: pytest.CaptureFixture[s
     code, payload = json_cmd(
         db,
         capsys,
-        "oncall gaps --site cerro-alto --from 2027-03-01T00:00:00Z --to 2027-03-02T00:00:00Z",
+        "oncall gaps --site cerro-alto " "--from 2027-03-01T00:00:00Z --to 2027-03-02T00:00:00Z",
     )
     assert code == 1 and payload["gap_minutes"] == 720
     code, payload = json_cmd(db, capsys, "shift requirements --site cerro-alto")
@@ -120,25 +112,14 @@ def test_shift_coverage_and_oncall_cli(db: Path, capsys: pytest.CaptureFixture[s
 
 
 def test_swap_cli_segregation(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert (
-        run_cmd(
-            db,
-            "shift create shift-1 --site cerro-alto --staff op-1 --kind night "
-            "--starts-at 2027-03-01T20:00:00Z --ends-at 2027-03-02T04:00:00Z",
-        )
-        == 0
+    ok(db, NIGHT_SHIFT)
+    ok(
+        db,
+        "swap request swap-1 --shift shift-1 --requested-by op-1 "
+        "--replacement op-2 --reason family",
+        actor="op-1",
     )
-    assert (
-        run_cmd(
-            db,
-            "swap request swap-1 --shift shift-1 --requested-by op-1 "
-            "--replacement op-2 --reason family",
-            actor="op-1",
-        )
-        == 0
-    )
-    # The requester cannot approve their own swap.
-    assert run_cmd(db, "swap approve swap-1", actor="op-1") == 1
+    fails(db, "swap approve swap-1", actor="op-1")  # requester cannot approve
     code, payload = json_cmd(db, capsys, "swap approve swap-1", actor="mgr-1")
     assert code == 0 and payload["status"] == "approved"
     code, payload = json_cmd(db, capsys, "shift show shift-1")
@@ -148,40 +129,37 @@ def test_swap_cli_segregation(db: Path, capsys: pytest.CaptureFixture[str]) -> N
 
 
 def test_handover_and_nightlog_cli(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert (
-        run_cmd(
-            db,
-            "handover create ho-1 --site cerro-alto --outgoing op-1 "
-            '--incoming op-2 --summary "Shutter stiff"',
-        )
-        == 0
+    ok(
+        db,
+        "handover create ho-1 --site cerro-alto --outgoing op-1 "
+        '--incoming op-2 --summary "Shutter stiff"',
     )
     code, item = json_cmd(
-        db,
-        capsys,
-        'handover add-item ho-1 --text "Laser fault" --severity critical',
+        db, capsys, 'handover add-item ho-1 --text "Laser fault" ' "--severity critical"
     )
     assert code == 0 and item["status"] == "open"
-    assert run_cmd(db, "handover close ho-1") == 1  # unacknowledged critical
-    assert run_cmd(db, f"handover acknowledge {item['id']} --by op-2", actor="op-2") == 0
+    fails(db, "handover close ho-1")  # unacknowledged critical item
+    ok(db, f"handover acknowledge {item['id']} --by op-2", actor="op-2")
     code, payload = json_cmd(db, capsys, "handover items ho-1")
     assert payload["total"] == 1 and payload["records"][0]["acknowledged_by"] == "op-2"
-    assert run_cmd(db, "handover close ho-1") == 0
+    ok(db, "handover close ho-1")
     code, payload = json_cmd(db, capsys, "handover list --status closed")
     assert payload["total"] == 1 and payload["records"][0]["open_item_count"] == 1
 
     code, entry = json_cmd(
         db,
         capsys,
-        "nightlog add --site cerro-alto --author op-1 --category observation "
-        '--text "Opened 20:05" --date 2027-03-01',
+        "nightlog add --site cerro-alto --author op-1 "
+        '--category observation --text "Opened 20:05" '
+        "--date 2027-03-01",
     )
     assert code == 0 and entry["is_correction"] is False
     code, correction = json_cmd(
         db,
         capsys,
-        'nightlog add --site cerro-alto --author op-2 --category weather '
-        f'--text "Correction: opened 20:15" --date 2027-03-01 --corrects {entry["id"]}',
+        "nightlog add --site cerro-alto --author op-2 "
+        '--category weather --text "Correction: 20:15" '
+        f"--date 2027-03-01 --corrects {entry['id']}",
     )
     assert correction["is_correction"] is True
     code, payload = json_cmd(db, capsys, "nightlog list --site cerro-alto --date 2027-03-01")
@@ -190,36 +168,12 @@ def test_handover_and_nightlog_cli(db: Path, capsys: pytest.CaptureFixture[str])
     assert payload["corrected_by_entry_ids"] == [correction["id"]]
     # The night log surface has no mutation commands at all.
     parser = build_parser()
-    actions = {
-        action.dest: action
-        for action in parser._actions
-        if hasattr(action, "choices") and action.choices
-    }
-    nightlog_parser = actions["command"].choices["nightlog"]
-    sub = next(
-        action
-        for action in nightlog_parser._actions
-        if hasattr(action, "choices") and action.choices
-    )
+    groups = next(a for a in parser._actions if getattr(a, "choices", None))
+    nightlog_parser = groups.choices["nightlog"]
+    sub = next(a for a in nightlog_parser._actions if getattr(a, "choices", None))
     assert set(sub.choices) == {"add", "show", "list"}
 
 
 def test_mutations_require_actor(db: Path) -> None:
-    assert (
-        main(
-            [
-                "--db",
-                str(db),
-                "staff",
-                "create",
-                "op-9",
-                "--name",
-                "X",
-                "--email",
-                "x@example.org",
-                "--role",
-                "operator",
-            ]
-        )
-        == 2
-    )
+    argv = ["--db", str(db), "staff", "status", "op-1", "on-leave"]
+    assert main(argv) == 2

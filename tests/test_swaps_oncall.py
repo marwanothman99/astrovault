@@ -2,14 +2,7 @@
 
 import pytest
 
-from astrovault import oncall, shift_swaps, shifts, staff
-from astrovault.errors import (
-    ConflictError,
-    NotFoundError,
-    PermissionDeniedError,
-    StateError,
-    ValidationError,
-)
+from astrovault import errors, oncall, shift_swaps, shifts, staff
 from astrovault.store import Store
 from tests.conftest import ACTOR, call_with, make_shift, make_site, make_staff, raises_code
 from tests.test_staff import certify
@@ -48,36 +41,36 @@ def test_request_and_approve_reassigns(roster: Store) -> None:
     assert total == 1 and rows[0]["status"] == "approved"
     actions = [r["action"] for r in roster.query("SELECT action FROM audit_log ORDER BY id")]
     assert actions[-3:] == ["swap_request.create", "shift.reassign", "swap_request.approve"]
-    with raises_code(StateError, "swap_not_pending", 1):
+    with raises_code(errors.StateError, "swap_not_pending", 1):
         shift_swaps.approve_swap(roster, actor="op-3", code="swap-1")
 
 
 def test_request_refusals(roster: Store) -> None:
-    with raises_code(ValidationError, "swap_same_staff", 2):
+    with raises_code(errors.ValidationError, "swap_same_staff", 2):
         request(roster, replacement_staff_code="op-1")
-    with raises_code(ConflictError, "swap_requester_mismatch", 1):
+    with raises_code(errors.ConflictError, "swap_requester_mismatch", 1):
         request(roster, requested_by="op-2", replacement_staff_code="op-3")
-    with raises_code(NotFoundError, "shift_not_found", 1):
+    with raises_code(errors.NotFoundError, "shift_not_found", 1):
         request(roster, shift_code="ghost-1")
-    with raises_code(NotFoundError, "staff_member_not_found", 1):
+    with raises_code(errors.NotFoundError, "staff_member_not_found", 1):
         request(roster, replacement_staff_code="ghost-1")
     request(roster)
-    with raises_code(ConflictError, "swap_already_pending", 1):
+    with raises_code(errors.ConflictError, "swap_already_pending", 1):
         request(roster, code="swap-2", replacement_staff_code="op-3")
     shifts.set_shift_status(roster, actor=ACTOR, code="shift-1", status="active")
-    with raises_code(StateError, "shift_not_swappable", 1):
+    with raises_code(errors.StateError, "shift_not_swappable", 1):
         shift_swaps.approve_swap(roster, actor="op-3", code="swap-1")
 
 
 def test_segregation_and_reject_cancel(roster: Store) -> None:
     request(roster)
-    with raises_code(PermissionDeniedError, "swap_segregation", 1):
+    with raises_code(errors.PermissionDeniedError, "swap_segregation", 1):
         shift_swaps.approve_swap(roster, actor="op-1", code="swap-1")
-    with raises_code(PermissionDeniedError, "swap_segregation", 1):
+    with raises_code(errors.PermissionDeniedError, "swap_segregation", 1):
         shift_swaps.reject_swap(roster, actor="op-1", code="swap-1", reason="no")
-    with raises_code(ValidationError, "blank_field", 2):
+    with raises_code(errors.ValidationError, "blank_field", 2):
         shift_swaps.reject_swap(roster, actor="op-3", code="swap-1", reason=" ")
-    with raises_code(PermissionDeniedError, "swap_cancel_forbidden", 1):
+    with raises_code(errors.PermissionDeniedError, "swap_cancel_forbidden", 1):
         shift_swaps.cancel_swap(roster, actor="op-3", code="swap-1")
     rejected = shift_swaps.reject_swap(
         roster, actor="op-3", code="swap-1", reason="op-2 lacks dome cover"
@@ -94,7 +87,7 @@ def test_approval_rechecks_overlap_and_rest(roster: Store) -> None:
     request(roster)
     # After requesting, op-2 picks up an overlapping shift.
     make_shift(roster, "shift-2", staff_code="op-2")
-    with raises_code(ConflictError, "shift_overlap", 1):
+    with raises_code(errors.ConflictError, "shift_overlap", 1):
         shift_swaps.approve_swap(roster, actor="op-3", code="swap-1")
     assert shift_swaps.get_swap(roster, "swap-1")["status"] == "pending"
     shifts.set_shift_status(roster, actor=ACTOR, code="shift-2", status="cancelled")
@@ -106,7 +99,7 @@ def test_approval_rechecks_overlap_and_rest(roster: Store) -> None:
         starts_at="2027-03-01T15:00:00Z",
         ends_at="2027-03-01T19:00:00Z",
     )
-    with raises_code(ConflictError, "shift_rest_violation", 1):
+    with raises_code(errors.ConflictError, "shift_rest_violation", 1):
         shift_swaps.approve_swap(roster, actor="op-3", code="swap-1")
     shifts.set_shift_status(roster, actor=ACTOR, code="shift-3", status="cancelled")
     assert shift_swaps.approve_swap(roster, actor="op-3", code="swap-1")["status"] == "approved"
@@ -117,11 +110,11 @@ def test_approval_rechecks_active_length_and_certification(roster: Store) -> Non
     shifts.set_shift_status(roster, actor=ACTOR, code="shift-1", status="cancelled")
     make_shift(roster, "shift-9", required_certification="dome-operations")
     request(roster, code="swap-9", shift_code="shift-9")
-    with raises_code(ConflictError, "certification_missing", 1):
+    with raises_code(errors.ConflictError, "certification_missing", 1):
         shift_swaps.approve_swap(roster, actor="op-3", code="swap-9")
     certify(roster, staff_code="op-2")
     staff.set_staff_status(roster, actor=ACTOR, code="op-2", status="on-leave")
-    with raises_code(ConflictError, "staff_not_active", 1):
+    with raises_code(errors.ConflictError, "staff_not_active", 1):
         shift_swaps.approve_swap(roster, actor="op-3", code="swap-9")
     staff.set_staff_status(roster, actor=ACTOR, code="op-2", status="active")
     assert shift_swaps.approve_swap(roster, actor="op-3", code="swap-9")["status"] == "approved"
@@ -133,7 +126,7 @@ def test_approval_rechecks_max_length(store: Store) -> None:
     make_staff(store, "op-2", email="op-2@example.org", max_shift_minutes=240)
     make_shift(store)  # 480 minutes: fine for op-1, too long for op-2
     request(store)
-    with raises_code(ConflictError, "shift_exceeds_max_minutes", 1):
+    with raises_code(errors.ConflictError, "shift_exceeds_max_minutes", 1):
         shift_swaps.approve_swap(store, actor="mgr-1", code="swap-1")
 
 
@@ -172,9 +165,9 @@ def test_on_call_at_and_next(rota: Store) -> None:
     assert nxt["found"] is True and nxt["next"]["code"] == "oc-2"  # type: ignore[index]
     nxt = oncall.next_on_call(rota, site_code="cerro-alto", at="2027-03-04T00:00:00Z")
     assert nxt["found"] is False and nxt["next"] is None
-    with raises_code(NotFoundError, "site_not_found", 1):
+    with raises_code(errors.NotFoundError, "site_not_found", 1):
         oncall.on_call_at(rota, site_code="nowhere", at="2027-03-01T06:00:00Z")
-    with raises_code(ValidationError, "datetime_not_minute_aligned", 2):
+    with raises_code(errors.ValidationError, "datetime_not_minute_aligned", 2):
         oncall.on_call_at(rota, site_code="cerro-alto", at="2027-03-01T06:00:30Z")
 
 
@@ -216,7 +209,7 @@ def test_coverage_gaps_merge_and_report(rota: Store) -> None:
         ends_at="2027-03-02T00:00:00Z",
     )
     assert payload["gap_minutes"] == 720
-    with raises_code(ValidationError, "oncall_range_too_long", 2):
+    with raises_code(errors.ValidationError, "oncall_range_too_long", 2):
         oncall.coverage_gaps(
             rota,
             site_code="cerro-alto",
