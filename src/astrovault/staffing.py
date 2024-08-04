@@ -1,4 +1,4 @@
-"""Site staffing requirements, coverage, workload, and expiry reports.
+"""Site staffing requirements and coverage reporting.
 
 A requirement is one site's minimum roster for one shift kind. Coverage
 compares, per kind, the distinct staff rostered on a UTC date (a shift
@@ -13,9 +13,9 @@ from __future__ import annotations
 from datetime import timedelta
 
 from astrovault import registry_common as rc
-from astrovault import staff as staff_domain
 from astrovault import validation as v
 from astrovault.declarations import SHIFT_KINDS, SHIFT_LIVE_STATUSES
+from astrovault.errors import ValidationError
 from astrovault.store import Row, Store
 
 _LIVE_SQL = ", ".join(f"'{status}'" for status in SHIFT_LIVE_STATUSES)
@@ -119,129 +119,70 @@ def coverage_report(
     }
 
 
-def workload_report(
+def coverage_range_report(
     store: Store,
     *,
+    site_code: str,
     from_date: str,
     to_date: str,
-    site_code: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    shift_kind: str | None = None,
 ) -> dict[str, object]:
-    """Rostered minutes and shift outcomes per staff member over a range.
+    """Coverage for every date in a range (at most 62 days), one query.
 
-    Shifts are attributed to the UTC date they start on. Live shifts
-    (scheduled/active/completed) contribute their full window minutes;
-    cancelled and no-show shifts contribute none but are counted, so a
-    roster that keeps collapsing is visible beside the minutes worked.
-    Night and on-call minutes are broken out because they carry the
-    fatigue and allowance consequences operators actually review.
+    The calendar is generated in SQL and crossed with the shift kinds, so
+    days nobody rostered still appear as understaffed rows instead of
+    vanishing from the report. ``understaffed_days`` counts distinct
+    dates with any deficit; ``worst_deficit`` is the largest single
+    shortfall, the number a coordinator staffs against first.
     """
+    site_code = v.require_code(site_code, "site_code")
+    store.fetch("sites", site_code, "site")
     span = v.parse_range(from_date, to_date)
-    site = v.optional_code(site_code, "site_code")
-    if site is not None:
-        store.fetch("sites", site, "site")
-    params: dict[str, object] = {
-        "site": site,
-        "from_ts": span.from_ts,
-        "to_ts": span.to_ts_exclusive,
-    }
-    where = (
-        "WHERE (:site IS NULL OR s.site_code = :site) "
-        "AND (:from_ts IS NULL OR s.starts_at >= :from_ts) "
-        "AND (:to_ts IS NULL OR s.starts_at < :to_ts)"
-    )
-    minutes = "CAST((julianday(s.ends_at) - julianday(s.starts_at)) * 1440 + 0.5 AS INTEGER)"
-    live = f"s.status IN ({_LIVE_SQL})"
-    select = (
-        "s.staff_code, m.full_name, m.staff_role, "
-        f"SUM(CASE WHEN {live} THEN 1 ELSE 0 END) AS shift_count, "
-        f"COALESCE(SUM(CASE WHEN {live} THEN {minutes} END), 0) AS total_minutes, "
-        f"COALESCE(SUM(CASE WHEN {live} AND s.shift_kind = 'night' "
-        f"THEN {minutes} END), 0) AS night_minutes, "
-        f"COALESCE(SUM(CASE WHEN {live} AND s.shift_kind = 'on-call' "
-        f"THEN {minutes} END), 0) AS on_call_minutes, "
-        "SUM(CASE WHEN s.status = 'completed' THEN 1 ELSE 0 END) AS completed_count, "
-        "SUM(CASE WHEN s.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_count, "
-        "SUM(CASE WHEN s.status = 'no-show' THEN 1 ELSE 0 END) AS no_show_count"
-    )
-    limit, offset = rc.page_bounds(limit, offset)
-    grouped = (
-        "FROM shifts s JOIN staff_members m ON m.code = s.staff_code "
-        f"{where} GROUP BY s.staff_code, m.full_name, m.staff_role"
-    )
+    assert span.from_date is not None and span.to_date is not None  # noqa: S101
+    days = (span.to_date - span.from_date).days + 1
+    if days > 62:
+        raise ValidationError(
+            f"coverage range spans {days} days; at most 62 are reported at once",
+            code="coverage_range_too_long",
+        )
+    kind_filter = v.optional_choice(shift_kind, SHIFT_KINDS, "shift_kind")
+    kinds_sql = ", ".join(f"('{kind}')" for kind in SHIFT_KINDS)
     rows = store.query(
-        f"SELECT {select} {grouped} ORDER BY total_minutes DESC, s.staff_code "
-        "LIMIT :limit OFFSET :offset",
-        {**params, "limit": limit, "offset": offset},
-    )
-    counted = store.query_one(
-        f"SELECT COUNT(*) AS n FROM (SELECT 1 {grouped})",  # noqa: S608
-        params,
-    )
-    total = int(counted["n"]) if counted else 0
-    totals = store.query_one(
-        f"SELECT COUNT(DISTINCT s.staff_code) AS staff_count, "  # noqa: S608
-        f"COALESCE(SUM(CASE WHEN {live} THEN {minutes} END), 0) AS total_minutes, "
-        f"SUM(CASE WHEN {live} THEN 1 ELSE 0 END) AS shift_count "
-        f"FROM shifts s {where}",
-        params,
-    )
-    return {
-        "from_date": span.from_date.isoformat() if span.from_date else None,
-        "to_date": span.to_date.isoformat() if span.to_date else None,
-        "site_code": site,
-        "rows": rows,
-        "total": total,
-        "totals": {
-            "staff_count": int(totals["staff_count"]) if totals else 0,
-            "shift_count": int(totals["shift_count"] or 0) if totals else 0,
-            "total_minutes": int(totals["total_minutes"]) if totals else 0,
+        "WITH RECURSIVE calendar(day) AS ("  # noqa: S608
+        "SELECT :from_date UNION ALL "
+        "SELECT date(day, '+1 day') FROM calendar WHERE day < :to_date), "
+        f"kinds(kind) AS (VALUES {kinds_sql}) "
+        "SELECT calendar.day AS date, kinds.kind AS shift_kind, "
+        "COALESCE(req.min_staff, 0) AS min_staff, "
+        "COUNT(DISTINCT s.staff_code) AS rostered_staff "
+        "FROM calendar CROSS JOIN kinds "
+        "LEFT JOIN site_staffing_requirements req "
+        "ON req.site_code = :site AND req.shift_kind = kinds.kind "
+        "LEFT JOIN shifts s ON s.site_code = :site AND s.shift_kind = kinds.kind "
+        f"AND s.status IN ({_LIVE_SQL}) "
+        "AND s.starts_at < date(calendar.day, '+1 day') || 'T00:00:00Z' "
+        "AND s.ends_at > calendar.day || 'T00:00:00Z' "
+        "WHERE (:kind IS NULL OR kinds.kind = :kind) "
+        "GROUP BY calendar.day, kinds.kind, req.min_staff "
+        "ORDER BY calendar.day, kinds.kind",
+        {
+            "site": site_code,
+            "from_date": span.from_date.isoformat(),
+            "to_date": span.to_date.isoformat(),
+            "kind": kind_filter,
         },
-    }
-
-
-def certification_expiry_report(
-    store: Store,
-    *,
-    as_of: str | None = None,
-    within_days: int = 30,
-    limit: int = 100,
-    offset: int = 0,
-) -> dict[str, object]:
-    """Certifications expired or expiring within a horizon, soonest first.
-
-    Only each member's latest certificate per certification counts: a
-    renewal supersedes the expired row it replaced, so the report never
-    alarms over history. ``expired_count`` drives the CLI's partial
-    exit; expiring-soon rows are the renewal worklist.
-    """
-    on = v.parse_date(as_of, "as_of") if as_of else v.utc_now().date()
-    within_days = v.require_int(within_days, "within_days", minimum=0, maximum=3650)
-    horizon = (on + timedelta(days=within_days)).isoformat()
-    rows, total = rc.paged_rows(
-        store,
-        select=("c.staff_code, m.full_name, c.certification, c.issued_on, c.expires_on"),
-        from_sql=("FROM staff_certifications c JOIN staff_members m ON m.code = c.staff_code"),
-        where=(
-            "WHERE m.status != 'departed' AND c.expires_on <= :horizon "
-            "AND c.id = (SELECT c2.id FROM staff_certifications c2 "
-            "WHERE c2.staff_code = c.staff_code AND c2.certification = c.certification "
-            "ORDER BY c2.expires_on DESC, c2.id DESC LIMIT 1)"
-        ),
-        params={"horizon": horizon},
-        order_by="c.expires_on, c.staff_code, c.certification",
-        limit=limit,
-        offset=offset,
     )
     for row in rows:
-        staff_domain.enrich_certification(row, on)
-    expired = sum(1 for row in rows if row["certification_status"] == "expired")
+        deficit = max(int(row["min_staff"]) - int(row["rostered_staff"]), 0)
+        row["deficit"] = deficit
+        row["understaffed"] = deficit > 0
+    short_days = {str(row["date"]) for row in rows if row["understaffed"]}
     return {
-        "as_of": on.isoformat(),
-        "within_days": within_days,
+        "site_code": site_code,
+        "from_date": span.from_date.isoformat(),
+        "to_date": span.to_date.isoformat(),
         "rows": rows,
-        "total": total,
-        "expired_count": expired,
-        "expiring_count": len(rows) - expired,
+        "understaffed_days": len(short_days),
+        "worst_deficit": max((int(row["deficit"]) for row in rows), default=0),
+        "understaffed": bool(short_days),
     }

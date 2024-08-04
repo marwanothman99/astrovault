@@ -104,6 +104,9 @@ def list_entries(
     log_date: str | None = None,
     author_staff_code: str | None = None,
     category: str | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
+    text_query: str | None = None,
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[Row], int]:
@@ -115,16 +118,41 @@ def list_entries(
             "WHERE (:site IS NULL OR e.site_code = :site) "
             "AND (:log_date IS NULL OR e.log_date = :log_date) "
             "AND (:author IS NULL OR e.author_staff_code = :author) "
-            "AND (:category IS NULL OR e.category = :category)"
+            "AND (:category IS NULL OR e.category = :category) "
+            "AND (:from_date IS NULL OR e.log_date >= :from_date) "
+            "AND (:to_date IS NULL OR e.log_date <= :to_date) "
+            "AND (:text_query IS NULL OR e.text LIKE :text_query ESCAPE '\\') "
         ),
         params={
             "site": v.optional_code(site_code, "site_code"),
             "log_date": v.optional_date(log_date, "log_date"),
             "author": v.optional_code(author_staff_code, "author_staff_code"),
             "category": v.optional_choice(category, NIGHT_LOG_CATEGORIES, "category"),
+            **_search_params(from_date, to_date, text_query),
         },
         order_by="e.log_date, e.id",
         limit=limit,
         offset=offset,
     )
     return [_enrich(row) for row in rows], total
+
+
+def _search_params(
+    from_date: str | None, to_date: str | None, text_query: str | None
+) -> dict[str, object]:
+    """Bound parameters for the date-range and substring search filters.
+
+    The substring is escaped for LIKE so a literal ``%`` or ``_`` in an
+    operator's query matches itself, never a wildcard.
+    """
+    span = v.parse_range(from_date, to_date)
+    pattern = None
+    if text_query is not None:
+        needle = v.require_text(text_query, "text_query", max_length=200)
+        escaped = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+    return {
+        "from_date": span.from_date.isoformat() if span.from_date else None,
+        "to_date": span.to_date.isoformat() if span.to_date else None,
+        "text_query": pattern,
+    }

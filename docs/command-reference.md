@@ -346,6 +346,7 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault shift check` | `--site` SITE_CODE — required; `--staff` STAFF_CODE — required; `--kind` SHIFT_KIND — required; one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program`; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--required-certification` REQUIRED_CERTIFICATION — one of: `dome-operations`, `laser-safety`, `cryogenics`, `electrical`, `high-altitude`, `first-aid`, `instrument-specialist` | Dry-run a proposed shift (exit 1 if it would be refused). Partial answer: exits 1 when the proposed shift would be refused. |
 | `astrovault shift workload` | `--from` FROM_DATE — required; `--to` TO_DATE — required; `--site` SITE_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Rostered minutes and outcomes per staff member over a range. |
 | `astrovault shift coverage` | `--site` SITE_CODE — required; `--date` ON_DATE — required; `--kind` SHIFT_KIND — one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program` | Rostered vs minimum staff per kind (exit 1 if understaffed). Partial answer: exits 1 while any shift kind is understaffed. |
+| `astrovault shift coverage-range` | `--site` SITE_CODE — required; `--from` FROM_DATE — required; `--to` TO_DATE — required; `--kind` SHIFT_KIND — one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program` | Coverage per date over a range (exit 1 if any day understaffed). Partial answer: exits 1 while any date in the range is understaffed. |
 ## swap
 
 | Command | Arguments | Description |
@@ -370,6 +371,7 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault handover create` | `code` — required; `--site` SITE_CODE — required; `--outgoing` OUTGOING_STAFF_CODE — required; `--incoming` INCOMING_STAFF_CODE — required; `--summary` SUMMARY — required; `--outgoing-shift` OUTGOING_SHIFT_CODE; `--incoming-shift` INCOMING_SHIFT_CODE | Open a handover from outgoing to incoming staff. |
 | `astrovault handover show` | `code` — required | Show one handover. |
 | `astrovault handover list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--site` SITE_CODE; `--outgoing` OUTGOING_STAFF_CODE; `--incoming` INCOMING_STAFF_CODE | List handovers. |
+| `astrovault handover digest` | `--site` SITE_CODE | Open handovers per site (exit 1 over unacknowledged critical items). Partial answer: exits 1 while any critical item is unacknowledged. |
 | `astrovault handover add-item` | `code` — required; `--text` TEXT — required; `--severity` SEVERITY — one of: `minor`, `major`, `critical`; default `minor`; `--incident` INCIDENT_CODE | Add an open item to a handover. |
 | `astrovault handover items` | `code` — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | List a handover's items. |
 | `astrovault handover acknowledge` | `item_id` — required; `--by` ACKNOWLEDGED_BY — required | Incoming staff acknowledges a handover item. |
@@ -381,4 +383,4 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | --- | --- | --- |
 | `astrovault nightlog add` | `--site` SITE_CODE — required; `--author` AUTHOR_STAFF_CODE — required; `--category` CATEGORY — required; one of: `observation`, `weather`, `instrument`, `safety`, `visitor`, `maintenance`, `general`; `--text` TEXT — required; `--date` LOG_DATE; `--corrects` CORRECTS_ENTRY_ID | Append a night log entry (immutable once written). |
 | `astrovault nightlog show` | `entry_id` — required | Show one night log entry. |
-| `astrovault nightlog list` | `--site` SITE_CODE; `--date` LOG_DATE; `--author` AUTHOR_STAFF_CODE; `--category` CATEGORY — one of: `observation`, `weather`, `instrument`, `safety`, `visitor`, `maintenance`, `general`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List night log entries in log order. |
+| `astrovault nightlog list` | `--site` SITE_CODE; `--date` LOG_DATE; `--author` AUTHOR_STAFF_CODE; `--category` CATEGORY — one of: `observation`, `weather`, `instrument`, `safety`, `visitor`, `maintenance`, `general`; `--from` FROM_DATE; `--to` TO_DATE; `--text-query` TEXT_QUERY; `--limit` LIMIT — default `100`; `--offset` OFFSET | List night log entries in log order. |

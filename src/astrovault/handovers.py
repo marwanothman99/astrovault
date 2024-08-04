@@ -198,3 +198,37 @@ def close_handover(store: Store, *, actor: str, code: str) -> Row:
         )
         store.audit(actor, "handover.close", "handover", code, {})
         return _fetch(store, code)
+
+
+def open_handover_digest(store: Store, *, site_code: str | None = None) -> dict[str, object]:
+    """Open handovers per site, with the critical items still unseen.
+
+    One row per site that has open handovers; sites with none are absent
+    rather than zero-filled, so the digest is exactly the list of places
+    needing attention. ``oldest_open_at`` exposes a handover nobody has
+    closed since a previous night.
+    """
+    site = v.optional_code(site_code, "site_code")
+    if site is not None:
+        store.fetch("sites", site, "site")
+    rows = store.query(
+        "SELECT h.site_code, COUNT(DISTINCT h.code) AS open_handovers, "
+        "COUNT(i.id) AS open_items, "
+        "SUM(CASE WHEN i.severity = 'critical' AND i.status = 'open' "
+        "THEN 1 ELSE 0 END) AS unacknowledged_critical, "
+        "MIN(h.created_at) AS oldest_open_at "
+        "FROM handovers h LEFT JOIN handover_items i "
+        "ON i.handover_code = h.code AND i.status != 'resolved' "
+        "WHERE h.status = 'open' AND (:site IS NULL OR h.site_code = :site) "
+        "GROUP BY h.site_code ORDER BY h.site_code",
+        {"site": site},
+    )
+    for row in rows:
+        row["unacknowledged_critical"] = int(row["unacknowledged_critical"] or 0)
+    critical = sum(int(row["unacknowledged_critical"]) for row in rows)
+    return {
+        "site_code": site,
+        "rows": rows,
+        "open_handovers": sum(int(row["open_handovers"]) for row in rows),
+        "unacknowledged_critical": critical,
+    }

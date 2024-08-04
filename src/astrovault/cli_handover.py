@@ -49,6 +49,13 @@ def _handovers(subparsers: Any) -> None:
                 cc.opt("--incoming", "incoming_staff_code"),
             ),
         ),
+        cc.read_command(
+            "digest",
+            "open handovers per site (exit 1 over unacknowledged critical items)",
+            handovers.open_handover_digest,
+            args=(cc.site_arg(required=False),),
+            exit_code=cc.exit_if("unacknowledged_critical"),
+        ),
         cc.Command(
             "add-item",
             "add an open item to a handover",
@@ -129,6 +136,9 @@ def _nightlog(subparsers: Any) -> None:
                 cc.opt("--date", "log_date"),
                 cc.opt("--author", "author_staff_code"),
                 cc.choice("--category", NIGHT_LOG_CATEGORIES),
+                cc.opt("--from", "from_date"),
+                cc.opt("--to", "to_date"),
+                cc.opt("--text-query", "text_query"),
             ),
         ),
         permission="scheduling",

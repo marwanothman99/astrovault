@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import cli_common as cc
-from astrovault import oncall, shift_swaps, shifts, staff, staffing
+from astrovault import oncall, roster_reports, shift_swaps, shifts, staff, staffing
 from astrovault.declarations import (
     CERTIFICATIONS,
     SHIFT_KINDS,
@@ -73,7 +73,7 @@ def _staff(subparsers: Any) -> None:
         cc.read_command(
             "expiring",
             "certifications expired or expiring soon (exit 1 if any expired)",
-            staffing.certification_expiry_report,
+            roster_reports.certification_expiry_report,
             args=(
                 cc.opt("--as-of", "as_of"),
                 cc.int_arg("--within-days", dest="within_days", default=30),
@@ -152,7 +152,7 @@ def _shifts(subparsers: Any) -> None:
         cc.read_command(
             "workload",
             "rostered minutes and outcomes per staff member over a range",
-            staffing.workload_report,
+            roster_reports.workload_report,
             args=(
                 cc.req("--from", "from_date"),
                 cc.req("--to", "to_date"),
@@ -169,6 +169,18 @@ def _shifts(subparsers: Any) -> None:
             args=(
                 cc.site_arg(),
                 cc.date_arg(),
+                cc.choice("--kind", SHIFT_KINDS, dest="shift_kind"),
+            ),
+            exit_code=cc.exit_if("understaffed"),
+        ),
+        cc.read_command(
+            "coverage-range",
+            "coverage per date over a range (exit 1 if any day understaffed)",
+            staffing.coverage_range_report,
+            args=(
+                cc.site_arg(),
+                cc.req("--from", "from_date"),
+                cc.req("--to", "to_date"),
                 cc.choice("--kind", SHIFT_KINDS, dest="shift_kind"),
             ),
             exit_code=cc.exit_if("understaffed"),

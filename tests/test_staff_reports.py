@@ -1,6 +1,6 @@
 """Workload and certification-expiry reports; shift candidate dry-run."""
 
-from astrovault import shifts, staff, staffing
+from astrovault import roster_reports, shifts, staff
 from astrovault.errors import ValidationError
 from astrovault.store import Store
 from tests.conftest import ACTOR, make_shift, raises_code
@@ -27,7 +27,7 @@ def test_workload_report_hand_computed(roster: Store) -> None:
     )
     shifts.set_shift_status(roster, actor=ACTOR, code="shift-4", status="cancelled")
     shifts.set_shift_status(roster, actor=ACTOR, code="shift-3", status="completed")
-    report = staffing.workload_report(roster, from_date="2027-03-01", to_date="2027-03-31")
+    report = roster_reports.workload_report(roster, from_date="2027-03-01", to_date="2027-03-31")
     rows = {row["staff_code"]: row for row in report["rows"]}  # type: ignore[attr-defined]
     assert rows["op-1"]["shift_count"] == 2
     assert rows["op-1"]["total_minutes"] == 1200
@@ -37,14 +37,14 @@ def test_workload_report_hand_computed(roster: Store) -> None:
     assert rows["op-2"]["completed_count"] == 1 and rows["op-2"]["cancelled_count"] == 1
     assert report["totals"] == {"staff_count": 2, "shift_count": 3, "total_minutes": 1680}
     assert report["rows"][0]["staff_code"] == "op-1"  # busiest first  # type: ignore[index]
-    march_first = staffing.workload_report(
+    march_first = roster_reports.workload_report(
         roster, from_date="2027-03-01", to_date="2027-03-01", site_code="cerro-alto"
     )
     assert march_first["totals"]["total_minutes"] == 960  # type: ignore[index]
-    empty = staffing.workload_report(roster, from_date="2027-04-01", to_date="2027-04-30")
+    empty = roster_reports.workload_report(roster, from_date="2027-04-01", to_date="2027-04-30")
     assert empty["rows"] == [] and empty["totals"]["staff_count"] == 0  # type: ignore[index]
     with raises_code(ValidationError, "invalid_date_range", 2):
-        staffing.workload_report(roster, from_date="2027-03-31", to_date="2027-03-01")
+        roster_reports.workload_report(roster, from_date="2027-03-31", to_date="2027-03-01")
 
 
 def test_certification_expiry_report_latest_only(roster: Store) -> None:
@@ -64,7 +64,7 @@ def test_certification_expiry_report_latest_only(roster: Store) -> None:
         issued_on="2025-01-01",
         expires_on="2027-02-01",
     )
-    report = staffing.certification_expiry_report(roster, as_of="2027-03-01", within_days=30)
+    report = roster_reports.certification_expiry_report(roster, as_of="2027-03-01", within_days=30)
     rows = report["rows"]  # type: ignore[assignment]
     assert [(row["staff_code"], row["certification"]) for row in rows] == [
         ("op-2", "first-aid"),
@@ -75,13 +75,13 @@ def test_certification_expiry_report_latest_only(roster: Store) -> None:
     assert rows[1]["certification_status"] == "valid"
     assert rows[1]["days_until_expiry"] == 14
     assert report["expired_count"] == 1 and report["expiring_count"] == 1
-    wider = staffing.certification_expiry_report(roster, as_of="2027-03-01", within_days=180)
+    wider = roster_reports.certification_expiry_report(roster, as_of="2027-03-01", within_days=180)
     assert wider["total"] == 3  # op-1 renewal enters the horizon, old row never does
     staff.set_staff_status(roster, actor=ACTOR, code="op-2", status="departed")
-    after = staffing.certification_expiry_report(roster, as_of="2027-03-01", within_days=30)
+    after = roster_reports.certification_expiry_report(roster, as_of="2027-03-01", within_days=30)
     assert after["total"] == 0  # departed staff leave the worklist
     with raises_code(ValidationError, "out_of_range", 2):
-        staffing.certification_expiry_report(roster, within_days=-1)
+        roster_reports.certification_expiry_report(roster, within_days=-1)
 
 
 def test_shift_candidate_dry_run(roster: Store) -> None:
@@ -120,3 +120,96 @@ def test_shift_candidate_dry_run(roster: Store) -> None:
     assert total == 1
     with raises_code(ValidationError, "invalid_choice", 2):
         shifts.check_shift_candidate(roster, **{**candidate, "shift_kind": "graveyard"})  # type: ignore[arg-type]
+
+
+def test_coverage_range_report(roster: Store) -> None:
+    from astrovault import staffing
+
+    staffing.set_staffing_requirement(
+        roster, actor=ACTOR, site_code="cerro-alto", shift_kind="night", min_staff=2
+    )
+    make_shift(roster)  # op-1 night 2027-03-01 20:00 -> 03-02 04:00
+    make_shift(roster, "shift-2", staff_code="op-2")  # op-2 same window
+    report = staffing.coverage_range_report(
+        roster,
+        site_code="cerro-alto",
+        from_date="2027-03-01",
+        to_date="2027-03-03",
+        shift_kind="night",
+    )
+    rows = report["rows"]  # type: ignore[assignment]
+    assert [(row["date"], row["rostered_staff"], row["deficit"]) for row in rows] == [
+        ("2027-03-01", 2, 0),
+        ("2027-03-02", 2, 0),  # midnight-crossing shift covers both dates
+        ("2027-03-03", 0, 2),
+    ]
+    assert report["understaffed_days"] == 1 and report["worst_deficit"] == 2
+    assert report["understaffed"] is True
+    all_kinds = staffing.coverage_range_report(
+        roster, site_code="cerro-alto", from_date="2027-03-01", to_date="2027-03-01"
+    )
+    assert len(all_kinds["rows"]) == 5  # type: ignore[arg-type]
+    with raises_code(ValidationError, "coverage_range_too_long", 2):
+        staffing.coverage_range_report(
+            roster, site_code="cerro-alto", from_date="2027-01-01", to_date="2027-03-31"
+        )
+
+
+def test_open_handover_digest(roster: Store) -> None:
+    from astrovault import handover_items, handovers
+
+    assert handovers.open_handover_digest(roster)["rows"] == []
+    handovers.create_handover(
+        roster,
+        actor=ACTOR,
+        code="ho-1",
+        site_code="cerro-alto",
+        outgoing_staff_code="op-1",
+        incoming_staff_code="op-2",
+        summary="Quiet night.",
+    )
+    handover_items.add_handover_item(
+        roster, actor=ACTOR, handover_code="ho-1", text="Shutter fault", severity="critical"
+    )
+    handover_items.add_handover_item(
+        roster, actor=ACTOR, handover_code="ho-1", text="Flats pending"
+    )
+    digest = handovers.open_handover_digest(roster, site_code="cerro-alto")
+    assert digest["open_handovers"] == 1
+    assert digest["unacknowledged_critical"] == 1
+    row = digest["rows"][0]  # type: ignore[index]
+    assert row["open_items"] == 2 and row["oldest_open_at"] is not None
+    item_id = handover_items.list_handover_items(roster, "ho-1")[0][0]["id"]
+    handover_items.acknowledge_handover_item(
+        roster, actor=ACTOR, item_id=int(item_id), acknowledged_by="op-2"
+    )
+    assert handovers.open_handover_digest(roster)["unacknowledged_critical"] == 0
+
+
+def test_nightlog_search_filters(roster: Store) -> None:
+    from astrovault import nightlog
+
+    def entry(text: str, log_date: str, category: str = "general") -> None:
+        nightlog.add_entry(
+            roster,
+            actor=ACTOR,
+            site_code="cerro-alto",
+            author_staff_code="op-1",
+            category=category,
+            text=text,
+            log_date=log_date,
+        )
+
+    entry("Seeing 0.8 arcsec, dome 50% open", "2027-03-01", "weather")
+    entry("Shutter motor replaced", "2027-03-02", "maintenance")
+    entry("Seeing degraded after midnight", "2027-03-03", "weather")
+    rows, total = nightlog.list_entries(roster, text_query="Seeing")
+    assert total == 2 and rows[0]["log_date"] == "2027-03-01"
+    rows, total = nightlog.list_entries(roster, text_query="50%")
+    assert total == 1  # percent matches literally, not as a wildcard
+    rows, total = nightlog.list_entries(
+        roster, from_date="2027-03-02", to_date="2027-03-03", category="weather"
+    )
+    assert total == 1 and "degraded" in rows[0]["text"]
+    with raises_code(ValidationError, "invalid_date_range", 2):
+        nightlog.list_entries(roster, from_date="2027-03-03", to_date="2027-03-01")
