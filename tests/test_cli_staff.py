@@ -196,3 +196,76 @@ def test_cli_common_helpers_and_permission_guards() -> None:
         cc.add_command(subparsers, cc.Command("x", "x", lambda store: None))
     with pytest.raises(ValueError, match="unknown permission"):
         cc.add_group(subparsers, "g", "g", permission="everything")
+
+
+def test_staff_reports_cli(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    ok(db, NIGHT_SHIFT)
+    ok(
+        db,
+        "staff certify --staff op-1 --certification first-aid "
+        "--issued-on 2025-01-01 --expires-on 2027-02-01",
+    )
+    code, payload = json_cmd(db, capsys, "staff expiring --as-of 2027-03-01 --within-days 30")
+    assert code == 1 and payload["expired_count"] == 1  # partial: expired present
+    assert payload["rows"][0]["certification"] == "first-aid"
+    code, payload = json_cmd(db, capsys, "staff expiring --as-of 2026-01-01 --within-days 30")
+    assert code == 0 and payload["total"] == 0
+    code, payload = json_cmd(
+        db, capsys, "shift workload --from 2027-03-01 --to 2027-03-31 --site cerro-alto"
+    )
+    assert code == 0 and payload["totals"]["total_minutes"] == 480
+    assert payload["rows"][0]["night_minutes"] == 480
+    code, payload = json_cmd(
+        db,
+        capsys,
+        "shift check --site cerro-alto --staff op-2 --kind night "
+        "--starts-at 2027-03-01T20:00:00Z --ends-at 2027-03-02T04:00:00Z",
+    )
+    assert code == 0 and payload["ok"] is True
+    code, payload = json_cmd(
+        db,
+        capsys,
+        "shift check --site cerro-alto --staff op-1 --kind night "
+        "--starts-at 2027-03-01T20:00:00Z --ends-at 2027-03-02T04:00:00Z",
+    )
+    assert code == 1 and payload["conflict_code"] == "shift_overlap"
+    ok(db, "shift set-requirement --site cerro-alto --kind night --min-staff 1")
+    code, payload = json_cmd(
+        db,
+        capsys,
+        "shift coverage-range --site cerro-alto --from 2027-03-01 --to 2027-03-03 " "--kind night",
+    )
+    assert code == 1 and payload["understaffed_days"] == 1
+    assert [row["rostered_staff"] for row in payload["rows"]] == [1, 1, 0]
+
+
+def test_handover_digest_and_nightlog_search_cli(
+    db: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ok(
+        db,
+        "handover create ho-1 --site cerro-alto --outgoing op-1 --incoming op-2 "
+        '--summary "Shutter stiff"',
+    )
+    ok(db, 'handover add-item ho-1 --text "Shutter fault" --severity critical')
+    code, payload = json_cmd(db, capsys, "handover digest --site cerro-alto")
+    assert code == 1 and payload["unacknowledged_critical"] == 1
+    code, payload = json_cmd(db, capsys, "handover items ho-1")
+    item_id = payload["records"][0]["id"]
+    ok(db, f"handover acknowledge {item_id} --by op-2")
+    code, payload = json_cmd(db, capsys, "handover digest")
+    assert code == 0 and payload["open_handovers"] == 1
+    ok(
+        db,
+        "nightlog add --site cerro-alto --author op-1 --category weather "
+        '--text "Seeing 0.8 arcsec" --date 2027-03-01',
+    )
+    ok(
+        db,
+        "nightlog add --site cerro-alto --author op-2 --category maintenance "
+        '--text "Shutter motor replaced" --date 2027-03-02',
+    )
+    code, payload = json_cmd(db, capsys, "nightlog list --text-query Seeing")
+    assert code == 0 and payload["total"] == 1
+    code, payload = json_cmd(db, capsys, "nightlog list --from 2027-03-02 --to 2027-03-02")
+    assert payload["total"] == 1 and payload["records"][0]["category"] == "maintenance"
