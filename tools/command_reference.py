@@ -57,6 +57,7 @@ PARTIAL_EXIT = {
     "staff expiring": "exits 1 while any certification is expired",
     "shift coverage-range": "exits 1 while any date in the range is understaffed",
     "handover digest": "exits 1 while any critical item is unacknowledged",
+    "shift available": "exits 1 when nobody can take the proposed shift",
     "oncall at": "exits 1 when nobody is on call",
     "oncall next": "exits 1 when no on-call shift is rostered",
     "oncall gaps": "exits 1 while any coverage gap stands",

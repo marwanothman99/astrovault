@@ -93,12 +93,12 @@ def test_shift_candidate_dry_run(roster: Store) -> None:
         "starts_at": "2027-03-01T20:00:00Z",
         "ends_at": "2027-03-02T04:00:00Z",
     }
-    result = shifts.check_shift_candidate(roster, **candidate)  # type: ignore[arg-type]
+    result = roster_reports.check_shift_candidate(roster, **candidate)  # type: ignore[arg-type]
     assert result["ok"] is True and result["duration_minutes"] == 480
-    clash = shifts.check_shift_candidate(roster, **{**candidate, "staff_code": "op-1"})  # type: ignore[arg-type]
+    clash = roster_reports.check_shift_candidate(roster, **{**candidate, "staff_code": "op-1"})  # type: ignore[arg-type]
     assert clash["ok"] is False and clash["conflict_code"] == "shift_overlap"
     assert "shift-1" in str(clash["message"])
-    rest = shifts.check_shift_candidate(
+    rest = roster_reports.check_shift_candidate(
         roster,
         **{
             **candidate,
@@ -108,9 +108,9 @@ def test_shift_candidate_dry_run(roster: Store) -> None:
         },  # type: ignore[arg-type]
     )
     assert rest["conflict_code"] == "shift_rest_violation"
-    ghost = shifts.check_shift_candidate(roster, **{**candidate, "staff_code": "ghost-1"})  # type: ignore[arg-type]
+    ghost = roster_reports.check_shift_candidate(roster, **{**candidate, "staff_code": "ghost-1"})  # type: ignore[arg-type]
     assert ghost["ok"] is False and ghost["conflict_code"] == "staff_member_not_found"
-    cert = shifts.check_shift_candidate(
+    cert = roster_reports.check_shift_candidate(
         roster,
         **{**candidate, "required_certification": "cryogenics"},  # type: ignore[arg-type]
     )
@@ -119,7 +119,7 @@ def test_shift_candidate_dry_run(roster: Store) -> None:
     _rows, total = shifts.list_shifts(roster)
     assert total == 1
     with raises_code(ValidationError, "invalid_choice", 2):
-        shifts.check_shift_candidate(roster, **{**candidate, "shift_kind": "graveyard"})  # type: ignore[arg-type]
+        roster_reports.check_shift_candidate(roster, **{**candidate, "shift_kind": "graveyard"})  # type: ignore[arg-type]
 
 
 def test_coverage_range_report(roster: Store) -> None:
@@ -213,3 +213,49 @@ def test_nightlog_search_filters(roster: Store) -> None:
     assert total == 1 and "degraded" in rows[0]["text"]
     with raises_code(ValidationError, "invalid_date_range", 2):
         nightlog.list_entries(roster, from_date="2027-03-03", to_date="2027-03-01")
+
+
+def test_available_staff(roster: Store) -> None:
+    from tests.conftest import make_staff
+
+    make_shift(roster)  # op-1 busy 2027-03-01 night
+    make_staff(roster, "op-3", staff_role="operator", home_site_code="cerro-alto")
+    staff.set_staff_status(roster, actor=ACTOR, code="op-3", status="on-leave")
+    certify(roster, staff_code="op-2", issued_on="2027-01-01", expires_on="2027-12-31")
+    window = {
+        "site_code": "cerro-alto",
+        "shift_kind": "night",
+        "starts_at": "2027-03-01T20:00:00Z",
+        "ends_at": "2027-03-02T04:00:00Z",
+    }
+    report = roster_reports.available_staff(roster, **window)  # type: ignore[arg-type]
+    assert [row["staff_code"] for row in report["available"]] == ["op-2"]  # type: ignore[attr-defined]
+    assert report["excluded_by_reason"] == {"shift_overlap": 1}
+    certified = roster_reports.available_staff(
+        roster,
+        **window,
+        required_certification="dome-operations",  # type: ignore[arg-type]
+    )
+    assert certified["available_count"] == 1  # op-2 holds it
+    laser = roster_reports.available_staff(
+        roster,
+        **window,
+        required_certification="laser-safety",  # type: ignore[arg-type]
+    )
+    assert laser["available_count"] == 0
+    assert laser["excluded_by_reason"] == {"certification_missing": 2}  # type: ignore[index]
+    operators = roster_reports.available_staff(
+        roster,
+        **window,
+        staff_role="operator",  # type: ignore[arg-type]
+    )
+    assert operators["available_count"] == 0  # op-1 busy, op-3 on leave
+    rest_window = {
+        **window,
+        "starts_at": "2027-03-02T08:00:00Z",
+        "ends_at": "2027-03-02T12:00:00Z",
+        "shift_kind": "day",
+    }
+    rested = roster_reports.available_staff(roster, **rest_window)  # type: ignore[arg-type]
+    assert [row["staff_code"] for row in rested["available"]] == ["op-2"]  # type: ignore[attr-defined]
+    assert rested["excluded_by_reason"] == {"shift_rest_violation": 1}

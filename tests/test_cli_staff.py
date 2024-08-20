@@ -269,3 +269,22 @@ def test_handover_digest_and_nightlog_search_cli(
     assert code == 0 and payload["total"] == 1
     code, payload = json_cmd(db, capsys, "nightlog list --from 2027-03-02 --to 2027-03-02")
     assert payload["total"] == 1 and payload["records"][0]["category"] == "maintenance"
+
+
+def test_shift_available_cli(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    ok(db, NIGHT_SHIFT)
+    code, payload = json_cmd(
+        db,
+        capsys,
+        "shift available --site cerro-alto --kind night "
+        "--starts-at 2027-03-01T20:00:00Z --ends-at 2027-03-02T04:00:00Z",
+    )
+    assert code == 0
+    assert [row["staff_code"] for row in payload["available"]] == ["mgr-1", "op-2"]
+    code, payload = json_cmd(
+        db,
+        capsys,
+        "shift available --site cerro-alto --kind night --role operator "
+        "--starts-at 2027-03-01T20:00:00Z --ends-at 2027-03-02T04:00:00Z",
+    )
+    assert code == 1 and payload["available_count"] == 0

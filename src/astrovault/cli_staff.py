@@ -145,9 +145,23 @@ def _shifts(subparsers: Any) -> None:
         cc.read_command(
             "check",
             "dry-run a proposed shift (exit 1 if it would be refused)",
-            shifts.check_shift_candidate,
+            roster_reports.check_shift_candidate,
             args=_SHIFT_ARGS,
             exit_code=cc.exit_unless("ok"),
+        ),
+        cc.read_command(
+            "available",
+            "who could take a proposed shift (exit 1 if nobody can)",
+            roster_reports.available_staff,
+            args=(
+                cc.site_arg(),
+                cc.choice("--kind", SHIFT_KINDS, required=True, dest="shift_kind"),
+                cc.STARTS_AT,
+                cc.ENDS_AT,
+                cc.choice("--required-certification", CERTIFICATIONS),
+                cc.choice("--role", STAFF_ROLES, dest="staff_role"),
+            ),
+            exit_code=cc.exit_unless("available_count"),
         ),
         cc.read_command(
             "workload",

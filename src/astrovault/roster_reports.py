@@ -12,10 +12,12 @@ from __future__ import annotations
 from datetime import timedelta
 
 from astrovault import registry_common as rc
+from astrovault import shifts as shifts_domain
 from astrovault import staff as staff_domain
 from astrovault import validation as v
-from astrovault.declarations import SHIFT_LIVE_STATUSES
-from astrovault.store import Store
+from astrovault.declarations import CERTIFICATIONS, SHIFT_KINDS, SHIFT_LIVE_STATUSES, STAFF_ROLES
+from astrovault.errors import ConflictError, NotFoundError
+from astrovault.store import Row, Store
 
 _LIVE_SQL = ", ".join(f"'{status}'" for status in SHIFT_LIVE_STATUSES)
 
@@ -146,3 +148,116 @@ def certification_expiry_report(
         "expired_count": expired,
         "expiring_count": len(rows) - expired,
     }
+
+
+def available_staff(
+    store: Store,
+    *,
+    site_code: str,
+    shift_kind: str,
+    starts_at: str,
+    ends_at: str,
+    required_certification: str | None = None,
+    staff_role: str | None = None,
+) -> dict[str, object]:
+    """Who could take a proposed shift, and why everyone else cannot.
+
+    Every active member (optionally one role) is run through the exact
+    eligibility checks shift creation applies — length, certification,
+    overlap, rest — so the answer never promises someone the roster
+    would then refuse. Exclusions are summarised by refusal code: a
+    coordinator sees at a glance whether the bench is empty because of
+    rest rules or missing certifications.
+    """
+    site_code = v.require_code(site_code, "site_code")
+    shifts_domain.require_live_site(store, site_code)
+    shift_kind = v.require_choice(shift_kind, SHIFT_KINDS, "shift_kind")
+    starts, ends, minutes = v.parse_time_window(starts_at, ends_at, noun="shift")
+    certification = v.optional_choice(
+        required_certification, CERTIFICATIONS, "required_certification"
+    )
+    role = v.optional_choice(staff_role, STAFF_ROLES, "staff_role")
+    members = store.query(
+        "SELECT * FROM staff_members WHERE status = 'active' "
+        "AND (:role IS NULL OR staff_role = :role) ORDER BY code LIMIT 500",
+        {"role": role},
+    )
+    available: list[Row] = []
+    excluded: dict[str, int] = {}
+    for member in members:
+        try:
+            shifts_domain.check_shift_eligibility(
+                store,
+                member,
+                starts=starts,
+                ends=ends,
+                minutes=minutes,
+                required_certification=certification,
+            )
+        except ConflictError as error:
+            excluded[error.code] = excluded.get(error.code, 0) + 1
+        else:
+            available.append(
+                {
+                    "staff_code": member["code"],
+                    "full_name": member["full_name"],
+                    "staff_role": member["staff_role"],
+                    "home_site_code": member["home_site_code"],
+                    "at_home_site": member["home_site_code"] == site_code,
+                }
+            )
+    return {
+        "site_code": site_code,
+        "shift_kind": shift_kind,
+        "starts_at": v.format_datetime(starts),
+        "ends_at": v.format_datetime(ends),
+        "duration_minutes": minutes,
+        "required_certification": certification,
+        "available": available,
+        "available_count": len(available),
+        "excluded_by_reason": excluded,
+    }
+
+
+def check_shift_candidate(
+    store: Store,
+    *,
+    staff_code: str,
+    site_code: str,
+    shift_kind: str,
+    starts_at: str,
+    ends_at: str,
+    required_certification: str | None = None,
+) -> dict[str, object]:
+    """Dry-run a proposed shift: would the roster accept it, and why not?
+
+    Runs exactly the creation checks (active staff, live site, length,
+    certification, overlap, rest) without writing, so a coordinator can
+    test a roster change before committing it. A refusal is a partial
+    answer carrying the typed code creation would have raised.
+    """
+    staff_code = v.require_code(staff_code, "staff_code")
+    site_code = v.require_code(site_code, "site_code")
+    shift_kind = v.require_choice(shift_kind, SHIFT_KINDS, "shift_kind")
+    starts, ends, minutes = v.parse_time_window(starts_at, ends_at, noun="shift")
+    certification = v.optional_choice(
+        required_certification, CERTIFICATIONS, "required_certification"
+    )
+    result: dict[str, object] = {
+        "staff_code": staff_code,
+        "site_code": site_code,
+        "shift_kind": shift_kind,
+        "starts_at": v.format_datetime(starts),
+        "ends_at": v.format_datetime(ends),
+        "duration_minutes": minutes,
+        "ok": True,
+        "conflict_code": None,
+        "message": "shift can be rostered as proposed",
+    }
+    try:
+        shifts_domain.require_rosterable(
+            store, site_code, staff_code, starts, ends, minutes, certification
+        )
+    except (ConflictError, NotFoundError) as error:
+        result.update(ok=False, conflict_code=error.code, message=error.message)
+    return result
