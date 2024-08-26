@@ -90,15 +90,15 @@ def test_site_brief_attention(roster: Store) -> None:
         starts_at="2027-03-01T06:00:00Z",
         ends_at="2027-03-01T18:00:00Z",
     )
-    handovers.create_handover(
-        roster,
-        actor=ACTOR,
-        code="ho-1",
-        site_code="cerro-alto",
-        outgoing_staff_code="op-1",
-        incoming_staff_code="op-2",
-        summary="Shutter stiff.",
-    )
+    handover = {
+        "actor": ACTOR,
+        "code": "ho-1",
+        "site_code": "cerro-alto",
+        "outgoing_staff_code": "op-1",
+        "incoming_staff_code": "op-2",
+        "summary": "Shutter stiff.",
+    }
+    handovers.create_handover(roster, **handover)  # type: ignore[arg-type]
     handover_items.add_handover_item(
         roster, actor=ACTOR, handover_code="ho-1", text="Shutter fault", severity="critical"
     )
