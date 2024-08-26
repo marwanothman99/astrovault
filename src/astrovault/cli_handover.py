@@ -25,11 +25,11 @@ def _handovers(subparsers: Any) -> None:
         subparsers,
         "handover",
         "shift handovers and their items",
-        cc.Command(
+        cc.mutate(
             "create",
             "open a handover from outgoing to incoming staff",
             handovers.create_handover,
-            args=(
+            (
                 cc.CODE,
                 cc.site_arg(),
                 cc.req("--outgoing", "outgoing_staff_code"),
@@ -53,14 +53,14 @@ def _handovers(subparsers: Any) -> None:
             "digest",
             "open handovers per site (exit 1 over unacknowledged critical items)",
             handovers.open_handover_digest,
-            args=(cc.site_arg(required=False),),
+            (cc.site_arg(required=False),),
             exit_code=cc.exit_if("unacknowledged_critical"),
         ),
-        cc.Command(
+        cc.mutate(
             "add-item",
             "add an open item to a handover",
             handover_items.add_handover_item,
-            args=(
+            (
                 cc.CODE,
                 cc.req("--text"),
                 cc.arg("--severity", default="minor", choices=HANDOVER_SEVERITIES),
@@ -77,26 +77,26 @@ def _handovers(subparsers: Any) -> None:
             "items",
             "list a handover's items",
             handover_items.list_handover_items,
-            args=(cc.CODE,),
+            (cc.CODE,),
             fields={"handover_code": "code"},
         ),
-        cc.Command(
+        cc.mutate(
             "acknowledge",
             "incoming staff acknowledges a handover item",
             handover_items.acknowledge_handover_item,
-            args=(cc.arg("item_id", type=int), cc.req("--by", "acknowledged_by")),
+            (cc.arg("item_id", type=int), cc.req("--by", "acknowledged_by")),
         ),
-        cc.Command(
+        cc.mutate(
             "resolve",
             "resolve a handover item (critical must be acknowledged first)",
             handover_items.resolve_handover_item,
-            args=(cc.arg("item_id", type=int),),
+            (cc.arg("item_id", type=int),),
         ),
-        cc.Command(
+        cc.mutate(
             "close",
             "close a handover (refused over unacknowledged critical items)",
             handovers.close_handover,
-            args=(cc.CODE,),
+            (cc.CODE,),
         ),
         permission="scheduling",
     )
@@ -107,11 +107,11 @@ def _nightlog(subparsers: Any) -> None:
         subparsers,
         "nightlog",
         "append-only night log",
-        cc.Command(
+        cc.mutate(
             "add",
             "append a night log entry (immutable once written)",
             nightlog.add_entry,
-            args=(
+            (
                 cc.site_arg(),
                 cc.req("--author", "author_staff_code"),
                 cc.choice("--category", NIGHT_LOG_CATEGORIES, required=True),
@@ -124,14 +124,14 @@ def _nightlog(subparsers: Any) -> None:
             "show",
             "show one night log entry",
             nightlog.get_entry,
-            args=(cc.arg("entry_id", type=int),),
+            (cc.arg("entry_id", type=int),),
             kind="row",
         ),
         cc.paged_command(
             "list",
             "list night log entries in log order",
             nightlog.list_entries,
-            args=(
+            (
                 cc.site_arg(required=False),
                 cc.opt("--date", "log_date"),
                 cc.opt("--author", "author_staff_code"),

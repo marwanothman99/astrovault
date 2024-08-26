@@ -24,11 +24,11 @@ def register_calibration(subparsers: Any) -> None:
         subparsers,
         "calibration-plan",
         "calibration plans",
-        cc.Command(
+        cc.mutate(
             "create",
             "declare a calibration plan for an instrument",
             calibration_plans.create_calibration_plan,
-            args=(
+            (
                 cc.CODE,
                 cc.instrument_arg(),
                 cc.choice("--kind", CALIBRATION_KINDS, required=True),
@@ -63,7 +63,7 @@ def register_calibration(subparsers: Any) -> None:
             "coverage",
             "accepted frames vs required per plan (exit 1 on any deficit)",
             calibration_frames.calibration_coverage,
-            args=(
+            (
                 cc.req("--from", "from_date"),
                 cc.req("--to", "to_date"),
                 cc.instrument_arg(required=False),
@@ -77,11 +77,11 @@ def register_calibration(subparsers: Any) -> None:
         subparsers,
         "calibration-frame",
         "calibration frames",
-        cc.Command(
+        cc.mutate(
             "record",
             "record a captured calibration frame",
             calibration_frames.record_calibration_frame,
-            args=(
+            (
                 cc.req("--plan", "plan_code"),
                 cc.opt("--run", "run_code"),
                 cc.req("--captured-at", "captured_at"),
@@ -94,7 +94,7 @@ def register_calibration(subparsers: Any) -> None:
             "show",
             "show one calibration frame",
             calibration_frames.get_calibration_frame,
-            args=(cc.ID,),
+            (cc.ID,),
             fields={"frame_id": "id"},
             kind="row",
         ),
@@ -102,27 +102,27 @@ def register_calibration(subparsers: Any) -> None:
             "list",
             "list calibration frames",
             calibration_frames.list_calibration_frames,
-            args=(
+            (
                 cc.opt("--plan", "plan_code"),
                 cc.opt("--run", "run_code"),
                 cc.choice("--status", CALIBRATION_FRAME_STATUSES),
             ),
         ),
-        cc.Command(
+        cc.mutate(
             "accept",
             "accept a captured calibration frame",
             calibration_frames.accept_calibration_frame,
-            args=(
+            (
                 cc.ID,
                 cc.arg("--quality-notes", default="", dest="quality_notes"),
             ),
             fields={"frame_id": "id", "quality_notes": "quality_notes"},
         ),
-        cc.Command(
+        cc.mutate(
             "reject",
             "reject a calibration frame (reason required)",
             calibration_frames.reject_calibration_frame,
-            args=(
+            (
                 cc.ID,
                 cc.req("--reason"),
                 cc.arg("--quality-notes", default="", dest="quality_notes"),

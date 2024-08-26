@@ -49,11 +49,11 @@ def _scoped(
 ) -> cc.Command:
     """A command taking an asset scope, built into one AssetScope kwarg."""
     lead = (cc.CODE,) if code else ()
-    return cc.Command(
+    return cc.mutate(
         name,
         help_text,
         func,
-        args=(*lead, *SCOPE_ARGS, *args),
+        (*lead, *SCOPE_ARGS, *args),
         omit=("scope_type", "scope_code"),
         derived={"scope": _scope},
         **kwargs,
@@ -109,7 +109,7 @@ def _maintenance(subparsers: Any) -> None:
             "due",
             "preventive-maintenance overdue report (exit 1 if any overdue)",
             maintenance_reports.maintenance_due,
-            args=(
+            (
                 cc.opt("--as-of", "as_of"),
                 cc.int_arg("--interval-days", dest="interval_days"),
             ),
@@ -138,11 +138,11 @@ def _interlocks(subparsers: Any) -> None:
             cc.choice("--type", INTERLOCK_TYPES, required=True, dest="interlock_type"),
             cc.req("--reason"),
         ),
-        cc.Command(
+        cc.mutate(
             "release",
             "release an interlock (a different actor than the engager)",
             interlocks.release_interlock,
-            args=(cc.CODE, cc.REASON),
+            (cc.CODE, cc.REASON),
         ),
         cc.show_command("safety interlock", interlocks.get_interlock),
         cc.list_command(
@@ -184,31 +184,31 @@ def _incidents(subparsers: Any) -> None:
                 cc.opt("--assigned-staff", "assigned_staff_code"),
             ),
         ),
-        cc.Command(
+        cc.mutate(
             "assign",
             "assign an open incident to a staff member (or --clear)",
             incidents.assign_incident,
-            args=(
+            (
                 cc.CODE,
                 cc.opt("--staff", "staff_code"),
                 cc.arg("--clear", action="store_true"),
             ),
         ),
-        cc.Command(
+        cc.mutate(
             "status",
             "change an incident status (resolving requires --resolution)",
             incidents.set_incident_status,
-            args=(
+            (
                 cc.CODE,
                 cc.arg("status", choices=INCIDENT_STATUSES),
                 cc.text_arg("--resolution"),
             ),
         ),
-        cc.Command(
+        cc.mutate(
             "escalate",
             "engage a manual hold and open emergency maintenance atomically",
             incidents.escalate_incident,
-            args=(
+            (
                 cc.CODE,
                 cc.req("--interlock", "interlock_code"),
                 cc.req("--window", "window_code"),
@@ -227,11 +227,11 @@ def _conditions(subparsers: Any) -> None:
         subparsers,
         "conditions",
         "environmental conditions",
-        cc.Command(
+        cc.mutate(
             "add",
             "record an environmental reading (exact tenths)",
             conditions.record_reading,
-            args=(
+            (
                 SITE_ARG,
                 cc.req("--recorded-at", "recorded_at"),
                 cc.req("--temperature-c", "temperature_c"),
@@ -247,7 +247,7 @@ def _conditions(subparsers: Any) -> None:
             "list",
             "list environmental readings, newest first",
             conditions.list_readings,
-            args=(cc.site_arg(required=False),),
+            (cc.site_arg(required=False),),
         ),
         cc.read_command(
             "latest",
@@ -260,13 +260,13 @@ def _conditions(subparsers: Any) -> None:
             "thresholds",
             "show a site's safety thresholds (defaults if unconfigured)",
             site_thresholds.get_site_thresholds,
-            args=(SITE_ARG,),
+            (SITE_ARG,),
         ),
-        cc.Command(
+        cc.mutate(
             "set-thresholds",
             "configure a site's safety thresholds",
             site_thresholds.set_site_thresholds,
-            args=(
+            (
                 SITE_ARG,
                 cc.req("--max-wind-ms", "max_wind_ms"),
                 cc.int_arg("--max-humidity", required=True, dest="max_humidity_percent"),
@@ -284,7 +284,7 @@ def _conditions(subparsers: Any) -> None:
             "evaluate",
             "evaluate site conditions (exit 1 unless safe)",
             site_thresholds.evaluate_conditions,
-            args=(
+            (
                 SITE_ARG,
                 cc.opt("--at"),
             ),

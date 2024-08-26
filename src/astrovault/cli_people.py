@@ -21,11 +21,11 @@ def register_people(subparsers: Any) -> None:
         subparsers,
         "institution",
         "institutions",
-        cc.Command(
+        cc.mutate(
             "create",
             "register an institution",
             people.create_institution,
-            args=(
+            (
                 cc.CODE,
                 cc.NAME,
                 cc.text_arg("--country"),
@@ -41,11 +41,11 @@ def register_people(subparsers: Any) -> None:
         subparsers,
         "investigator",
         "investigators",
-        cc.Command(
+        cc.mutate(
             "create",
             "register an investigator",
             people.create_investigator,
-            args=(
+            (
                 cc.CODE,
                 cc.req("--institution", "institution_code"),
                 cc.req("--name", "full_name"),
@@ -66,11 +66,11 @@ def register_people(subparsers: Any) -> None:
         subparsers,
         "actor",
         "registered actors and roles (strict-mode permissions)",
-        cc.Command(
+        cc.mutate(
             "create",
             "register an actor (first actor bootstraps without authorisation)",
             actors.create_actor,
-            args=(
+            (
                 cc.CODE,
                 cc.NAME,
                 cc.arg("--role", default="operator", choices=ACTOR_ROLES),
@@ -83,11 +83,11 @@ def register_people(subparsers: Any) -> None:
             extra_args=(cc.choice("--role", ACTOR_ROLES),),
         ),
         cc.status_command("actor", ACTOR_STATUSES, actors.set_actor_status),
-        cc.Command(
+        cc.mutate(
             "role",
             "change an actor role",
             actors.set_actor_role,
-            args=(cc.CODE, cc.arg("role", choices=ACTOR_ROLES)),
+            (cc.CODE, cc.arg("role", choices=ACTOR_ROLES)),
         ),
         permission="admin",
     )
@@ -99,7 +99,7 @@ def register_people(subparsers: Any) -> None:
             "list",
             "list audit entries, newest first",
             list_audit,
-            args=(
+            (
                 cc.opt("--actor-filter", "actor_filter"),
                 cc.opt("--entity"),
                 cc.opt("--entity-id", "entity_id"),

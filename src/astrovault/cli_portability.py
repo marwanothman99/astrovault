@@ -22,8 +22,14 @@ def _top(subparsers: Any, name: str, help_text: str, func: Any, args: tuple[cc.A
     """A top-level import/export command: data payload, import permission."""
     cc.add_command(
         subparsers,
-        cc.Command(
-            name, help_text, func, args=args, kind="data", raw_result=True, permission="import"
+        cc.mutate(
+            name,
+            help_text,
+            func,
+            args,
+            kind="data",
+            raw_result=True,
+            permission="import",
         ),
     )
 
@@ -59,11 +65,11 @@ def register_portability(subparsers: Any) -> None:
         subparsers,
         "backup",
         "full-database backup and restore",
-        cc.Command(
+        cc.mutate(
             "create",
             "create a backup file plus .meta.json sidecar (0600)",
             backup.create_backup,
-            args=(
+            (
                 cc.arg("output"),
                 cc.arg("--force", action="store_true", help="overwrite an existing backup"),
             ),
@@ -73,7 +79,7 @@ def register_portability(subparsers: Any) -> None:
             "list",
             "list backups in a directory by their sidecars",
             backup.list_backups,
-            args=(cc.arg("directory"),),
+            (cc.arg("directory"),),
             fields={"directory": "directory"},
             kind="rows",
             raw_result=True,
@@ -82,16 +88,16 @@ def register_portability(subparsers: Any) -> None:
             "info",
             "show backup metadata and verify size/checksum",
             backup.backup_info,
-            args=(cc.arg("path"),),
+            (cc.arg("path"),),
             fields={"path": "path"},
             kind="data",
             raw_result=True,
         ),
-        cc.Command(
+        cc.mutate(
             "restore",
             "restore a backup (checksum-verified, atomic rename)",
             backup.restore_backup,
-            args=(
+            (
                 cc.arg("backup"),
                 cc.arg("--target", default=None, help="target database (default: --db path)"),
                 cc.arg("--force", action="store_true"),

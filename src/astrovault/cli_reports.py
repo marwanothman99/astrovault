@@ -48,7 +48,7 @@ def _report(name: str, help_text: str, func: Any, args: tuple[cc.Arg, ...]) -> c
         name,
         help_text,
         func,
-        args=args,
+        args,
         fields={arg.dest: arg.dest for arg in args if arg.dest not in _WINDOW_DESTS},
         derived={"window": _window},
     )

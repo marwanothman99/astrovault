@@ -40,11 +40,11 @@ def _exposures(subparsers: Any) -> None:
         subparsers,
         "exposure",
         "exposures taken during observing runs",
-        cc.Command(
+        cc.mutate(
             "create",
             "plan an exposure inside a run window",
             exposures.create_exposure,
-            args=(
+            (
                 cc.req("--run", "run_code"),
                 cc.target_arg(),
                 cc.instrument_arg(),
@@ -63,7 +63,7 @@ def _exposures(subparsers: Any) -> None:
             "show",
             "show one exposure",
             exposures.get_exposure,
-            args=(cc.ID,),
+            (cc.ID,),
             fields={"exposure_id": "id"},
             kind="row",
         ),
@@ -71,7 +71,7 @@ def _exposures(subparsers: Any) -> None:
             "list",
             "list exposures",
             exposures.list_exposures,
-            args=(
+            (
                 cc.opt("--run", "run_code"),
                 cc.target_arg(required=False),
                 cc.instrument_arg(required=False),
@@ -84,11 +84,11 @@ def _exposures(subparsers: Any) -> None:
                 "status": "status",
             },
         ),
-        cc.Command(
+        cc.mutate(
             "capture",
             "mark an exposure captured",
             exposures.capture_exposure,
-            args=(
+            (
                 cc.ID,
                 cc.opt("--seeing-arcsec", "seeing_arcsec"),
                 cc.opt("--airmass"),
@@ -101,11 +101,11 @@ def _exposures(subparsers: Any) -> None:
                 "notes": "notes",
             },
         ),
-        cc.Command(
+        cc.mutate(
             "fail",
             "mark an exposure failed",
             exposures.fail_exposure,
-            args=(cc.ID, cc.REASON),
+            (cc.ID, cc.REASON),
             fields={"exposure_id": "id", "reason": "reason"},
         ),
         permission="registry-write",
@@ -117,11 +117,11 @@ def _products(subparsers: Any) -> None:
         subparsers,
         "product",
         "data products and lineage",
-        cc.Command(
+        cc.mutate(
             "create",
             "register a data product",
             products.create_product,
-            args=(
+            (
                 cc.CODE,
                 cc.choice("--type", PRODUCT_TYPES, required=True, dest="product_type"),
                 cc.req("--pipeline", "pipeline_name"),
@@ -145,29 +145,29 @@ def _products(subparsers: Any) -> None:
                 cc.opt("--run", "run_code"),
             ),
         ),
-        cc.Command(
+        cc.mutate(
             "validate",
             "mark a product validated",
             products.validate_product,
-            args=(cc.CODE,),
+            (cc.CODE,),
         ),
-        cc.Command(
+        cc.mutate(
             "withdraw",
             "withdraw a product (frees archive capacity)",
             archive.withdraw_product,
-            args=(cc.CODE, cc.REASON),
+            (cc.CODE, cc.REASON),
         ),
         cc.read_command(
             "lineage",
             "show a product and its ancestor chain",
             products.product_lineage,
-            args=(cc.CODE,),
+            (cc.CODE,),
         ),
         cc.read_command(
             "access",
             "public or embargoed on a date (exit 1 while embargoed/withdrawn)",
             products.product_access,
-            args=(cc.CODE, cc.opt("--on", "on_date")),
+            (cc.CODE, cc.opt("--on", "on_date")),
             fields={"code": "code"},
             derived={"on_date": _on_date},
             exit_code=cc.exit_unless("public"),
@@ -181,11 +181,11 @@ def _archive(subparsers: Any) -> None:
         subparsers,
         "archive",
         "archive locations, archiving, search, embargo, verification",
-        cc.Command(
+        cc.mutate(
             "location-create",
             "register an archive location",
             archive.create_archive_location,
-            args=(
+            (
                 cc.CODE,
                 cc.NAME,
                 cc.choice("--medium", ARCHIVE_MEDIA, required=True),
@@ -197,7 +197,7 @@ def _archive(subparsers: Any) -> None:
             "location-show",
             "show one archive location",
             archive.get_archive_location,
-            args=(cc.CODE,),
+            (cc.CODE,),
             kind="row",
         ),
         cc.list_command(
@@ -206,24 +206,24 @@ def _archive(subparsers: Any) -> None:
             extra_args=(cc.choice("--medium", ARCHIVE_MEDIA),),
             name="location-list",
         ),
-        cc.Command(
+        cc.mutate(
             "location-status",
             "change an archive location status",
             archive.set_archive_location_status,
-            args=(cc.CODE, cc.arg("status", choices=ARCHIVE_LOCATION_STATUSES)),
+            (cc.CODE, cc.arg("status", choices=ARCHIVE_LOCATION_STATUSES)),
         ),
-        cc.Command(
+        cc.mutate(
             "add",
             "archive a validated product at a location",
             archive.archive_product,
-            args=(cc.CODE, cc.req("--location", "location_code")),
+            (cc.CODE, cc.req("--location", "location_code")),
             fields={"code": "code", "location_code": "location_code"},
         ),
         cc.paged_command(
             "search",
             "search archived and unarchived products",
             archive_reports.archive_search,
-            args=(
+            (
                 cc.target_arg(required=False),
                 cc.opt("--run", "run_code"),
                 cc.choice("--type", PRODUCT_TYPES, dest="product_type"),
@@ -246,7 +246,7 @@ def _archive(subparsers: Any) -> None:
             "embargo",
             "public vs embargoed product counts and bytes",
             archive_reports.embargo_report,
-            args=(cc.opt("--on", "on_date"),),
+            (cc.opt("--on", "on_date"),),
             fields={},
             derived={"on_date": _on_date},
         ),

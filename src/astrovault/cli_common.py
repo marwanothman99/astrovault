@@ -180,14 +180,35 @@ def date_arg() -> Arg:
     return arg("--date", required=True, dest="on_date")
 
 
-def read_command(name: str, help_text: str, func: Callable[..., Any], **kwargs: Any) -> Command:
+def mutate(
+    name: str, help_text: str, func: Callable[..., Any], args: tuple[Arg, ...] = (), **kwargs: Any
+) -> Command:
+    """A mutating command declaration: actor required, permission from its group."""
+    return Command(name, help_text, func, args, **kwargs)
+
+
+def read_command(
+    name: str, help_text: str, func: Callable[..., Any], args: tuple[Arg, ...] = (), **kwargs: Any
+) -> Command:
     """A non-mutating command: read permission, no actor, report layout.
 
     Most reads return structured reports; row/list reads pass
     ``kind="row"``/``kind="rows"`` explicitly.
     """
     kwargs.setdefault("kind", "report")
-    return Command(name, help_text, func, mutating=False, permission="read", **kwargs)
+    return Command(name, help_text, func, args, mutating=False, permission="read", **kwargs)
+
+
+def report_command(
+    name: str, help_text: str, func: Callable[..., Any], args: tuple[Arg, ...] = (), **kwargs: Any
+) -> Command:
+    """A paged report: --limit/--offset derived, fields from the arg dests."""
+    kwargs.setdefault(
+        "fields", {item.dest: item.dest for item in args if item.dest not in ("limit", "offset")}
+    )
+    return read_command(
+        name, help_text, func, (*args, *LIMIT_OFFSET_ARGS), derived=_LIMIT_OFFSET_DERIVED, **kwargs
+    )
 
 
 def add_command(subparsers: Any, command: Command) -> None:
@@ -237,7 +258,7 @@ _LIMIT_OFFSET_DERIVED: dict[str, Callable[[argparse.Namespace], Any]] = {
 
 
 def show_command(noun: str, getter: Callable[..., Any]) -> Command:
-    return read_command("show", f"show one {noun}", getter, args=(CODE,), kind="row")
+    return read_command("show", f"show one {noun}", getter, (CODE,), kind="row")
 
 
 def status_command(
@@ -269,7 +290,7 @@ def list_command(
         name,
         f"list {noun}",
         func,
-        args=(*PAGE_ARGS, *extra_args),
+        (*PAGE_ARGS, *extra_args),
         fields=fields if fields is not None else {item.dest: item.dest for item in extra_args},
         derived={"page": page_from_args},
         kind="rows",
@@ -280,8 +301,8 @@ def paged_command(
     name: str,
     help_text: str,
     func: Callable[..., Any],
-    *,
     args: tuple[Arg, ...] = (),
+    *,
     fields: Mapping[str, str] | None = None,
 ) -> Command:
     """A read command taking --limit/--offset but no search/status page."""
@@ -289,7 +310,7 @@ def paged_command(
         name,
         help_text,
         func,
-        args=(*args, *LIMIT_OFFSET_ARGS),
+        (*args, *LIMIT_OFFSET_ARGS),
         fields=fields if fields is not None else {item.dest: item.dest for item in args},
         derived=_LIMIT_OFFSET_DERIVED,
         kind="rows",

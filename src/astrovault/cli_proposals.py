@@ -28,11 +28,11 @@ def register_proposals(subparsers: Any) -> None:
         subparsers,
         "cycle",
         "observing cycles",
-        cc.Command(
+        cc.mutate(
             "create",
             "register an observing cycle",
             cycles.create_cycle,
-            args=(
+            (
                 cc.CODE,
                 cc.NAME,
                 cc.req("--starts-on", "starts_on"),
@@ -50,11 +50,11 @@ def register_proposals(subparsers: Any) -> None:
         subparsers,
         "proposal",
         "observing proposals",
-        cc.Command(
+        cc.mutate(
             "create",
             "draft a proposal",
             proposals.create_proposal,
-            args=(
+            (
                 cc.CODE,
                 cc.req("--cycle", "cycle_code"),
                 cc.req("--pi", "pi_code"),
@@ -79,29 +79,29 @@ def register_proposals(subparsers: Any) -> None:
                 cc.opt("--pi", "pi_code"),
             ),
         ),
-        cc.Command(
+        cc.mutate(
             "submit",
             "submit a draft proposal",
             proposals.submit_proposal,
-            args=(cc.CODE,),
+            (cc.CODE,),
         ),
-        cc.Command(
+        cc.mutate(
             "withdraw",
             "withdraw a proposal",
             proposals.withdraw_proposal,
-            args=(cc.CODE,),
+            (cc.CODE,),
         ),
-        cc.Command(
+        cc.mutate(
             "decide",
             "accept or reject a reviewed proposal",
             proposals.decide_proposal,
-            args=(cc.CODE, cc.arg("decision", choices=DECISIONS)),
+            (cc.CODE, cc.arg("decision", choices=DECISIONS)),
         ),
-        cc.Command(
+        cc.mutate(
             "add-co-investigator",
             "add a co-investigator to a draft",
             proposals.add_co_investigator,
-            args=(
+            (
                 cc.CODE,
                 cc.req("--investigator", "investigator_code"),
             ),
@@ -111,14 +111,14 @@ def register_proposals(subparsers: Any) -> None:
             "constraints",
             "show a proposal's observing constraint profile",
             constraints.get_proposal_constraints,
-            args=(cc.CODE,),
+            (cc.CODE,),
             fields={"proposal_code": "code"},
         ),
-        cc.Command(
+        cc.mutate(
             "set-constraints",
             "revise part of a live proposal's constraint profile",
             constraints.set_proposal_constraints,
-            args=(cc.CODE, *_CONSTRAINT_ARGS),
+            (cc.CODE, *_CONSTRAINT_ARGS),
             fields={
                 "proposal_code": "code",
                 "min_altitude_deg": "min_altitude_deg",
@@ -133,7 +133,7 @@ def register_proposals(subparsers: Any) -> None:
             "list-co-investigators",
             "list a proposal's co-investigators",
             proposals.list_co_investigators,
-            args=(cc.CODE,),
+            (cc.CODE,),
             fields={"proposal_code": "code"},
             kind="rows",
         ),
