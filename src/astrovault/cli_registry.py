@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import cli_common as cc
-from astrovault import instruments, sites, telescopes
+from astrovault import instruments, operations_brief, sites, telescopes
 from astrovault.declarations import (
     INSTRUMENT_KINDS,
     INSTRUMENT_STATUSES,
@@ -36,6 +36,14 @@ def register_registry(subparsers: Any) -> None:
             ),
         ),
         cc.show_command("site", sites.get_site),
+        cc.read_command(
+            "brief",
+            "one site's operating picture (exit 1 if it needs attention)",
+            operations_brief.site_brief,
+            (cc.CODE, cc.opt("--date", "on_date")),
+            fields={"site_code": "code", "on_date": "on_date"},
+            exit_code=cc.exit_if("needs_attention"),
+        ),
         cc.list_command("sites", sites.list_sites),
         cc.status_command("site", SITE_STATUSES, sites.set_site_status),
         permission="registry-write",

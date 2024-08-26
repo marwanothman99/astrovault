@@ -288,3 +288,18 @@ def test_shift_available_cli(db: Path, capsys: pytest.CaptureFixture[str]) -> No
         "--starts-at 2027-03-01T20:00:00Z --ends-at 2027-03-02T04:00:00Z",
     )
     assert code == 1 and payload["available_count"] == 0
+
+
+def test_matrix_calendar_brief_cli(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    ok(db, NIGHT_SHIFT)
+    code, payload = json_cmd(db, capsys, "staff matrix --as-of 2027-03-01")
+    assert code == 0 and payload["total"] == 3
+    assert payload["rows"][0]["certifications"]["first-aid"]["status"] == "missing"
+    code, payload = json_cmd(
+        db, capsys, "shift calendar --from 2027-03-01 --to 2027-03-31 --site cerro-alto"
+    )
+    assert code == 0 and payload["event_count"] == 1
+    assert "UID:shift-1@astrovault" in payload["calendar"]
+    code, payload = json_cmd(db, capsys, "site brief cerro-alto --date 2027-03-01")
+    assert code == 1 and payload["needs_attention"] is True  # nobody on call
+    assert payload["site_name"] == "Cerro Alto"

@@ -32,6 +32,7 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | --- | --- | --- |
 | `astrovault site create` | `code` — required; `--name` NAME — required; `--latitude` LATITUDE_DEG — required; `--longitude` LONGITUDE_DEG — required; `--elevation-m` ELEVATION_M — required; `--country` COUNTRY; `--timezone` TIMEZONE — default `UTC`; `--notes` NOTES | Register a site. |
 | `astrovault site show` | `code` — required | Show one site. |
+| `astrovault site brief` | `code` — required; `--date` ON_DATE | One site's operating picture (exit 1 if it needs attention). Partial answer: exits 1 while the site needs attention. |
 | `astrovault site list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS | List sites. |
 | `astrovault site status` | `code` — required; `status` — required; one of: `active`, `maintenance`, `decommissioned` | Change a site status. |
 ## telescope
@@ -332,6 +333,7 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault staff status` | `code` — required; `status` — required; one of: `active`, `on-leave`, `departed` | Change a staff member status. |
 | `astrovault staff certify` | `--staff` STAFF_CODE — required; `--certification` CERTIFICATION — required; one of: `dome-operations`, `laser-safety`, `cryogenics`, `electrical`, `high-altitude`, `first-aid`, `instrument-specialist`; `--issued-on` ISSUED_ON — required; `--expires-on` EXPIRES_ON — required | Record a dated certification for a staff member. |
 | `astrovault staff expiring` | `--as-of` AS_OF; `--within-days` WITHIN_DAYS — default `30`; `--limit` LIMIT — default `100`; `--offset` OFFSET | Certifications expired or expiring soon (exit 1 if any expired). Partial answer: exits 1 while any certification is expired. |
+| `astrovault staff matrix` | `--as-of` AS_OF; `--role` STAFF_ROLE — one of: `operator`, `engineer`, `astronomer-on-duty`, `safety-officer`, `manager`, `technician`; `--limit` LIMIT — default `100`; `--offset` OFFSET | Latest certification status per member, pivoted by kind. |
 | `astrovault staff certifications` | `--staff` STAFF_CODE — required; `--as-of` AS_OF; `--limit` LIMIT — default `100`; `--offset` OFFSET | List a staff member's certifications with derived status. |
 ## shift
 
@@ -348,6 +350,7 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault shift workload` | `--from` FROM_DATE — required; `--to` TO_DATE — required; `--site` SITE_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Rostered minutes and outcomes per staff member over a range. |
 | `astrovault shift coverage` | `--site` SITE_CODE — required; `--date` ON_DATE — required; `--kind` SHIFT_KIND — one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program` | Rostered vs minimum staff per kind (exit 1 if understaffed). Partial answer: exits 1 while any shift kind is understaffed. |
 | `astrovault shift coverage-range` | `--site` SITE_CODE — required; `--from` FROM_DATE — required; `--to` TO_DATE — required; `--kind` SHIFT_KIND — one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program` | Coverage per date over a range (exit 1 if any day understaffed). Partial answer: exits 1 while any date in the range is understaffed. |
+| `astrovault shift calendar` | `--from` FROM_DATE — required; `--to` TO_DATE — required; `--site` SITE_CODE; `--staff` STAFF_CODE; `--kind` SHIFT_KIND — one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program` | The roster as an iCalendar document for a range. |
 ## swap
 
 | Command | Arguments | Description |

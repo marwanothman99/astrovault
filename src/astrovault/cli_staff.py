@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import cli_common as cc
-from astrovault import oncall, roster_reports, shift_swaps, shifts, staff, staffing
+from astrovault import oncall, operations_brief, roster_reports, shift_swaps, shifts, staff, staffing
 from astrovault.declarations import (
     CERTIFICATIONS,
     SHIFT_KINDS,
@@ -79,6 +79,15 @@ def _staff(subparsers: Any) -> None:
                 cc.int_arg("--within-days", dest="within_days", default=30),
             ),
             exit_code=cc.exit_if("expired_count"),
+        ),
+        cc.report_command(
+            "matrix",
+            "latest certification status per member, pivoted by kind",
+            operations_brief.certification_matrix,
+            (
+                cc.opt("--as-of", "as_of"),
+                cc.choice("--role", STAFF_ROLES, dest="staff_role"),
+            ),
         ),
         cc.paged_command(
             "certifications",
@@ -192,6 +201,18 @@ def _shifts(subparsers: Any) -> None:
                 cc.choice("--kind", SHIFT_KINDS, dest="shift_kind"),
             ),
             exit_code=cc.exit_if("understaffed"),
+        ),
+        cc.read_command(
+            "calendar",
+            "the roster as an iCalendar document for a range",
+            operations_brief.roster_calendar,
+            (
+                cc.req("--from", "from_date"),
+                cc.req("--to", "to_date"),
+                cc.site_arg(required=False),
+                cc.staff_arg(required=False),
+                cc.choice("--kind", SHIFT_KINDS, dest="shift_kind"),
+            ),
         ),
         permission="scheduling",
     )
