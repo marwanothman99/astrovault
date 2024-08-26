@@ -140,12 +140,10 @@ def approve_swap(store: Store, *, actor: str, code: str) -> Row:
         shift_domain.check_shift_eligibility(
             store,
             replacement,
-            starts=starts,
-            ends=ends,
-            minutes=int((ends - starts).total_seconds()) // 60,
-            required_certification=(
-                str(shift["required_certification"]) if shift["required_certification"] else None
-            ),
+            starts,
+            ends,
+            int((ends - starts).total_seconds()) // 60,
+            str(shift["required_certification"]) if shift["required_certification"] else None,
             exclude_shift_code=str(shift["code"]),
         )
         rc.update_row(

@@ -187,12 +187,7 @@ def available_staff(
     for member in members:
         try:
             shifts_domain.check_shift_eligibility(
-                store,
-                member,
-                starts=starts,
-                ends=ends,
-                minutes=minutes,
-                required_certification=certification,
+                store, member, starts, ends, minutes, certification
             )
         except ConflictError as error:
             excluded[error.code] = excluded.get(error.code, 0) + 1

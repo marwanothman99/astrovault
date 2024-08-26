@@ -59,6 +59,8 @@ PARTIAL_EXIT = {
     "handover digest": "exits 1 while any critical item is unacknowledged",
     "shift available": "exits 1 when nobody can take the proposed shift",
     "site brief": "exits 1 while the site needs attention",
+    "shift plan": "exits 1 while any date cannot be fully staffed",
+    "shift apply-plan": "exits 1 while any proposal is refused or unfilled",
     "oncall at": "exits 1 when nobody is on call",
     "oncall next": "exits 1 when no on-call shift is rostered",
     "oncall gaps": "exits 1 while any coverage gap stands",

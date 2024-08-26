@@ -112,7 +112,6 @@ def _edge(row: Row | None, fallback: datetime) -> datetime:
 def check_shift_eligibility(
     store: Store,
     member: Row,
-    *,
     starts: datetime,
     ends: datetime,
     minutes: int,
@@ -159,14 +158,7 @@ def require_rosterable(
     """Live site, active member, and full eligibility for one assignment."""
     require_live_site(store, site_code)
     member = staff_domain.require_active_staff(store, staff_code)
-    check_shift_eligibility(
-        store,
-        member,
-        starts=starts,
-        ends=ends,
-        minutes=minutes,
-        required_certification=required_certification,
-    )
+    check_shift_eligibility(store, member, starts, ends, minutes, required_certification)
     return member
 
 

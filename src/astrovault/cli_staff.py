@@ -13,7 +13,8 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import cli_common as cc
-from astrovault import oncall, operations_brief, roster_reports, shift_swaps, shifts, staff, staffing
+from astrovault import operations_brief, roster_planner, roster_reports, shifts, staff, staffing
+from astrovault.cli_roster import register_roster
 from astrovault.declarations import (
     CERTIFICATIONS,
     SHIFT_KINDS,
@@ -26,8 +27,7 @@ from astrovault.declarations import (
 def register_staff(subparsers: Any) -> None:
     _staff(subparsers)
     _shifts(subparsers)
-    _swaps(subparsers)
-    _oncall(subparsers)
+    register_roster(subparsers)
 
 
 def _staff(subparsers: Any) -> None:
@@ -98,6 +98,18 @@ def _staff(subparsers: Any) -> None:
         permission="registry-write",
     )
 
+
+# Planner arguments, shared by the dry-run and its applying twin.
+_PLAN_ARGS = (
+    cc.site_arg(),
+    cc.req("--from", "from_date"),
+    cc.req("--to", "to_date"),
+    cc.choice("--kind", SHIFT_KINDS, required=True, dest="shift_kind"),
+    cc.choice("--required-certification", CERTIFICATIONS),
+    cc.choice("--role", STAFF_ROLES, dest="staff_role"),
+    cc.int_arg("--start-hour", dest="start_hour"),
+    cc.int_arg("--duration-minutes", dest="duration_minutes"),
+)
 
 # The rostered-shift argument shape, shared by create and its dry-run.
 _SHIFT_ARGS = (
@@ -203,6 +215,20 @@ def _shifts(subparsers: Any) -> None:
             exit_code=cc.exit_if("understaffed"),
         ),
         cc.read_command(
+            "plan",
+            "propose assignments filling a staffing shortfall (exit 1 if unfilled)",
+            roster_planner.plan_roster,
+            _PLAN_ARGS,
+            exit_code=cc.exit_unless("fully_staffed"),
+        ),
+        cc.mutate(
+            "apply-plan",
+            "roster the planner's proposals (exit 1 if any refused/unfilled)",
+            roster_planner.apply_roster_plan,
+            _PLAN_ARGS,
+            exit_code=cc.exit_unless("fully_staffed"),
+        ),
+        cc.read_command(
             "calendar",
             "the roster as an iCalendar document for a range",
             operations_brief.roster_calendar,
@@ -215,82 +241,4 @@ def _shifts(subparsers: Any) -> None:
             ),
         ),
         permission="scheduling",
-    )
-
-
-def _swaps(subparsers: Any) -> None:
-    cc.add_group(
-        subparsers,
-        "swap",
-        "shift swap requests",
-        cc.mutate(
-            "request",
-            "request handing a scheduled shift to another staff member",
-            shift_swaps.request_swap,
-            (
-                cc.CODE,
-                cc.req("--shift", "shift_code"),
-                cc.req("--requested-by", "requested_by"),
-                cc.req("--replacement", "replacement_staff_code"),
-                cc.REASON,
-            ),
-        ),
-        cc.mutate(
-            "approve",
-            "approve a swap (actor must differ from requester; rechecked)",
-            shift_swaps.approve_swap,
-            (cc.CODE,),
-        ),
-        cc.mutate(
-            "reject",
-            "reject a swap with a reason (actor must differ from requester)",
-            shift_swaps.reject_swap,
-            (cc.CODE, cc.req("--reason")),
-        ),
-        cc.mutate(
-            "cancel",
-            "cancel your own pending swap request",
-            shift_swaps.cancel_swap,
-            (cc.CODE,),
-        ),
-        cc.show_command("swap request", shift_swaps.get_swap),
-        cc.list_command(
-            "swap requests",
-            shift_swaps.list_swaps,
-            extra_args=(
-                cc.opt("--shift", "shift_code"),
-                cc.opt("--requested-by", "requested_by"),
-                cc.opt("--replacement", "replacement_staff_code"),
-            ),
-        ),
-        permission="scheduling",
-    )
-
-
-def _oncall(subparsers: Any) -> None:
-    cc.add_group(
-        subparsers,
-        "oncall",
-        "on-call rota queries",
-        cc.read_command(
-            "at",
-            "who is on call at a site (exit 1 if nobody)",
-            oncall.on_call_at,
-            (cc.site_arg(), cc.opt("--at")),
-            exit_code=cc.exit_unless("covered"),
-        ),
-        cc.read_command(
-            "next",
-            "next on-call shift at a site (exit 1 if none rostered)",
-            oncall.next_on_call,
-            (cc.site_arg(), cc.opt("--at")),
-            exit_code=cc.exit_unless("found"),
-        ),
-        cc.read_command(
-            "gaps",
-            "on-call coverage gaps over a range (exit 1 on any gap)",
-            oncall.coverage_gaps,
-            (cc.site_arg(), cc.req("--from", "starts_at"), cc.req("--to", "ends_at")),
-            exit_code=cc.exit_unless("fully_covered"),
-        ),
     )
