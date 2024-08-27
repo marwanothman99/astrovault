@@ -113,11 +113,16 @@ def seed_network_cli(db: Path) -> None:
 
 
 @pytest.fixture()
-def db(tmp_path: Path) -> Path:
+def blank_db(tmp_path: Path) -> Path:
+    """An unseeded database path for CLI tests that build their own setup."""
+    return tmp_path / "n.db"
+
+
+@pytest.fixture()
+def db(blank_db: Path) -> Path:
     """A database seeded through the CLI with the shared network setup."""
-    db = tmp_path / "n.db"
-    seed_network_cli(db)
-    return db
+    seed_network_cli(blank_db)
+    return blank_db
 
 
 def with_scope_override(

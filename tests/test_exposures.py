@@ -12,12 +12,13 @@ from astrovault.run_lifecycle import cancel_run, complete_run, start_run
 from astrovault.run_targets import add_run_target
 from astrovault.store import Store
 from tests.conftest import ACTOR, make_instrument, raises_code
-from tests.test_runs import NIGHT, book
+from tests.test_runs import NIGHT, book, seed_network
 from tests.test_targets import seed_target
 
 
-def seed_run_with_target(store: Store, allocation_id: int) -> None:
+def seed_run_with_target(store: Store) -> None:
     """run-1 20:00-23:00 on cam-1 with m31 planned."""
+    allocation_id = seed_network(store)
     seed_target(store, "m31")
     seed_target(store, "m42", name="Orion Nebula", object_type="nebula")
     book(store, allocation_id)

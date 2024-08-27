@@ -40,9 +40,8 @@ def race(db: Path, attempts: list[Callable[[Store], object]]) -> list[object]:
     return results
 
 
-def test_concurrent_awards_cannot_jointly_overrun_cap(tmp_path: Path) -> None:
-    db = tmp_path / "race.db"
-    with Store(db) as store:
+def test_concurrent_awards_cannot_jointly_overrun_cap(blank_db: Path) -> None:
+    with Store(blank_db) as store:
         accepted_proposal(store)  # requested 40 hours
     award = lambda store: award_allocation(  # noqa: E731
         store,
@@ -51,13 +50,13 @@ def test_concurrent_awards_cannot_jointly_overrun_cap(tmp_path: Path) -> None:
         telescope_code="tel-1",
         allocated_hours="30",  # two of these cannot both fit in 40
     )
-    results = race(db, [award, award])
+    results = race(blank_db, [award, award])
     successes = [r for r in results if isinstance(r, dict)]
     conflicts = [r for r in results if isinstance(r, ConflictError)]
     assert len(successes) == 1
     assert len(conflicts) == 1
     assert conflicts[0].code == "allocation_exceeds_requested"
-    with Store(db) as store:
+    with Store(blank_db) as store:
         total = store.query_one(
             "SELECT COALESCE(SUM(allocated_minutes), 0) AS total FROM allocations "
             "WHERE status = 'awarded'"
@@ -65,9 +64,8 @@ def test_concurrent_awards_cannot_jointly_overrun_cap(tmp_path: Path) -> None:
         assert total is not None and total["total"] == 1800
 
 
-def test_concurrent_run_booking_same_telescope_slot(tmp_path: Path) -> None:
-    db = tmp_path / "race.db"
-    with Store(db) as store:
+def test_concurrent_run_booking_same_telescope_slot(blank_db: Path) -> None:
+    with Store(blank_db) as store:
         allocation_id = seed_network(store, hours="20")
 
     def booking(code: str, observer: str) -> Callable[[Store], object]:
@@ -82,25 +80,24 @@ def test_concurrent_run_booking_same_telescope_slot(tmp_path: Path) -> None:
             ends_at=f"{NIGHT}T23:00:00Z",
         )
 
-    results = race(db, [booking("run-a", "pi-1"), booking("run-b", "co-1")])
+    results = race(blank_db, [booking("run-a", "pi-1"), booking("run-b", "co-1")])
     successes = [r for r in results if isinstance(r, dict)]
     conflicts = [r for r in results if isinstance(r, ConflictError)]
     assert len(successes) == 1
     assert len(conflicts) == 1
     assert conflicts[0].code == "telescope_overlap"
-    with Store(db) as store:
+    with Store(blank_db) as store:
         rows = store.query("SELECT code FROM observing_runs WHERE status != 'cancelled'")
         assert len(rows) == 1
 
 
-def test_concurrent_archiving_cannot_overrun_capacity(tmp_path: Path) -> None:
+def test_concurrent_archiving_cannot_overrun_capacity(blank_db: Path) -> None:
     from astrovault.archive import archive_product, create_archive_location, get_archive_location
     from astrovault.products import validate_product
     from tests.test_exposures import seed_run_with_target
     from tests.test_products import product
 
-    db = tmp_path / "race.db"
-    with Store(db) as store:
+    with Store(blank_db) as store:
         seed_run_with_target(store)
         create_archive_location(
             store, actor=ACTOR, code="tape-1", name="Tape", medium="tape", capacity_bytes=1500
@@ -112,24 +109,23 @@ def test_concurrent_archiving_cannot_overrun_capacity(tmp_path: Path) -> None:
     def archiving(code: str) -> Callable[[Store], object]:
         return lambda store: archive_product(store, actor=ACTOR, code=code, location_code="tape-1")
 
-    results = race(db, [archiving("raw-1"), archiving("raw-2")])
+    results = race(blank_db, [archiving("raw-1"), archiving("raw-2")])
     successes = [r for r in results if isinstance(r, dict)]
     conflicts = [r for r in results if isinstance(r, ConflictError)]
     assert len(successes) == 1
     assert len(conflicts) == 1
     assert conflicts[0].code == "archive_capacity_exceeded"
-    with Store(db) as store:
+    with Store(blank_db) as store:
         here = get_archive_location(store, "tape-1")
         assert here["used_bytes"] == 1000 and here["free_bytes"] == 500
 
 
-def test_concurrent_bookings_cannot_jointly_overrun_capacity(tmp_path: Path) -> None:
+def test_concurrent_bookings_cannot_jointly_overrun_capacity(blank_db: Path) -> None:
     from astrovault.bookings import create_booking
     from tests.test_maintenance import seed_assets
     from tests.test_visitor_programs import open_program
 
-    db = tmp_path / "race.db"
-    with Store(db) as store:
+    with Store(blank_db) as store:
         seed_assets(store)
         open_program(store, capacity=4)
 
@@ -144,12 +140,12 @@ def test_concurrent_bookings_cannot_jointly_overrun_capacity(tmp_path: Path) -> 
             party_size=3,  # two parties of 3 cannot both fit in 4 seats
         )
 
-    results = race(db, [booking("bk-a"), booking("bk-b")])
+    results = race(blank_db, [booking("bk-a"), booking("bk-b")])
     successes = [r for r in results if isinstance(r, dict)]
     conflicts = [r for r in results if isinstance(r, ConflictError)]
     assert len(successes) == 1 and len(conflicts) == 1
     assert conflicts[0].code == "program_capacity_exceeded"
-    with Store(db) as store:
+    with Store(blank_db) as store:
         row = store.query_one(
             "SELECT COALESCE(SUM(party_size), 0) AS seats FROM bookings "
             "WHERE status = 'confirmed'"
@@ -157,13 +153,12 @@ def test_concurrent_bookings_cannot_jointly_overrun_capacity(tmp_path: Path) -> 
         assert row is not None and row["seats"] == 3
 
 
-def test_concurrent_payments_cannot_jointly_overpay(tmp_path: Path) -> None:
+def test_concurrent_payments_cannot_jointly_overpay(blank_db: Path) -> None:
     from astrovault.invoice_payments import record_payment
     from tests.test_invoices import issued_invoice
     from tests.test_maintenance import seed_assets
 
-    db = tmp_path / "race.db"
-    with Store(db) as store:
+    with Store(blank_db) as store:
         seed_assets(store)
         issued_invoice(store)  # $240 total
 
@@ -177,12 +172,12 @@ def test_concurrent_payments_cannot_jointly_overpay(tmp_path: Path) -> None:
             method="card",
         )
 
-    results = race(db, [payment(), payment()])
+    results = race(blank_db, [payment(), payment()])
     successes = [r for r in results if isinstance(r, dict)]
     conflicts = [r for r in results if isinstance(r, ConflictError)]
     assert len(successes) == 1 and len(conflicts) == 1
     assert conflicts[0].code == "invoice_overpayment"
-    with Store(db) as store:
+    with Store(blank_db) as store:
         row = store.query_one(
             "SELECT COALESCE(SUM(amount_cents), 0) AS cents FROM invoice_payments"
         )

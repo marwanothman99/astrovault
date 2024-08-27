@@ -77,24 +77,25 @@ def test_target_creation_and_validation(store: Store) -> None:
         get_target(store, "nowhere")
 
 
-def test_target_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "n.db"
+def test_target_cli(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
     create = (
         "target create m42 --name Orion-Nebula --object-type nebula "
         "--ra 05:35:17.3 --dec=-05:23:28 --magnitude 4.0 --catalogue Messier"
     )
-    assert run_cmd(db, create) == 0
+    assert run_cmd(blank_db, create) == 0
     capsys.readouterr()
-    assert main(["--db", str(db), "--json", "target", "show", "m42"]) == 0
+    assert main(["--db", str(blank_db), "--json", "target", "show", "m42"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["ra_sexagesimal"] == "05:35:17.30"
     assert payload["dec_sexagesimal"] == "-05:23:28.0"
     assert (
-        run_cmd(db, "target create bad-1 --name X --object-type star --ra 25:00:00 --dec-deg 0")
+        run_cmd(
+            blank_db, "target create bad-1 --name X --object-type star --ra 25:00:00 --dec-deg 0"
+        )
         == 2
     )
     capsys.readouterr()
-    assert run_cmd(db, "target show nowhere") == 1
-    assert run_cmd(db, "target status m42 retired") == 0
-    assert run_cmd(db, "target list --status retired") == 0
+    assert run_cmd(blank_db, "target show nowhere") == 1
+    assert run_cmd(blank_db, "target status m42 retired") == 0
+    assert run_cmd(blank_db, "target list --status retired") == 0
     assert "m42" in capsys.readouterr().out

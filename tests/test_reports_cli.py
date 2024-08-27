@@ -43,17 +43,18 @@ def test_reports_json_and_text(db: Path, capsys: pytest.CaptureFixture[str]) -> 
 
 
 def test_report_errors_and_empty_database(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    blank_db: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    db = tmp_path / "empty.db"
     for name in ("utilisation", "proposals", "archive", "billing", "safety", "observers"):
-        payload = run_json(db, capsys, f"report {name}")
+        payload = run_json(blank_db, capsys, f"report {name}")
         assert payload["report"] == name
-    assert run_json(db, capsys, "report utilisation")["totals"]["total_runs"] == 0
-    assert run_cmd(db, "report utilisation --site nowhere") == 1
+    assert run_json(blank_db, capsys, "report utilisation")["totals"]["total_runs"] == 0
+    assert run_cmd(blank_db, "report utilisation --site nowhere") == 1
     assert "site_not_found" in capsys.readouterr().err
-    assert run_cmd(db, "report proposals --from 2027-04-01 --to 2027-03-01") == 2
+    assert run_cmd(blank_db, "report proposals --from 2027-04-01 --to 2027-03-01") == 2
     assert "invalid_date_range" in capsys.readouterr().err
-    assert main(["--db", str(db), "--json", "report", "billing", "--institution", "nope"]) == 1
+    assert (
+        main(["--db", str(blank_db), "--json", "report", "billing", "--institution", "nope"]) == 1
+    )
     error = json.loads(capsys.readouterr().err)
     assert error["error"] == "institution_not_found"

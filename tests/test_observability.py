@@ -30,17 +30,15 @@ def test_metrics_counts_by_status(store: Store) -> None:
     assert isinstance(result["audit_entries"], int) and result["audit_entries"] > 0
 
 
-def test_metrics_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "n.db"
-    assert main(["--db", str(db), "--json", "metrics"]) == 0
+def test_metrics_command(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--db", str(blank_db), "--json", "metrics"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["totals"]["site"] == 0
     assert payload["by_status"]["proposal"] == {}
 
 
-def test_structured_logging_flag(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "n.db"
-    assert main(["--db", str(db), "--log-json", "health"]) == 0
+def test_structured_logging_flag(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--db", str(blank_db), "--log-json", "health"]) == 0
     captured = capsys.readouterr()
     lines = [json.loads(line) for line in captured.err.splitlines()]
     assert [line["event"] for line in lines] == ["command_start", "command_finish"]
@@ -49,16 +47,15 @@ def test_structured_logging_flag(tmp_path: Path, capsys: pytest.CaptureFixture[s
     assert lines[1]["duration_ms"] >= 0
     # Nothing sensitive rides along: no actor, no database path.
     assert "ops" not in captured.err
-    assert str(db) not in captured.err
+    assert str(blank_db) not in captured.err
 
 
 def test_structured_logging_env_and_failure(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    blank_db: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    db = tmp_path / "n.db"
     monkeypatch.setenv("ASTROVAULT_LOG_JSON", "1")
     assert logging_enabled(False) is True
-    assert main(["--db", str(db), "site", "show", "nowhere"]) == 1
+    assert main(["--db", str(blank_db), "site", "show", "nowhere"]) == 1
     captured = capsys.readouterr()
     events = [json.loads(line) for line in captured.err.splitlines() if line.startswith("{")]
     assert events[-1]["event"] == "command_finish"
@@ -67,7 +64,7 @@ def test_structured_logging_env_and_failure(
     monkeypatch.delenv("ASTROVAULT_LOG_JSON")
     assert logging_enabled(False) is False
     assert logging_enabled(True) is True
-    assert main(["--db", str(db), "health"]) == 0
+    assert main(["--db", str(blank_db), "health"]) == 0
     assert capsys.readouterr().err == ""
 
 
@@ -82,9 +79,8 @@ def test_health_verifies_database(store: Store) -> None:
     assert checks["journal_mode"] == "wal"
 
 
-def test_health_degraded_on_foreign_key_violation(tmp_path: Path, capsys) -> None:  # type: ignore[no-untyped-def]
-    db = tmp_path / "n.db"
-    with Store(db) as store:
+def test_health_degraded_on_foreign_key_violation(blank_db: Path, capsys) -> None:  # type: ignore[no-untyped-def]
+    with Store(blank_db) as store:
         store.conn.execute("PRAGMA foreign_keys = OFF")
         store.conn.execute(
             "INSERT INTO investigators(code, institution_code, full_name, email, role, "
@@ -97,7 +93,7 @@ def test_health_degraded_on_foreign_key_violation(tmp_path: Path, capsys) -> Non
     checks = report["checks"]
     assert isinstance(checks, dict) and checks["foreign_key_violations"] == 1
     # The CLI still prints the report but exits 1.
-    assert main(["--db", str(db), "--json", "health"]) == 1
+    assert main(["--db", str(blank_db), "--json", "health"]) == 1
     assert json.loads(capsys.readouterr().out)["status"] == "degraded"
 
 
