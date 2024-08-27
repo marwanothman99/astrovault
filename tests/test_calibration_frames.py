@@ -13,7 +13,7 @@ from astrovault.errors import ConflictError, NotFoundError, StateError, Validati
 from astrovault.store import Store
 from tests.conftest import ACTOR, raises_code
 from tests.test_calibration_plans import plan, seed_instrument
-from tests.test_runs import book, seed_network
+from tests.test_runs import book
 
 
 def checksum(number: int) -> str:
@@ -80,8 +80,7 @@ def test_frame_recording_rules(store: Store) -> None:
         frame(store, 4)
 
 
-def test_frame_run_instrument_must_match_plan(store: Store) -> None:
-    allocation_id = seed_network(store)  # cam-1 mounted on tel-1
+def test_frame_run_instrument_must_match_plan(store: Store, allocation_id: int) -> None:
     book(store, allocation_id)  # run-1 with cam-1
     plan(store)
     recorded = frame(store, 1, run_code="run-1")

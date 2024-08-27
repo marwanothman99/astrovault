@@ -267,3 +267,11 @@ def roster(store: Store) -> Store:
     make_staff(store)
     make_staff(store, "op-2", staff_role="engineer")
     return store
+
+
+@pytest.fixture()
+def allocation_id(store: Store) -> int:
+    """Accepted proposal, tel-1/cam-1, one awarded allocation (10 hours)."""
+    from tests.test_runs import seed_network
+
+    return seed_network(store)

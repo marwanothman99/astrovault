@@ -70,10 +70,9 @@ def test_critical_incident_flags_without_auto_status_change(assets: Store) -> No
         report(assets, "inc-3", scope_type="site", scope_code="tel-1")
 
 
-def test_incident_links_must_cover_scope(store: Store) -> None:
-    from tests.test_runs import book, seed_network
+def test_incident_links_must_cover_scope(store: Store, allocation_id: int) -> None:
+    from tests.test_runs import book
 
-    allocation_id = seed_network(store)
     book(store, allocation_id)
     make_window(store, "tel-work")
     linked = report(store, maintenance_window_code="tel-work", run_code="run-1")

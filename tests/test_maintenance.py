@@ -96,10 +96,9 @@ def test_window_overlap_conflicts_and_frees(assets: Store) -> None:
         set_maintenance_status(assets, actor=ACTOR, code="after-done", status="completed")
 
 
-def test_window_reports_affected_runs_without_cancelling(store: Store) -> None:
-    from tests.test_runs import book, seed_network
+def test_window_reports_affected_runs_without_cancelling(store: Store, allocation_id: int) -> None:
+    from tests.test_runs import book
 
-    allocation_id = seed_network(store)
     book(store, allocation_id)  # run-1, 2027-03-01 20:00-23:00 on tel-1/cam-1
     window = make_window(
         store,

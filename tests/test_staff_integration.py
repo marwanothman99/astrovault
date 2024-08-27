@@ -10,12 +10,11 @@ from astrovault.runs import get_run, list_runs
 from astrovault.safety_common import AssetScope
 from astrovault.store import Store
 from tests.conftest import ACTOR, make_shift, make_site, make_staff, raises_code
-from tests.test_runs import book, seed_network
+from tests.test_runs import book
 
 
 @pytest.fixture()
-def network(store: Store) -> tuple[Store, int]:
-    allocation_id = seed_network(store)  # site cerro-alto, tel-1, run window 20:00-23:00
+def network(store: Store, allocation_id: int) -> tuple[Store, int]:
     make_staff(store)
     make_staff(store, "op-2", staff_role="engineer")
     return store, allocation_id

@@ -15,7 +15,7 @@ from astrovault.runs import create_run
 from astrovault.store import Store
 from astrovault.targets import create_target
 from tests.conftest import ACTOR, make_north_target, raises_code
-from tests.test_runs import book, seed_network
+from tests.test_runs import book
 
 DARK_START = "2027-03-02T02:00:00Z"
 DARK_END = "2027-03-02T05:00:00Z"
@@ -50,8 +50,7 @@ def _add(store: Store, target_code: str, sequence: int, minutes: int, **override
     )
 
 
-def test_check_visibility_ok_in_darkness(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_check_visibility_ok_in_darkness(store: Store, allocation_id: int) -> None:
     _dark_run(store, allocation_id)
     _target_up_at_midnight(store)
     _add(store, "up-1", 1, 60)
@@ -65,8 +64,7 @@ def test_check_visibility_ok_in_darkness(store: Store) -> None:
     assert target["evaluations"][1]["altitude_deg"] > 80.0
 
 
-def test_check_visibility_violations_in_daylight(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_check_visibility_violations_in_daylight(store: Store, allocation_id: int) -> None:
     book(store, allocation_id)  # 20:00-23:00 UTC: local afternoon
     _target_up_at_midnight(store)
     add_run_target(
@@ -85,8 +83,7 @@ def test_check_visibility_violations_in_daylight(store: Store) -> None:
     assert all(v["target_code"] == "up-1" for v in report["violations"])  # type: ignore[union-attr]
 
 
-def test_check_visibility_empty_plan_and_unknown_run(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_check_visibility_empty_plan_and_unknown_run(store: Store, allocation_id: int) -> None:
     _dark_run(store, allocation_id)
     report = check_run_visibility(store, "run-dark")
     assert report["ok"] is True and report["targets"] == []
@@ -95,8 +92,7 @@ def test_check_visibility_empty_plan_and_unknown_run(store: Store) -> None:
         check_run_visibility(store, "ghost")
 
 
-def test_enforce_visibility_on_run_create(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_enforce_visibility_on_run_create(store: Store, allocation_id: int) -> None:
     # Daylight window refused under enforcement, allowed without it.
     with raises_code(ConflictError, "visibility_violation", 1):
         book(store, allocation_id, enforce_visibility=True)
@@ -106,8 +102,7 @@ def test_enforce_visibility_on_run_create(store: Store) -> None:
     assert store.exists("observing_runs", "run-1") is False
 
 
-def test_enforce_visibility_moon_illumination(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_enforce_visibility_moon_illumination(store: Store, allocation_id: int) -> None:
     constraints.set_proposal_constraints(
         store, actor=ACTOR, proposal_code="prop-1", max_moon_illumination_percent=0
     )
@@ -127,8 +122,7 @@ def test_enforce_visibility_moon_illumination(store: Store) -> None:
         )
 
 
-def test_enforce_visibility_on_add_target(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_enforce_visibility_on_add_target(store: Store, allocation_id: int) -> None:
     _dark_run(store, allocation_id)
     _target_up_at_midnight(store)
     entry = _add(store, "up-1", 1, 60, enforce_visibility=True)

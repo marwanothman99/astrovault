@@ -11,13 +11,12 @@ from tests.conftest import ACTOR, raises_code
 from tests.test_conditions import record
 from tests.test_interlocks import engage
 from tests.test_maintenance import make_window
-from tests.test_runs import book, seed_network
+from tests.test_runs import book
 
 RUN_DAY = "2027-03-01"
 
 
-def test_run_creation_blocked_by_maintenance(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_run_creation_blocked_by_maintenance(store: Store, allocation_id: int) -> None:
     make_window(store, "tel-work", starts_at=f"{RUN_DAY}T18:00:00Z", ends_at=f"{RUN_DAY}T21:00:00Z")
     with raises_code(errors.ConflictError, "maintenance_blocks_scheduling") as caught:
         book(store, allocation_id)
@@ -27,8 +26,7 @@ def test_run_creation_blocked_by_maintenance(store: Store) -> None:
     assert book(store, allocation_id)["engaged_interlock_codes"] == []
 
 
-def test_site_and_instrument_windows_block_creation(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_site_and_instrument_windows_block_creation(store: Store, allocation_id: int) -> None:
     make_window(
         store,
         "site-work",
@@ -52,8 +50,7 @@ def test_site_and_instrument_windows_block_creation(store: Store) -> None:
     assert book(store, allocation_id)["status"] == "scheduled"
 
 
-def test_non_blocking_window_allows_creation(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_non_blocking_window_allows_creation(store: Store, allocation_id: int) -> None:
     make_window(
         store,
         "quiet",
@@ -64,8 +61,7 @@ def test_non_blocking_window_allows_creation(store: Store) -> None:
     assert book(store, allocation_id)["status"] == "scheduled"
 
 
-def test_interlock_flags_creation_and_refuses_start(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_interlock_flags_creation_and_refuses_start(store: Store, allocation_id: int) -> None:
     engage(store)  # site wind-limit, engaged by ACTOR
     created = book(store, allocation_id)
     assert created["engaged_interlock_codes"] == ["wind-stop"]
@@ -81,8 +77,7 @@ def test_interlock_flags_creation_and_refuses_start(store: Store) -> None:
     assert started["conditions"]["status"] == "unknown"
 
 
-def test_window_created_after_booking_refuses_start(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_window_created_after_booking_refuses_start(store: Store, allocation_id: int) -> None:
     book(store, allocation_id)
     window = make_window(
         store, "late-work", starts_at=f"{RUN_DAY}T21:00:00Z", ends_at=f"{RUN_DAY}T22:00:00Z"
@@ -94,8 +89,7 @@ def test_window_created_after_booking_refuses_start(store: Store) -> None:
     assert start_run(store, actor=ACTOR, code="run-1")["status"] == "in_progress"
 
 
-def test_conditions_gate_start_and_override_is_audited(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_conditions_gate_start_and_override_is_audited(store: Store, allocation_id: int) -> None:
     book(store, allocation_id)
     now = utc_now().replace(second=0, microsecond=0)
     record(store, recorded_at=format_datetime(now), wind_speed_ms="30")

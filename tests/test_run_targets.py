@@ -12,12 +12,11 @@ from astrovault.run_targets import (
 from astrovault.store import Store
 from astrovault.targets import set_target_status
 from tests.conftest import ACTOR, raises_code
-from tests.test_runs import book, seed_network
+from tests.test_runs import book
 from tests.test_targets import seed_target
 
 
-def seed_plan(store: Store) -> None:
-    allocation_id = seed_network(store)
+def seed_plan(store: Store, allocation_id: int) -> None:
     book(store, allocation_id)  # 180-minute window
     seed_target(store, "m31")
     seed_target(store, "m42", name="Orion Nebula", object_type="nebula")
