@@ -82,13 +82,7 @@ def insert_interlock(store: Store, *, actor: str, spec: InterlockSpec) -> Row:
 
 
 def engage_interlock(
-    store: Store,
-    *,
-    actor: str,
-    code: str,
-    scope: AssetScope,
-    interlock_type: str,
-    reason: str,
+    store: Store, *, actor: str, code: str, scope: AssetScope, interlock_type: str, reason: str
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
     spec = InterlockSpec(

@@ -117,11 +117,7 @@ def record_reading(
 
 
 def list_readings(
-    store: Store,
-    *,
-    site_code: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    store: Store, *, site_code: str | None = None, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
     rows, total = rc.paged_table(
         store,

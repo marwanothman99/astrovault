@@ -20,9 +20,7 @@ def network(store: Store, allocation_id: int) -> tuple[Store, int]:
     return store, allocation_id
 
 
-def test_duty_operator_must_hold_covering_night_shift(
-    network: tuple[Store, int],
-) -> None:
+def test_duty_operator_must_hold_covering_night_shift(network: tuple[Store, int]) -> None:
     store, allocation_id = network
     with raises_code(NotFoundError, "staff_member_not_found", 1):
         book(store, allocation_id, duty_operator_code="ghost-1")

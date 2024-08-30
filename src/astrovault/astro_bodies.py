@@ -141,11 +141,7 @@ def night_window(on_date: date, longitude_deg: float) -> tuple[datetime, datetim
 
 
 def _crossing(
-    latitude_deg: float,
-    longitude_deg: float,
-    depression_deg: float,
-    low: datetime,
-    high: datetime,
+    latitude_deg: float, longitude_deg: float, depression_deg: float, low: datetime, high: datetime
 ) -> datetime:
     """Bisect solar altitude + depression to a second inside [low, high]."""
     low_dark = solar_altitude_degrees(low, latitude_deg, longitude_deg) < -depression_deg
@@ -160,11 +156,7 @@ def _crossing(
 
 
 def dark_intervals(
-    latitude_deg: float,
-    longitude_deg: float,
-    start: datetime,
-    end: datetime,
-    depression_deg: float,
+    latitude_deg: float, longitude_deg: float, start: datetime, end: datetime, depression_deg: float
 ) -> list[tuple[datetime, datetime]]:
     """Intervals inside [start, end] with the Sun below ``-depression``.
 

@@ -183,9 +183,7 @@ def test_site_maintenance_and_telescope_on_decommissioned_site(store: Store) -> 
         )
 
 
-def test_mount_refuses_decommissioned_telescope_and_mounted_maintenance(
-    assets: Store,
-) -> None:
+def test_mount_refuses_decommissioned_telescope_and_mounted_maintenance(assets: Store) -> None:
     # The assets fixture seeds cam-1 already mounted on tel-1.
     with raises_code(ConflictError, "instrument_mounted"):
         set_instrument_maintenance(assets, actor=ACTOR, code="cam-1", in_maintenance=True)

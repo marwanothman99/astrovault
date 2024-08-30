@@ -118,10 +118,7 @@ def _decorate(row: dict[str, Any], *, with_identity: bool) -> dict[str, Any]:
 
 
 def observers_report(
-    store: Store,
-    *,
-    institution_code: str | None = None,
-    window: rp.ReportWindow | None = None,
+    store: Store, *, institution_code: str | None = None, window: rp.ReportWindow | None = None
 ) -> dict[str, object]:
     """Per-investigator observing/proposing/reviewing (module doc)."""
     institution = rp.known_code(

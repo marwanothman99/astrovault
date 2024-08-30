@@ -203,12 +203,7 @@ def _violation_summary(violations: list[dict[str, object]]) -> str:
 
 
 def enforce_allocation_window(
-    store: Store,
-    *,
-    allocation_id: int,
-    telescope_code: str,
-    starts: datetime,
-    ends: datetime,
+    store: Store, *, allocation_id: int, telescope_code: str, starts: datetime, ends: datetime
 ) -> None:
     """Refuse a run window violating twilight/Moon-illumination limits.
 

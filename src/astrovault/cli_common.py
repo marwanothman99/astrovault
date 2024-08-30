@@ -224,11 +224,7 @@ def add_command(subparsers: Any, command: Command) -> None:
 
 
 def add_group(
-    subparsers: Any,
-    name: str,
-    help_text: str,
-    *commands: Command,
-    permission: str | None = None,
+    subparsers: Any, name: str, help_text: str, *commands: Command, permission: str | None = None
 ) -> None:
     """Register a command group; ``permission`` fills commands without one.
 
@@ -262,10 +258,7 @@ def show_command(noun: str, getter: Callable[..., Any]) -> Command:
 
 
 def status_command(
-    noun: str,
-    statuses: tuple[str, ...],
-    setter: Callable[..., Any],
-    permission: str | None = None,
+    noun: str, statuses: tuple[str, ...], setter: Callable[..., Any], permission: str | None = None
 ) -> Command:
     """A lifecycle status command; permission defaults to the group's."""
     return Command(

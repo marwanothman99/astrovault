@@ -203,12 +203,7 @@ def add_certification(
 
 
 def list_certifications(
-    store: Store,
-    staff_code: str,
-    *,
-    as_of: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    store: Store, staff_code: str, *, as_of: str | None = None, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
     staff_code = v.require_code(staff_code, "staff_code")
     store.fetch("staff_members", staff_code, "staff_member")

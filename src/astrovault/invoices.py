@@ -100,10 +100,7 @@ def get_invoice(store: Store, code: str) -> Row:
 
 
 def list_invoices(
-    store: Store,
-    *,
-    institution_code: str | None = None,
-    page: rc.Page | None = None,
+    store: Store, *, institution_code: str | None = None, page: rc.Page | None = None
 ) -> tuple[list[Row], int]:
     """List invoices; ``--status overdue`` selects the derived state."""
     page = page or rc.Page()

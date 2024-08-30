@@ -120,12 +120,7 @@ def coverage_report(
 
 
 def coverage_range_report(
-    store: Store,
-    *,
-    site_code: str,
-    from_date: str,
-    to_date: str,
-    shift_kind: str | None = None,
+    store: Store, *, site_code: str, from_date: str, to_date: str, shift_kind: str | None = None
 ) -> dict[str, object]:
     """Coverage for every date in a range (at most 62 days), one query.
 

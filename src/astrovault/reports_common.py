@@ -113,13 +113,7 @@ def section(records: list[dict[str, Any]], total: int, limit: int, offset: int) 
 
 
 def paged_section(
-    store: Store,
-    sql: str,
-    params: dict[str, object],
-    *,
-    order_by: str,
-    limit: int,
-    offset: int,
+    store: Store, sql: str, params: dict[str, object], *, order_by: str, limit: int, offset: int
 ) -> tuple[list[Row], int]:
     """One page of a grouped aggregate query plus its full group count.
 
@@ -136,10 +130,7 @@ def paged_section(
 
 
 def envelope(
-    report: str,
-    filters: dict[str, object],
-    totals: dict[str, Any],
-    sections: dict[str, Row],
+    report: str, filters: dict[str, object], totals: dict[str, Any], sections: dict[str, Row]
 ) -> dict[str, object]:
     """The one report payload shape: name, filters, totals, sections."""
     return {"report": report, "filters": filters, "totals": totals, **sections}
