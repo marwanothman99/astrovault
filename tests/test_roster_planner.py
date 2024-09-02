@@ -95,3 +95,24 @@ def test_apply_roster_plan_creates_audited_shifts(roster: Store) -> None:
         roster, site_code="cerro-alto", on_date="2027-03-01", shift_kind="night"
     )
     assert coverage["understaffed"] is False
+
+
+def test_apply_reports_refused_proposals(roster: Store) -> None:
+    _require(roster)
+    # Occupy the planner's deterministic code for the first proposal so
+    # creation collides; the refusal is reported, later dates still apply.
+    plan = _plan(roster)
+    first = plan["proposals"][0]  # type: ignore[index]
+    make_shift(
+        roster,
+        f"plan-{first['date']}-{first['staff_code']}",
+        staff_code="op-2",
+        shift_kind="day",
+        starts_at="2027-03-01T08:00:00Z",
+        ends_at="2027-03-01T12:00:00Z",
+    )
+    result = _apply(roster)
+    assert result["created_count"] == 1
+    assert len(result["refused"]) == 1  # type: ignore[arg-type]
+    assert result["refused"][0]["code"] == "shift_exists"  # type: ignore[index]
+    assert result["fully_staffed"] is False

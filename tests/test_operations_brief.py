@@ -122,3 +122,27 @@ def test_site_brief_attention(roster: Store) -> None:
     assert quiet["coverage"]["understaffed"] is True  # type: ignore[index]
     assert quiet["on_call"]["covered"] is False  # type: ignore[index]
     assert quiet["needs_attention"] is True
+
+
+def test_site_brief_expiring_for_based_staff(roster: Store) -> None:
+    from tests.conftest import make_staff
+
+    make_staff(roster, "op-9", staff_role="technician", home_site_code="cerro-alto")
+    certify(
+        roster,
+        staff_code="op-9",
+        certification="electrical",
+        issued_on="2026-03-15",
+        expires_on="2027-03-20",
+    )
+    certify(
+        roster,
+        staff_code="op-1",
+        certification="electrical",
+        issued_on="2026-03-15",
+        expires_on="2027-03-20",
+    )
+    brief = operations_brief.site_brief(roster, site_code="cerro-alto", on_date="2027-03-01")
+    expiring = brief["expiring_certifications"]  # type: ignore[assignment]
+    assert [row["staff_code"] for row in expiring] == ["op-9"]  # op-1 not based here
+    assert expiring[0]["days_until_expiry"] == 19
