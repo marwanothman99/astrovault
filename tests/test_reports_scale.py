@@ -115,11 +115,7 @@ def seed_bulk(store: Store, count: int = COUNT) -> None:
     )
     proposals.decide_proposal(store, actor=ACTOR, code="prop-1", decision="accepted")
     allocation = allocations.award_allocation(
-        store,
-        actor=ACTOR,
-        proposal_code="prop-1",
-        telescope_code="tel-1",
-        allocated_hours="100000",
+        store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="100000"
     )
     make_target(
         store, name="M31", ra_deg=10.0, dec_deg=41.0, ra_sexagesimal=None, dec_sexagesimal=None
@@ -141,12 +137,7 @@ def seed_bulk(store: Store, count: int = COUNT) -> None:
                 ends_at=_fmt(start + timedelta(hours=1)),
             )
             run_targets.add_run_target(
-                store,
-                actor=ACTOR,
-                run_code=code,
-                target_code="m31",
-                sequence=1,
-                planned_minutes=60,
+                store, actor=ACTOR, run_code=code, target_code="m31", sequence=1, planned_minutes=60
             )
             exposures.create_exposure(
                 store,

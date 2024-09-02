@@ -84,10 +84,7 @@ def _staff(subparsers: Any) -> None:
             "matrix",
             "latest certification status per member, pivoted by kind",
             operations_brief.certification_matrix,
-            (
-                cc.opt("--as-of", "as_of"),
-                cc.choice("--role", STAFF_ROLES, dest="staff_role"),
-            ),
+            (cc.opt("--as-of", "as_of"), cc.choice("--role", STAFF_ROLES, dest="staff_role")),
         ),
         cc.paged_command(
             "certifications",
@@ -185,21 +182,13 @@ def _shifts(subparsers: Any) -> None:
             "workload",
             "rostered minutes and outcomes per staff member over a range",
             roster_reports.workload_report,
-            (
-                cc.req("--from", "from_date"),
-                cc.req("--to", "to_date"),
-                cc.site_arg(required=False),
-            ),
+            (cc.req("--from", "from_date"), cc.req("--to", "to_date"), cc.site_arg(required=False)),
         ),
         cc.read_command(
             "coverage",
             "rostered vs minimum staff per kind (exit 1 if understaffed)",
             staffing.coverage_report,
-            (
-                cc.site_arg(),
-                cc.date_arg(),
-                cc.choice("--kind", SHIFT_KINDS, dest="shift_kind"),
-            ),
+            (cc.site_arg(), cc.date_arg(), cc.choice("--kind", SHIFT_KINDS, dest="shift_kind")),
             exit_code=cc.exit_if("understaffed"),
         ),
         cc.read_command(

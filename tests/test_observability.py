@@ -170,11 +170,7 @@ def test_metrics_and_health_cover_billing_state(store: Store) -> None:
     book(store, "bk-1", 4)  # fills the program: open_programs counts full too
     open_credit_account(store, actor="ops-lead", institution_code="astro-inst")
     post_credit_transaction(
-        store,
-        actor="ops-lead",
-        institution_code="astro-inst",
-        delta_minutes=900,
-        kind="grant",
+        store, actor="ops-lead", institution_code="astro-inst", delta_minutes=900, kind="grant"
     )
     create_invoice(store, actor="ops-lead", code="inv-1", institution_code="astro-inst")
     add_invoice_line(

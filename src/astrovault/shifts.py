@@ -127,10 +127,7 @@ def check_shift_eligibility(
         )
     if required_certification is not None:
         staff_domain.require_certification(
-            store,
-            str(member["code"]),
-            required_certification,
-            (starts.date(), ends.date()),
+            store, str(member["code"]), required_certification, (starts.date(), ends.date())
         )
     check_staff_availability(store, member, starts, ends, exclude_shift_code=exclude_shift_code)
 

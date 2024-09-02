@@ -22,15 +22,7 @@ def _top(subparsers: Any, name: str, help_text: str, func: Any, args: tuple[cc.A
     """A top-level import/export command: data payload, import permission."""
     cc.add_command(
         subparsers,
-        cc.mutate(
-            name,
-            help_text,
-            func,
-            args,
-            kind="data",
-            raw_result=True,
-            permission="import",
-        ),
+        cc.mutate(name, help_text, func, args, kind="data", raw_result=True, permission="import"),
     )
 
 

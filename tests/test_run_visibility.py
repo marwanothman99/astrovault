@@ -24,13 +24,7 @@ DARK_END = "2027-03-02T05:00:00Z"
 def _target_up_at_midnight(store: Store, code: str = "up-1") -> None:
     ra = astro.lst_degrees(datetime(2027, 3, 2, 3, 30, tzinfo=timezone.utc), -70.7)
     create_target(
-        store,
-        actor=ACTOR,
-        code=code,
-        name="Up",
-        object_type="star",
-        ra_deg=ra,
-        dec_deg=-30.2,
+        store, actor=ACTOR, code=code, name="Up", object_type="star", ra_deg=ra, dec_deg=-30.2
     )
 
 
@@ -68,12 +62,7 @@ def test_check_visibility_violations_in_daylight(store: Store, allocation_id: in
     book(store, allocation_id)  # 20:00-23:00 UTC: local afternoon
     _target_up_at_midnight(store)
     add_run_target(
-        store,
-        actor=ACTOR,
-        run_code="run-1",
-        target_code="up-1",
-        sequence=1,
-        planned_minutes=60,
+        store, actor=ACTOR, run_code="run-1", target_code="up-1", sequence=1, planned_minutes=60
     )
     report = check_run_visibility(store, "run-1")
     assert report["ok"] is False

@@ -73,8 +73,7 @@ def test_credits_and_charged_allocation_cli(db: Path, capsys: pytest.CaptureFixt
     # prop-1 (PI at astro-inst) already holds 10h of its 40h request.
     assert (
         run_cmd(
-            db,
-            "allocation award --proposal prop-1 --telescope tel-1 --hours 10 --charge-credits",
+            db, "allocation award --proposal prop-1 --telescope tel-1 --hours 10 --charge-credits"
         )
         == 0
     )
@@ -83,8 +82,7 @@ def test_credits_and_charged_allocation_cli(db: Path, capsys: pytest.CaptureFixt
     # 600 more minutes cannot be charged against 300 without --allow-unfunded.
     assert (
         run_cmd(
-            db,
-            "allocation award --proposal prop-1 --telescope tel-1 --hours 10 --charge-credits",
+            db, "allocation award --proposal prop-1 --telescope tel-1 --hours 10 --charge-credits"
         )
         == 1
     )
@@ -108,10 +106,7 @@ def test_credits_and_charged_allocation_cli(db: Path, capsys: pytest.CaptureFixt
 
 def test_invoice_cli_lifecycle_and_overdue(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert (
-        run_cmd(
-            db,
-            "invoice create inv-1 --institution astro-inst --tax-rate-basis-points 1000",
-        )
+        run_cmd(db, "invoice create inv-1 --institution astro-inst --tax-rate-basis-points 1000")
         == 0
     )
     assert (
@@ -130,11 +125,7 @@ def test_invoice_cli_lifecycle_and_overdue(db: Path, capsys: pytest.CaptureFixtu
     assert run_cmd(db, "invoice overdue --as-of 2027-06-01") == 1  # partial answer
     assert "overdue_count" in capsys.readouterr().out
     assert (
-        run_cmd(
-            db,
-            "invoice pay inv-1 --amount 2000.00 --paid-on 2027-05-10 --method card",
-        )
-        == 1
+        run_cmd(db, "invoice pay inv-1 --amount 2000.00 --paid-on 2027-05-10 --method card") == 1
     )  # overpayment refused
     assert "invoice_overpayment" in capsys.readouterr().err
     assert (

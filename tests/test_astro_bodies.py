@@ -12,11 +12,7 @@ UTC = timezone.utc
 
 def test_twilight_vocabulary_matches_depressions() -> None:
     assert tuple(bodies.TWILIGHT_DEPRESSIONS) == TWILIGHT_LEVELS
-    assert bodies.TWILIGHT_DEPRESSIONS == {
-        "civil": 6.0,
-        "nautical": 12.0,
-        "astronomical": 18.0,
-    }
+    assert bodies.TWILIGHT_DEPRESSIONS == {"civil": 6.0, "nautical": 12.0, "astronomical": 18.0}
 
 
 def test_sun_position_solstices_and_equinox() -> None:

@@ -88,12 +88,7 @@ def _exposures(subparsers: Any) -> None:
             "capture",
             "mark an exposure captured",
             exposures.capture_exposure,
-            (
-                cc.ID,
-                cc.opt("--seeing-arcsec", "seeing_arcsec"),
-                cc.opt("--airmass"),
-                cc.NOTES,
-            ),
+            (cc.ID, cc.opt("--seeing-arcsec", "seeing_arcsec"), cc.opt("--airmass"), cc.NOTES),
             fields={
                 "exposure_id": "id",
                 "seeing_arcsec": "seeing_arcsec",
@@ -145,12 +140,7 @@ def _products(subparsers: Any) -> None:
                 cc.opt("--run", "run_code"),
             ),
         ),
-        cc.mutate(
-            "validate",
-            "mark a product validated",
-            products.validate_product,
-            (cc.CODE,),
-        ),
+        cc.mutate("validate", "mark a product validated", products.validate_product, (cc.CODE,)),
         cc.mutate(
             "withdraw",
             "withdraw a product (frees archive capacity)",
@@ -158,10 +148,7 @@ def _products(subparsers: Any) -> None:
             (cc.CODE, cc.REASON),
         ),
         cc.read_command(
-            "lineage",
-            "show a product and its ancestor chain",
-            products.product_lineage,
-            (cc.CODE,),
+            "lineage", "show a product and its ancestor chain", products.product_lineage, (cc.CODE,)
         ),
         cc.read_command(
             "access",

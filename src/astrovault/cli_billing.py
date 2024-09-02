@@ -37,13 +37,7 @@ from astrovault.declarations import (
 
 def _verify(help_text: str, func: Any) -> Command:
     """A reconciliation report command: full payload, exit 1 when not ok."""
-    return read_command(
-        "verify",
-        help_text,
-        func,
-        fields={},
-        exit_code=exit_unless("ok"),
-    )
+    return read_command("verify", help_text, func, fields={}, exit_code=exit_unless("ok"))
 
 
 def register_billing(subparsers: Any) -> None:
@@ -87,10 +81,7 @@ def _credits(subparsers: Any) -> None:
             "ledger",
             "list credit ledger entries, newest first",
             credits.list_credit_transactions,
-            args=(
-                opt("--institution", "institution_code"),
-                choice("--kind", CREDIT_KINDS),
-            ),
+            args=(opt("--institution", "institution_code"), choice("--kind", CREDIT_KINDS)),
         ),
         _verify(
             "reconcile balances against the ledger (exit 1 on mismatch)", credits.verify_credits
@@ -152,17 +143,10 @@ def _invoices(subparsers: Any) -> None:
             "issue",
             "issue a draft invoice with a due date",
             invoices.issue_invoice,
-            args=(
-                CODE,
-                req("--issued-on", "issued_on"),
-                req("--due-on", "due_on"),
-            ),
+            args=(CODE, req("--issued-on", "issued_on"), req("--due-on", "due_on")),
         ),
         Command(
-            "void",
-            "void an unpaid draft or issued invoice",
-            invoices.void_invoice,
-            args=(CODE,),
+            "void", "void an unpaid draft or issued invoice", invoices.void_invoice, args=(CODE,)
         ),
         Command(
             "pay",

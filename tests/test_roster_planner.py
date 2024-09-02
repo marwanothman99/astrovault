@@ -73,13 +73,7 @@ def test_plan_unfilled_and_certification(roster: Store) -> None:
     assert plan["proposal_count"] == 1  # only op-2 certified
     assert plan["fully_staffed"] is False
     assert plan["unfilled"] == [
-        {
-            "date": "2027-03-01",
-            "min_staff": 2,
-            "already_rostered": 0,
-            "proposed": 1,
-            "deficit": 1,
-        }
+        {"date": "2027-03-01", "min_staff": 2, "already_rostered": 0, "proposed": 1, "deficit": 1}
     ]
     with raises_code(ValidationError, "plan_range_too_long", 2):
         _plan(roster, from_date="2027-01-01", to_date="2027-06-01")

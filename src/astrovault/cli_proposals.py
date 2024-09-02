@@ -74,23 +74,10 @@ def register_proposals(subparsers: Any) -> None:
         cc.list_command(
             "proposals",
             proposals.list_proposals,
-            extra_args=(
-                cc.opt("--cycle", "cycle_code"),
-                cc.opt("--pi", "pi_code"),
-            ),
+            extra_args=(cc.opt("--cycle", "cycle_code"), cc.opt("--pi", "pi_code")),
         ),
-        cc.mutate(
-            "submit",
-            "submit a draft proposal",
-            proposals.submit_proposal,
-            (cc.CODE,),
-        ),
-        cc.mutate(
-            "withdraw",
-            "withdraw a proposal",
-            proposals.withdraw_proposal,
-            (cc.CODE,),
-        ),
+        cc.mutate("submit", "submit a draft proposal", proposals.submit_proposal, (cc.CODE,)),
+        cc.mutate("withdraw", "withdraw a proposal", proposals.withdraw_proposal, (cc.CODE,)),
         cc.mutate(
             "decide",
             "accept or reject a reviewed proposal",
@@ -101,10 +88,7 @@ def register_proposals(subparsers: Any) -> None:
             "add-co-investigator",
             "add a co-investigator to a draft",
             proposals.add_co_investigator,
-            (
-                cc.CODE,
-                cc.req("--investigator", "investigator_code"),
-            ),
+            (cc.CODE, cc.req("--investigator", "investigator_code")),
             fields={"proposal_code": "code", "investigator_code": "investigator_code"},
         ),
         cc.read_command(

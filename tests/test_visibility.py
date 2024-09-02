@@ -84,11 +84,7 @@ def test_circumpolar_and_never_above() -> None:
     # Visible for the whole astronomical night.
     assert polaris["visible_minutes"] == polaris["astronomical_dark_minutes"]
     southern = visibility_report(
-        latitude_deg=51.5,
-        longitude_deg=0.0,
-        ra_deg=100.0,
-        dec_deg=-80.0,
-        on_date=date(2027, 3, 20),
+        latitude_deg=51.5, longitude_deg=0.0, ra_deg=100.0, dec_deg=-80.0, on_date=date(2027, 3, 20)
     )
     assert southern["classification"] == "never_above_limit"
     assert southern["max_altitude_deg"] == pytest.approx(-41.5)
@@ -100,21 +96,13 @@ def test_circumpolar_and_never_above() -> None:
 
 def test_polar_day_and_night_visibility() -> None:
     june = visibility_report(
-        latitude_deg=90.0,
-        longitude_deg=0.0,
-        ra_deg=0.0,
-        dec_deg=80.0,
-        on_date=date(2027, 6, 21),
+        latitude_deg=90.0, longitude_deg=0.0, ra_deg=0.0, dec_deg=80.0, on_date=date(2027, 6, 21)
     )
     assert june["visible_minutes"] == 0
     assert june["observable"] is False
     assert "no_astronomical_night" in june["reasons"]  # type: ignore[operator]
     december = visibility_report(
-        latitude_deg=90.0,
-        longitude_deg=0.0,
-        ra_deg=0.0,
-        dec_deg=80.0,
-        on_date=date(2027, 12, 21),
+        latitude_deg=90.0, longitude_deg=0.0, ra_deg=0.0, dec_deg=80.0, on_date=date(2027, 12, 21)
     )
     assert december["classification"] == "circumpolar"
     assert december["visible_minutes"] == 1440

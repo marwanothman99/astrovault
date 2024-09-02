@@ -161,8 +161,7 @@ def insert_audited(
         )
         if duplicate is not None:
             raise ConflictError(
-                f"email {email} already belongs to {label} {duplicate['code']}",
-                code="email_taken",
+                f"email {email} already belongs to {label} {duplicate['code']}", code="email_taken"
             )
     code = str(values["code"])
     try:

@@ -178,13 +178,9 @@ def _make_factories() -> tuple[Any, ...]:
             },
         ),
         _factory(
-            instruments.create_instrument,
-            {"code": "cam-1", "name": "Camera", "kind": "imager"},
+            instruments.create_instrument, {"code": "cam-1", "name": "Camera", "kind": "imager"}
         ),
-        _factory(
-            people.create_institution,
-            {"code": "astro-inst", "name": "Astronomy Institute"},
-        ),
+        _factory(people.create_institution, {"code": "astro-inst", "name": "Astronomy Institute"}),
         _factory(
             people.create_investigator,
             {

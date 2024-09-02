@@ -47,15 +47,10 @@ def _transition(
         if target == "in_progress":
             telescope = store.fetch("telescopes", str(run["telescope_code"]), "telescope")
             assets = RunAssets(
-                str(telescope["site_code"]),
-                str(run["telescope_code"]),
-                run["instrument_code"],
+                str(telescope["site_code"]), str(run["telescope_code"]), run["instrument_code"]
             )
             ensure_no_blocking_window(
-                store,
-                assets,
-                starts_text=str(run["starts_at"]),
-                ends_text=str(run["ends_at"]),
+                store, assets, starts_text=str(run["starts_at"]), ends_text=str(run["ends_at"])
             )
             ensure_no_engaged_interlock(store, assets)
             conditions = ensure_conditions_allow_start(
@@ -98,11 +93,7 @@ def start_run(
 ) -> Row:
     """Start a scheduled run, safety-gated (see module docstring)."""
     return _transition(
-        store,
-        actor=actor,
-        code=code,
-        target="in_progress",
-        override_conditions=override_conditions,
+        store, actor=actor, code=code, target="in_progress", override_conditions=override_conditions
     )
 
 

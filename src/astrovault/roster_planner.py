@@ -160,10 +160,7 @@ def _rostered_minutes(store: Store, first: date, last: date) -> dict[str, int]:
         "* 1440 + 0.5) AS INTEGER) AS minutes FROM shifts "
         "WHERE status IN ('scheduled', 'active', 'completed') "
         "AND starts_at >= ? AND starts_at < ? GROUP BY staff_code",
-        (
-            f"{first.isoformat()}T00:00:00Z",
-            f"{(last + timedelta(days=1)).isoformat()}T00:00:00Z",
-        ),
+        (f"{first.isoformat()}T00:00:00Z", f"{(last + timedelta(days=1)).isoformat()}T00:00:00Z"),
     )
     return {str(row["staff_code"]): int(row["minutes"]) for row in rows}
 

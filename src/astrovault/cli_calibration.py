@@ -49,10 +49,7 @@ def register_calibration(subparsers: Any) -> None:
         cc.list_command(
             "calibration plans",
             calibration_plans.list_calibration_plans,
-            extra_args=(
-                cc.instrument_arg(required=False),
-                cc.choice("--kind", CALIBRATION_KINDS),
-            ),
+            extra_args=(cc.instrument_arg(required=False), cc.choice("--kind", CALIBRATION_KINDS)),
         ),
         cc.status_command(
             "calibration plan",
@@ -112,10 +109,7 @@ def register_calibration(subparsers: Any) -> None:
             "accept",
             "accept a captured calibration frame",
             calibration_frames.accept_calibration_frame,
-            (
-                cc.ID,
-                cc.arg("--quality-notes", default="", dest="quality_notes"),
-            ),
+            (cc.ID, cc.arg("--quality-notes", default="", dest="quality_notes")),
             fields={"frame_id": "id", "quality_notes": "quality_notes"},
         ),
         cc.mutate(

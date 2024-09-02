@@ -12,12 +12,7 @@ from astrovault.declarations import (
     INVESTIGATOR_TRANSITIONS,
 )
 from astrovault.errors import ConflictError
-from astrovault.registry_shapes import (
-    getter,
-    insert_audited,
-    lister,
-    status_setter,
-)
+from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
 

@@ -118,22 +118,11 @@ def _runs(subparsers: Any) -> None:
             "complete",
             "complete an in-progress run",
             run_lifecycle.complete_run,
-            (
-                cc.CODE,
-                cc.int_arg("--actual-minutes", dest="actual_minutes"),
-            ),
+            (cc.CODE, cc.int_arg("--actual-minutes", dest="actual_minutes")),
         ),
+        cc.mutate("cancel", "cancel a run", run_lifecycle.cancel_run, (cc.CODE,)),
         cc.mutate(
-            "cancel",
-            "cancel a run",
-            run_lifecycle.cancel_run,
-            (cc.CODE,),
-        ),
-        cc.mutate(
-            "weather-lost",
-            "mark a run lost to weather",
-            run_lifecycle.weather_lost_run,
-            (cc.CODE,),
+            "weather-lost", "mark a run lost to weather", run_lifecycle.weather_lost_run, (cc.CODE,)
         ),
         cc.mutate(
             "add-target",
@@ -181,10 +170,7 @@ def _runs(subparsers: Any) -> None:
             "reorder-targets",
             "reorder a scheduled run's target plan",
             run_targets.reorder_run_targets,
-            (
-                cc.CODE,
-                cc.arg("--order", required=True, help="comma-separated target codes"),
-            ),
+            (cc.CODE, cc.arg("--order", required=True, help="comma-separated target codes")),
             fields={"run_code": "code", "order": "order"},
             kind="rows",
         ),
@@ -192,11 +178,7 @@ def _runs(subparsers: Any) -> None:
             "mark-target",
             "mark a planned target observed or skipped",
             run_targets.mark_run_target,
-            (
-                cc.CODE,
-                cc.target_arg(),
-                cc.arg("status", choices=RUN_TARGET_STATUSES),
-            ),
+            (cc.CODE, cc.target_arg(), cc.arg("status", choices=RUN_TARGET_STATUSES)),
             fields={"run_code": "code", "target_code": "target_code", "status": "status"},
         ),
         cc.read_command(
@@ -211,10 +193,7 @@ def _runs(subparsers: Any) -> None:
             "schedule",
             "night schedule for a site on a UTC date",
             schedule.night_schedule,
-            (
-                cc.site_arg(),
-                cc.date_arg(),
-            ),
+            (cc.site_arg(), cc.date_arg()),
             fields={"site_code": "site_code", "on_date": "on_date"},
         ),
         permission="scheduling",

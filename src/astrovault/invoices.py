@@ -19,10 +19,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
-    INVOICE_STATUSES,
-    INVOICE_TRANSITIONS,
-)
+from astrovault.declarations import INVOICE_STATUSES, INVOICE_TRANSITIONS
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.store import Row, Store
 
@@ -70,10 +67,7 @@ def create_invoice(
         "status": "draft",
         "currency": "USD",
         "tax_rate_basis_points": v.require_int(
-            tax_rate_basis_points,
-            "tax_rate_basis_points",
-            minimum=0,
-            maximum=MAX_TAX_BASIS_POINTS,
+            tax_rate_basis_points, "tax_rate_basis_points", minimum=0, maximum=MAX_TAX_BASIS_POINTS
         ),
         "notes": notes,
     }

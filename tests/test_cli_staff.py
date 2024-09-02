@@ -308,9 +308,7 @@ def test_matrix_calendar_brief_cli(db: Path, capsys: pytest.CaptureFixture[str])
 def test_shift_plan_and_apply_cli(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
     ok(db, "shift set-requirement --site cerro-alto --kind night --min-staff 1")
     code, payload = json_cmd(
-        db,
-        capsys,
-        "shift plan --site cerro-alto --from 2027-03-01 --to 2027-03-02 --kind night",
+        db, capsys, "shift plan --site cerro-alto --from 2027-03-01 --to 2027-03-02 --kind night"
     )
     assert code == 0 and payload["proposal_count"] == 2
     code, payload = json_cmd(

@@ -48,10 +48,7 @@ def _swaps(subparsers: Any) -> None:
             (cc.CODE, cc.req("--reason")),
         ),
         cc.mutate(
-            "cancel",
-            "cancel your own pending swap request",
-            shift_swaps.cancel_swap,
-            (cc.CODE,),
+            "cancel", "cancel your own pending swap request", shift_swaps.cancel_swap, (cc.CODE,)
         ),
         cc.show_command("swap request", shift_swaps.get_swap),
         cc.list_command(

@@ -109,10 +109,7 @@ def _maintenance(subparsers: Any) -> None:
             "due",
             "preventive-maintenance overdue report (exit 1 if any overdue)",
             maintenance_reports.maintenance_due,
-            (
-                cc.opt("--as-of", "as_of"),
-                cc.int_arg("--interval-days", dest="interval_days"),
-            ),
+            (cc.opt("--as-of", "as_of"), cc.int_arg("--interval-days", dest="interval_days")),
             exit_code=cc.exit_if("overdue_count"),
         ),
         _scoped(
@@ -188,21 +185,13 @@ def _incidents(subparsers: Any) -> None:
             "assign",
             "assign an open incident to a staff member (or --clear)",
             incidents.assign_incident,
-            (
-                cc.CODE,
-                cc.opt("--staff", "staff_code"),
-                cc.arg("--clear", action="store_true"),
-            ),
+            (cc.CODE, cc.opt("--staff", "staff_code"), cc.arg("--clear", action="store_true")),
         ),
         cc.mutate(
             "status",
             "change an incident status (resolving requires --resolution)",
             incidents.set_incident_status,
-            (
-                cc.CODE,
-                cc.arg("status", choices=INCIDENT_STATUSES),
-                cc.text_arg("--resolution"),
-            ),
+            (cc.CODE, cc.arg("status", choices=INCIDENT_STATUSES), cc.text_arg("--resolution")),
         ),
         cc.mutate(
             "escalate",
@@ -284,10 +273,7 @@ def _conditions(subparsers: Any) -> None:
             "evaluate",
             "evaluate site conditions (exit 1 unless safe)",
             site_thresholds.evaluate_conditions,
-            (
-                SITE_ARG,
-                cc.opt("--at"),
-            ),
+            (SITE_ARG, cc.opt("--at")),
             exit_code=cc.exit_unless("safe"),
         ),
         permission="safety",

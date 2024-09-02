@@ -265,10 +265,7 @@ def program_report(store: Store, code: str) -> dict[str, object]:
     )
     assert row is not None  # noqa: S101 - aggregate without GROUP BY always returns a row
     by_status = {
-        status: {
-            "bookings": int(row[f"n_{index}"] or 0),
-            "party_size": int(row[f"p_{index}"] or 0),
-        }
+        status: {"bookings": int(row[f"n_{index}"] or 0), "party_size": int(row[f"p_{index}"] or 0)}
         for index, status in enumerate(BOOKING_STATUSES)
     }
     seats = sum(by_status[status]["party_size"] for status in BOOKING_SEATED_STATUSES)

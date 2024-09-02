@@ -391,11 +391,7 @@ def _seed_billing(rows: Any) -> None:
         method="bank-transfer",
         actor="ops",
     )
-    rows(
-        "credit_accounts",
-        "institution_code balance_minutes",
-        (("inst-a", 390), ("inst-b", 60)),
-    )
+    rows("credit_accounts", "institution_code balance_minutes", (("inst-a", 390), ("inst-b", 60)))
     rows(
         "credit_transactions",
         "institution_code delta_minutes kind created_at",

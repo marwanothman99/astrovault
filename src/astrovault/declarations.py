@@ -111,10 +111,7 @@ TARGET_OBJECT_TYPES = (
     "other",
 )
 TARGET_STATUSES = ("active", "retired")
-TARGET_TRANSITIONS: dict[str, tuple[str, ...]] = {
-    "active": ("retired",),
-    "retired": ("active",),
-}
+TARGET_TRANSITIONS: dict[str, tuple[str, ...]] = {"active": ("retired",), "retired": ("active",)}
 
 RUN_STATUSES = ("scheduled", "in_progress", "completed", "cancelled", "weather_lost")
 RUN_TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -236,14 +233,7 @@ INCIDENT_OPEN_STATUSES = ("open", "investigating")
 # transition table therefore never lists ``full`` as a target a person may
 # pick; bookings are accepted while a program is open or full (waitlist).
 
-PROGRAM_KINDS = (
-    "public-night",
-    "school-visit",
-    "open-day",
-    "lecture",
-    "workshop",
-    "guided-tour",
-)
+PROGRAM_KINDS = ("public-night", "school-visit", "open-day", "lecture", "workshop", "guided-tour")
 PROGRAM_STATUSES = ("draft", "open", "full", "completed", "cancelled")
 PROGRAM_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "draft": ("open", "cancelled"),
@@ -300,10 +290,7 @@ PAYMENT_METHODS = ("bank-transfer", "card", "cash", "credit")
 
 ACTOR_ROLES = ("admin", "operator", "observer", "billing", "safety-officer")
 ACTOR_STATUSES = ("active", "disabled")
-ACTOR_TRANSITIONS: dict[str, tuple[str, ...]] = {
-    "active": ("disabled",),
-    "disabled": ("active",),
-}
+ACTOR_TRANSITIONS: dict[str, tuple[str, ...]] = {"active": ("disabled",), "disabled": ("active",)}
 
 PERMISSION_GROUPS = (
     "read",
@@ -371,11 +358,7 @@ REPORT_CATALOGUE: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "proposals as PI/co-I and reviews done",
         ("--institution", "--from", "--to", "--limit", "--offset"),
     ),
-    (
-        "catalogue",
-        "list the available reports and their filters",
-        (),
-    ),
+    ("catalogue", "list the available reports and their filters", ()),
 )
 REPORT_NAMES = tuple(name for name, _summary, _filters in REPORT_CATALOGUE)
 

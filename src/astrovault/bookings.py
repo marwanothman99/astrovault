@@ -23,11 +23,7 @@ import datetime as dt
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
-    BOOKING_STATUSES,
-    BOOKING_TRANSITIONS,
-    PROGRAM_BOOKABLE_STATUSES,
-)
+from astrovault.declarations import BOOKING_STATUSES, BOOKING_TRANSITIONS, PROGRAM_BOOKABLE_STATUSES
 from astrovault.errors import ConflictError, StateError
 from astrovault.registry_shapes import getter, lister
 from astrovault.store import Row, Store
@@ -141,11 +137,7 @@ def cancel_booking(store: Store, *, actor: str, code: str) -> Row:
         program = store.fetch("visitor_programs", str(booking["program_code"]), "program")
         sync_program_fullness(store, program)
         store.audit(
-            actor,
-            "booking.cancel",
-            "booking",
-            code,
-            {"refund_cents": refund, "promoted": promoted},
+            actor, "booking.cancel", "booking", code, {"refund_cents": refund, "promoted": promoted}
         )
         result = get_booking(store, code)
         result["promoted_booking_codes"] = promoted

@@ -19,12 +19,7 @@ from datetime import date
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
-    CERTIFICATIONS,
-    STAFF_ROLES,
-    STAFF_STATUSES,
-    STAFF_TRANSITIONS,
-)
+from astrovault.declarations import CERTIFICATIONS, STAFF_ROLES, STAFF_STATUSES, STAFF_TRANSITIONS
 from astrovault.errors import ConflictError, ValidationError
 from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store

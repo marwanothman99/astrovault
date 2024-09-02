@@ -54,10 +54,7 @@ def register_astro(subparsers: Any) -> None:
             "twilight",
             "sunset and civil/nautical/astronomical twilight for a night",
             astro_queries.twilight_query,
-            (
-                cc.site_arg(),
-                cc.date_arg(),
-            ),
+            (cc.site_arg(), cc.date_arg()),
         ),
         cc.read_command(
             "moon",

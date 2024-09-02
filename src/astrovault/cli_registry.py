@@ -70,9 +70,7 @@ def register_registry(subparsers: Any) -> None:
         ),
         cc.show_command("telescope", telescopes.get_telescope),
         cc.list_command(
-            "telescopes",
-            telescopes.list_telescopes,
-            extra_args=(cc.site_arg(required=False),),
+            "telescopes", telescopes.list_telescopes, extra_args=(cc.site_arg(required=False),)
         ),
         cc.status_command("telescope", TELESCOPE_STATUSES, telescopes.set_telescope_status),
         permission="registry-write",
@@ -107,12 +105,7 @@ def register_registry(subparsers: Any) -> None:
             (cc.CODE, cc.telescope_arg()),
         ),
         cc.status_command("instrument", INSTRUMENT_STATUSES, instruments.set_instrument_status),
-        cc.mutate(
-            "unmount",
-            "unmount an instrument",
-            instruments.unmount_instrument,
-            (cc.CODE,),
-        ),
+        cc.mutate("unmount", "unmount an instrument", instruments.unmount_instrument, (cc.CODE,)),
         cc.mutate(
             "maintenance",
             "toggle maintenance state",

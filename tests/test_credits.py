@@ -31,12 +31,7 @@ def post(store: Store, delta: int, kind: str, **overrides: object) -> dict:
     return call_with(
         store,
         post_credit_transaction,
-        {
-            "actor": ACTOR,
-            "institution_code": "astro-inst",
-            "delta_minutes": delta,
-            "kind": kind,
-        },
+        {"actor": ACTOR, "institution_code": "astro-inst", "delta_minutes": delta, "kind": kind},
         overrides,
     )  # type: ignore[arg-type]
 
@@ -179,11 +174,7 @@ def test_allocation_charge_refuses_short_balance_unless_unfunded(store: Store) -
     assert get_credit_account(store, "astro-inst")["balance_minutes"] == 300
     # Uncharged awards (the default) never touch credits.
     plain = award_allocation(
-        store,
-        actor=ACTOR,
-        proposal_code="prop-1",
-        telescope_code="tel-1",
-        allocated_hours="1",
+        store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="1"
     )
     assert plain["charged_minutes"] == 0 and plain["credit_institution_code"] is None
 
@@ -194,9 +185,5 @@ def test_refund_without_account_is_a_state_error(assets: Store) -> None:
 
     with raises_code(StateError, "credit_account_missing"):
         refund_allocation(
-            assets,
-            actor=ACTOR,
-            institution_code="astro-inst",
-            minutes=60,
-            reference="allocation:1",
+            assets, actor=ACTOR, institution_code="astro-inst", minutes=60, reference="allocation:1"
         )

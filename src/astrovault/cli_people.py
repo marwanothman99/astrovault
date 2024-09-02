@@ -70,17 +70,11 @@ def register_people(subparsers: Any) -> None:
             "create",
             "register an actor (first actor bootstraps without authorisation)",
             actors.create_actor,
-            (
-                cc.CODE,
-                cc.NAME,
-                cc.arg("--role", default="operator", choices=ACTOR_ROLES),
-            ),
+            (cc.CODE, cc.NAME, cc.arg("--role", default="operator", choices=ACTOR_ROLES)),
         ),
         cc.show_command("actor", actors.get_actor),
         cc.list_command(
-            "actors",
-            actors.list_actors,
-            extra_args=(cc.choice("--role", ACTOR_ROLES),),
+            "actors", actors.list_actors, extra_args=(cc.choice("--role", ACTOR_ROLES),)
         ),
         cc.status_command("actor", ACTOR_STATUSES, actors.set_actor_status),
         cc.mutate(

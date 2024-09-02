@@ -27,11 +27,7 @@ from astrovault.errors import ConflictError, StateError, ValidationError
 from astrovault.interlocks import InterlockSpec, insert_interlock
 from astrovault.maintenance import MAX_WINDOW_MINUTES, WindowSpec, insert_maintenance_window
 from astrovault.registry_shapes import getter, insert_audited, lister
-from astrovault.safety_common import (
-    AssetScope,
-    require_scope_asset,
-    run_matches_scope,
-)
+from astrovault.safety_common import AssetScope, require_scope_asset, run_matches_scope
 from astrovault.store import Row, Store
 
 

@@ -63,21 +63,13 @@ def register_reports(subparsers: Any) -> None:
             "utilisation",
             "allocated vs run minutes per telescope, site, and cycle",
             reports_utilisation.utilisation_report,
-            (
-                _SITE_ARG,
-                cc.telescope_arg(required=False),
-                _CYCLE_ARG,
-                *_WINDOW_ARGS,
-            ),
+            (_SITE_ARG, cc.telescope_arg(required=False), _CYCLE_ARG, *_WINDOW_ARGS),
         ),
         _report(
             "proposals",
             "proposal decisions, demand vs award, and review scores",
             reports_proposals.proposals_report,
-            (
-                _CYCLE_ARG,
-                *_WINDOW_ARGS,
-            ),
+            (_CYCLE_ARG, *_WINDOW_ARGS),
         ),
         _report(
             "archive",
@@ -89,11 +81,7 @@ def register_reports(subparsers: Any) -> None:
             "billing",
             "invoice, credit, and visitor-program money",
             reports_billing.billing_report,
-            (
-                _INSTITUTION_ARG,
-                _SITE_ARG,
-                *_AS_OF_WINDOW_ARGS,
-            ),
+            (_INSTITUTION_ARG, _SITE_ARG, *_AS_OF_WINDOW_ARGS),
         ),
         _report(
             "safety",
@@ -115,11 +103,7 @@ def register_reports(subparsers: Any) -> None:
             "observers",
             "runs, targets, proposals, and reviews per investigator",
             reports_observers.observers_report,
-            (
-                _INSTITUTION_ARG,
-                *_RANGE_ARGS,
-                *_PAGE_ARGS,
-            ),
+            (_INSTITUTION_ARG, *_RANGE_ARGS, *_PAGE_ARGS),
         ),
         cc.read_command(
             "catalogue",

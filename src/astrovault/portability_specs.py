@@ -115,10 +115,7 @@ class EntitySpec:
 ENTITIES: tuple[EntitySpec, ...] = (
     EntitySpec(
         "actors",
-        (
-            _f("name", max_length=200),
-            _f("role", "choice", choices=d.ACTOR_ROLES),
-        ),
+        (_f("name", max_length=200), _f("role", "choice", choices=d.ACTOR_ROLES)),
         actors.create_actor,
         d.ACTOR_TRANSITIONS,
         actors.set_actor_status,

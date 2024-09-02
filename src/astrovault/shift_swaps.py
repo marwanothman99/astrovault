@@ -80,11 +80,7 @@ def request_swap(
             "swap_request",
             values,
             actor=actor,
-            detail={
-                "shift": shift_code,
-                "from": requested_by,
-                "to": replacement_staff_code,
-            },
+            detail={"shift": shift_code, "from": requested_by, "to": replacement_staff_code},
         )
 
 

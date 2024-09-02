@@ -57,10 +57,7 @@ def test_sections_by_telescope_site_cycle(report_store: Store) -> None:
     by_cycle = report["by_cycle"]["records"]  # type: ignore[index]
     assert [
         (row["cycle_code"], row["allocated_minutes"], row["total_runs"]) for row in by_cycle
-    ] == [
-        ("cyc-1", 600, 5),
-        ("cyc-2", 180, 2),
-    ]
+    ] == [("cyc-1", 600, 5), ("cyc-2", 180, 2)]
     assert by_cycle[1]["actual_vs_allocated_bps"] == 10000
 
 

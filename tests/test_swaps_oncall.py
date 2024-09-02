@@ -133,12 +133,7 @@ def test_approval_rechecks_max_length(store: Store) -> None:
 
 def oncall_shift(store: Store, code: str, staff_code: str, starts: str, ends: str) -> dict:
     return make_shift(
-        store,
-        code,
-        staff_code=staff_code,
-        shift_kind="on-call",
-        starts_at=starts,
-        ends_at=ends,
+        store, code, staff_code=staff_code, shift_kind="on-call", starts_at=starts, ends_at=ends
     )
 
 

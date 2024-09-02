@@ -110,9 +110,7 @@ def register_visitors(subparsers: Any) -> None:
         ),
         show_command("booking", bookings.get_booking),
         list_command(
-            "bookings",
-            bookings.list_bookings,
-            extra_args=(opt("--program", "program_code"),),
+            "bookings", bookings.list_bookings, extra_args=(opt("--program", "program_code"),)
         ),
         Command(
             "cancel",
