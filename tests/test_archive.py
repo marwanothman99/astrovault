@@ -13,7 +13,6 @@ from astrovault.products import create_product, product_access, validate_product
 from astrovault.store import Store
 from tests.conftest import ACTOR, raises_code
 from tests.test_calibration_frames import checksum
-from tests.test_exposures import seed_run_with_target
 from tests.test_products import product
 
 
@@ -51,8 +50,9 @@ def test_location_creation_and_listing(store: Store) -> None:
         get_archive_location(store, "ghost")
 
 
-def test_archive_capacity_exact_bytes_and_full_transition(store: Store) -> None:
-    seed_run_with_target(store)
+def test_archive_capacity_exact_bytes_and_full_transition(
+    store: Store, run_with_target: Store
+) -> None:
     location(store, capacity_bytes=2_500_000)
     validated(store, "raw-1", 1_000_000)
     validated(store, "raw-2", 1_500_000)
@@ -71,8 +71,7 @@ def test_archive_capacity_exact_bytes_and_full_transition(store: Store) -> None:
         archive_product(store, actor=ACTOR, code="raw-3", location_code="tape-1")
 
 
-def test_archive_capacity_exceeded_and_state_rules(store: Store) -> None:
-    seed_run_with_target(store)
+def test_archive_capacity_exceeded_and_state_rules(store: Store, run_with_target: Store) -> None:
     location(store, capacity_bytes=100)
     validated(store, "raw-1", 101)
     with raises_code(ConflictError, "archive_capacity_exceeded") as caught:
@@ -85,8 +84,9 @@ def test_archive_capacity_exceeded_and_state_rules(store: Store) -> None:
         archive_product(store, actor=ACTOR, code="raw-1", location_code="ghost")
 
 
-def test_withdraw_frees_capacity_and_reopens_full_location(store: Store) -> None:
-    seed_run_with_target(store)
+def test_withdraw_frees_capacity_and_reopens_full_location(
+    store: Store, run_with_target: Store
+) -> None:
     location(store, capacity_bytes=1000)
     validated(store, "raw-1", 1000)
     archive_product(store, actor=ACTOR, code="raw-1", location_code="tape-1")
@@ -106,8 +106,9 @@ def test_withdraw_frees_capacity_and_reopens_full_location(store: Store) -> None
     assert get_archive_location(store, "tape-1")["used_bytes"] == 0
 
 
-def test_location_retire_guard_and_derived_from_withdrawn(store: Store) -> None:
-    seed_run_with_target(store)
+def test_location_retire_guard_and_derived_from_withdrawn(
+    store: Store, run_with_target: Store
+) -> None:
     location(store)
     validated(store, "raw-1", 10)
     archive_product(store, actor=ACTOR, code="raw-1", location_code="tape-1")
@@ -135,8 +136,7 @@ def test_location_retire_guard_and_derived_from_withdrawn(store: Store) -> None:
         )
 
 
-def test_location_manual_full_and_accounting_mismatch(store: Store) -> None:
-    seed_run_with_target(store)
+def test_location_manual_full_and_accounting_mismatch(store: Store, run_with_target: Store) -> None:
     location(store, capacity_bytes=1000)
     full = set_archive_location_status(store, actor=ACTOR, code="tape-1", status="full")
     assert full["status"] == "full"  # operator may reserve a location

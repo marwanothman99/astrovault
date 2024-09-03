@@ -8,12 +8,10 @@ from astrovault.health import health
 from astrovault.metrics import metrics
 from astrovault.store import Store
 from astrovault.structured_log import logging_enabled
-from tests.test_proposals import open_cycle, seed_cycle, seed_people, seed_proposal
+from tests.test_proposals import open_cycle, seed_proposal
 
 
-def test_metrics_counts_by_status(store: Store) -> None:
-    seed_people(store)
-    seed_cycle(store)
+def test_metrics_counts_by_status(store: Store, cycle_store: Store, people_store: Store) -> None:
     seed_proposal(store)
     open_cycle(store)
     result = metrics(store)

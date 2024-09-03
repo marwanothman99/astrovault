@@ -55,9 +55,9 @@ def test_review_segregation_of_duties(store: Store) -> None:
             )
 
 
-def test_review_rules_and_first_review_transition(store: Store) -> None:
-    seed_people(store)
-    seed_cycle(store, min_reviews=1)
+def test_review_rules_and_first_review_transition(
+    store: Store, cycle_store: Store, people_store: Store
+) -> None:
     seed_proposal(store)
     with raises_code(StateError, "proposal_not_submitted"):
         file_review(store, "rev-1", score=5.0, recommendation="revise")
@@ -122,8 +122,9 @@ def test_allocation_cap_arithmetic(store: Store) -> None:
         decline_allocation(store, actor=ACTOR, allocation_id=9999)
 
 
-def test_allocation_requires_accepted_and_live_telescope(store: Store) -> None:
-    seed_telescope(store)
+def test_allocation_requires_accepted_and_live_telescope(
+    store: Store, telescope_store: Store
+) -> None:
     submitted_in_review(store)
     with raises_code(StateError, "proposal_not_accepted"):
         award_allocation(

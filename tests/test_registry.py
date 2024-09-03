@@ -44,8 +44,7 @@ def test_site_validation_and_duplicate(store: Store) -> None:
     assert total == 0  # LIKE wildcards are escaped, not patterns
 
 
-def test_site_decommission_blocked_by_live_telescope(store: Store) -> None:
-    seed_telescope(store)
+def test_site_decommission_blocked_by_live_telescope(store: Store, telescope_store: Store) -> None:
     with raises_code(ConflictError, "site_has_live_telescopes"):
         set_site_status(store, actor=ACTOR, code="cerro-alto", status="decommissioned")
     set_telescope_status(store, actor=ACTOR, code="tel-1", status="decommissioned")
@@ -69,8 +68,7 @@ def test_telescope_requires_known_site(store: Store) -> None:
         )
 
 
-def test_instrument_mount_lifecycle(store: Store) -> None:
-    seed_telescope(store)
+def test_instrument_mount_lifecycle(store: Store, telescope_store: Store) -> None:
     create_telescope(
         store,
         actor=ACTOR,
@@ -126,8 +124,7 @@ def test_investigator_email_unique_and_institution_active(store: Store) -> None:
     assert total == 1 and rows[0]["code"] == "pi-1"
 
 
-def test_mutations_are_audited(store: Store) -> None:
-    seed_telescope(store)
+def test_mutations_are_audited(store: Store, telescope_store: Store) -> None:
     rows = store.query("SELECT actor, action, entity_id FROM audit_log ORDER BY id")
     assert [(r["action"], r["entity_id"]) for r in rows] == [
         ("site.create", "cerro-alto"),

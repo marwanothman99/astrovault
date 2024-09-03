@@ -22,7 +22,6 @@ from astrovault.sites import get_site
 from astrovault.store import Store
 from astrovault.telescopes import get_telescope, list_telescopes
 from tests.conftest import ACTOR, make_institution, make_investigator, raises_code
-from tests.test_registry import seed_telescope
 
 
 def test_institution_lifecycle(store: Store) -> None:
@@ -72,8 +71,7 @@ def test_investigator_lifecycle(store: Store) -> None:
         set_investigator_status(store, actor=ACTOR, code="inv-9", status="bogus")
 
 
-def test_audit_listing_and_filters(store: Store) -> None:
-    seed_telescope(store)
+def test_audit_listing_and_filters(store: Store, telescope_store: Store) -> None:
     rows, total = list_audit(store)
     assert total == 2
     assert rows[0]["action"] == "telescope.create"
@@ -86,8 +84,7 @@ def test_audit_listing_and_filters(store: Store) -> None:
     assert total == 2 and len(rows) == 1
 
 
-def test_getters_and_filtered_lists(store: Store) -> None:
-    seed_telescope(store)
+def test_getters_and_filtered_lists(store: Store, telescope_store: Store) -> None:
     assert get_site(store, "cerro-alto")["name"] == "Cerro Alto"
     assert get_telescope(store, "tel-1")["aperture_m"] == 2.2
     rows, total = list_telescopes(store, site_code="cerro-alto", page=Page(status="operational"))

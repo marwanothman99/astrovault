@@ -41,8 +41,9 @@ def exposure(store: Store, **overrides: object) -> dict:
     return create_exposure(store, **kwargs)  # type: ignore[arg-type]
 
 
-def test_exposure_creation_exact_conditions_and_listing(store: Store) -> None:
-    seed_run_with_target(store)
+def test_exposure_creation_exact_conditions_and_listing(
+    store: Store, run_with_target: Store
+) -> None:
     created = exposure(store, seeing_arcsec="1.25", airmass="1.4", readout_mode="binned-2x2")
     assert created["status"] == "planned"
     assert created["ends_at"] == f"{NIGHT}T20:15:00Z"
@@ -57,8 +58,7 @@ def test_exposure_creation_exact_conditions_and_listing(store: Store) -> None:
         get_exposure(store, 999)
 
 
-def test_exposure_window_strictly_inside_run(store: Store) -> None:
-    seed_run_with_target(store)
+def test_exposure_window_strictly_inside_run(store: Store, run_with_target: Store) -> None:
     # Ending exactly at run end and starting exactly at run start are inside.
     edge = exposure(store, started_at=f"{NIGHT}T22:50:00Z", duration_seconds=600)
     assert edge["ends_at"] == f"{NIGHT}T23:00:00Z"
@@ -72,8 +72,7 @@ def test_exposure_window_strictly_inside_run(store: Store) -> None:
         assert caught.value.code == "exposure_outside_run_window", overrides
 
 
-def test_exposure_plan_instrument_and_overlap_rules(store: Store) -> None:
-    seed_run_with_target(store)
+def test_exposure_plan_instrument_and_overlap_rules(store: Store, run_with_target: Store) -> None:
     make_instrument(store, "spec-1", name="Spectrograph", kind="spectrograph")
     with raises_code(ConflictError, "target_not_planned"):
         exposure(store, target_code="m42")
@@ -93,8 +92,7 @@ def test_exposure_plan_instrument_and_overlap_rules(store: Store) -> None:
     assert replacement["status"] == "planned"
 
 
-def test_exposure_validation(store: Store) -> None:
-    seed_run_with_target(store)
+def test_exposure_validation(store: Store, run_with_target: Store) -> None:
     cases = [
         ({"duration_seconds": 0}, "out_of_range"),
         ({"duration_seconds": True}, "invalid_integer"),
@@ -114,8 +112,7 @@ def test_exposure_validation(store: Store) -> None:
     assert exposure(store, filter_name="H-alpha", airmass="1")["airmass"] == "1"
 
 
-def test_exposure_capture_requires_run_in_progress(store: Store) -> None:
-    seed_run_with_target(store)
+def test_exposure_capture_requires_run_in_progress(store: Store, run_with_target: Store) -> None:
     created = exposure(store)
     with raises_code(StateError, "run_not_in_progress"):
         capture_exposure(store, actor=ACTOR, exposure_id=int(created["id"]))
@@ -134,8 +131,7 @@ def test_exposure_capture_requires_run_in_progress(store: Store) -> None:
     )
 
 
-def test_exposure_on_cancelled_run_refused(store: Store) -> None:
-    seed_run_with_target(store)
+def test_exposure_on_cancelled_run_refused(store: Store, run_with_target: Store) -> None:
     cancel_run(store, actor=ACTOR, code="run-1")
     with raises_code(StateError, "run_not_active"):
         exposure(store)

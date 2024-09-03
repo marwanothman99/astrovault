@@ -276,3 +276,48 @@ def allocation_id(store: Store) -> int:
     from tests.test_runs import seed_network
 
     return seed_network(store)
+
+
+@pytest.fixture()
+def run_with_target(store: Store) -> Store:
+    """run-1 booked on tel-1/cam-1 with m31 planned (tests/test_exposures.py)."""
+    from tests.test_exposures import seed_run_with_target
+
+    seed_run_with_target(store)
+    return store
+
+
+@pytest.fixture()
+def rich_store(store: Store) -> Store:
+    """The rich portability scenario (tests/test_portability.py seed_rich)."""
+    from tests.test_portability import seed_rich
+
+    seed_rich(store)
+    return store
+
+
+@pytest.fixture()
+def people_store(store: Store) -> Store:
+    """Institution and investigators seeded (tests/test_proposals.py)."""
+    from tests.test_proposals import seed_people
+
+    seed_people(store)
+    return store
+
+
+@pytest.fixture()
+def telescope_store(store: Store) -> Store:
+    """Site and telescope seeded (tests/test_registry.py)."""
+    from tests.test_registry import seed_telescope
+
+    seed_telescope(store)
+    return store
+
+
+@pytest.fixture()
+def cycle_store(store: Store) -> Store:
+    """People and an open proposal cycle seeded (tests/test_proposals.py)."""
+    from tests.test_proposals import seed_cycle
+
+    seed_cycle(store)
+    return store

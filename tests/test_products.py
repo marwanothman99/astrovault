@@ -34,8 +34,7 @@ def product(store: Store, code: str = "raw-1", **overrides: object) -> dict:
     return create_product(store, **kwargs)  # type: ignore[arg-type]
 
 
-def test_product_creation_provenance_and_listing(store: Store) -> None:
-    seed_run_with_target(store)
+def test_product_creation_provenance_and_listing(store: Store, run_with_target: Store) -> None:
     taken = exposure(store)
     start_run(store, actor=ACTOR, code="run-1")
     capture_exposure(store, actor=ACTOR, exposure_id=int(taken["id"]))
@@ -55,8 +54,7 @@ def test_product_creation_provenance_and_listing(store: Store) -> None:
         product(store)
 
 
-def test_product_provenance_rules(store: Store) -> None:
-    seed_run_with_target(store)
+def test_product_provenance_rules(store: Store, run_with_target: Store) -> None:
     taken = exposure(store)
     with raises_code(ValidationError, "provenance_required"):
         product(store, run_code=None, exposure_id=None)
@@ -69,8 +67,7 @@ def test_product_provenance_rules(store: Store) -> None:
         product(store, "raw-2", exposure_id=int(taken["id"]), run_code="run-2")
 
 
-def test_product_validation_rules(store: Store) -> None:
-    seed_run_with_target(store)
+def test_product_validation_rules(store: Store, run_with_target: Store) -> None:
     cases = [
         ({"product_type": "movie"}, "invalid_choice"),
         ({"size_bytes": -1}, "out_of_range"),
@@ -86,8 +83,7 @@ def test_product_validation_rules(store: Store) -> None:
     assert product(store, "empty-1", size_bytes=0)["size_bytes"] == 0  # zero is allowed
 
 
-def test_product_lineage_chain_and_cycle_guard(store: Store) -> None:
-    seed_run_with_target(store)
+def test_product_lineage_chain_and_cycle_guard(store: Store, run_with_target: Store) -> None:
     product(store, "raw-1")
     product(
         store,
@@ -121,8 +117,7 @@ def test_product_lineage_chain_and_cycle_guard(store: Store) -> None:
         product(store, "child-1", product_type="catalogue", derived_from_code="cal-1")
 
 
-def test_product_validate_and_access_embargo(store: Store) -> None:
-    seed_run_with_target(store)
+def test_product_validate_and_access_embargo(store: Store, run_with_target: Store) -> None:
     product(store, "raw-1", proprietary_until="2027-12-31")
     assert validate_product(store, actor=ACTOR, code="raw-1")["status"] == "validated"
     with raises_code(StateError, "already_in_state"):
