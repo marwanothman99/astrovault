@@ -55,9 +55,8 @@ def test_review_segregation_of_duties(store: Store) -> None:
             )
 
 
-def test_review_rules_and_first_review_transition(
-    store: Store, cycle_store: Store, people_store: Store
-) -> None:
+def test_review_rules_and_first_review_transition(store: Store, people_store: Store) -> None:
+    seed_cycle(store, min_reviews=1)
     seed_proposal(store)
     with raises_code(StateError, "proposal_not_submitted"):
         file_review(store, "rev-1", score=5.0, recommendation="revise")

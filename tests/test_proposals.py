@@ -115,7 +115,8 @@ def test_cycle_validation_and_lifecycle(store: Store) -> None:
         get_cycle(store, "nowhere")
 
 
-def test_proposal_creation_rules(store: Store, cycle_store: Store, people_store: Store) -> None:
+def test_proposal_creation_rules(store: Store, people_store: Store) -> None:
+    seed_cycle(store, cap="50")
     with raises_code(ValidationError, "exceeds_cycle_cap"):
         seed_proposal(store, hours="60")
     with pytest.raises(ValidationError):  # non-positive hours
