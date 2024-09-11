@@ -583,6 +583,10 @@ see `SECURITY.md`.
 - `CONTRIBUTING.md` — how changes are made and checked.
 - `CHANGELOG.md` — release history.
 
+## Author
+
+Marwan Othman — [github.com/marwanothman99](https://github.com/marwanothman99)
+
 ## Licence
 
 MIT. See `LICENSE`.
