@@ -22,7 +22,11 @@ permission enforcement; a full audit trail; verified health and metrics;
 reporting and analytics over utilisation, proposals, the archive, billing,
 safety, and observers; a planning-grade astronomy engine (sidereal time,
 alt-az, Sun/Moon approximations, twilight, target visibility) with
-per-proposal observing constraints and a queue scheduling assistant; and
+per-proposal observing constraints and a queue scheduling assistant; staff
+members with dated certifications, rostered shifts checked for overlap,
+rest, length, and certification, site staffing requirements with coverage
+reports, segregated shift swaps, on-call rota queries, handovers with
+tracked items, an append-only night log, a greedy roster planner, and
 opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
@@ -444,6 +448,39 @@ never the actor, database path, or record contents.
   CODE` books the plan as one run plus target plan in a single
   transaction through the usual conflict and allocation rules, so a
   clash refuses the whole apply.
+- **Staff operations**: staff members carry a role, optional home site,
+  exact maximum shift and minimum rest minutes, and dated certifications
+  whose status is derived by date (valid on the expiry date, expired the
+  day after; a renewal supersedes the old record in expiry reports).
+  Shifts (`night`, `day`, `maintenance`, `on-call`, `visitor-program`)
+  refuse overlaps, rest gaps below the member's minimum (exactly the
+  minimum is allowed), over-length windows, and required certifications
+  that do not cover both the start and end dates; cancelled and no-show
+  shifts occupy nobody. `shift coverage` and `shift coverage-range`
+  compare distinct rostered staff per kind and UTC date (a shift counts
+  on every date it overlaps) against `shift set-requirement` minima and
+  exit 1 while understaffed; `shift check` dry-runs a proposed shift,
+  `shift available` lists who could take it and why others cannot, and
+  `shift plan`/`shift apply-plan` greedily fill a shortfall
+  least-loaded-first, rechecking every assignment on apply. Swap
+  requests are approved or rejected only by an actor different from the
+  requesting staff code (the audit actor is mapped directly to a staff
+  code for this segregation), with overlap/rest/certification rechecked
+  for the replacement at approval. On-call cover derives from `on-call`
+  shifts (`oncall at|next|gaps`, exit 1 while uncovered). Handovers
+  cannot close over unacknowledged critical items, which only the
+  incoming member may acknowledge; the night log is append-only —
+  corrections are new entries referencing the original, and database
+  triggers refuse update/delete outright. A run may name a
+  `--duty-operator` staff member, who must hold a night shift at the
+  telescope's site covering the whole run window or the booking is
+  refused (the investigator `observer` semantics are unchanged);
+  incidents may be assigned to active staff. Staff members travel in
+  import/export bundles; shifts, swaps, handovers, night-log entries,
+  certifications, and duty/assignment history are operational records
+  and do not — backup/restore is the full-fidelity path. `site brief`
+  assembles one site's coverage, on-call, handovers, night log, pending
+  swaps, and expiring certifications for a date.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -452,7 +489,8 @@ never the actor, database path, or record contents.
   (`integrity_check`, `foreign_key_check`, schema currency, journal mode)
   and exits 1 with status `degraded` when a check fails; `astrovault metrics`
   reports counts by status for the main entities; both include a
-  `safety` summary (open incidents, engaged interlocks, active/planned
+  `staffing` summary (active shifts, open handovers, pending swaps,
+  on-call now, understaffed sites today), a `safety` summary (open incidents, engaged interlocks, active/planned
   maintenance windows) and a `billing` summary (open programs,
   outstanding invoice cents, overdue invoices, total credit minutes),
   informational in health — neither degrades database health.
@@ -461,7 +499,8 @@ never the actor, database path, or record contents.
 
 | Group | Commands |
 | --- | --- |
-| `site`, `telescope`, `institution`, `investigator`, `cycle` | `create`, `show`, `list`, `status` |
+| `site` | `create`, `show`, `brief` (exit 1 if attention needed), `list`, `status` |
+| `telescope`, `institution`, `investigator`, `cycle` | `create`, `show`, `list`, `status` |
 | `instrument` | `create`, `show`, `list`, `mount`, `unmount`, `maintenance`, `status` |
 | `proposal` | `create` (constraint flags), `show`, `list`, `submit`, `withdraw`, `decide`, `add-co-investigator`, `list-co-investigators`, `constraints`, `set-constraints` |
 | `review` | `add`, `list` |
@@ -475,7 +514,7 @@ never the actor, database path, or record contents.
 | `archive` | `location-create`, `location-show`, `location-list`, `location-status`, `add`, `search`, `embargo`, `verify` (exit 1 on problems) |
 | `maintenance` | `create` (exit 1 if booked runs affected), `show`, `list`, `status`, `due` (exit 1 if overdue), `set-interval` |
 | `interlock` | `engage`, `release` (segregated), `show`, `list` |
-| `incident` | `create`, `show`, `list`, `status`, `escalate` |
+| `incident` | `create`, `show`, `list`, `status`, `escalate`, `assign` |
 | `conditions` | `add`, `list`, `latest`, `thresholds`, `set-thresholds`, `evaluate` (exit 1 unless safe) |
 | `program` | `create`, `show`, `list`, `status`, `report` |
 | `booking` | `create` (`--waitlist`), `show`, `list`, `cancel` (promotes waitlist), `check-in`, `no-show` |
@@ -488,6 +527,12 @@ never the actor, database path, or record contents.
 | `astro` | `lst`, `altaz`, `separation`, `twilight`, `moon` |
 | `visibility` | `target` |
 | `schedule` | `suggest` (exit 1 while candidates unscheduled), `apply` |
+| `staff` | `create`, `show`, `list`, `status`, `certify`, `certifications`, `expiring` (exit 1 if any expired), `matrix` |
+| `shift` | `create`, `show`, `list`, `status`, `set-requirement`, `requirements`, `coverage`/`coverage-range` (exit 1 if understaffed), `check` (exit 1 if refused), `available` (exit 1 if nobody), `workload`, `plan`/`apply-plan` (exit 1 if unfilled), `calendar` |
+| `swap` | `request`, `approve`/`reject` (segregated), `cancel`, `show`, `list` |
+| `oncall` | `at`, `next`, `gaps` (exit 1 while uncovered) |
+| `handover` | `create`, `show`, `list`, `digest` (exit 1 over unseen critical), `add-item`, `items`, `acknowledge`, `resolve`, `close` |
+| `nightlog` | `add`, `show`, `list` (append-only; no update/delete) |
 | (top level) | `health`, `metrics`, `export`, `import` |
 
 List commands accept `--limit`, `--offset`, `--search`, and `--status`
