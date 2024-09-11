@@ -146,3 +146,17 @@ def test_site_brief_expiring_for_based_staff(roster: Store) -> None:
     expiring = brief["expiring_certifications"]  # type: ignore[assignment]
     assert [row["staff_code"] for row in expiring] == ["op-9"]  # op-1 not based here
     assert expiring[0]["days_until_expiry"] == 19
+
+
+def test_matrix_empty_and_calendar_guards(store: Store) -> None:
+    matrix = operations_brief.certification_matrix(store, as_of="2027-03-01")
+    assert matrix["rows"] == [] and matrix["total"] == 0
+    with raises_code(ValidationError, "invalid_date_range", 2):
+        operations_brief.roster_calendar(store, from_date="", to_date="2027-03-01")
+
+
+def test_calendar_required_certification_detail(roster: Store) -> None:
+    certify(roster, issued_on="2027-01-01", expires_on="2027-12-31")
+    make_shift(roster, required_certification="dome-operations")
+    result = operations_brief.roster_calendar(roster, from_date="2027-03-01", to_date="2027-03-01")
+    assert "requires dome-operations" in str(result["calendar"]).replace("\r\n ", "")

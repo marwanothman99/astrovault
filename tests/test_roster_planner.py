@@ -116,3 +116,39 @@ def test_apply_reports_refused_proposals(roster: Store) -> None:
     assert len(result["refused"]) == 1  # type: ignore[arg-type]
     assert result["refused"][0]["code"] == "shift_exists"  # type: ignore[index]
     assert result["fully_staffed"] is False
+
+
+def test_plan_guards_and_proposal_spacing(roster: Store) -> None:
+    _require(roster, minimum=2)
+    make_staff(roster, "op-3", staff_role="operator")
+    plan = _plan(roster, to_date="2027-03-01")
+    assert plan["proposal_count"] == 2  # third candidate not needed
+    with raises_code(ValidationError, "invalid_date_range", 2):
+        _plan(roster, from_date="")
+    # Proposal spacing arithmetic, directly: overlap and short rest
+    # against an earlier proposal both refuse.
+    from datetime import datetime, timezone
+
+    member = {"min_rest_minutes": 480}
+    window = [
+        (
+            datetime(2027, 3, 1, 20, tzinfo=timezone.utc),
+            datetime(2027, 3, 2, 4, tzinfo=timezone.utc),
+        )
+    ]
+    overlapping = (
+        datetime(2027, 3, 2, 0, tzinfo=timezone.utc),
+        datetime(2027, 3, 2, 8, tzinfo=timezone.utc),
+    )
+    assert not roster_planner._fits_proposals(member, window, *overlapping)  # type: ignore[arg-type]
+    _require(roster, minimum=1)
+    # A member with a two-day rest minimum cannot take consecutive
+    # nights in one plan even though no shift exists yet.
+    make_staff(roster, "op-4", staff_role="operator", min_rest_minutes=2880)
+    from astrovault import staff as staff_domain
+
+    staff_domain.set_staff_status(roster, actor=ACTOR, code="op-1", status="on-leave")
+    staff_domain.set_staff_status(roster, actor=ACTOR, code="op-2", status="on-leave")
+    staff_domain.set_staff_status(roster, actor=ACTOR, code="op-3", status="on-leave")
+    rested = _plan(roster)
+    assert rested["proposal_count"] == 1 and rested["fully_staffed"] is False
