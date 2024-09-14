@@ -15,12 +15,17 @@ from astrovault.cli_common import (
     Command,
     add_group,
     arg,
+    choice,
     exit_if,
     exit_unless,
+    int_arg,
     list_command,
+    opt,
     paged_command,
     read_command,
+    req,
     show_command,
+    text_arg,
 )
 from astrovault.declarations import (
     CREDIT_KINDS,
@@ -32,13 +37,7 @@ from astrovault.declarations import (
 
 def _verify(help_text: str, func: Any) -> Command:
     """A reconciliation report command: full payload, exit 1 when not ok."""
-    return read_command(
-        "verify",
-        help_text,
-        func,
-        fields={},
-        exit_code=exit_unless("ok"),
-    )
+    return read_command("verify", help_text, func, fields={}, exit_code=exit_unless("ok"))
 
 
 def register_billing(subparsers: Any) -> None:
@@ -47,7 +46,7 @@ def register_billing(subparsers: Any) -> None:
 
 
 def _credits(subparsers: Any) -> None:
-    institution = arg("--institution", required=True, dest="institution_code")
+    institution = req("--institution", "institution_code")
     add_group(
         subparsers,
         "credits",
@@ -57,7 +56,6 @@ def _credits(subparsers: Any) -> None:
             "open a credit account for an institution",
             credits.open_credit_account,
             args=(institution,),
-            permission="billing",
         ),
         read_command(
             "show",
@@ -73,25 +71,22 @@ def _credits(subparsers: Any) -> None:
             credits.post_credit_transaction,
             args=(
                 institution,
-                arg("--delta-minutes", type=int, required=True, dest="delta_minutes"),
-                arg("--kind", required=True, choices=CREDIT_MANUAL_KINDS),
-                arg("--reference", default=""),
+                int_arg("--delta-minutes", required=True, dest="delta_minutes"),
+                choice("--kind", CREDIT_MANUAL_KINDS, required=True),
+                text_arg("--reference"),
                 arg("--reason", default="", help="required for adjustments"),
             ),
-            permission="billing",
         ),
         paged_command(
             "ledger",
             "list credit ledger entries, newest first",
             credits.list_credit_transactions,
-            args=(
-                arg("--institution", default=None, dest="institution_code"),
-                arg("--kind", default=None, choices=CREDIT_KINDS),
-            ),
+            args=(opt("--institution", "institution_code"), choice("--kind", CREDIT_KINDS)),
         ),
         _verify(
             "reconcile balances against the ledger (exit 1 on mismatch)", credits.verify_credits
         ),
+        permission="billing",
     )
 
 
@@ -106,17 +101,16 @@ def _invoices(subparsers: Any) -> None:
             invoices.create_invoice,
             args=(
                 CODE,
-                arg("--institution", required=True, dest="institution_code"),
-                arg("--tax-rate-basis-points", type=int, default=0, dest="tax_rate_basis_points"),
+                req("--institution", "institution_code"),
+                int_arg("--tax-rate-basis-points", dest="tax_rate_basis_points", default=0),
                 NOTES,
             ),
-            permission="billing",
         ),
         show_command("invoice", invoices.get_invoice),
         list_command(
             "invoices",
             invoices.list_invoices,
-            extra_args=(arg("--institution", default=None, dest="institution_code"),),
+            extra_args=(opt("--institution", "institution_code"),),
         ),
         Command(
             "add-line",
@@ -124,21 +118,20 @@ def _invoices(subparsers: Any) -> None:
             invoice_lines.add_invoice_line,
             args=(
                 arg("invoice_code", metavar="code"),
-                arg("--description", required=True),
+                req("--description"),
                 arg("--kind", default="quantity", choices=INVOICE_LINE_KINDS, dest="line_kind"),
-                arg("--quantity", type=int, default=None),
-                arg("--quantity-minutes", type=int, default=None, dest="quantity_minutes"),
+                int_arg("--quantity"),
+                int_arg("--quantity-minutes", dest="quantity_minutes"),
                 arg(
                     "--unit-price",
                     required=True,
                     dest="unit_price",
                     help="decimal USD; per unit, or per hour for minutes lines",
                 ),
-                arg("--source-allocation", type=int, default=None, dest="source_allocation_id"),
-                arg("--source-run", default=None, dest="source_run_code"),
-                arg("--source-program", default=None, dest="source_program_code"),
+                int_arg("--source-allocation", dest="source_allocation_id"),
+                opt("--source-run", "source_run_code"),
+                opt("--source-program", "source_program_code"),
             ),
-            permission="billing",
         ),
         paged_command(
             "lines",
@@ -150,19 +143,10 @@ def _invoices(subparsers: Any) -> None:
             "issue",
             "issue a draft invoice with a due date",
             invoices.issue_invoice,
-            args=(
-                CODE,
-                arg("--issued-on", required=True, dest="issued_on"),
-                arg("--due-on", required=True, dest="due_on"),
-            ),
-            permission="billing",
+            args=(CODE, req("--issued-on", "issued_on"), req("--due-on", "due_on")),
         ),
         Command(
-            "void",
-            "void an unpaid draft or issued invoice",
-            invoices.void_invoice,
-            args=(CODE,),
-            permission="billing",
+            "void", "void an unpaid draft or issued invoice", invoices.void_invoice, args=(CODE,)
         ),
         Command(
             "pay",
@@ -171,11 +155,10 @@ def _invoices(subparsers: Any) -> None:
             args=(
                 arg("invoice_code", metavar="code"),
                 arg("--amount", required=True, help="decimal USD, exact cents"),
-                arg("--paid-on", required=True, dest="paid_on"),
-                arg("--method", required=True, choices=PAYMENT_METHODS),
-                arg("--reference", default=""),
+                req("--paid-on", "paid_on"),
+                choice("--method", PAYMENT_METHODS, required=True),
+                text_arg("--reference"),
             ),
-            permission="billing",
         ),
         paged_command(
             "payments",
@@ -187,11 +170,12 @@ def _invoices(subparsers: Any) -> None:
             "overdue",
             "issued invoices past due with money outstanding (exit 1 if any)",
             invoice_payments.overdue_report,
-            args=(arg("--as-of", default=None, dest="as_of"),),
+            args=(opt("--as-of", "as_of"),),
             exit_code=exit_if("overdue_count"),
         ),
         _verify(
             "reconcile totals, tax, and payments (exit 1 on problems)",
             invoice_payments.verify_invoices,
         ),
+        permission="billing",
     )

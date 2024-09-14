@@ -9,11 +9,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
-    INSTRUMENT_KINDS,
-    INSTRUMENT_STATUSES,
-    INSTRUMENT_TRANSITIONS,
-)
+from astrovault.declarations import INSTRUMENT_KINDS, INSTRUMENT_STATUSES, INSTRUMENT_TRANSITIONS
 from astrovault.errors import ConflictError, StateError
 from astrovault.registry_shapes import getter, insert_audited, lister
 from astrovault.store import Row, Store
@@ -49,12 +45,7 @@ def create_instrument(
     with store.transaction():
         rc.ensure_absent(store, "instruments", code, "instrument")
         return insert_audited(
-            store,
-            "instruments",
-            "instrument",
-            values,
-            actor=actor,
-            detail={"kind": values["kind"]},
+            store, "instruments", "instrument", values, actor=actor, detail={"kind": values["kind"]}
         )
 
 
@@ -91,10 +82,7 @@ def mount_instrument(store: Store, *, actor: str, code: str, telescope_code: str
                 f"telescope {telescope_code} is decommissioned", code="telescope_decommissioned"
             )
         rc.update_row(
-            store,
-            "instruments",
-            code,
-            {"telescope_code": telescope_code, "status": "mounted"},
+            store, "instruments", code, {"telescope_code": telescope_code, "status": "mounted"}
         )
         store.audit(actor, "instrument.mount", "instrument", code, {"telescope": telescope_code})
         return store.fetch("instruments", code, "instrument")
@@ -110,12 +98,7 @@ def unmount_instrument(store: Store, *, actor: str, code: str) -> Row:
                 code="instrument_not_mounted",
             )
         previous = instrument["telescope_code"]
-        rc.update_row(
-            store,
-            "instruments",
-            code,
-            {"telescope_code": None, "status": "available"},
-        )
+        rc.update_row(store, "instruments", code, {"telescope_code": None, "status": "available"})
         store.audit(actor, "instrument.unmount", "instrument", code, {"telescope": previous})
         return store.fetch("instruments", code, "instrument")
 

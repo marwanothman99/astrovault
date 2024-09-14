@@ -62,8 +62,7 @@ def book_second(store: Store, allocation_id: int, **overrides: object) -> dict:
     return book(store, allocation_id, **defaults)
 
 
-def test_run_creation_and_listing(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_run_creation_and_listing(store: Store, allocation_id: int) -> None:
     run = book(store, allocation_id)
     assert run["status"] == "scheduled"
     assert run["duration_minutes"] == 180
@@ -80,8 +79,7 @@ def test_run_creation_and_listing(store: Store) -> None:
         book(store, allocation_id, starts_at=f"{NIGHT}T23:00:00Z", ends_at="2027-03-02T01:00:00Z")
 
 
-def test_overlap_matrix(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_overlap_matrix(store: Store, allocation_id: int) -> None:
     allocation_two = seed_second_telescope(store)
     book(store, allocation_id)
     overlap = {"starts_at": f"{NIGHT}T22:00:00Z", "ends_at": "2027-03-02T01:00:00Z"}
@@ -135,8 +133,7 @@ def test_allocation_accounting_at_booking(store: Store) -> None:
     assert exact["duration_minutes"] == 30
 
 
-def test_run_creation_rules(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_run_creation_rules(store: Store, allocation_id: int) -> None:
     allocation_two = seed_second_telescope(store)
     with raises_code(ConflictError, "allocation_telescope_mismatch"):
         book(store, allocation_two)
@@ -180,8 +177,7 @@ def test_run_window_validation(store: Store) -> None:
     assert run["duration_minutes"] == 1440
 
 
-def test_run_lifecycle(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_run_lifecycle(store: Store, allocation_id: int) -> None:
     book(store, allocation_id)
     with raises_code(StateError, "invalid_transition"):
         complete_run(store, actor=ACTOR, code="run-1")
@@ -237,8 +233,7 @@ def test_cancel_and_weather_accounting(store: Store) -> None:
     assert rebooked["status"] == "scheduled"
 
 
-def test_run_on_decommissioned_telescope_and_list_filters(store: Store) -> None:
-    allocation_id = seed_network(store)
+def test_run_on_decommissioned_telescope_and_list_filters(store: Store, allocation_id: int) -> None:
     book(store, allocation_id, notes="transit night")
     rows, total = list_runs(store, allocation_id=allocation_id, search="transit")
     assert total == 1 and rows[0]["code"] == "run-1"

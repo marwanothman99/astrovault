@@ -184,8 +184,7 @@ def check_references(store: Store, spec: EntitySpec, values: Row) -> None:
             )
     if spec.name == "actors":
         clash = store.query_one(
-            "SELECT code FROM actors WHERE name = ? AND code != ?",
-            (values["name"], values["code"]),
+            "SELECT code FROM actors WHERE name = ? AND code != ?", (values["name"], values["code"])
         )
         if clash is not None:
             raise conflict(

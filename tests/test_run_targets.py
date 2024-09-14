@@ -17,8 +17,7 @@ from tests.test_targets import seed_target
 
 
 def seed_plan(store: Store) -> None:
-    allocation_id = seed_network(store)
-    book(store, allocation_id)  # 180-minute window
+    book(store, seed_network(store))  # 180-minute window
     seed_target(store, "m31")
     seed_target(store, "m42", name="Orion Nebula", object_type="nebula")
 

@@ -72,16 +72,15 @@ def test_night_schedule_totals(store: Store) -> None:
         night_schedule(store, site_code="cerro-alto", on_date="01/03/2027")
 
 
-def test_run_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    db = tmp_path / "n.db"
-    seed_network_cli(db)
+def test_run_cli_end_to_end(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    seed_network_cli(blank_db)
     capsys.readouterr()
     # Allocation and run price their minutes at the telescope rate.
-    assert main(["--db", str(db), "--json", "allocation", "list"]) == 0
+    assert main(["--db", str(blank_db), "--json", "allocation", "list"]) == 0
     allocation = json.loads(capsys.readouterr().out)["records"][0]
     assert allocation["allocated_minutes"] == 600
     assert allocation["estimated_cost"] == "1200.00"
-    assert main(["--db", str(db), "--json", "run", "show", "run-1"]) == 0
+    assert main(["--db", str(blank_db), "--json", "run", "show", "run-1"]) == 0
     run = json.loads(capsys.readouterr().out)
     assert run["duration_minutes"] == 180
     assert run["estimated_cost_cents"] == 36000
@@ -90,7 +89,7 @@ def test_run_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
         main(
             [
                 "--db",
-                str(db),
+                str(blank_db),
                 "--json",
                 "run",
                 "schedule",
@@ -110,9 +109,12 @@ def test_run_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
         "run create run-2 --allocation 1 --telescope tel-1 --observer pi-1 "
         "--starts-at 2027-03-01T22:00:00Z --ends-at 2027-03-02T01:00:00Z"
     )
-    assert run_cmd(db, clash) == 1
+    assert run_cmd(blank_db, clash) == 1
     assert "telescope_overlap" in capsys.readouterr().err
-    assert run_cmd(db, "allocation award --proposal prop-1 --telescope tel-1 " "--hours 0.01") == 2
+    assert (
+        run_cmd(blank_db, "allocation award --proposal prop-1 --telescope tel-1 " "--hours 0.01")
+        == 2
+    )
     capsys.readouterr()
     for command in (
         "run start run-1",
@@ -121,10 +123,10 @@ def test_run_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
         "run list-targets run-1",
         "run list --status completed",
     ):
-        assert run_cmd(db, command) == 0, command
+        assert run_cmd(blank_db, command) == 0, command
     out = capsys.readouterr().out
     assert "observed" in out and "run-1" in out
-    assert main(["--db", str(db), "--json", "health"]) == 0
+    assert main(["--db", str(blank_db), "--json", "health"]) == 0
     health = json.loads(capsys.readouterr().out)
     assert health["counts"]["runs"] == 1
     assert health["counts"]["targets"] == 1

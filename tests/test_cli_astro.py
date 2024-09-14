@@ -64,9 +64,7 @@ def test_astro_twilight_moon_visibility(db: Path, capsys) -> None:  # type: igno
     assert payload["target_code"] == "m31"
     assert payload["classification"] in ("circumpolar", "never_above_limit", "rises_and_sets")
     payload = run_json(
-        db,
-        capsys,
-        "visibility target m31 --site cerro-alto --date 2027-03-01 --min-altitude 30",
+        db, capsys, "visibility target m31 --site cerro-alto --date 2027-03-01 --min-altitude 30"
     )
     assert payload["min_altitude_deg"] == 30.0
 

@@ -23,12 +23,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from astrovault import validation as v
-from astrovault.errors import (
-    ValidationError,
-    conflict,
-    refuse,
-    unusable,
-)
+from astrovault.errors import ValidationError, conflict, refuse, unusable
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Row, Store
 

@@ -21,7 +21,7 @@ from astrovault.coordinates import (
 )
 from astrovault.declarations import TARGET_OBJECT_TYPES, TARGET_STATUSES, TARGET_TRANSITIONS
 from astrovault.errors import ConflictError, ValidationError
-from astrovault.registry_shapes import getter, insert_audited, status_setter
+from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
 
@@ -117,20 +117,13 @@ def create_target(
 get_target = getter("targets", "target", _enrich)
 
 
-def list_targets(
-    store: Store, *, object_type: str | None = None, page: rc.Page | None = None
-) -> tuple[list[Row], int]:
-    if object_type is not None:
-        object_type = v.require_choice(object_type, TARGET_OBJECT_TYPES, "object_type")
-    rows, total = rc.list_entities(
-        store,
-        "targets",
-        statuses=TARGET_STATUSES,
-        search_columns=("code", "name", "catalogue"),
-        page=page,
-        equality=("object_type", object_type),
-    )
-    return [_enrich(row) for row in rows], total
+list_targets = lister(
+    "targets",
+    TARGET_STATUSES,
+    ("code", "name", "catalogue"),
+    filters=(("object_type", TARGET_OBJECT_TYPES),),
+    enrich=_enrich,
+)
 
 
 def _guard_target_retire(store: Store, target: Row, status: str) -> None:

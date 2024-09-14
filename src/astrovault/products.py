@@ -21,7 +21,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import PRODUCT_STATUSES, PRODUCT_TRANSITIONS, PRODUCT_TYPES
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
-from astrovault.registry_shapes import getter
+from astrovault.registry_shapes import getter, lister
 from astrovault.store import Row, Store
 
 MAX_SIZE_BYTES = 10**15
@@ -153,23 +153,12 @@ def create_product(
 get_product = getter("data_products", "product")
 
 
-def list_products(
-    store: Store,
-    *,
-    product_type: str | None = None,
-    run_code: str | None = None,
-    page: rc.Page | None = None,
-) -> tuple[list[Row], int]:
-    product_type = v.optional_choice(product_type, PRODUCT_TYPES, "product_type")
-    run_code = v.optional_code(run_code, "run_code")
-    return rc.list_entities(
-        store,
-        "data_products",
-        statuses=PRODUCT_STATUSES,
-        search_columns=("code", "pipeline_name", "file_path"),
-        page=page,
-        filters=(("product_type", product_type), ("run_code", run_code)),
-    )
+list_products = lister(
+    "data_products",
+    PRODUCT_STATUSES,
+    ("code", "pipeline_name", "file_path"),
+    filters=(("product_type", PRODUCT_TYPES), ("run_code", None)),
+)
 
 
 def validate_product(store: Store, *, actor: str, code: str) -> Row:

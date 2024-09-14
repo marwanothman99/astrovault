@@ -40,31 +40,30 @@ def _exposures(subparsers: Any) -> None:
         subparsers,
         "exposure",
         "exposures taken during observing runs",
-        cc.Command(
+        cc.mutate(
             "create",
             "plan an exposure inside a run window",
             exposures.create_exposure,
-            args=(
-                cc.arg("--run", required=True, dest="run_code"),
+            (
+                cc.req("--run", "run_code"),
                 cc.target_arg(),
                 cc.instrument_arg(),
-                cc.arg("--started-at", required=True, dest="started_at"),
-                cc.arg("--duration-seconds", type=int, required=True, dest="duration_seconds"),
-                cc.arg("--filter", required=True, choices=EXPOSURE_FILTERS, dest="filter_name"),
+                cc.req("--started-at", "started_at"),
+                cc.int_arg("--duration-seconds", required=True, dest="duration_seconds"),
+                cc.choice("--filter", EXPOSURE_FILTERS, required=True, dest="filter_name"),
                 cc.arg(
                     "--readout-mode", default="slow", choices=READOUT_MODES, dest="readout_mode"
                 ),
-                cc.arg("--seeing-arcsec", default=None, dest="seeing_arcsec"),
-                cc.arg("--airmass", default=None),
+                cc.opt("--seeing-arcsec", "seeing_arcsec"),
+                cc.opt("--airmass"),
                 cc.NOTES,
             ),
-            permission="registry-write",
         ),
         cc.read_command(
             "show",
             "show one exposure",
             exposures.get_exposure,
-            args=(cc.arg("id", type=int),),
+            (cc.ID,),
             fields={"exposure_id": "id"},
             kind="row",
         ),
@@ -72,11 +71,11 @@ def _exposures(subparsers: Any) -> None:
             "list",
             "list exposures",
             exposures.list_exposures,
-            args=(
-                cc.arg("--run", default=None, dest="run_code"),
+            (
+                cc.opt("--run", "run_code"),
                 cc.target_arg(required=False),
                 cc.instrument_arg(required=False),
-                cc.arg("--status", default=None, choices=EXPOSURE_STATUSES),
+                cc.choice("--status", EXPOSURE_STATUSES),
             ),
             fields={
                 "run_code": "run_code",
@@ -85,32 +84,26 @@ def _exposures(subparsers: Any) -> None:
                 "status": "status",
             },
         ),
-        cc.Command(
+        cc.mutate(
             "capture",
             "mark an exposure captured",
             exposures.capture_exposure,
-            args=(
-                cc.arg("id", type=int),
-                cc.arg("--seeing-arcsec", default=None, dest="seeing_arcsec"),
-                cc.arg("--airmass", default=None),
-                cc.NOTES,
-            ),
+            (cc.ID, cc.opt("--seeing-arcsec", "seeing_arcsec"), cc.opt("--airmass"), cc.NOTES),
             fields={
                 "exposure_id": "id",
                 "seeing_arcsec": "seeing_arcsec",
                 "airmass": "airmass",
                 "notes": "notes",
             },
-            permission="registry-write",
         ),
-        cc.Command(
+        cc.mutate(
             "fail",
             "mark an exposure failed",
             exposures.fail_exposure,
-            args=(cc.arg("id", type=int), cc.arg("--reason", default="")),
+            (cc.ID, cc.REASON),
             fields={"exposure_id": "id", "reason": "reason"},
-            permission="registry-write",
         ),
+        permission="registry-write",
     )
 
 
@@ -119,64 +112,54 @@ def _products(subparsers: Any) -> None:
         subparsers,
         "product",
         "data products and lineage",
-        cc.Command(
+        cc.mutate(
             "create",
             "register a data product",
             products.create_product,
-            args=(
+            (
                 cc.CODE,
-                cc.arg("--type", required=True, choices=PRODUCT_TYPES, dest="product_type"),
-                cc.arg("--pipeline", required=True, dest="pipeline_name"),
-                cc.arg("--pipeline-version", required=True, dest="pipeline_version"),
-                cc.arg("--file", required=True, dest="file_path"),
-                cc.arg("--size-bytes", type=int, required=True, dest="size_bytes"),
-                cc.arg("--checksum", required=True, dest="checksum_sha256"),
-                cc.arg("--exposure", type=int, default=None, dest="exposure_id"),
-                cc.arg("--run", default=None, dest="run_code"),
-                cc.arg("--proprietary-until", default=None, dest="proprietary_until"),
-                cc.arg("--derived-from", default=None, dest="derived_from_code"),
+                cc.choice("--type", PRODUCT_TYPES, required=True, dest="product_type"),
+                cc.req("--pipeline", "pipeline_name"),
+                cc.req("--pipeline-version", "pipeline_version"),
+                cc.req("--file", "file_path"),
+                cc.int_arg("--size-bytes", required=True, dest="size_bytes"),
+                cc.req("--checksum", "checksum_sha256"),
+                cc.int_arg("--exposure", dest="exposure_id"),
+                cc.opt("--run", "run_code"),
+                cc.opt("--proprietary-until", "proprietary_until"),
+                cc.opt("--derived-from", "derived_from_code"),
                 cc.NOTES,
             ),
-            permission="registry-write",
         ),
         cc.show_command("product", products.get_product),
         cc.list_command(
             "products",
             products.list_products,
             extra_args=(
-                cc.arg("--type", default=None, choices=PRODUCT_TYPES, dest="product_type"),
-                cc.arg("--run", default=None, dest="run_code"),
+                cc.choice("--type", PRODUCT_TYPES, dest="product_type"),
+                cc.opt("--run", "run_code"),
             ),
         ),
-        cc.Command(
-            "validate",
-            "mark a product validated",
-            products.validate_product,
-            args=(cc.CODE,),
-            permission="registry-write",
-        ),
-        cc.Command(
+        cc.mutate("validate", "mark a product validated", products.validate_product, (cc.CODE,)),
+        cc.mutate(
             "withdraw",
             "withdraw a product (frees archive capacity)",
             archive.withdraw_product,
-            args=(cc.CODE, cc.arg("--reason", default="")),
-            permission="registry-write",
+            (cc.CODE, cc.REASON),
         ),
         cc.read_command(
-            "lineage",
-            "show a product and its ancestor chain",
-            products.product_lineage,
-            args=(cc.CODE,),
+            "lineage", "show a product and its ancestor chain", products.product_lineage, (cc.CODE,)
         ),
         cc.read_command(
             "access",
             "public or embargoed on a date (exit 1 while embargoed/withdrawn)",
             products.product_access,
-            args=(cc.CODE, cc.arg("--on", default=None, dest="on_date")),
+            (cc.CODE, cc.opt("--on", "on_date")),
             fields={"code": "code"},
             derived={"on_date": _on_date},
             exit_code=cc.exit_unless("public"),
         ),
+        permission="registry-write",
     )
 
 
@@ -185,59 +168,56 @@ def _archive(subparsers: Any) -> None:
         subparsers,
         "archive",
         "archive locations, archiving, search, embargo, verification",
-        cc.Command(
+        cc.mutate(
             "location-create",
             "register an archive location",
             archive.create_archive_location,
-            args=(
+            (
                 cc.CODE,
                 cc.NAME,
-                cc.arg("--medium", required=True, choices=ARCHIVE_MEDIA),
-                cc.arg("--capacity-bytes", type=int, required=True, dest="capacity_bytes"),
+                cc.choice("--medium", ARCHIVE_MEDIA, required=True),
+                cc.int_arg("--capacity-bytes", required=True, dest="capacity_bytes"),
                 cc.NOTES,
             ),
-            permission="registry-write",
         ),
         cc.read_command(
             "location-show",
             "show one archive location",
             archive.get_archive_location,
-            args=(cc.CODE,),
+            (cc.CODE,),
             kind="row",
         ),
         cc.list_command(
             "archive locations",
             archive.list_archive_locations,
-            extra_args=(cc.arg("--medium", default=None, choices=ARCHIVE_MEDIA),),
+            extra_args=(cc.choice("--medium", ARCHIVE_MEDIA),),
             name="location-list",
         ),
-        cc.Command(
+        cc.mutate(
             "location-status",
             "change an archive location status",
             archive.set_archive_location_status,
-            args=(cc.CODE, cc.arg("status", choices=ARCHIVE_LOCATION_STATUSES)),
-            permission="registry-write",
+            (cc.CODE, cc.arg("status", choices=ARCHIVE_LOCATION_STATUSES)),
         ),
-        cc.Command(
+        cc.mutate(
             "add",
             "archive a validated product at a location",
             archive.archive_product,
-            args=(cc.CODE, cc.arg("--location", required=True, dest="location_code")),
+            (cc.CODE, cc.req("--location", "location_code")),
             fields={"code": "code", "location_code": "location_code"},
-            permission="registry-write",
         ),
         cc.paged_command(
             "search",
             "search archived and unarchived products",
             archive_reports.archive_search,
-            args=(
+            (
                 cc.target_arg(required=False),
-                cc.arg("--run", default=None, dest="run_code"),
-                cc.arg("--type", default=None, choices=PRODUCT_TYPES, dest="product_type"),
-                cc.arg("--status", default=None),
-                cc.arg("--location", default=None, dest="location_code"),
-                cc.arg("--from", default=None, dest="from_date"),
-                cc.arg("--to", default=None, dest="to_date"),
+                cc.opt("--run", "run_code"),
+                cc.choice("--type", PRODUCT_TYPES, dest="product_type"),
+                cc.opt("--status"),
+                cc.opt("--location", "location_code"),
+                cc.opt("--from", "from_date"),
+                cc.opt("--to", "to_date"),
             ),
             fields={
                 "target_code": "target_code",
@@ -253,7 +233,7 @@ def _archive(subparsers: Any) -> None:
             "embargo",
             "public vs embargoed product counts and bytes",
             archive_reports.embargo_report,
-            args=(cc.arg("--on", default=None, dest="on_date"),),
+            (cc.opt("--on", "on_date"),),
             fields={},
             derived={"on_date": _on_date},
         ),
@@ -263,4 +243,5 @@ def _archive(subparsers: Any) -> None:
             archive_reports.archive_verify,
             exit_code=cc.exit_unless("ok"),
         ),
+        permission="registry-write",
     )

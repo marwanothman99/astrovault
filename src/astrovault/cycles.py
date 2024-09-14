@@ -65,12 +65,7 @@ def create_cycle(
     with store.transaction():
         rc.ensure_absent(store, "observing_cycles", code, "cycle")
         return insert_audited(
-            store,
-            "observing_cycles",
-            "cycle",
-            values,
-            actor=actor,
-            detail={"name": values["name"]},
+            store, "observing_cycles", "cycle", values, actor=actor, detail={"name": values["name"]}
         )
 
 

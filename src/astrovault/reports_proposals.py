@@ -137,10 +137,7 @@ def _query(
 
 
 def proposals_report(
-    store: Store,
-    *,
-    cycle_code: str | None = None,
-    window: rp.ReportWindow | None = None,
+    store: Store, *, cycle_code: str | None = None, window: rp.ReportWindow | None = None
 ) -> dict[str, object]:
     """Decision counts, demand vs award, and review scores (module doc)."""
     cycle = rp.known_code(store, "observing_cycles", "cycle", cycle_code, "cycle_code")

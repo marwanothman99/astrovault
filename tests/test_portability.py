@@ -133,8 +133,7 @@ def seed_rich(store: Store) -> None:
     call(people.set_institution_status, code="inst", status="suspended")
 
 
-def test_bundle_round_trip_rich(store: Store, tmp_path: Path) -> None:
-    seed_rich(store)
+def test_bundle_round_trip_rich(store: Store, rich_store: Store, tmp_path: Path) -> None:
     bundle = build_bundle(store, ENTITIES)
     assert bundle["format"] == "astrovault-bundle" and bundle["format_version"] == 1
     assert bundle["counts"]["sites"] == 1  # type: ignore[index]
@@ -149,8 +148,7 @@ def test_bundle_round_trip_rich(store: Store, tmp_path: Path) -> None:
     assert again == bundle
 
 
-def test_export_filters_and_file_summary(store: Store, tmp_path: Path) -> None:
-    seed_rich(store)
+def test_export_filters_and_file_summary(store: Store, rich_store: Store, tmp_path: Path) -> None:
     payload, kind = export_data(store, actor=ACTOR, entities="sites,telescopes")
     assert kind == "text"
     bundle = json.loads(str(payload))
@@ -179,8 +177,7 @@ def test_formula_guard_round_trip(raw: str) -> None:
     assert unguard_cell(guard_cell(raw)) == raw
 
 
-def test_csv_round_trip_and_header_guard(store: Store, tmp_path: Path) -> None:
-    seed_rich(store)
+def test_csv_round_trip_and_header_guard(store: Store, rich_store: Store, tmp_path: Path) -> None:
     payload, _kind = export_data(store, actor=ACTOR, output_format="csv", entity="sites")
     path = tmp_path / "sites.csv"
     path.write_text(str(payload))
@@ -306,8 +303,9 @@ def test_envelope_refusals_are_exit_2() -> None:
             parse_bundle(text)
 
 
-def test_decision_and_full_states_downgrade_with_warning(store: Store, tmp_path: Path) -> None:
-    seed_rich(store)
+def test_decision_and_full_states_downgrade_with_warning(
+    store: Store, rich_store: Store, tmp_path: Path
+) -> None:
     bundle = build_bundle(store, ENTITIES)
     bundle["entities"]["proposals"][0]["status"] = "accepted"  # type: ignore[index]
     bundle["entities"]["visitor_programs"][0]["status"] = "full"  # type: ignore[index]

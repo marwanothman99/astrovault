@@ -40,10 +40,7 @@ def add_invoice_line(
     invoice_code = v.require_code(invoice_code, "invoice_code")
     line_kind = v.require_choice(line_kind, INVOICE_LINE_KINDS, "line_kind")
     unit_price_cents = v.require_int(
-        v.parse_money_cents(unit_price, "unit_price"),
-        "unit_price_cents",
-        minimum=0,
-        maximum=10**12,
+        v.parse_money_cents(unit_price, "unit_price"), "unit_price_cents", minimum=0, maximum=10**12
     )
     amount_cents, quantity, quantity_minutes = _line_amount(
         line_kind, quantity, quantity_minutes, unit_price_cents
@@ -100,8 +97,7 @@ def _line_amount(
         return units * unit_price_cents, units, None
     if quantity is not None:
         raise ValidationError(
-            "a minutes line takes --quantity-minutes, not --quantity",
-            code="line_kind_mismatch",
+            "a minutes line takes --quantity-minutes, not --quantity", code="line_kind_mismatch"
         )
     mins = v.require_int(minutes, "quantity_minutes", minimum=1, maximum=MAX_LINE_MINUTES)
     return v.estimated_cost_cents(mins, unit_price_cents), None, mins

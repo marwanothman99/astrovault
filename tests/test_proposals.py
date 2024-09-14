@@ -115,8 +115,7 @@ def test_cycle_validation_and_lifecycle(store: Store) -> None:
         get_cycle(store, "nowhere")
 
 
-def test_proposal_creation_rules(store: Store) -> None:
-    seed_people(store)
+def test_proposal_creation_rules(store: Store, people_store: Store) -> None:
     seed_cycle(store, cap="50")
     with raises_code(ValidationError, "exceeds_cycle_cap"):
         seed_proposal(store, hours="60")
@@ -147,17 +146,15 @@ def test_proposal_creation_rules(store: Store) -> None:
         list_proposals(store, cycle_code="cycle-2027a", pi_code="pi-1")
 
 
-def test_proposal_creation_refused_in_closed_cycle(store: Store) -> None:
-    seed_people(store)
-    seed_cycle(store)
+def test_proposal_creation_refused_in_closed_cycle(
+    store: Store, cycle_store: Store, people_store: Store
+) -> None:
     set_cycle_status(store, actor=ACTOR, code="cycle-2027a", status="closed")
     with raises_code(StateError, "cycle_closed"):
         seed_proposal(store)
 
 
-def test_co_investigator_rules(store: Store) -> None:
-    seed_people(store)
-    seed_cycle(store)
+def test_co_investigator_rules(store: Store, cycle_store: Store, people_store: Store) -> None:
     seed_proposal(store)
     added = add_co_investigator(
         store, actor=ACTOR, proposal_code="prop-1", investigator_code="co-1"
@@ -179,9 +176,7 @@ def test_co_investigator_rules(store: Store) -> None:
         add_co_investigator(store, actor=ACTOR, proposal_code="prop-1", investigator_code="rev-1")
 
 
-def test_submit_and_withdraw_rules(store: Store) -> None:
-    seed_people(store)
-    seed_cycle(store)
+def test_submit_and_withdraw_rules(store: Store, cycle_store: Store, people_store: Store) -> None:
     seed_proposal(store, abstract="")
     with raises_code(StateError, "cycle_not_open"):
         submit_proposal(store, actor=ACTOR, code="prop-1")
@@ -199,9 +194,9 @@ def test_submit_and_withdraw_rules(store: Store) -> None:
         withdraw_proposal(store, actor=ACTOR, code="prop-2")
 
 
-def test_decide_requires_review_quorum(store: Store) -> None:
-    seed_people(store)
-    seed_cycle(store, min_reviews=2)
+def test_decide_requires_review_quorum(
+    store: Store, cycle_store: Store, people_store: Store
+) -> None:
     seed_proposal(store)
     open_cycle(store)
     submit_proposal(store, actor=ACTOR, code="prop-1")

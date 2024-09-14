@@ -266,10 +266,7 @@ def billing_report(
         "(:institution IS NULL OR institution_code = :institution)",
         params,
     )
-    visitor_row = store.query_one(
-        f"SELECT {_VISITOR_AGG} {_VISITOR_FROM}",
-        params,
-    )
+    visitor_row = store.query_one(f"SELECT {_VISITOR_AGG} {_VISITOR_FROM}", params)
     totals.update(rp.int_fields(credit_row, ("credit_net_minutes",)))
     totals.update(rp.int_fields(balance_row, ("credit_balance_minutes",)))
     visitor = rp.int_fields(visitor_row, _VISITOR_FIELDS)

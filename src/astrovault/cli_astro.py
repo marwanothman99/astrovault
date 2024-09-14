@@ -26,7 +26,7 @@ def register_astro(subparsers: Any) -> None:
             "lst",
             "GMST and local sidereal time at an instant",
             astro_queries.lst_report,
-            args=(
+            (
                 cc.site_arg(required=False),
                 cc.arg("--longitude", type=float, default=None, dest="longitude_deg"),
                 cc.arg("--at", default=None, help="UTC instant (default: now)"),
@@ -36,7 +36,7 @@ def register_astro(subparsers: Any) -> None:
             "altaz",
             "altitude/azimuth of a target or coordinates from a site",
             astro_queries.altaz_report,
-            args=(
+            (
                 cc.site_arg(),
                 cc.target_arg(required=False),
                 cc.arg("--ra-deg", type=float, default=None, dest="ra_deg"),
@@ -48,22 +48,19 @@ def register_astro(subparsers: Any) -> None:
             "separation",
             "angular separation between two targets",
             astro_queries.separation_report,
-            args=(cc.arg("target_a"), cc.arg("target_b")),
+            (cc.arg("target_a"), cc.arg("target_b")),
         ),
         cc.read_command(
             "twilight",
             "sunset and civil/nautical/astronomical twilight for a night",
             astro_queries.twilight_query,
-            args=(
-                cc.site_arg(),
-                cc.date_arg(),
-            ),
+            (cc.site_arg(), cc.date_arg()),
         ),
         cc.read_command(
             "moon",
             "Moon age, illumination, phase, and position",
             astro_queries.moon_report,
-            args=(
+            (
                 cc.arg("--at", default=None, help="UTC instant (default: now)"),
                 cc.target_arg(required=False),
             ),
@@ -77,7 +74,7 @@ def register_astro(subparsers: Any) -> None:
             "target",
             "transit, rise/set, and dark visible minutes for one night",
             astro_queries.visibility_query,
-            args=(
+            (
                 cc.arg("target_code"),
                 cc.site_arg(),
                 cc.date_arg(),
@@ -93,24 +90,24 @@ def register_astro(subparsers: Any) -> None:
             "suggest",
             "propose an ordered block plan for one night (no writes)",
             queue_schedule.suggest_schedule,
-            args=(
+            (
                 cc.telescope_arg(),
                 cc.date_arg(),
-                cc.arg("--allocation", type=int, default=None, dest="allocation_id"),
+                cc.int_arg("--allocation", dest="allocation_id"),
                 _CANDIDATE_ARG,
             ),
             exit_code=cc.exit_if("unscheduled"),
         ),
-        cc.Command(
+        cc.mutate(
             "apply",
             "book the suggested plan as a run with its target plan",
             queue_schedule.apply_schedule,
-            args=(
+            (
                 cc.arg("run_code"),
                 cc.telescope_arg(),
                 cc.date_arg(),
-                cc.arg("--allocation", type=int, required=True, dest="allocation_id"),
-                cc.arg("--observer", required=True, dest="observer_code"),
+                cc.int_arg("--allocation", required=True, dest="allocation_id"),
+                cc.req("--observer", "observer_code"),
                 cc.instrument_arg(required=False),
                 _CANDIDATE_ARG,
             ),

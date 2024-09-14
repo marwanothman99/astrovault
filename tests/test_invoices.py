@@ -5,13 +5,7 @@ import pytest
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.invoice_lines import add_invoice_line, list_invoice_lines
 from astrovault.invoice_payments import list_payments, overdue_report, record_payment, verify_invoices
-from astrovault.invoices import (
-    create_invoice,
-    get_invoice,
-    issue_invoice,
-    list_invoices,
-    void_invoice,
-)
+from astrovault.invoices import create_invoice, get_invoice, issue_invoice, list_invoices, void_invoice
 from astrovault.registry_common import Page
 from astrovault.store import Store
 from tests.conftest import ACTOR, call_with, raises_code
@@ -21,11 +15,7 @@ def make_invoice(store: Store, code: str = "inv-1", **overrides: object) -> dict
     return call_with(
         store,
         create_invoice,
-        {
-            "actor": ACTOR,
-            "code": code,
-            "institution_code": "astro-inst",
-        },
+        {"actor": ACTOR, "code": code, "institution_code": "astro-inst"},
         overrides,
     )  # type: ignore[arg-type]
 

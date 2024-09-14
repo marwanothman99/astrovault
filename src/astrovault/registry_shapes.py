@@ -1,7 +1,7 @@
 """Declared registry shapes: getter, status setter, and lister factories.
 
 Every code-keyed entity repeats three shapes verbatim — fetch by code,
-lifecycle status change, paged list. Entities declare table, label, and
+lifecycle status change, paged list with declared filters. Entities declare table, label, and
 vocabulary (plus guard/enrich hooks) once here; behaviour cannot drift
 between entities because there is only one implementation, in
 ``registry_common``.
@@ -9,11 +9,14 @@ between entities because there is only one implementation, in
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Callable, Mapping
 
 from astrovault import registry_common as rc
-from astrovault.errors import ValidationError
+from astrovault import validation as v
+from astrovault.errors import ConflictError, ValidationError
 from astrovault.registry_common import Page, StatusGuard
+from astrovault.schema import CODE_TABLES
 from astrovault.store import Row, Store
 from astrovault.validation import require_code
 
@@ -62,46 +65,68 @@ def status_setter(
     return set_status_for
 
 
+# One list filter: (column, vocabulary) where a vocabulary validates as a
+# choice and None validates as a code. The keyword a caller passes is the
+# column name, so CLI flags and domain filters cannot drift apart.
+FilterSpec = tuple[str, tuple[str, ...] | None]
+
+
 def lister(
     table: str,
     statuses: tuple[str, ...],
     search_columns: tuple[str, ...],
     *,
     equality_column: str | None = None,
+    filters: tuple[FilterSpec, ...] = (),
+    enrich: Enrich | None = None,
+    parent: tuple[str, str, str] | None = None,
 ) -> Lister:
-    """Paged list with an optional single equality filter.
+    """Paged list with declared, validated equality filters.
 
-    The filter arrives under its column name (``site_code=...``), the
-    same keyword the explicit wrappers used; unknown filters are refused
-    rather than silently ignored.
+    Filters arrive under their column names (``site_code=...``); unknown
+    filters are refused rather than silently ignored, choice filters are
+    checked against their vocabulary, and code filters as codes. With
+    ``parent=(filter_column, table, label)`` a given filter value must
+    name an existing parent record (typed not-found), so listing children
+    of a ghost parent is an error, not an empty page.
     """
+    specs: tuple[FilterSpec, ...] = filters
+    if equality_column is not None:
+        specs = ((equality_column, None), *specs)
 
     def list_records(
-        store: Store, page: Page | None = None, **filters: object
+        store: Store, page: Page | None = None, **given: object
     ) -> tuple[list[Row], int]:
-        if equality_column is None:
-            if filters:
-                raise ValidationError(
-                    f"unknown list filter(s): {', '.join(sorted(filters))}",
-                    code="unknown_filter",
-                )
-            equality = None
-        else:
-            value = filters.pop(equality_column, None)
-            if filters:
-                raise ValidationError(
-                    f"unknown list filter(s): {', '.join(sorted(filters))}",
-                    code="unknown_filter",
-                )
-            equality = (equality_column, value)
-        return rc.list_entities(
+        unknown = sorted(set(given) - {column for column, _vocab in specs})
+        if unknown:
+            raise ValidationError(
+                f"unknown list filter(s): {', '.join(unknown)}", code="unknown_filter"
+            )
+        validated: list[tuple[str, object]] = []
+        for column, vocabulary in specs:
+            raw = given.get(column)
+            if raw is not None and not isinstance(raw, str):
+                raise ValidationError(f"{column} must be text", code="invalid_filter")
+            value = (
+                v.optional_choice(raw, vocabulary, column)
+                if vocabulary is not None
+                else v.optional_code(raw, column)
+            )
+            validated.append((column, value))
+        if parent is not None:
+            column, parent_table, parent_label = parent
+            parent_value = dict(validated).get(column)
+            if parent_value is not None:
+                store.fetch(parent_table, str(parent_value), parent_label)
+        rows, total = rc.list_entities(
             store,
             table,
             statuses=statuses,
             search_columns=search_columns,
             page=page,
-            equality=equality,
+            filters=tuple(validated),
         )
+        return ([enrich(row) for row in rows] if enrich is not None else rows), total
 
     return list_records
 
@@ -115,14 +140,38 @@ def insert_audited(
     actor: str,
     detail: Mapping[str, object],
     enrich: Enrich | None = None,
+    unique_email: bool = False,
 ) -> Row:
     """Insert one code-keyed record, audit ``<label>.create``, return it.
 
     The shared creator tail: callers validate and run cross-entity
-    checks inside their transaction first, in their own order.
+    checks inside their transaction first, in their own order. With
+    ``unique_email`` (investigators, staff members) the email must be
+    unique in the table: the pre-check names the holder, and the UNIQUE
+    constraint remains the real arbiter under a concurrent writer, its
+    violation mapping to the same typed conflict.
     """
+    email = str(values["email"]) if unique_email else None
+    if email is not None:
+        if table not in CODE_TABLES:
+            raise ValidationError(f"cannot insert into {table!r}", code="unknown_table")
+        duplicate = store.query_one(
+            f"SELECT code FROM {table} WHERE email = ?",  # noqa: S608
+            (email,),
+        )
+        if duplicate is not None:
+            raise ConflictError(
+                f"email {email} already belongs to {label} {duplicate['code']}", code="email_taken"
+            )
     code = str(values["code"])
-    rc.insert_row(store, table, values)
+    try:
+        rc.insert_row(store, table, values)
+    except sqlite3.IntegrityError as exc:
+        if email is None or "email" not in str(exc):
+            raise
+        raise ConflictError(
+            f"email {email} already belongs to another {label}", code="email_taken"
+        ) from exc
     store.audit(actor, f"{label}.create", label, code, detail)
     row = store.fetch(table, code, label)
     return enrich(row) if enrich is not None else row

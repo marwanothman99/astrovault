@@ -5,7 +5,17 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import allocations, reviews
-from astrovault.cli_common import Command, add_group, arg, paged_command, telescope_arg
+from astrovault.cli_common import (
+    Command,
+    add_group,
+    arg,
+    choice,
+    opt,
+    paged_command,
+    req,
+    telescope_arg,
+    text_arg,
+)
 from astrovault.declarations import ALLOCATION_STATUSES, REVIEW_RECOMMENDATIONS
 
 
@@ -19,11 +29,11 @@ def register_allocation(subparsers: Any) -> None:
             "review a submitted proposal",
             reviews.add_review,
             args=(
-                arg("--proposal", required=True, dest="proposal_code"),
-                arg("--reviewer", required=True, dest="reviewer_code"),
+                req("--proposal", "proposal_code"),
+                req("--reviewer", "reviewer_code"),
                 arg("--score", type=float, required=True),
-                arg("--recommendation", required=True, choices=REVIEW_RECOMMENDATIONS),
-                arg("--comment", default=""),
+                choice("--recommendation", REVIEW_RECOMMENDATIONS, required=True),
+                text_arg("--comment"),
             ),
             permission="scheduling",
         ),
@@ -31,7 +41,7 @@ def register_allocation(subparsers: Any) -> None:
             "list",
             "list reviews for a proposal",
             reviews.list_reviews,
-            args=(arg("--proposal", required=True, dest="proposal_code"),),
+            args=(req("--proposal", "proposal_code"),),
         ),
     )
     add_group(
@@ -43,9 +53,9 @@ def register_allocation(subparsers: Any) -> None:
             "award telescope hours to an accepted proposal",
             allocations.award_allocation,
             args=(
-                arg("--proposal", required=True, dest="proposal_code"),
+                req("--proposal", "proposal_code"),
                 telescope_arg(),
-                arg("--hours", required=True, dest="allocated_hours"),
+                req("--hours", "allocated_hours"),
                 arg(
                     "--charge-credits",
                     action="store_true",
@@ -59,16 +69,15 @@ def register_allocation(subparsers: Any) -> None:
                     help="award recorded unfunded when credits are short",
                 ),
             ),
-            permission="scheduling",
         ),
         paged_command(
             "list",
             "list allocations",
             allocations.list_allocations,
             args=(
-                arg("--proposal", default=None, dest="proposal_code"),
+                opt("--proposal", "proposal_code"),
                 telescope_arg(required=False),
-                arg("--status", default=None, choices=ALLOCATION_STATUSES),
+                choice("--status", ALLOCATION_STATUSES),
             ),
         ),
         Command(
@@ -76,13 +85,12 @@ def register_allocation(subparsers: Any) -> None:
             "decline an awarded allocation",
             allocations.decline_allocation,
             args=(arg("allocation_id", type=int),),
-            permission="scheduling",
         ),
         Command(
             "expire",
             "expire an awarded allocation",
             allocations.expire_allocation,
             args=(arg("allocation_id", type=int),),
-            permission="scheduling",
         ),
+        permission="scheduling",
     )

@@ -104,12 +104,7 @@ def altaz_from_hour_angle(
 
 
 def altaz(
-    *,
-    moment: datetime,
-    latitude_deg: float,
-    longitude_deg: float,
-    ra_deg: float,
-    dec_deg: float,
+    *, moment: datetime, latitude_deg: float, longitude_deg: float, ra_deg: float, dec_deg: float
 ) -> tuple[float, float]:
     """(altitude, azimuth) of a target at a site and UTC instant."""
     ha = hour_angle_degrees(moment, longitude_deg, ra_deg)

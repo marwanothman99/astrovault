@@ -56,11 +56,10 @@ def test_engage_validation(assets: Store) -> None:
         release_interlock(assets, actor="night-ops", code="never-engaged")
 
 
-def test_engage_flags_in_progress_run(store: Store) -> None:
+def test_engage_flags_in_progress_run(store: Store, allocation_id: int) -> None:
     from astrovault.run_lifecycle import start_run
-    from tests.test_runs import book, seed_network
+    from tests.test_runs import book
 
-    allocation_id = seed_network(store)
     book(store, allocation_id)
     start_run(store, actor=ACTOR, code="run-1")
     interlock = engage(

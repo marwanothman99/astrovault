@@ -17,7 +17,7 @@ from astrovault.portability_rows import check_references, coerce_csv, validate_r
 from astrovault.portability_specs import ENTITY_MAP, Field
 from astrovault.store import Store
 from tests.conftest import ACTOR, raises_code
-from tests.test_portability import imp, seed_rich
+from tests.test_portability import imp
 
 
 def test_command_spec_permission_guards() -> None:
@@ -123,8 +123,7 @@ def test_row_validation_edges(store: Store) -> None:
             validate_row(ENTITY_MAP["instruments"], row)
 
 
-def test_update_reference_and_unique_checks(store: Store) -> None:
-    seed_rich(store)
+def test_update_reference_and_unique_checks(store: Store, rich_store: Store) -> None:
     telescope = {
         "code": "tel-1",
         "site_code": "ghost",
@@ -181,8 +180,7 @@ def test_update_reference_and_unique_checks(store: Store) -> None:
     assert caught.value.code == "exceeds_cycle_cap"  # type: ignore[attr-defined]
 
 
-def test_status_replay_paths(store: Store) -> None:
-    seed_rich(store)
+def test_status_replay_paths(store: Store, rich_store: Store) -> None:
     # Multi-step path: maintenance telescope back via operational is one step;
     # instrument mounted -> retired unmounts first, then transitions.
     instrument = {
@@ -204,8 +202,7 @@ def test_status_replay_paths(store: Store) -> None:
         ENTITY_MAP["proposals"].status_setter(store, actor=ACTOR, code="prop-1", status="accepted")
 
 
-def test_instrument_remount_and_maintenance_to_mounted(store: Store) -> None:
-    seed_rich(store)
+def test_instrument_remount_and_maintenance_to_mounted(store: Store, rich_store: Store) -> None:
     telescopes_row = {
         "code": "tel-2",
         "site_code": "cerro",
@@ -236,8 +233,7 @@ def test_instrument_remount_and_maintenance_to_mounted(store: Store) -> None:
     assert instruments.get_instrument(store, "cam-1")["status"] == "mounted"
 
 
-def test_proposal_withdrawn_and_noop_status(store: Store) -> None:
-    seed_rich(store)
+def test_proposal_withdrawn_and_noop_status(store: Store, rich_store: Store) -> None:
     proposal = {
         "code": "prop-2",
         "cycle_code": "cyc",
@@ -257,7 +253,7 @@ def test_proposal_withdrawn_and_noop_status(store: Store) -> None:
 
 def test_memory_store_opens() -> None:
     with Store(":memory:") as store:
-        assert store.schema_version() == 8
+        assert store.schema_version() == 9
 
 
 def test_remaining_validation_branches(store: Store) -> None:

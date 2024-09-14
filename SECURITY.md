@@ -37,7 +37,15 @@ requires an explicit `--override-conditions` reason, recorded with the
 overriding actor in the audit trail; there is no silent override and no
 override for an engaged interlock or a blocking maintenance window.
 Unknown conditions warn rather than block, by design, and the warning is
-audited. A critical incident never changes asset status automatically;
+audited. Shift-swap segregation follows the same model: the approving or
+rejecting audit actor is mapped directly to a staff code and must
+differ from the requesting staff member, so one claimed identity cannot
+both request and decide a swap — and, as above, that is only as strong
+as actor attribution. The night log is append-only in depth: no CLI or
+domain mutation path exists and database triggers refuse UPDATE/DELETE,
+so even direct SQL against the file cannot quietly rewrite an entry
+without dropping the triggers first (which the audit of schema changes
+and file permissions are there to make visible). A critical incident never changes asset status automatically;
 escalation is an explicit operator action. Treat anyone with database
 write access as able to defeat all of this — protect the file and host
 account accordingly.

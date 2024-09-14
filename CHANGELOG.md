@@ -6,6 +6,51 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-22
+
+### Added
+
+- Staff operations (schema migration 9): staff members with roles,
+  optional home site, exact maximum-shift/minimum-rest minutes, and
+  dated certifications whose status is derived by date (valid through
+  the expiry date; renewals supersede in expiry reports and the
+  certification matrix). CLI: `staff create|show|list|status|certify|
+  certifications|expiring|matrix`.
+- Rostered shifts checked for overlap, minimum rest against both
+  neighbours, maximum length, and required certification covering both
+  shift dates; cancelled/no-show shifts occupy nobody. Per-site
+  staffing requirements with coverage and coverage-range reports
+  (distinct staff per kind per UTC date, exit 1 while understaffed),
+  shift dry-run check, available-staff finder, workload report,
+  iCalendar roster export, and a greedy least-loaded roster planner
+  (`shift plan`/`apply-plan`, refusals reported on apply).
+- Segregated shift swaps: approval/rejection actor must differ from
+  the requesting staff code, with overlap/rest/certification/length
+  rechecked for the replacement at approval and atomic reassignment.
+- On-call rota derived from on-call shifts: `oncall at|next|gaps`,
+  exit 1 while uncovered.
+- Handovers with severity items and linked incidents; critical items
+  must be acknowledged by the incoming member before resolution, and
+  closing is refused over unacknowledged critical items. Append-only
+  night log with correction entries referencing originals, enforced by
+  database triggers refusing update/delete; search by date range,
+  category, author, and escaped text substring.
+- Run duty operator (`run create --duty-operator`): refused unless the
+  member holds a night shift at the telescope site covering the run
+  window; investigator observer semantics unchanged. Incident
+  assignment to active staff (`incident assign`, `--assigned-staff`).
+- Site brief assembling coverage, on-call, open handovers, night log,
+  pending swaps, and expiring certifications; metrics/health staffing
+  summary. Staff members travel in import/export bundles; operational
+  staff history does not.
+
+### Changed
+
+- CLI declarations share `mutate`/`report_command` helpers and
+  positional argument tuples; list filters are declared once in the
+  shared lister; unique-email creation is an `insert_audited` option.
+  Test seed scenarios are shared fixtures.
+
 ## [0.9.0] - 2026-12-22
 
 ### Added

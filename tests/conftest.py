@@ -113,11 +113,16 @@ def seed_network_cli(db: Path) -> None:
 
 
 @pytest.fixture()
-def db(tmp_path: Path) -> Path:
+def blank_db(tmp_path: Path) -> Path:
+    """An unseeded database path for CLI tests that build their own setup."""
+    return tmp_path / "n.db"
+
+
+@pytest.fixture()
+def db(blank_db: Path) -> Path:
     """A database seeded through the CLI with the shared network setup."""
-    db = tmp_path / "n.db"
-    seed_network_cli(db)
-    return db
+    seed_network_cli(blank_db)
+    return blank_db
 
 
 def with_scope_override(
@@ -140,13 +145,15 @@ def _factory(creator: Any, defaults: dict[str, Any]) -> Any:
         kwargs = {**defaults, **overrides}
         if code is not None:
             kwargs["code"] = code
+            if "email" in defaults and "email" not in overrides:
+                kwargs["email"] = f"{code}@example.org"
         return creator(store, actor=ACTOR, **kwargs)
 
     return make
 
 
 def _make_factories() -> tuple[Any, ...]:
-    from astrovault import instruments, people, sites, targets, telescopes
+    from astrovault import instruments, people, shifts, sites, staff, targets, telescopes
 
     return (
         _factory(
@@ -171,13 +178,9 @@ def _make_factories() -> tuple[Any, ...]:
             },
         ),
         _factory(
-            instruments.create_instrument,
-            {"code": "cam-1", "name": "Camera", "kind": "imager"},
+            instruments.create_instrument, {"code": "cam-1", "name": "Camera", "kind": "imager"}
         ),
-        _factory(
-            people.create_institution,
-            {"code": "astro-inst", "name": "Astronomy Institute"},
-        ),
+        _factory(people.create_institution, {"code": "astro-inst", "name": "Astronomy Institute"}),
         _factory(
             people.create_investigator,
             {
@@ -186,6 +189,26 @@ def _make_factories() -> tuple[Any, ...]:
                 "full_name": "Pat Investigator",
                 "email": "pi-1@example.org",
                 "role": "principal-investigator",
+            },
+        ),
+        _factory(
+            staff.create_staff_member,
+            {
+                "code": "op-1",
+                "full_name": "Olive Operator",
+                "email": "op-1@example.org",
+                "staff_role": "operator",
+            },
+        ),
+        _factory(
+            shifts.create_shift,
+            {
+                "code": "shift-1",
+                "site_code": "cerro-alto",
+                "staff_code": "op-1",
+                "shift_kind": "night",
+                "starts_at": "2027-03-01T20:00:00Z",
+                "ends_at": "2027-03-02T04:00:00Z",
             },
         ),
         _factory(
@@ -203,9 +226,16 @@ def _make_factories() -> tuple[Any, ...]:
     )
 
 
-make_site, make_telescope, make_instrument, make_institution, make_investigator, make_target = (
-    _make_factories()
-)
+(
+    make_site,
+    make_telescope,
+    make_instrument,
+    make_institution,
+    make_investigator,
+    make_staff,
+    make_shift,
+    make_target,
+) = _make_factories()
 
 
 def make_north_target(store: Store) -> Any:
@@ -228,4 +258,66 @@ def report_store(store: Store) -> Store:
     from tests.report_seed import seed_report_scenario
 
     seed_report_scenario(store)
+    return store
+
+
+@pytest.fixture()
+def roster(store: Store) -> Store:
+    """Site cerro-alto with op-1 (operator) and op-2 (engineer) on staff."""
+    make_site(store)
+    make_staff(store)
+    make_staff(store, "op-2", staff_role="engineer")
+    return store
+
+
+@pytest.fixture()
+def allocation_id(store: Store) -> int:
+    """Accepted proposal, tel-1/cam-1, one awarded allocation (10 hours)."""
+    from tests.test_runs import seed_network
+
+    return seed_network(store)
+
+
+@pytest.fixture()
+def run_with_target(store: Store) -> Store:
+    """run-1 booked on tel-1/cam-1 with m31 planned (tests/test_exposures.py)."""
+    from tests.test_exposures import seed_run_with_target
+
+    seed_run_with_target(store)
+    return store
+
+
+@pytest.fixture()
+def rich_store(store: Store) -> Store:
+    """The rich portability scenario (tests/test_portability.py seed_rich)."""
+    from tests.test_portability import seed_rich
+
+    seed_rich(store)
+    return store
+
+
+@pytest.fixture()
+def people_store(store: Store) -> Store:
+    """Institution and investigators seeded (tests/test_proposals.py)."""
+    from tests.test_proposals import seed_people
+
+    seed_people(store)
+    return store
+
+
+@pytest.fixture()
+def telescope_store(store: Store) -> Store:
+    """Site and telescope seeded (tests/test_registry.py)."""
+    from tests.test_registry import seed_telescope
+
+    seed_telescope(store)
+    return store
+
+
+@pytest.fixture()
+def cycle_store(store: Store) -> Store:
+    """People and an open proposal cycle seeded (tests/test_proposals.py)."""
+    from tests.test_proposals import seed_cycle
+
+    seed_cycle(store)
     return store

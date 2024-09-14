@@ -7,24 +7,27 @@ itself — a critical incident flags that operator action is required and
 suggests escalation, but only an operator escalates. Escalation is one
 transaction: engage a manual-hold interlock, open an emergency blocking
 maintenance window, link it to the incident, and move the incident to
-investigating — all of it commits or none of it does.
+investigating — all of it commits or none of it does. An incident may
+be assigned to an active staff member at report time or later with
+``assign_incident``; assignment is ownership, not a status change.
 """
 
 from __future__ import annotations
 
 from astrovault import registry_common as rc
+from astrovault import staff as staff_domain
 from astrovault import validation as v
-from astrovault.declarations import INCIDENT_SEVERITIES, INCIDENT_STATUSES, INCIDENT_TRANSITIONS
+from astrovault.declarations import (
+    ASSET_SCOPES,
+    INCIDENT_SEVERITIES,
+    INCIDENT_STATUSES,
+    INCIDENT_TRANSITIONS,
+)
 from astrovault.errors import ConflictError, StateError, ValidationError
 from astrovault.interlocks import InterlockSpec, insert_interlock
 from astrovault.maintenance import MAX_WINDOW_MINUTES, WindowSpec, insert_maintenance_window
-from astrovault.registry_shapes import getter, insert_audited
-from astrovault.safety_common import (
-    AssetScope,
-    optional_scope_filters,
-    require_scope_asset,
-    run_matches_scope,
-)
+from astrovault.registry_shapes import getter, insert_audited, lister
+from astrovault.safety_common import AssetScope, require_scope_asset, run_matches_scope
 from astrovault.store import Row, Store
 
 
@@ -71,6 +74,7 @@ def create_incident(
     occurred_at: str | None = None,
     maintenance_window_code: str | None = None,
     run_code: str | None = None,
+    assigned_staff_code: str | None = None,
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
     occurred = (
@@ -92,10 +96,13 @@ def create_incident(
             maintenance_window_code, "maintenance_window_code"
         ),
         "run_code": v.optional_code(run_code, "run_code"),
+        "assigned_staff_code": v.optional_code(assigned_staff_code, "assigned_staff_code"),
     }
     with store.transaction():
         rc.ensure_absent(store, "incidents", code, "incident")
         require_scope_asset(store, scope)
+        if values["assigned_staff_code"] is not None:
+            staff_domain.require_active_staff(store, str(values["assigned_staff_code"]))
         _check_links(
             store,
             scope,
@@ -108,7 +115,11 @@ def create_incident(
             "incident",
             values,
             actor=actor,
-            detail={"scope": scope.key, "severity": values["severity"]},
+            detail={
+                "scope": scope.key,
+                "severity": values["severity"],
+                "assigned_staff": values["assigned_staff_code"],
+            },
             enrich=_enrich,
         )
 
@@ -116,28 +127,50 @@ def create_incident(
 get_incident = getter("incidents", "incident", _enrich)
 
 
-def list_incidents(
-    store: Store,
-    *,
-    severity: str | None = None,
-    scope_type: str | None = None,
-    scope_code: str | None = None,
-    page: rc.Page | None = None,
-) -> tuple[list[Row], int]:
-    scope_type, scope_code = optional_scope_filters(scope_type, scope_code)
-    rows, total = rc.list_entities(
-        store,
-        "incidents",
-        statuses=INCIDENT_STATUSES,
-        search_columns=("code", "title", "description", "scope_code"),
-        page=page,
-        filters=(
-            ("severity", v.optional_choice(severity, INCIDENT_SEVERITIES, "severity")),
-            ("scope_type", scope_type),
-            ("scope_code", scope_code),
-        ),
-    )
-    return [_enrich(row) for row in rows], total
+list_incidents = lister(
+    "incidents",
+    INCIDENT_STATUSES,
+    ("code", "title", "description", "scope_code"),
+    filters=(
+        ("severity", INCIDENT_SEVERITIES),
+        ("scope_type", ASSET_SCOPES),
+        ("scope_code", None),
+        ("assigned_staff_code", None),
+    ),
+    enrich=_enrich,
+)
+
+
+def assign_incident(
+    store: Store, *, actor: str, code: str, staff_code: str | None = None, clear: bool = False
+) -> Row:
+    """Assign an open incident to active staff, or clear the assignment."""
+    actor, code = v.require_actor_code(actor, code)
+    if clear and staff_code is not None:
+        raise ValidationError("give a staff code or --clear, not both", code="ambiguous_assignment")
+    if not clear and staff_code is None:
+        raise ValidationError(
+            "give a staff code to assign, or --clear to unassign", code="assignment_required"
+        )
+    staff_code = v.optional_code(staff_code, "staff_code")
+    with store.transaction():
+        incident = store.fetch("incidents", code, "incident")
+        if incident["status"] not in ("open", "investigating"):
+            raise StateError(
+                f"incident {code} is {incident['status']}; only open incidents take assignment",
+                code="incident_not_assignable",
+            )
+        if staff_code is not None:
+            staff_domain.require_active_staff(store, staff_code)
+        rc.update_row(store, "incidents", code, {"assigned_staff_code": staff_code})
+        store.audit(
+            actor,
+            "incident.assign",
+            "incident",
+            code,
+            {"from": incident["assigned_staff_code"], "to": staff_code},
+        )
+        return get_incident(store, code)
 
 
 def set_incident_status(

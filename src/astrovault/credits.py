@@ -36,9 +36,7 @@ def open_credit_account(store: Store, *, actor: str, institution_code: str) -> R
                 code="credit_account_exists",
             )
         rc.insert_row(
-            store,
-            "credit_accounts",
-            {"institution_code": institution_code, "balance_minutes": 0},
+            store, "credit_accounts", {"institution_code": institution_code, "balance_minutes": 0}
         )
         store.audit(actor, "credits.open", "institution", institution_code, {})
         return get_credit_account(store, institution_code)
@@ -56,8 +54,7 @@ def get_credit_account(store: Store, institution_code: str) -> Row:
     row = _account_row(store, institution_code)
     if row is None:
         raise NotFoundError(
-            f"institution {institution_code} has no credit account",
-            code="credit_account_not_found",
+            f"institution {institution_code} has no credit account", code="credit_account_not_found"
         )
     return row
 
@@ -66,11 +63,7 @@ def list_credit_accounts(
     store: Store, *, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
     return rc.paged_table(
-        store,
-        "credit_accounts",
-        order_by="institution_code",
-        limit=limit,
-        offset=offset,
+        store, "credit_accounts", order_by="institution_code", limit=limit, offset=offset
     )
 
 
@@ -152,12 +145,7 @@ def _apply_entry(
         },
         stamp_updated=False,
     )
-    rc.update_row(
-        store,
-        "credit_accounts",
-        institution_code,
-        {"balance_minutes": new_balance},
-    )
+    rc.update_row(store, "credit_accounts", institution_code, {"balance_minutes": new_balance})
     store.audit(
         actor,
         f"credits.{kind}",

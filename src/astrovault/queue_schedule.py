@@ -162,11 +162,7 @@ def suggest_schedule(
     )
     window_start, window_end = astro_bodies.night_window(day, float(site["longitude_deg"]))
     civil = astro_bodies.dark_intervals(
-        float(site["latitude_deg"]),
-        float(site["longitude_deg"]),
-        window_start,
-        window_end,
-        6.0,
+        float(site["latitude_deg"]), float(site["longitude_deg"]), window_start, window_end, 6.0
     )
     bounds: tuple[datetime, datetime] | None = None
     blocks: list[dict[str, object]] = []
@@ -250,8 +246,7 @@ def apply_schedule(
         assert isinstance(blocks, list)  # noqa: S101 - built above
         if not blocks:
             raise ConflictError(
-                "no candidate block fits this night; nothing to apply",
-                code="no_schedulable_blocks",
+                "no candidate block fits this night; nothing to apply", code="no_schedulable_blocks"
             )
         run = create_run(
             store,

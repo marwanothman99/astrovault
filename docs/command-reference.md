@@ -32,6 +32,7 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | --- | --- | --- |
 | `astrovault site create` | `code` — required; `--name` NAME — required; `--latitude` LATITUDE_DEG — required; `--longitude` LONGITUDE_DEG — required; `--elevation-m` ELEVATION_M — required; `--country` COUNTRY; `--timezone` TIMEZONE — default `UTC`; `--notes` NOTES | Register a site. |
 | `astrovault site show` | `code` — required | Show one site. |
+| `astrovault site brief` | `code` — required; `--date` ON_DATE | One site's operating picture (exit 1 if it needs attention). Partial answer: exits 1 while the site needs attention. |
 | `astrovault site list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS | List sites. |
 | `astrovault site status` | `code` — required; `status` — required; one of: `active`, `maintenance`, `decommissioned` | Change a site status. |
 ## telescope
@@ -131,14 +132,14 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 
 | Command | Arguments | Description |
 | --- | --- | --- |
-| `astrovault run create` | `code` — required; `--allocation` ALLOCATION_ID — required; `--telescope` TELESCOPE_CODE — required; `--instrument` INSTRUMENT_CODE; `--observer` OBSERVER_CODE — required; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--notes` NOTES; `--enforce-visibility` — refuse windows violating twilight/Moon constraints | Schedule an observing run against an allocation. |
+| `astrovault run create` | `code` — required; `--allocation` ALLOCATION_ID — required; `--telescope` TELESCOPE_CODE — required; `--instrument` INSTRUMENT_CODE; `--observer` OBSERVER_CODE — required; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--notes` NOTES; `--duty-operator` DUTY_OPERATOR_CODE; `--enforce-visibility` — refuse windows violating twilight/Moon constraints | Schedule an observing run against an allocation. |
 | `astrovault run show` | `code` — required | Show one run. |
-| `astrovault run list` | `--status` STATUS — one of: `scheduled`, `in_progress`, `completed`, `cancelled`, `weather_lost`; `--telescope` TELESCOPE_CODE; `--observer` OBSERVER_CODE; `--allocation` ALLOCATION_ID; `--search` SEARCH; `--limit` LIMIT — default `100`; `--offset` OFFSET | List observing runs. |
+| `astrovault run list` | `--status` STATUS — one of: `scheduled`, `in_progress`, `completed`, `cancelled`, `weather_lost`; `--telescope` TELESCOPE_CODE; `--observer` OBSERVER_CODE; `--allocation` ALLOCATION_ID; `--duty-operator` DUTY_OPERATOR_CODE; `--search` SEARCH; `--limit` LIMIT — default `100`; `--offset` OFFSET | List observing runs. |
 | `astrovault run start` | `code` — required; `--override-conditions` OVERRIDE_CONDITIONS — reason to start despite unsafe conditions (audited) | Start a scheduled run (safety-gated). |
 | `astrovault run complete` | `code` — required; `--actual-minutes` ACTUAL_MINUTES | Complete an in-progress run. |
 | `astrovault run cancel` | `code` — required | Cancel a run. |
 | `astrovault run weather-lost` | `code` — required | Mark a run lost to weather. |
-| `astrovault run add-target` | `code` — required; `--target` TARGET_CODE — required; `--sequence` SEQUENCE — required; `--planned-minutes` PLANNED_MINUTES — required; `--priority` PRIORITY — one of: `critical`, `high`, `normal`, `low`; default `normal`; `--enforce-visibility` — refuse targets violating the constraint profile | Plan a target on a scheduled run. |
+| `astrovault run add-target` | `code` — required; `--target` TARGET_CODE — required; `--sequence` SEQUENCE — required; `--planned-minutes` PLANNED_MINUTES — required; `--priority` PRIORITY — one of: `critical`, `high`, `normal`, `low`; default `normal`; `--duty-operator` DUTY_OPERATOR_CODE; `--enforce-visibility` — refuse targets violating the constraint profile | Plan a target on a scheduled run. |
 | `astrovault run remove-target` | `code` — required; `--target` TARGET_CODE — required | Remove a target from a scheduled run's plan. |
 | `astrovault run list-targets` | `code` — required | List a run's target plan in sequence order. |
 | `astrovault run reorder-targets` | `code` — required; `--order` ORDER — required; comma-separated target codes | Reorder a scheduled run's target plan. |
@@ -237,9 +238,10 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 
 | Command | Arguments | Description |
 | --- | --- | --- |
-| `astrovault incident create` | `code` — required; `--scope-type` SCOPE_TYPE — required; one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE — required; `--severity` SEVERITY — required; one of: `minor`, `major`, `critical`; `--title` TITLE — required; `--description` DESCRIPTION; `--occurred-at` OCCURRED_AT; `--maintenance-window` MAINTENANCE_WINDOW_CODE; `--run` RUN_CODE | Report an incident. |
+| `astrovault incident create` | `code` — required; `--scope-type` SCOPE_TYPE — required; one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE — required; `--severity` SEVERITY — required; one of: `minor`, `major`, `critical`; `--title` TITLE — required; `--description` DESCRIPTION; `--occurred-at` OCCURRED_AT; `--maintenance-window` MAINTENANCE_WINDOW_CODE; `--run` RUN_CODE; `--assigned-staff` ASSIGNED_STAFF_CODE | Report an incident. |
 | `astrovault incident show` | `code` — required | Show one incident. |
-| `astrovault incident list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--severity` SEVERITY — one of: `minor`, `major`, `critical`; `--scope-type` SCOPE_TYPE — one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE | List incidents. |
+| `astrovault incident list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--severity` SEVERITY — one of: `minor`, `major`, `critical`; `--scope-type` SCOPE_TYPE — one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE; `--assigned-staff` ASSIGNED_STAFF_CODE | List incidents. |
+| `astrovault incident assign` | `code` — required; `--staff` STAFF_CODE; `--clear` | Assign an open incident to a staff member (or --clear). |
 | `astrovault incident status` | `code` — required; `status` — required; one of: `open`, `investigating`, `resolved`, `closed`; `--resolution` RESOLUTION | Change an incident status (resolving requires --resolution). |
 | `astrovault incident escalate` | `code` — required; `--interlock` INTERLOCK_CODE — required; `--window` WINDOW_CODE — required; `--window-starts-at` WINDOW_STARTS_AT — required; `--window-ends-at` WINDOW_ENDS_AT — required; `--reason` REASON | Engage a manual hold and open emergency maintenance atomically. |
 ## conditions
@@ -300,7 +302,7 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 
 | Command | Arguments | Description |
 | --- | --- | --- |
-| `astrovault export` | `--format` OUTPUT_FORMAT — one of: `json`, `csv`; default `json`; `--entities` ENTITIES — comma-separated filter; entities: actors, sites, institutions, telescopes, instruments, investigators, cycles, targets, archive_locations, calibration_plans, proposals, visitor_programs; `--entity` ENTITY — single entity for CSV export; `--output` OUTPUT — output file (default: stdout) | Export a JSON bundle (or one entity as CSV) to a file or stdout. |
+| `astrovault export` | `--format` OUTPUT_FORMAT — one of: `json`, `csv`; default `json`; `--entities` ENTITIES — comma-separated filter; entities: actors, sites, institutions, telescopes, instruments, investigators, staff_members, cycles, targets, archive_locations, calibration_plans, proposals, visitor_programs; `--entity` ENTITY — single entity for CSV export; `--output` OUTPUT — output file (default: stdout) | Export a JSON bundle (or one entity as CSV) to a file or stdout. |
 | `astrovault import` | `path` — required; input file, or - for stdin; `--format` INPUT_FORMAT — one of: `json`, `csv`; default `json`; `--entity` ENTITY — entity for CSV import; `--skip-invalid`; `--update-existing`; `--dry-run` | Import a JSON bundle or per-entity CSV (all-or-nothing by default). Partial answer: exits 1 when any row fails or a status downgrades. |
 ## backup
 
@@ -321,3 +323,70 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault report safety` | `--site` SITE_CODE; `--from` FROM_DATE — inclusive UTC start date YYYY-MM-DD; `--to` TO_DATE — inclusive UTC end date YYYY-MM-DD; `--as-of` AS_OF — open-interlock judgement datetime (default now); `--limit` LIMIT — default `100`; `--offset` OFFSET | Incidents, interlocks, maintenance, and condition breaches. |
 | `astrovault report observers` | `--institution` INSTITUTION_CODE; `--from` FROM_DATE — inclusive UTC start date YYYY-MM-DD; `--to` TO_DATE — inclusive UTC end date YYYY-MM-DD; `--limit` LIMIT — default `100`; `--offset` OFFSET | Runs, targets, proposals, and reviews per investigator. |
 | `astrovault report catalogue` | — | List the available reports and their filters. |
+## staff
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault staff create` | `code` — required; `--name` FULL_NAME — required; `--email` EMAIL — required; `--role` STAFF_ROLE — required; one of: `operator`, `engineer`, `astronomer-on-duty`, `safety-officer`, `manager`, `technician`; `--home-site` HOME_SITE_CODE; `--max-shift-minutes` MAX_SHIFT_MINUTES — default `720`; `--min-rest-minutes` MIN_REST_MINUTES — default `480` | Register a staff member. |
+| `astrovault staff show` | `code` — required | Show one staff member. |
+| `astrovault staff list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--role` STAFF_ROLE — one of: `operator`, `engineer`, `astronomer-on-duty`, `safety-officer`, `manager`, `technician`; `--home-site` HOME_SITE_CODE | List staff members. |
+| `astrovault staff status` | `code` — required; `status` — required; one of: `active`, `on-leave`, `departed` | Change a staff member status. |
+| `astrovault staff certify` | `--staff` STAFF_CODE — required; `--certification` CERTIFICATION — required; one of: `dome-operations`, `laser-safety`, `cryogenics`, `electrical`, `high-altitude`, `first-aid`, `instrument-specialist`; `--issued-on` ISSUED_ON — required; `--expires-on` EXPIRES_ON — required | Record a dated certification for a staff member. |
+| `astrovault staff expiring` | `--as-of` AS_OF; `--within-days` WITHIN_DAYS — default `30`; `--limit` LIMIT — default `100`; `--offset` OFFSET | Certifications expired or expiring soon (exit 1 if any expired). Partial answer: exits 1 while any certification is expired. |
+| `astrovault staff matrix` | `--as-of` AS_OF; `--role` STAFF_ROLE — one of: `operator`, `engineer`, `astronomer-on-duty`, `safety-officer`, `manager`, `technician`; `--limit` LIMIT — default `100`; `--offset` OFFSET | Latest certification status per member, pivoted by kind. |
+| `astrovault staff certifications` | `--staff` STAFF_CODE — required; `--as-of` AS_OF; `--limit` LIMIT — default `100`; `--offset` OFFSET | List a staff member's certifications with derived status. |
+## shift
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault shift create` | `code` — required; `--site` SITE_CODE — required; `--staff` STAFF_CODE — required; `--kind` SHIFT_KIND — required; one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program`; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--required-certification` REQUIRED_CERTIFICATION — one of: `dome-operations`, `laser-safety`, `cryogenics`, `electrical`, `high-altitude`, `first-aid`, `instrument-specialist`; `--notes` NOTES | Roster a shift (overlap, rest, length, certification checked). |
+| `astrovault shift show` | `code` — required | Show one shift. |
+| `astrovault shift list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--site` SITE_CODE; `--staff` STAFF_CODE; `--kind` SHIFT_KIND — one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program` | List shifts. |
+| `astrovault shift status` | `code` — required; `status` — required; one of: `scheduled`, `active`, `completed`, `cancelled`, `no-show` | Change a shift status. |
+| `astrovault shift set-requirement` | `--site` SITE_CODE — required; `--kind` SHIFT_KIND — required; one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program`; `--min-staff` MIN_STAFF — required | Set a site's minimum roster for a shift kind. |
+| `astrovault shift requirements` | `--site` SITE_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | List site staffing requirements. |
+| `astrovault shift check` | `--site` SITE_CODE — required; `--staff` STAFF_CODE — required; `--kind` SHIFT_KIND — required; one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program`; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--required-certification` REQUIRED_CERTIFICATION — one of: `dome-operations`, `laser-safety`, `cryogenics`, `electrical`, `high-altitude`, `first-aid`, `instrument-specialist` | Dry-run a proposed shift (exit 1 if it would be refused). Partial answer: exits 1 when the proposed shift would be refused. |
+| `astrovault shift available` | `--site` SITE_CODE — required; `--kind` SHIFT_KIND — required; one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program`; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--required-certification` REQUIRED_CERTIFICATION — one of: `dome-operations`, `laser-safety`, `cryogenics`, `electrical`, `high-altitude`, `first-aid`, `instrument-specialist`; `--role` STAFF_ROLE — one of: `operator`, `engineer`, `astronomer-on-duty`, `safety-officer`, `manager`, `technician` | Who could take a proposed shift (exit 1 if nobody can). Partial answer: exits 1 when nobody can take the proposed shift. |
+| `astrovault shift workload` | `--from` FROM_DATE — required; `--to` TO_DATE — required; `--site` SITE_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Rostered minutes and outcomes per staff member over a range. |
+| `astrovault shift coverage` | `--site` SITE_CODE — required; `--date` ON_DATE — required; `--kind` SHIFT_KIND — one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program` | Rostered vs minimum staff per kind (exit 1 if understaffed). Partial answer: exits 1 while any shift kind is understaffed. |
+| `astrovault shift coverage-range` | `--site` SITE_CODE — required; `--from` FROM_DATE — required; `--to` TO_DATE — required; `--kind` SHIFT_KIND — one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program` | Coverage per date over a range (exit 1 if any day understaffed). Partial answer: exits 1 while any date in the range is understaffed. |
+| `astrovault shift plan` | `--site` SITE_CODE — required; `--from` FROM_DATE — required; `--to` TO_DATE — required; `--kind` SHIFT_KIND — required; one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program`; `--required-certification` REQUIRED_CERTIFICATION — one of: `dome-operations`, `laser-safety`, `cryogenics`, `electrical`, `high-altitude`, `first-aid`, `instrument-specialist`; `--role` STAFF_ROLE — one of: `operator`, `engineer`, `astronomer-on-duty`, `safety-officer`, `manager`, `technician`; `--start-hour` START_HOUR; `--duration-minutes` DURATION_MINUTES | Propose assignments filling a staffing shortfall (exit 1 if unfilled). Partial answer: exits 1 while any date cannot be fully staffed. |
+| `astrovault shift apply-plan` | `--site` SITE_CODE — required; `--from` FROM_DATE — required; `--to` TO_DATE — required; `--kind` SHIFT_KIND — required; one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program`; `--required-certification` REQUIRED_CERTIFICATION — one of: `dome-operations`, `laser-safety`, `cryogenics`, `electrical`, `high-altitude`, `first-aid`, `instrument-specialist`; `--role` STAFF_ROLE — one of: `operator`, `engineer`, `astronomer-on-duty`, `safety-officer`, `manager`, `technician`; `--start-hour` START_HOUR; `--duration-minutes` DURATION_MINUTES | Roster the planner's proposals (exit 1 if any refused/unfilled). Partial answer: exits 1 while any proposal is refused or unfilled. |
+| `astrovault shift calendar` | `--from` FROM_DATE — required; `--to` TO_DATE — required; `--site` SITE_CODE; `--staff` STAFF_CODE; `--kind` SHIFT_KIND — one of: `night`, `day`, `maintenance`, `on-call`, `visitor-program` | The roster as an iCalendar document for a range. |
+## swap
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault swap request` | `code` — required; `--shift` SHIFT_CODE — required; `--requested-by` REQUESTED_BY — required; `--replacement` REPLACEMENT_STAFF_CODE — required; `--reason` REASON | Request handing a scheduled shift to another staff member. |
+| `astrovault swap approve` | `code` — required | Approve a swap (actor must differ from requester; rechecked). |
+| `astrovault swap reject` | `code` — required; `--reason` REASON — required | Reject a swap with a reason (actor must differ from requester). |
+| `astrovault swap cancel` | `code` — required | Cancel your own pending swap request. |
+| `astrovault swap show` | `code` — required | Show one swap request. |
+| `astrovault swap list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--shift` SHIFT_CODE; `--requested-by` REQUESTED_BY; `--replacement` REPLACEMENT_STAFF_CODE | List swap requests. |
+## oncall
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault oncall at` | `--site` SITE_CODE — required; `--at` AT | Who is on call at a site (exit 1 if nobody). Partial answer: exits 1 when nobody is on call. |
+| `astrovault oncall next` | `--site` SITE_CODE — required; `--at` AT | Next on-call shift at a site (exit 1 if none rostered). Partial answer: exits 1 when no on-call shift is rostered. |
+| `astrovault oncall gaps` | `--site` SITE_CODE — required; `--from` STARTS_AT — required; `--to` ENDS_AT — required | On-call coverage gaps over a range (exit 1 on any gap). Partial answer: exits 1 while any coverage gap stands. |
+## handover
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault handover create` | `code` — required; `--site` SITE_CODE — required; `--outgoing` OUTGOING_STAFF_CODE — required; `--incoming` INCOMING_STAFF_CODE — required; `--summary` SUMMARY — required; `--outgoing-shift` OUTGOING_SHIFT_CODE; `--incoming-shift` INCOMING_SHIFT_CODE | Open a handover from outgoing to incoming staff. |
+| `astrovault handover show` | `code` — required | Show one handover. |
+| `astrovault handover list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--site` SITE_CODE; `--outgoing` OUTGOING_STAFF_CODE; `--incoming` INCOMING_STAFF_CODE | List handovers. |
+| `astrovault handover digest` | `--site` SITE_CODE | Open handovers per site (exit 1 over unacknowledged critical items). Partial answer: exits 1 while any critical item is unacknowledged. |
+| `astrovault handover add-item` | `code` — required; `--text` TEXT — required; `--severity` SEVERITY — one of: `minor`, `major`, `critical`; default `minor`; `--incident` INCIDENT_CODE | Add an open item to a handover. |
+| `astrovault handover items` | `code` — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | List a handover's items. |
+| `astrovault handover acknowledge` | `item_id` — required; `--by` ACKNOWLEDGED_BY — required | Incoming staff acknowledges a handover item. |
+| `astrovault handover resolve` | `item_id` — required | Resolve a handover item (critical must be acknowledged first). |
+| `astrovault handover close` | `code` — required | Close a handover (refused over unacknowledged critical items). |
+## nightlog
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault nightlog add` | `--site` SITE_CODE — required; `--author` AUTHOR_STAFF_CODE — required; `--category` CATEGORY — required; one of: `observation`, `weather`, `instrument`, `safety`, `visitor`, `maintenance`, `general`; `--text` TEXT — required; `--date` LOG_DATE; `--corrects` CORRECTS_ENTRY_ID | Append a night log entry (immutable once written). |
+| `astrovault nightlog show` | `entry_id` — required | Show one night log entry. |
+| `astrovault nightlog list` | `--site` SITE_CODE; `--date` LOG_DATE; `--author` AUTHOR_STAFF_CODE; `--category` CATEGORY — one of: `observation`, `weather`, `instrument`, `safety`, `visitor`, `maintenance`, `general`; `--from` FROM_DATE; `--to` TO_DATE; `--text-query` TEXT_QUERY; `--limit` LIMIT — default `100`; `--offset` OFFSET | List night log entries in log order. |

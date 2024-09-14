@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import sqlite3
-
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import (
@@ -82,33 +80,15 @@ def create_investigator(
                 "investigators can only join active institutions",
                 code="institution_not_active",
             )
-        duplicate = store.query_one(
-            "SELECT code FROM investigators WHERE email = ?", (values["email"],)
-        )
-        if duplicate is not None:
-            raise ConflictError(
-                f"email {values['email']} already belongs to investigator {duplicate['code']}",
-                code="email_taken",
-            )
-        try:
-            rc.insert_row(store, "investigators", values)
-        except sqlite3.IntegrityError as exc:
-            # The pre-check above cannot close the race with a concurrent
-            # writer; the UNIQUE constraint is the real arbiter.
-            if "email" not in str(exc):
-                raise
-            raise ConflictError(
-                f"email {values['email']} already belongs to another investigator",
-                code="email_taken",
-            ) from exc
-        store.audit(
-            actor,
-            "investigator.create",
+        return insert_audited(
+            store,
+            "investigators",
             "investigator",
-            code,
-            {"institution": institution_code, "role": values["role"]},
+            values,
+            actor=actor,
+            detail={"institution": institution_code, "role": values["role"]},
+            unique_email=True,
         )
-        return store.fetch("investigators", code, "investigator")
 
 
 get_investigator = getter("investigators", "investigator")

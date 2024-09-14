@@ -25,10 +25,10 @@ _RANGE_ARGS = (
     cc.arg("--from", default=None, dest="from_date", help="inclusive UTC start date YYYY-MM-DD"),
     cc.arg("--to", default=None, dest="to_date", help="inclusive UTC end date YYYY-MM-DD"),
 )
-_PAGE_ARGS = (cc.arg("--limit", type=int, default=100), cc.arg("--offset", type=int, default=0))
+_PAGE_ARGS = (cc.int_arg("--limit", default=100), cc.int_arg("--offset", default=0))
 _SITE_ARG = cc.site_arg(required=False)
-_CYCLE_ARG = cc.arg("--cycle", default=None, dest="cycle_code")
-_INSTITUTION_ARG = cc.arg("--institution", default=None, dest="institution_code")
+_CYCLE_ARG = cc.opt("--cycle", "cycle_code")
+_INSTITUTION_ARG = cc.opt("--institution", "institution_code")
 _AS_OF_DATE_ARG = cc.arg(
     "--as-of", default=None, dest="as_of", help="judgement date YYYY-MM-DD (default today)"
 )
@@ -48,7 +48,7 @@ def _report(name: str, help_text: str, func: Any, args: tuple[cc.Arg, ...]) -> c
         name,
         help_text,
         func,
-        args=args,
+        args,
         fields={arg.dest: arg.dest for arg in args if arg.dest not in _WINDOW_DESTS},
         derived={"window": _window},
     )
@@ -63,21 +63,13 @@ def register_reports(subparsers: Any) -> None:
             "utilisation",
             "allocated vs run minutes per telescope, site, and cycle",
             reports_utilisation.utilisation_report,
-            (
-                _SITE_ARG,
-                cc.telescope_arg(required=False),
-                _CYCLE_ARG,
-                *_WINDOW_ARGS,
-            ),
+            (_SITE_ARG, cc.telescope_arg(required=False), _CYCLE_ARG, *_WINDOW_ARGS),
         ),
         _report(
             "proposals",
             "proposal decisions, demand vs award, and review scores",
             reports_proposals.proposals_report,
-            (
-                _CYCLE_ARG,
-                *_WINDOW_ARGS,
-            ),
+            (_CYCLE_ARG, *_WINDOW_ARGS),
         ),
         _report(
             "archive",
@@ -89,11 +81,7 @@ def register_reports(subparsers: Any) -> None:
             "billing",
             "invoice, credit, and visitor-program money",
             reports_billing.billing_report,
-            (
-                _INSTITUTION_ARG,
-                _SITE_ARG,
-                *_AS_OF_WINDOW_ARGS,
-            ),
+            (_INSTITUTION_ARG, _SITE_ARG, *_AS_OF_WINDOW_ARGS),
         ),
         _report(
             "safety",
@@ -115,11 +103,7 @@ def register_reports(subparsers: Any) -> None:
             "observers",
             "runs, targets, proposals, and reviews per investigator",
             reports_observers.observers_report,
-            (
-                _INSTITUTION_ARG,
-                *_RANGE_ARGS,
-                *_PAGE_ARGS,
-            ),
+            (_INSTITUTION_ARG, *_RANGE_ARGS, *_PAGE_ARGS),
         ),
         cc.read_command(
             "catalogue",

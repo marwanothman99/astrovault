@@ -35,6 +35,10 @@ ENTITIES = (
     ("booking", "bookings", "bookings"),
     ("invoice", "invoices", "invoices"),
     ("actor", "actors", "actors"),
+    ("staff_member", "staff_members", "staff_members"),
+    ("shift", "shifts", "shifts"),
+    ("swap_request", "swap_requests", "swap_requests"),
+    ("handover", "handovers", "handovers"),
 )
 
 
@@ -71,6 +75,41 @@ def billing_counts(store: Store) -> dict[str, int]:
     return {key: int(row[key]) if row else 0 for key in keys}
 
 
+def staffing_counts(store: Store) -> dict[str, int]:
+    """Headline staffing figures, one set-based query.
+
+    Shared by metrics and health, like ``safety_counts``: shifts currently
+    active, handovers still open, swaps awaiting a decision, staff on
+    call right now, and sites understaffed today (UTC) against their
+    configured minimums — the same distinct-staff, live-status counting
+    as the coverage report, evaluated for the current date in SQL.
+    """
+    row = store.query_one(
+        "SELECT "
+        "(SELECT COUNT(*) FROM shifts WHERE status = 'active') AS active_shifts, "
+        "(SELECT COUNT(*) FROM handovers WHERE status = 'open') AS open_handovers, "
+        "(SELECT COUNT(*) FROM swap_requests WHERE status = 'pending') AS pending_swaps, "
+        "(SELECT COUNT(DISTINCT staff_code) FROM shifts WHERE shift_kind = 'on-call' "
+        "AND status IN ('scheduled', 'active') "
+        "AND starts_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now') "
+        "AND ends_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) AS on_call_now, "
+        "(SELECT COUNT(DISTINCT r.site_code) FROM site_staffing_requirements r "
+        "WHERE r.min_staff > (SELECT COUNT(DISTINCT s.staff_code) FROM shifts s "
+        "WHERE s.site_code = r.site_code AND s.shift_kind = r.shift_kind "
+        "AND s.status IN ('scheduled', 'active', 'completed') "
+        "AND s.starts_at < date('now', '+1 day') || 'T00:00:00Z' "
+        "AND s.ends_at > date('now') || 'T00:00:00Z')) AS understaffed_sites_today"
+    )
+    keys = (
+        "active_shifts",
+        "open_handovers",
+        "pending_swaps",
+        "on_call_now",
+        "understaffed_sites_today",
+    )
+    return {key: int(row[key]) if row else 0 for key in keys}
+
+
 def metrics(store: Store) -> dict[str, object]:
     union = " UNION ALL ".join(
         f"SELECT '{label}' AS entity, status, COUNT(*) AS n FROM {table} GROUP BY status"  # noqa: S608
@@ -95,4 +134,5 @@ def metrics(store: Store) -> dict[str, object]:
         "archive_capacity_bytes": int(totals["archive_capacity_bytes"]) if totals else 0,
         "safety": safety_counts(store),
         "billing": billing_counts(store),
+        "staffing": staffing_counts(store),
     }

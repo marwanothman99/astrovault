@@ -2,7 +2,7 @@
 
 A command is declared once as a :class:`Command` spec — name, help, its
 arguments, the domain function, and the permission group strict-actor mode
-requires for it — and the handler plumbing (mapping the
+requires for it (per command, or once per group) — and the handler plumbing (mapping the
 parsed namespace onto keyword arguments, injecting the actor for mutations,
 tagging the result kind) is generated here. Per-entity modules therefore
 contain declarations only: no repeated lambda blocks restating every field.
@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from operator import attrgetter
 from typing import Any
 
@@ -51,6 +51,41 @@ def arg(*names: str, **options: Any) -> Arg:
     return Arg(names, options)
 
 
+def req(flag: str, dest: str | None = None, **options: Any) -> Arg:
+    """A required flag; ``dest`` overrides the flag-derived attribute."""
+    return arg(flag, required=True, **({"dest": dest} if dest else {}), **options)
+
+
+def opt(flag: str, dest: str | None = None, **options: Any) -> Arg:
+    """An optional flag defaulting to None (absent means not given)."""
+    return arg(flag, default=None, **({"dest": dest} if dest else {}), **options)
+
+
+def choice(
+    flag: str, choices: tuple[str, ...], *, required: bool = False, dest: str | None = None
+) -> Arg:
+    """A flag constrained to a declared vocabulary."""
+    if required:
+        return req(flag, dest, choices=choices)
+    return opt(flag, dest, choices=choices)
+
+
+def int_arg(
+    flag: str, *, required: bool = False, dest: str | None = None, default: int | None = None
+) -> Arg:
+    """An integer flag, required or defaulting as declared."""
+    if required:
+        return req(flag, dest, type=int)
+    return arg(flag, type=int, default=default, **({"dest": dest} if dest else {}))
+
+
+def text_arg(flag: str, *, required: bool = False, dest: str | None = None) -> Arg:
+    """A text flag; optional text defaults to empty, never None."""
+    if required:
+        return req(flag, dest)
+    return arg(flag, default="", **({"dest": dest} if dest else {}))
+
+
 @dataclass(frozen=True)
 class Command:
     """One CLI command bound to one domain function."""
@@ -64,10 +99,11 @@ class Command:
     derived: Mapping[str, Callable[[argparse.Namespace], Any]] = field(default_factory=dict)
     mutating: bool = True
     kind: str = "row"
-    # Required at every declaration site: the group an actor must hold in
-    # strict mode ("read" for non-mutating commands). No default, so a new
-    # command cannot silently inherit a permission nobody chose.
-    permission: str = field(kw_only=True)
+    # The group an actor must hold in strict mode ("read" for
+    # non-mutating commands). Declared per command or once per group via
+    # add_group(permission=...); add_command refuses a command that ends
+    # up with neither, so no command inherits a permission nobody chose.
+    permission: str | None = field(default=None, kw_only=True)
     # For negative-but-answered reports (coverage deficits, failed verify,
     # embargoed access): derive the exit code from the payload.
     exit_code: Callable[[Any], int] | None = None
@@ -76,9 +112,9 @@ class Command:
     raw_result: bool = False
 
     def __post_init__(self) -> None:
-        if self.permission not in PERMISSION_GROUPS:
+        if self.permission is not None and self.permission not in PERMISSION_GROUPS:
             raise ValueError(f"unknown permission group: {self.permission}")
-        if not self.mutating and self.permission != "read":
+        if not self.mutating and self.permission not in (None, "read"):
             raise ValueError(f"read command {self.name} must declare permission='read'")
 
     def handler(self) -> Callable[[Store, argparse.Namespace], tuple[Any, ...]]:
@@ -104,17 +140,24 @@ class Command:
 
 # The code positional nearly every command takes, declared once.
 CODE = arg("code")
+ID = arg("id", type=int)
 
 # Repeated flag shapes, declared once so dests cannot drift: a --site
 # flag always feeds site_code, a --date always on_date, and so on.
-NAME = arg("--name", required=True)
-NOTES = arg("--notes", default="")
+NAME = req("--name")
+NOTES = text_arg("--notes")
+STARTS_AT = req("--starts-at", "starts_at")
+ENDS_AT = req("--ends-at", "ends_at")
+REASON = text_arg("--reason")
+DESCRIPTION = text_arg("--description")
 
 
 def _code_flag(flag: str, dest: str, required: bool) -> Arg:
-    if required:
-        return arg(flag, required=True, dest=dest)
-    return arg(flag, default=None, dest=dest)
+    return req(flag, dest) if required else opt(flag, dest)
+
+
+def staff_arg(required: bool = True, flag: str = "--staff", dest: str = "staff_code") -> Arg:
+    return _code_flag(flag, dest, required)
 
 
 def site_arg(required: bool = True) -> Arg:
@@ -137,18 +180,41 @@ def date_arg() -> Arg:
     return arg("--date", required=True, dest="on_date")
 
 
-def read_command(name: str, help_text: str, func: Callable[..., Any], **kwargs: Any) -> Command:
+def mutate(
+    name: str, help_text: str, func: Callable[..., Any], args: tuple[Arg, ...] = (), **kwargs: Any
+) -> Command:
+    """A mutating command declaration: actor required, permission from its group."""
+    return Command(name, help_text, func, args, **kwargs)
+
+
+def read_command(
+    name: str, help_text: str, func: Callable[..., Any], args: tuple[Arg, ...] = (), **kwargs: Any
+) -> Command:
     """A non-mutating command: read permission, no actor, report layout.
 
     Most reads return structured reports; row/list reads pass
     ``kind="row"``/``kind="rows"`` explicitly.
     """
     kwargs.setdefault("kind", "report")
-    return Command(name, help_text, func, mutating=False, permission="read", **kwargs)
+    return Command(name, help_text, func, args, mutating=False, permission="read", **kwargs)
+
+
+def report_command(
+    name: str, help_text: str, func: Callable[..., Any], args: tuple[Arg, ...] = (), **kwargs: Any
+) -> Command:
+    """A paged report: --limit/--offset derived, fields from the arg dests."""
+    kwargs.setdefault(
+        "fields", {item.dest: item.dest for item in args if item.dest not in ("limit", "offset")}
+    )
+    return read_command(
+        name, help_text, func, (*args, *LIMIT_OFFSET_ARGS), derived=_LIMIT_OFFSET_DERIVED, **kwargs
+    )
 
 
 def add_command(subparsers: Any, command: Command) -> None:
     """Register one command spec on a subparsers action."""
+    if command.permission is None:
+        raise ValueError(f"command {command.name} declares no permission group")
     parser = subparsers.add_parser(command.name, help=command.help)
     for item in command.args:
         parser.add_argument(*item.names, **item.options)
@@ -157,9 +223,21 @@ def add_command(subparsers: Any, command: Command) -> None:
     )
 
 
-def add_group(subparsers: Any, name: str, help_text: str, *commands: Command) -> None:
+def add_group(
+    subparsers: Any, name: str, help_text: str, *commands: Command, permission: str | None = None
+) -> None:
+    """Register a command group; ``permission`` fills commands without one.
+
+    Most groups mutate under one permission group (scheduling, safety,
+    billing); declaring it once here keeps each command spec about its
+    own arguments. A command may still declare its own to differ.
+    """
+    if permission is not None and permission not in PERMISSION_GROUPS:
+        raise ValueError(f"unknown permission group: {permission}")
     group = subparsers.add_parser(name, help=help_text).add_subparsers(dest="action", required=True)
     for command in commands:
+        if command.permission is None and permission is not None:
+            command = replace(command, permission=permission)
         add_command(group, command)
 
 
@@ -176,12 +254,13 @@ _LIMIT_OFFSET_DERIVED: dict[str, Callable[[argparse.Namespace], Any]] = {
 
 
 def show_command(noun: str, getter: Callable[..., Any]) -> Command:
-    return read_command("show", f"show one {noun}", getter, args=(CODE,), kind="row")
+    return read_command("show", f"show one {noun}", getter, (CODE,), kind="row")
 
 
 def status_command(
-    noun: str, statuses: tuple[str, ...], setter: Callable[..., Any], permission: str
+    noun: str, statuses: tuple[str, ...], setter: Callable[..., Any], permission: str | None = None
 ) -> Command:
+    """A lifecycle status command; permission defaults to the group's."""
     return Command(
         "status",
         f"change a {noun} status",
@@ -204,7 +283,7 @@ def list_command(
         name,
         f"list {noun}",
         func,
-        args=(*PAGE_ARGS, *extra_args),
+        (*PAGE_ARGS, *extra_args),
         fields=fields if fields is not None else {item.dest: item.dest for item in extra_args},
         derived={"page": page_from_args},
         kind="rows",
@@ -215,8 +294,8 @@ def paged_command(
     name: str,
     help_text: str,
     func: Callable[..., Any],
-    *,
     args: tuple[Arg, ...] = (),
+    *,
     fields: Mapping[str, str] | None = None,
 ) -> Command:
     """A read command taking --limit/--offset but no search/status page."""
@@ -224,7 +303,7 @@ def paged_command(
         name,
         help_text,
         func,
-        args=(*args, *LIMIT_OFFSET_ARGS),
+        (*args, *LIMIT_OFFSET_ARGS),
         fields=fields if fields is not None else {item.dest: item.dest for item in args},
         derived=_LIMIT_OFFSET_DERIVED,
         kind="rows",

@@ -111,10 +111,7 @@ TARGET_OBJECT_TYPES = (
     "other",
 )
 TARGET_STATUSES = ("active", "retired")
-TARGET_TRANSITIONS: dict[str, tuple[str, ...]] = {
-    "active": ("retired",),
-    "retired": ("active",),
-}
+TARGET_TRANSITIONS: dict[str, tuple[str, ...]] = {"active": ("retired",), "retired": ("active",)}
 
 RUN_STATUSES = ("scheduled", "in_progress", "completed", "cancelled", "weather_lost")
 RUN_TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -236,14 +233,7 @@ INCIDENT_OPEN_STATUSES = ("open", "investigating")
 # transition table therefore never lists ``full`` as a target a person may
 # pick; bookings are accepted while a program is open or full (waitlist).
 
-PROGRAM_KINDS = (
-    "public-night",
-    "school-visit",
-    "open-day",
-    "lecture",
-    "workshop",
-    "guided-tour",
-)
+PROGRAM_KINDS = ("public-night", "school-visit", "open-day", "lecture", "workshop", "guided-tour")
 PROGRAM_STATUSES = ("draft", "open", "full", "completed", "cancelled")
 PROGRAM_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "draft": ("open", "cancelled"),
@@ -300,10 +290,7 @@ PAYMENT_METHODS = ("bank-transfer", "card", "cash", "credit")
 
 ACTOR_ROLES = ("admin", "operator", "observer", "billing", "safety-officer")
 ACTOR_STATUSES = ("active", "disabled")
-ACTOR_TRANSITIONS: dict[str, tuple[str, ...]] = {
-    "active": ("disabled",),
-    "disabled": ("active",),
-}
+ACTOR_TRANSITIONS: dict[str, tuple[str, ...]] = {"active": ("disabled",), "disabled": ("active",)}
 
 PERMISSION_GROUPS = (
     "read",
@@ -371,11 +358,7 @@ REPORT_CATALOGUE: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "proposals as PI/co-I and reviews done",
         ("--institution", "--from", "--to", "--limit", "--offset"),
     ),
-    (
-        "catalogue",
-        "list the available reports and their filters",
-        (),
-    ),
+    ("catalogue", "list the available reports and their filters", ()),
 )
 REPORT_NAMES = tuple(name for name, _summary, _filters in REPORT_CATALOGUE)
 
@@ -387,3 +370,75 @@ REPORT_NAMES = tuple(name for name, _summary, _filters in REPORT_CATALOGUE)
 # this tuple is the closed vocabulary proposals store and the CLI offers.
 
 TWILIGHT_LEVELS = ("civil", "nautical", "astronomical")
+
+
+# --- Staff, shifts, swaps, handovers, and the night log ---
+#
+# A certification's status is derived from its dates (valid through
+# ``expires_on`` inclusive, expired the day after, not-yet-valid before
+# ``issued_on``), never stored. Cancelled and no-show shifts occupy
+# nobody: they neither overlap nor consume rest, and they never count
+# toward site coverage. Swap approval and rejection are segregated by
+# mapping the audit actor onto the staff code: the deciding actor must
+# differ from ``requested_by`` (see SECURITY.md).
+
+STAFF_ROLES = (
+    "operator",
+    "engineer",
+    "astronomer-on-duty",
+    "safety-officer",
+    "manager",
+    "technician",
+)
+STAFF_STATUSES = ("active", "on-leave", "departed")
+STAFF_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("on-leave", "departed"),
+    "on-leave": ("active", "departed"),
+    "departed": (),
+}
+
+CERTIFICATIONS = (
+    "dome-operations",
+    "laser-safety",
+    "cryogenics",
+    "electrical",
+    "high-altitude",
+    "first-aid",
+    "instrument-specialist",
+)
+CERTIFICATION_STATUSES = ("valid", "expired", "not-yet-valid")
+
+SHIFT_KINDS = ("night", "day", "maintenance", "on-call", "visitor-program")
+SHIFT_STATUSES = ("scheduled", "active", "completed", "cancelled", "no-show")
+SHIFT_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "scheduled": ("active", "completed", "cancelled", "no-show"),
+    "active": ("completed", "cancelled"),
+    "completed": (),
+    "cancelled": (),
+    "no-show": (),
+}
+# Shifts that occupy their staff member (overlap, rest, coverage).
+SHIFT_LIVE_STATUSES = ("scheduled", "active", "completed")
+
+SWAP_STATUSES = ("pending", "approved", "rejected", "cancelled")
+SWAP_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "pending": ("approved", "rejected", "cancelled"),
+    "approved": (),
+    "rejected": (),
+    "cancelled": (),
+}
+
+HANDOVER_STATUSES = ("open", "closed")
+HANDOVER_TRANSITIONS: dict[str, tuple[str, ...]] = {"open": ("closed",), "closed": ()}
+HANDOVER_SEVERITIES = INCIDENT_SEVERITIES
+HANDOVER_ITEM_STATUSES = ("open", "acknowledged", "resolved")
+
+NIGHT_LOG_CATEGORIES = (
+    "observation",
+    "weather",
+    "instrument",
+    "safety",
+    "visitor",
+    "maintenance",
+    "general",
+)

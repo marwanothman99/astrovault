@@ -18,11 +18,7 @@ from astrovault import astro
 from astrovault.declarations import TWILIGHT_LEVELS
 
 # Solar depression (degrees below the horizon) defining each twilight.
-TWILIGHT_DEPRESSIONS: dict[str, float] = {
-    "civil": 6.0,
-    "nautical": 12.0,
-    "astronomical": 18.0,
-}
+TWILIGHT_DEPRESSIONS: dict[str, float] = {"civil": 6.0, "nautical": 12.0, "astronomical": 18.0}
 # Mean synodic month and a known new moon (2000-01-06 18:14 UTC).
 SYNODIC_MONTH_DAYS = 29.530588853
 _NEW_MOON_EPOCH = datetime(2000, 1, 6, 18, 14, tzinfo=timezone.utc)
@@ -50,8 +46,7 @@ def _ecliptic_to_equatorial(
     obliquity = math.radians(23.4392911 - 0.0130042 * centuries)
     lon, lat = math.radians(longitude_deg), math.radians(latitude_deg)
     ra = math.atan2(
-        math.sin(lon) * math.cos(obliquity) - math.tan(lat) * math.sin(obliquity),
-        math.cos(lon),
+        math.sin(lon) * math.cos(obliquity) - math.tan(lat) * math.sin(obliquity), math.cos(lon)
     )
     dec = math.asin(
         math.sin(lat) * math.cos(obliquity) + math.cos(lat) * math.sin(obliquity) * math.sin(lon)
@@ -141,11 +136,7 @@ def night_window(on_date: date, longitude_deg: float) -> tuple[datetime, datetim
 
 
 def _crossing(
-    latitude_deg: float,
-    longitude_deg: float,
-    depression_deg: float,
-    low: datetime,
-    high: datetime,
+    latitude_deg: float, longitude_deg: float, depression_deg: float, low: datetime, high: datetime
 ) -> datetime:
     """Bisect solar altitude + depression to a second inside [low, high]."""
     low_dark = solar_altitude_degrees(low, latitude_deg, longitude_deg) < -depression_deg
@@ -160,11 +151,7 @@ def _crossing(
 
 
 def dark_intervals(
-    latitude_deg: float,
-    longitude_deg: float,
-    start: datetime,
-    end: datetime,
-    depression_deg: float,
+    latitude_deg: float, longitude_deg: float, start: datetime, end: datetime, depression_deg: float
 ) -> list[tuple[datetime, datetime]]:
     """Intervals inside [start, end] with the Sun below ``-depression``.
 

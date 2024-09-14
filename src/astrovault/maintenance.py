@@ -18,13 +18,14 @@ from astrovault import registry_common as rc
 from astrovault import safety_common as sc
 from astrovault import validation as v
 from astrovault.declarations import (
+    ASSET_SCOPES,
     MAINTENANCE_KINDS,
     MAINTENANCE_LIVE_STATUSES,
     MAINTENANCE_STATUSES,
     MAINTENANCE_TRANSITIONS,
 )
 from astrovault.errors import ConflictError
-from astrovault.registry_shapes import getter
+from astrovault.registry_shapes import getter, lister
 from astrovault.store import Row, Store
 
 MAX_WINDOW_MINUTES = 366 * 24 * 60
@@ -163,30 +164,18 @@ def create_maintenance_window(
 get_maintenance_window = getter("maintenance_windows", "maintenance_window", _enrich)
 
 
-def list_maintenance_windows(
-    store: Store,
-    *,
-    kind: str | None = None,
-    scope_type: str | None = None,
-    scope_code: str | None = None,
-    assigned_to: str | None = None,
-    page: rc.Page | None = None,
-) -> tuple[list[Row], int]:
-    scope_type, scope_code = sc.optional_scope_filters(scope_type, scope_code)
-    rows, total = rc.list_entities(
-        store,
-        "maintenance_windows",
-        statuses=MAINTENANCE_STATUSES,
-        search_columns=("code", "description", "scope_code"),
-        page=page,
-        filters=(
-            ("kind", v.optional_choice(kind, MAINTENANCE_KINDS, "kind")),
-            ("scope_type", scope_type),
-            ("scope_code", scope_code),
-            ("assigned_to", v.optional_code(assigned_to, "assigned_to")),
-        ),
-    )
-    return [_enrich(row) for row in rows], total
+list_maintenance_windows = lister(
+    "maintenance_windows",
+    MAINTENANCE_STATUSES,
+    ("code", "description", "scope_code"),
+    filters=(
+        ("kind", MAINTENANCE_KINDS),
+        ("scope_type", ASSET_SCOPES),
+        ("scope_code", None),
+        ("assigned_to", None),
+    ),
+    enrich=_enrich,
+)
 
 
 def set_maintenance_status(store: Store, *, actor: str, code: str, status: str) -> Row:

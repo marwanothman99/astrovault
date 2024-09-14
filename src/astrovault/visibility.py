@@ -128,8 +128,7 @@ def visibility_report(
     """
     if not 0.0 <= min_altitude_deg <= 90.0:
         raise ValidationError(
-            f"min_altitude_deg must be in [0, 90]: {min_altitude_deg}",
-            code="invalid_constraints",
+            f"min_altitude_deg must be in [0, 90]: {min_altitude_deg}", code="invalid_constraints"
         )
     start, end = astro_bodies.night_window(on_date, longitude_deg)
     transit = transit_time(start, longitude_deg, ra_deg)

@@ -179,15 +179,14 @@ def test_strict_mode_cli_bootstrap_and_enforcement(tmp_path, capsys, monkeypatch
     capsys.readouterr()
 
 
-def test_actor_cli_reads_and_role(tmp_path, capsys) -> None:  # type: ignore[no-untyped-def]
+def test_actor_cli_reads_and_role(blank_db, capsys) -> None:  # type: ignore[no-untyped-def]
     from tests.conftest import run_cmd, run_json
 
-    db = tmp_path / "n.db"
-    assert run_cmd(db, "actor create root --name Root --role admin") == 0
-    assert run_cmd(db, "actor role root operator") == 0
-    payload = run_json(db, capsys, "actor show root")
+    assert run_cmd(blank_db, "actor create root --name Root --role admin") == 0
+    assert run_cmd(blank_db, "actor role root operator") == 0
+    payload = run_json(blank_db, capsys, "actor show root")
     assert payload["role"] == "operator"
-    payload = run_json(db, capsys, "actor list --role operator")
+    payload = run_json(blank_db, capsys, "actor list --role operator")
     assert payload["total"] == 1
 
 

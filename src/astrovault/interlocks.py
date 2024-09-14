@@ -17,13 +17,12 @@ from dataclasses import dataclass
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import INTERLOCK_STATUSES, INTERLOCK_TYPES
+from astrovault.declarations import ASSET_SCOPES, INTERLOCK_STATUSES, INTERLOCK_TYPES
 from astrovault.errors import ConflictError, PermissionDeniedError, StateError
-from astrovault.registry_shapes import getter
+from astrovault.registry_shapes import getter, lister
 from astrovault.safety_common import (
     AssetScope,
     RunAssets,
-    optional_scope_filters,
     require_scope_asset,
     runs_for_scope,
     scope_match_sql,
@@ -83,13 +82,7 @@ def insert_interlock(store: Store, *, actor: str, spec: InterlockSpec) -> Row:
 
 
 def engage_interlock(
-    store: Store,
-    *,
-    actor: str,
-    code: str,
-    scope: AssetScope,
-    interlock_type: str,
-    reason: str,
+    store: Store, *, actor: str, code: str, scope: AssetScope, interlock_type: str, reason: str
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
     spec = InterlockSpec(
@@ -146,30 +139,16 @@ def release_interlock(store: Store, *, actor: str, code: str, reason: str = "") 
 get_interlock = getter("safety_interlocks", "safety_interlock")
 
 
-def list_interlocks(
-    store: Store,
-    *,
-    interlock_type: str | None = None,
-    scope_type: str | None = None,
-    scope_code: str | None = None,
-    page: rc.Page | None = None,
-) -> tuple[list[Row], int]:
-    scope_type, scope_code = optional_scope_filters(scope_type, scope_code)
-    return rc.list_entities(
-        store,
-        "safety_interlocks",
-        statuses=INTERLOCK_STATUSES,
-        search_columns=("code", "reason", "scope_code"),
-        page=page,
-        filters=(
-            (
-                "interlock_type",
-                v.optional_choice(interlock_type, INTERLOCK_TYPES, "interlock_type"),
-            ),
-            ("scope_type", scope_type),
-            ("scope_code", scope_code),
-        ),
-    )
+list_interlocks = lister(
+    "safety_interlocks",
+    INTERLOCK_STATUSES,
+    ("code", "reason", "scope_code"),
+    filters=(
+        ("interlock_type", INTERLOCK_TYPES),
+        ("scope_type", ASSET_SCOPES),
+        ("scope_code", None),
+    ),
+)
 
 
 def engaged_interlocks_for_run(store: Store, assets: RunAssets) -> list[Row]:

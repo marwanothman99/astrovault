@@ -13,7 +13,6 @@ from astrovault import backup, sites
 from astrovault.errors import ConflictError, ValidationError
 from astrovault.store import Store
 from tests.conftest import ACTOR, make_site, raises_code
-from tests.test_portability import seed_rich
 
 
 def make_backup(store: Store, tmp_path: Path, name: str = "b.db") -> Path:
@@ -36,11 +35,10 @@ def mode(path: Path) -> int:
     return stat.S_IMODE(os.stat(path).st_mode)
 
 
-def test_backup_restore_round_trip(store: Store, tmp_path: Path) -> None:
-    seed_rich(store)
+def test_backup_restore_round_trip(store: Store, rich_store: Store, tmp_path: Path) -> None:
     target = tmp_path / "backups" / "nightly.db"
     result = backup.create_backup(store, actor=ACTOR, output=str(target))
-    assert result["schema_version"] == 8 and result["size_bytes"] == target.stat().st_size
+    assert result["schema_version"] == 9 and result["size_bytes"] == target.stat().st_size
     assert mode(target) == 0o600
     sidecar = Path(f"{target}.meta.json")
     assert mode(sidecar) == 0o600
@@ -50,7 +48,7 @@ def test_backup_restore_round_trip(store: Store, tmp_path: Path) -> None:
     assert code == 0 and info["verified"] is True
     restored = tmp_path / "restored.db"
     outcome = restore(store, target, restored)
-    assert outcome["restored_schema_version"] == 8
+    assert outcome["restored_schema_version"] == 9
     assert mode(restored) == 0o600
     with Store(restored) as check:
         assert sites.get_site(check, "cerro")["name"] == "=Cerro Alto"
@@ -69,8 +67,9 @@ def test_backup_refuses_overwrite_and_same_path(store: Store, tmp_path: Path) ->
         backup.create_backup(store, actor=ACTOR, output=str(store.path))
 
 
-def test_checksum_tamper_refused_and_original_untouched(store: Store, tmp_path: Path) -> None:
-    seed_rich(store)
+def test_checksum_tamper_refused_and_original_untouched(
+    store: Store, rich_store: Store, tmp_path: Path
+) -> None:
     target = make_backup(store, tmp_path)
     with target.open("ab") as handle:
         handle.write(b"tamper")
@@ -82,8 +81,7 @@ def test_checksum_tamper_refused_and_original_untouched(store: Store, tmp_path: 
     assert not destination.exists()
 
 
-def test_restore_overwrite_guards(store: Store, tmp_path: Path) -> None:
-    seed_rich(store)
+def test_restore_overwrite_guards(store: Store, rich_store: Store, tmp_path: Path) -> None:
     target = make_backup(store, tmp_path)
     destination = tmp_path / "dest.db"
     destination.write_bytes(b"existing")
@@ -96,8 +94,7 @@ def test_restore_overwrite_guards(store: Store, tmp_path: Path) -> None:
         assert check.exists("sites", "cerro")
 
 
-def test_restore_over_open_database(store: Store, tmp_path: Path) -> None:
-    seed_rich(store)
+def test_restore_over_open_database(store: Store, rich_store: Store, tmp_path: Path) -> None:
     target = make_backup(store, tmp_path)
     make_site(store, "later", name="Later", latitude_deg=0, longitude_deg=0, elevation_m=0)
     backup.restore_backup(store, actor=ACTOR, backup=str(target), force=True, yes=True)
@@ -130,7 +127,7 @@ def write_sidecar(backup_path: Path, **overrides: object) -> None:
         "format": "astrovault-backup",
         "format_version": 1,
         "created_at": "2026-12-22T00:00:00Z",
-        "schema_version": 8,
+        "schema_version": 9,
         "size_bytes": backup_path.stat().st_size,
         "sha256": hashlib.sha256(backup_path.read_bytes()).hexdigest(),
         "source_name": "n.db",

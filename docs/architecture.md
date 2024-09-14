@@ -25,6 +25,9 @@ Astrovault is layered so each rule has exactly one home:
    `portability_import.py`, `backup.py`, `astro.py`, `astro_bodies.py`,
    `visibility.py`, `constraints.py`, `run_visibility.py`,
    `queue_candidates.py`, `queue_schedule.py`, `astro_queries.py`,
+   `staff.py`, `shifts.py`, `staffing.py`, `shift_swaps.py`,
+   `oncall.py`, `handovers.py`, `handover_items.py`, `nightlog.py`,
+   `roster_reports.py`, `roster_planner.py`, `operations_brief.py`,
    `registry_shapes.py`) —
    validation, cross-entity rules, conflict detection, and state
    transitions. Domain functions take the store and a required actor for
@@ -309,3 +312,40 @@ Registry entities declare their getter/status-setter/lister shapes and
 creator tail once in `registry_shapes.py`; the CLI likewise declares
 read commands through `cli_common.read_command` and the shared `CODE`
 positional.
+
+
+## Staff operations rules
+
+Migration 9 adds staff members, dated certifications, shifts, per-site
+staffing requirements, swap requests, handovers with items, and the
+night log, plus nullable `observing_runs.duty_operator_code` and
+`incidents.assigned_staff_code`. Certification status is derived from
+dates on every read (valid through the expiry date inclusive), never
+stored. Shift eligibility — active member, live site, maximum length,
+required certification covering both shift dates, no overlap, and the
+minimum rest gap against both neighbours — is one function
+(`shifts.check_shift_eligibility`) shared by creation, swap approval,
+the dry-run check, the available-staff finder, and the roster planner,
+so no path can promise what another refuses. Cancelled and no-show
+shifts are excluded from overlap, rest, coverage, on-call, workload,
+and calendar alike. Coverage counts distinct staff per kind on every
+UTC date a shift overlaps; the range report generates its calendar in
+SQL so unrostered days appear as deficits rather than vanishing.
+
+Swap approval is the authoritative recheck: requesting does not
+precheck the replacement, approval revalidates everything inside the
+transaction and reassigns atomically, and the deciding audit actor must
+differ from the requesting staff code. On-call is derived from
+`on-call` shifts only — there is no separate rota table to drift.
+Handover item counts (open, unacknowledged critical, distinct open
+linked incidents) are derived set-based on read; closing is refused
+over unacknowledged critical items. Night-log immutability is enforced
+in depth: no domain or CLI mutation path exists, and database triggers
+refuse UPDATE/DELETE, so corrections are new entries referencing the
+original. The roster planner is a deterministic greedy (least rostered
+minutes in range first, home site, then code) that also applies
+overlap/rest against its own proposals; applying rechecks through
+`create_shift` per assignment and reports refusals without rolling
+back successes. Metrics and health share one `staffing_counts` query.
+Staff members are a portable registry entity; operational staff
+history deliberately is not in bundles.

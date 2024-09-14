@@ -155,10 +155,7 @@ def _growth(store: Store, params: dict[str, object], limit: int, offset: int) ->
 
 
 def archive_report(
-    store: Store,
-    *,
-    as_of: str | None = None,
-    window: rp.ReportWindow | None = None,
+    store: Store, *, as_of: str | None = None, window: rp.ReportWindow | None = None
 ) -> dict[str, object]:
     """Holdings by type/status/location, embargo state, growth (module doc)."""
     window = window or rp.ReportWindow()

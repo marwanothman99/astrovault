@@ -304,3 +304,41 @@ numbers; the default rolls the whole file back, `--skip-invalid` commits
 the valid rows, and both exit 1 when anything failed or a status had to
 downgrade (decided proposals, full programs). Keep backups and bundles on
 encrypted storage: they contain investigator contact details.
+
+
+## Staff, shifts, and handovers
+
+```bash
+astrovault staff create op-1 --name "Olive Operator" --email op-1@example.org \
+  --role operator --home-site cerro-alto
+astrovault staff certify --staff op-1 --certification dome-operations \
+  --issued-on 2027-01-01 --expires-on 2027-12-31
+astrovault staff expiring --within-days 30     # exit 1 while any expired
+astrovault shift set-requirement --site cerro-alto --kind night --min-staff 2
+astrovault shift create shift-1 --site cerro-alto --staff op-1 --kind night \
+  --starts-at 2027-03-01T20:00:00Z --ends-at 2027-03-02T04:00:00Z
+astrovault shift coverage --site cerro-alto --date 2027-03-01  # exit 1 if short
+astrovault shift plan --site cerro-alto --from 2027-03-01 --to 2027-03-07 --kind night
+astrovault shift apply-plan --site cerro-alto --from 2027-03-01 --to 2027-03-07 --kind night
+astrovault oncall at --site cerro-alto         # exit 1 if nobody covers now
+astrovault oncall gaps --site cerro-alto --from 2027-03-01T00:00:00Z --to 2027-03-08T00:00:00Z
+astrovault swap request swap-1 --shift shift-1 --requested-by op-1 --replacement op-2
+astrovault --actor mgr-1 swap approve swap-1   # actor must differ from requester
+astrovault handover create ho-1 --site cerro-alto --outgoing op-1 --incoming op-2 \
+  --summary "Shutter stiff; flats done"
+astrovault handover add-item ho-1 --text "Shutter fault" --severity critical
+astrovault handover digest                     # exit 1 over unseen critical items
+astrovault nightlog add --site cerro-alto --author op-1 --category weather \
+  --text "Seeing 0.8 arcsec" --date 2027-03-01
+astrovault site brief cerro-alto --date 2027-03-01  # exit 1 if attention needed
+```
+
+Rostering refusals name the clash: the overlapping shift, the actual
+rest gap against the member's minimum, the over-length window, or the
+missing/expired certification. A member cannot move to on-leave or
+departed while holding scheduled or active shifts. Plan before
+applying: `shift plan` writes nothing and exits 1 while any date
+cannot be filled; `apply-plan` rosters through the same checked
+creator, so a roster that moved since planning yields reported
+refusals, not forced assignments. Night-log entries cannot be edited
+or deleted — append a correction with `--corrects ENTRY_ID` instead.

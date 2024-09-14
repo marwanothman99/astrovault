@@ -139,7 +139,7 @@ def test_migration_8_defaults_existing_proposals(tmp_path: Path, monkeypatch) ->
     monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
     monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
     with Store(path) as store:
-        assert store.schema_version() == 8
+        assert store.schema_version() == LATEST_VERSION
         payload = constraints.get_proposal_constraints(store, "old-1")
         assert payload["min_altitude_tenths"] == 200
         assert payload["twilight_level"] == "astronomical"
