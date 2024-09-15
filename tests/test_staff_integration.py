@@ -141,7 +141,7 @@ def test_metrics_and_health_staffing_counts(store: Store) -> None:
     assert report["counts"]["staff_members"] == 2  # type: ignore[index]
     assert report["counts"]["handovers"] == 1  # type: ignore[index]
     assert report["counts"]["night_log_entries"] == 0  # type: ignore[index]
-    assert report["schema_version"] == 9
+    assert report["schema_version"] == 10
 
 
 def test_migration_9_upgrades_schema_8_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -168,7 +168,7 @@ def test_migration_9_upgrades_schema_8_database(tmp_path, monkeypatch) -> None: 
     monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
     monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
     with Store(path) as store:
-        assert store.schema_version() == 9 == LATEST_VERSION
+        assert store.schema_version() == 10 == LATEST_VERSION
         tables = {
             row["name"]
             for row in store.query("SELECT name FROM sqlite_master WHERE type = 'table'")

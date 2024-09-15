@@ -9,7 +9,8 @@ release; new structure arrives as a new entry in the newest data module
 ``schema_migrations_commerce`` for version 6,
 ``schema_migrations_portability`` for version 7, and
 ``schema_migrations_astronomy`` for version 8 and
-``schema_migrations_staff`` for version 9, a new module per era so
+``schema_migrations_staff`` for version 9, and
+``schema_migrations_pipeline`` for version 10, a new module per era so
 no file grows without bound). The store checks contiguity and applies
 each migration atomically.
 """
@@ -20,6 +21,7 @@ from astrovault.schema_migrations_astronomy import ASTRONOMY_MIGRATIONS
 from astrovault.schema_migrations_commerce import COMMERCE_MIGRATIONS
 from astrovault.schema_migrations_data import REGISTRY_MIGRATIONS, Migration
 from astrovault.schema_migrations_operations import OPERATIONS_MIGRATIONS
+from astrovault.schema_migrations_pipeline import PIPELINE_MIGRATIONS
 from astrovault.schema_migrations_portability import PORTABILITY_MIGRATIONS
 from astrovault.schema_migrations_safety import SAFETY_MIGRATIONS
 from astrovault.schema_migrations_staff import STAFF_MIGRATIONS
@@ -34,6 +36,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     *PORTABILITY_MIGRATIONS,
     *ASTRONOMY_MIGRATIONS,
     *STAFF_MIGRATIONS,
+    *PIPELINE_MIGRATIONS,
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]
@@ -65,5 +68,7 @@ CODE_TABLES = frozenset(
         "shifts",
         "swap_requests",
         "handovers",
+        "instrument_configs",
+        "pipeline_jobs",
     }
 )
