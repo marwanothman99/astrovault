@@ -188,9 +188,9 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 
 | Command | Arguments | Description |
 | --- | --- | --- |
-| `astrovault exposure create` | `--run` RUN_CODE — required; `--target` TARGET_CODE — required; `--instrument` INSTRUMENT_CODE — required; `--started-at` STARTED_AT — required; `--duration-seconds` DURATION_SECONDS — required; `--filter` FILTER_NAME — required; one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--readout-mode` READOUT_MODE — one of: `slow`, `fast`, `windowed`, `binned-2x2`, `binned-3x3`; default `slow`; `--seeing-arcsec` SEEING_ARCSEC; `--airmass` AIRMASS; `--notes` NOTES | Plan an exposure inside a run window. |
+| `astrovault exposure create` | `--run` RUN_CODE — required; `--target` TARGET_CODE — required; `--instrument` INSTRUMENT_CODE — required; `--started-at` STARTED_AT — required; `--duration-seconds` DURATION_SECONDS; `--filter` FILTER_NAME — one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--readout-mode` READOUT_MODE — one of: `slow`, `fast`, `windowed`, `binned-2x2`, `binned-3x3`; `--config` CONFIG_CODE; `--seeing-arcsec` SEEING_ARCSEC; `--airmass` AIRMASS; `--notes` NOTES | Plan an exposure inside a run window. |
 | `astrovault exposure show` | `id` — required | Show one exposure. |
-| `astrovault exposure list` | `--run` RUN_CODE; `--target` TARGET_CODE; `--instrument` INSTRUMENT_CODE; `--status` STATUS — one of: `planned`, `captured`, `failed`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List exposures. |
+| `astrovault exposure list` | `--run` RUN_CODE; `--target` TARGET_CODE; `--instrument` INSTRUMENT_CODE; `--status` STATUS — one of: `planned`, `captured`, `failed`; `--config` CONFIG_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | List exposures. |
 | `astrovault exposure capture` | `id` — required; `--seeing-arcsec` SEEING_ARCSEC; `--airmass` AIRMASS; `--notes` NOTES | Mark an exposure captured. |
 | `astrovault exposure fail` | `id` — required; `--reason` REASON | Mark an exposure failed. |
 ## product

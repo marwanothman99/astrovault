@@ -186,3 +186,58 @@ def test_require_usable_and_run_check(store: Store) -> None:
     check = check_config_for_run(assets, code="cfg-other", run_code="run-1")
     assert check["compatible"] is False
     assert check["reasons"] == ["config_instrument_mismatch"]
+
+
+def test_exposure_uses_config_defaults_and_validates(store: Store) -> None:
+    from astrovault.exposures import create_exposure, list_exposures
+    from astrovault.run_targets import add_run_target
+    from tests.test_exposures import exposure, seed_run_with_target
+
+    seed_run_with_target(store)
+    make_config(store, readout_mode="binned-2x2")
+    # Draft config cannot be referenced.
+    with raises_code(StateError, "config_not_active", 1):
+        exposure(store, config_code="cfg-1")
+    activate_config(store, actor=ACTOR, code="cfg-1")
+    created = create_exposure(
+        store,
+        actor=ACTOR,
+        run_code="run-1",
+        target_code="m31",
+        instrument_code="cam-1",
+        started_at="2027-03-01T20:05:00Z",
+        config_code="cfg-1",
+    )
+    assert created["duration_seconds"] == 600
+    assert created["filter_name"] == "V"
+    assert created["readout_mode"] == "binned-2x2"
+    assert created["config_code"] == "cfg-1"
+    rows, total = list_exposures(store, config_code="cfg-1")
+    assert total == 1 and rows[0]["id"] == created["id"]
+    # Explicit values win over config defaults.
+    explicit = exposure(
+        store,
+        started_at="2027-03-01T20:20:00Z",
+        duration_seconds=60,
+        filter_name="R",
+        config_code="cfg-1",
+    )
+    assert explicit["duration_seconds"] == 60 and explicit["filter_name"] == "R"
+    # No config and no duration/filter is a validation error, not a default.
+    with raises_code(ValidationError, "blank_field", 2):
+        create_exposure(
+            store,
+            actor=ACTOR,
+            run_code="run-1",
+            target_code="m31",
+            instrument_code="cam-1",
+            started_at="2027-03-01T21:00:00Z",
+        )
+    add_run_target(
+        store,
+        actor=ACTOR,
+        run_code="run-1",
+        target_code="m42",
+        sequence=2,
+        planned_minutes=30,
+    )
