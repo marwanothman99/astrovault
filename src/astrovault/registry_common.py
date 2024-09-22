@@ -46,6 +46,7 @@ _ID_TABLES = frozenset(
         "staff_certifications",
         "handover_items",
         "night_log_entries",
+        "notifications",
     }
 )
 
@@ -76,6 +77,8 @@ _INSERT_TABLES = (
         "asset_maintenance_config",
         "credit_accounts",
         "site_staffing_requirements",
+        "job_dependencies",
+        "suppressed_emails",
     }
 )
 
