@@ -410,6 +410,10 @@ _SEARCH_COLUMNS = frozenset(
         "visitor_email",
         "summary",
         "notes",
+        "grating",
+        "subject",
+        "recipient_email",
+        "dedupe_key",
     }
 )
 _EQUALITY_COLUMNS = frozenset(
@@ -443,5 +447,8 @@ _EQUALITY_COLUMNS = frozenset(
         "outgoing_staff_code",
         "incoming_staff_code",
         "assigned_staff_code",
+        "priority",
+        "claimed_by",
+        "pipeline_name",
     }
 )
