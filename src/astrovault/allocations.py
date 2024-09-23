@@ -26,6 +26,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import ALLOCATION_STATUSES, ALLOCATION_TRANSITIONS
 from astrovault.errors import ConflictError, NotFoundError, StateError
+from astrovault.notification_events import notify_allocation_awarded
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 
@@ -107,6 +108,15 @@ def award_allocation(
                     allow_unfunded=allow_unfunded,
                 )
             )
+        notification = notify_allocation_awarded(
+            store,
+            proposal,
+            allocation_id=allocation_id,
+            telescope_code=telescope_code,
+            allocated_minutes=allocated_minutes,
+        )
+        detail["notification_id"] = notification["id"]
+        detail["notification_status"] = notification["status"]
         store.audit(actor, "allocation.award", "proposal", proposal_code, detail)
         return fetch_allocation(store, allocation_id)
 
