@@ -26,6 +26,7 @@ from astrovault.declarations import (
 from astrovault.errors import ConflictError, StateError, ValidationError
 from astrovault.interlocks import InterlockSpec, insert_interlock
 from astrovault.maintenance import MAX_WINDOW_MINUTES, WindowSpec, insert_maintenance_window
+from astrovault.notification_events import notify_incident_critical
 from astrovault.registry_shapes import getter, insert_audited, lister
 from astrovault.safety_common import AssetScope, require_scope_asset, run_matches_scope
 from astrovault.store import Row, Store
@@ -109,7 +110,7 @@ def create_incident(
             values["maintenance_window_code"],  # type: ignore[arg-type]
             values["run_code"],  # type: ignore[arg-type]
         )
-        return insert_audited(
+        incident = insert_audited(
             store,
             "incidents",
             "incident",
@@ -122,6 +123,15 @@ def create_incident(
             },
             enrich=_enrich,
         )
+        if values["severity"] == "critical":
+            sent = notify_incident_critical(
+                store,
+                incident,
+                event="created",
+                detail="A critical incident was reported.",
+            )
+            incident["notification_ids"] = [row["id"] for row in sent]
+        return incident
 
 
 get_incident = getter("incidents", "incident", _enrich)
@@ -258,15 +268,30 @@ def escalate_incident(
             code,
             {"status": "investigating", "maintenance_window_code": window_code},
         )
+        notification_ids: list[object] = []
+        if incident["severity"] == "critical":
+            sent = notify_incident_critical(
+                store,
+                incident,
+                event="escalated",
+                detail="The incident was escalated: a manual-hold interlock "
+                "is engaged and emergency maintenance is open.",
+            )
+            notification_ids = [row["id"] for row in sent]
         store.audit(
             actor,
             "incident.escalate",
             "incident",
             code,
-            {"interlock": interlock_code, "maintenance_window": window_code},
+            {
+                "interlock": interlock_code,
+                "maintenance_window": window_code,
+                "notification_ids": notification_ids,
+            },
         )
         return {
             "incident": get_incident(store, code),
             "interlock": interlock,
             "maintenance_window": window,
+            "notification_ids": notification_ids,
         }

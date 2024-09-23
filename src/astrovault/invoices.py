@@ -21,6 +21,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import INVOICE_STATUSES, INVOICE_TRANSITIONS
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
+from astrovault.notification_events import notify_invoice_issued
 from astrovault.store import Row, Store
 
 MAX_TAX_BASIS_POINTS = 10_000
@@ -174,6 +175,8 @@ def issue_invoice(store: Store, *, actor: str, code: str, issued_on: str, due_on
             code,
             {"status": "issued", "issued_on": issued.isoformat(), "due_on": due.isoformat()},
         )
+        issued_invoice = store.fetch("invoices", code, "invoice")
+        notification = notify_invoice_issued(store, issued_invoice)
         store.audit(
             actor,
             "invoice.issue",
@@ -183,6 +186,8 @@ def issue_invoice(store: Store, *, actor: str, code: str, issued_on: str, due_on
                 "issued_on": issued.isoformat(),
                 "due_on": due.isoformat(),
                 "total_cents": invoice["total_cents"],
+                "notification_id": notification["id"] if notification else None,
+                "notification_skipped_no_contact": notification is None,
             },
         )
         return get_invoice(store, code)

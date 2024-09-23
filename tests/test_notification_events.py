@@ -45,3 +45,124 @@ def test_failed_decision_leaves_no_notification(store: Store) -> None:
     with pytest.raises(StateError):
         decide_proposal(store, actor=ACTOR, code="prop-1", decision="accepted")
     assert notifications(store, "proposal-decided") == []
+
+
+def test_critical_incident_notifies_safety_staff_and_escalation(assets: Store) -> None:
+    from astrovault.staff import create_staff_member
+    from tests.test_incidents import escalate, report
+
+    create_staff_member(
+        assets,
+        actor=ACTOR,
+        code="safety-1",
+        full_name="Sue Safety",
+        email="safety@example.org",
+        staff_role="safety-officer",
+    )
+    create_staff_member(
+        assets,
+        actor=ACTOR,
+        code="ops-1",
+        full_name="Ollie Ops",
+        email="ops@example.org",
+        staff_role="operator",
+    )
+    report(assets, severity="major")
+    assert notifications(assets, "incident-critical") == []
+    critical = report(assets, "inc-2", severity="critical", title="Dome fault")
+    assert len(critical["notification_ids"]) == 1
+    rows = notifications(assets, "incident-critical")
+    assert [row["recipient_email"] for row in rows] == ["safety@example.org"]
+    result = escalate(assets, code="inc-2")
+    assert len(result["notification_ids"]) == 1
+    rows = notifications(assets, "incident-critical")
+    assert len(rows) == 2
+    assert {row["dedupe_key"].split(":")[2] for row in rows} == {
+        "created",
+        "escalated",
+    }
+
+
+def test_assigned_critical_incident_notifies_assignee(assets: Store) -> None:
+    from astrovault.staff import create_staff_member
+    from tests.test_incidents import report
+
+    create_staff_member(
+        assets,
+        actor=ACTOR,
+        code="eng-1",
+        full_name="Eve Engineer",
+        email="eng@example.org",
+        staff_role="engineer",
+    )
+    report(
+        assets,
+        severity="critical",
+        title="Cooling fault",
+        assigned_staff_code="eng-1",
+    )
+    rows = notifications(assets, "incident-critical")
+    assert [row["recipient_email"] for row in rows] == ["eng@example.org"]
+
+
+def test_booking_confirmation_and_waitlist_promotion(assets: Store) -> None:
+    from astrovault.bookings import cancel_booking
+    from tests.test_visitor_programs import book, open_program
+
+    open_program(assets, capacity=2)
+    book(assets, "bk-1", 2)
+    book(assets, "bk-2", 1, waitlist=True)
+    rows = notifications(assets, "booking-confirmed")
+    assert [row["recipient_email"] for row in rows] == ["bk-1@example.org"]
+    cancel_booking(assets, actor=ACTOR, code="bk-1")
+    rows = notifications(assets, "booking-confirmed")
+    assert {row["recipient_email"] for row in rows} == {
+        "bk-1@example.org",
+        "bk-2@example.org",
+    }
+
+
+def test_invoice_issue_and_overdue_scan(assets: Store) -> None:
+    from astrovault.notification_events import scan_overdue_invoices
+    from astrovault.people import create_institution
+    from tests.test_invoices import issued_invoice
+
+    issued_invoice(assets)  # astro-inst has no contact email in the seed
+    assert notifications(assets, "invoice-issued") == []
+    create_institution(
+        assets,
+        actor=ACTOR,
+        code="billing-inst",
+        name="Billing Institute",
+        contact_email="billing@example.org",
+    )
+    issued_invoice(assets, "inv-2", institution_code="billing-inst")
+    rows = notifications(assets, "invoice-issued")
+    assert len(rows) == 1 and rows[0]["recipient_email"] == "billing@example.org"
+    assert "USD 240.00" in str(rows[0]["body"])
+    scan = scan_overdue_invoices(assets, actor=ACTOR, as_of="2027-06-15")
+    assert scan["enqueued"] == ["inv-2"]
+    assert scan["skipped_no_contact"] == ["inv-1"]
+    again = scan_overdue_invoices(assets, actor=ACTOR, as_of="2027-06-16")
+    assert again["enqueued"] == [] and again["duplicates"] == ["inv-2"]
+    assert len(notifications(assets, "invoice-overdue")) == 1
+
+
+def test_maintenance_scheduled_and_run_reminder_scan(store: Store) -> None:
+    from astrovault.notification_events import scan_run_reminders
+    from tests.test_maintenance import make_window
+    from tests.test_runs import book, seed_network
+
+    assets = store
+    allocation_id = seed_network(store)
+    window = make_window(assets, assigned_to="pi-1")
+    assert len(window["notification_ids"]) == 1
+    rows = notifications(assets, "maintenance-scheduled")
+    assert rows[0]["recipient_email"] == "pi-1@example.org"
+    book(assets, allocation_id)
+    scan = scan_run_reminders(assets, actor=ACTOR, as_of="2027-03-01T00:00:00Z", within_hours=24)
+    assert scan["enqueued"] == ["run-1"]
+    again = scan_run_reminders(assets, actor=ACTOR, as_of="2027-03-01T01:00:00Z", within_hours=24)
+    assert again["duplicates"] == ["run-1"]
+    rows = notifications(assets, "run-reminder")
+    assert rows[0]["recipient_email"] == "pi-1@example.org"

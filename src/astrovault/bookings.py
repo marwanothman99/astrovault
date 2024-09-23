@@ -25,6 +25,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import BOOKING_STATUSES, BOOKING_TRANSITIONS, PROGRAM_BOOKABLE_STATUSES
 from astrovault.errors import ConflictError, StateError
+from astrovault.notification_events import notify_booking_confirmed
 from astrovault.registry_shapes import getter, lister
 from astrovault.store import Row, Store
 from astrovault.visitor_programs import decorate_program, seated_seats, sync_program_fullness
@@ -93,6 +94,11 @@ def create_booking(
         values["amount_cents"] = party_size * int(program["ticket_price_cents"])
         values["refund_cents"] = 0
         rc.insert_row(store, "bookings", values)
+        notification = None
+        if status == "confirmed":
+            notification = notify_booking_confirmed(
+                store, store.fetch("bookings", code, "booking"), program
+            )
         program_status = sync_program_fullness(store, program)
         store.audit(
             actor,
@@ -105,6 +111,7 @@ def create_booking(
                 "status": status,
                 "amount_cents": values["amount_cents"],
                 "program_status": program_status,
+                "notification_id": notification["id"] if notification else None,
             },
         )
         return get_booking(store, code)
@@ -161,6 +168,9 @@ def _promote_waitlist(store: Store, actor: str, program_code: str) -> list[str]:
         if party > free:
             continue  # keeps its place; a later smaller party may still fit
         rc.update_row(store, "bookings", candidate["code"], {"status": "confirmed"})
+        notify_booking_confirmed(
+            store, store.fetch("bookings", str(candidate["code"]), "booking"), program
+        )
         store.audit(
             actor,
             "booking.promote",
