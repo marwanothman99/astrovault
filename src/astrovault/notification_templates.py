@@ -195,3 +195,18 @@ def render_notification(kind: str, values: Mapping[str, object]) -> tuple[str, s
 def declared_placeholders(kind: str) -> tuple[str, ...]:
     """The placeholder names a caller must supply for ``kind``."""
     return TEMPLATES[require_choice(kind, NOTIFICATION_KINDS, "kind")].placeholders
+
+
+def template_catalogue() -> dict[str, object]:
+    """Every kind with its placeholders and templates, for operators."""
+    return {
+        "templates": [
+            {
+                "kind": kind,
+                "placeholders": list(template.placeholders),
+                "subject": template.subject,
+                "body": template.body,
+            }
+            for kind, template in TEMPLATES.items()
+        ]
+    }
