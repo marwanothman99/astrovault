@@ -39,6 +39,9 @@ ENTITIES = (
     ("shift", "shifts", "shifts"),
     ("swap_request", "swap_requests", "swap_requests"),
     ("handover", "handovers", "handovers"),
+    ("instrument_config", "instrument_configs", "instrument_configs"),
+    ("pipeline_job", "pipeline_jobs", "pipeline_jobs"),
+    ("notification", "notifications", "notifications"),
 )
 
 
@@ -110,6 +113,48 @@ def staffing_counts(store: Store) -> dict[str, int]:
     return {key: int(row[key]) if row else 0 for key in keys}
 
 
+def pipeline_counts(store: Store) -> dict[str, int]:
+    """Headline pipeline/outbox figures, one set-based query.
+
+    Shared by metrics and health, like ``staffing_counts``: jobs queued,
+    running, and failed, queued jobs blocked on unfinished dependencies,
+    notifications pending/failed/suppressed, and active configs.
+    """
+    row = store.query_one(
+        "SELECT "
+        "(SELECT COUNT(*) FROM pipeline_jobs WHERE status = 'queued') "
+        "AS queued_jobs, "
+        "(SELECT COUNT(*) FROM pipeline_jobs WHERE status = 'running') "
+        "AS running_jobs, "
+        "(SELECT COUNT(*) FROM pipeline_jobs WHERE status = 'failed') "
+        "AS failed_jobs, "
+        "(SELECT COUNT(DISTINCT j.code) FROM pipeline_jobs j "
+        "JOIN job_dependencies d ON d.job_code = j.code "
+        "JOIN pipeline_jobs dep ON dep.code = d.depends_on_code "
+        "WHERE j.status = 'queued' AND dep.status != 'succeeded') "
+        "AS blocked_jobs, "
+        "(SELECT COUNT(*) FROM notifications WHERE status = 'pending') "
+        "AS pending_notifications, "
+        "(SELECT COUNT(*) FROM notifications WHERE status = 'failed') "
+        "AS failed_notifications, "
+        "(SELECT COUNT(*) FROM notifications WHERE status = 'suppressed') "
+        "AS suppressed_notifications, "
+        "(SELECT COUNT(*) FROM instrument_configs WHERE status = 'active') "
+        "AS active_configs"
+    )
+    keys = (
+        "queued_jobs",
+        "running_jobs",
+        "failed_jobs",
+        "blocked_jobs",
+        "pending_notifications",
+        "failed_notifications",
+        "suppressed_notifications",
+        "active_configs",
+    )
+    return {key: int(row[key]) if row else 0 for key in keys}
+
+
 def metrics(store: Store) -> dict[str, object]:
     union = " UNION ALL ".join(
         f"SELECT '{label}' AS entity, status, COUNT(*) AS n FROM {table} GROUP BY status"  # noqa: S608
@@ -135,4 +180,5 @@ def metrics(store: Store) -> dict[str, object]:
         "safety": safety_counts(store),
         "billing": billing_counts(store),
         "staffing": staffing_counts(store),
+        "pipeline": pipeline_counts(store),
     }

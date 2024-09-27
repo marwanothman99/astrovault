@@ -191,3 +191,43 @@ def test_notify_enqueue_bad_value_flag(network_db: Path) -> None:
         )
         == 2
     )
+
+
+def test_metrics_and_health_pipeline_counts(
+    network_db: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert (
+        run_cmd(
+            network_db,
+            "config create cfg-1 --instrument cam-1 --name deep --kind imaging",
+        )
+        == 0
+    )
+    assert run_cmd(network_db, "config activate cfg-1") == 0
+    assert (
+        run_cmd(
+            network_db,
+            "job create job-a --pipeline reduce --pipeline-version 2.0 --run run-1",
+        )
+        == 0
+    )
+    assert (
+        run_cmd(
+            network_db,
+            "job create job-b --pipeline stack --pipeline-version 1.0 --run run-1 "
+            "--depends-on job-a",
+        )
+        == 0
+    )
+    metrics = run_json(network_db, capsys, "metrics")
+    assert metrics["by_status"]["pipeline_job"] == {"queued": 2}
+    assert metrics["by_status"]["instrument_config"] == {"active": 1}
+    assert metrics["pipeline"]["queued_jobs"] == 2
+    assert metrics["pipeline"]["blocked_jobs"] == 1
+    assert metrics["pipeline"]["pending_notifications"] >= 2
+    assert metrics["pipeline"]["active_configs"] == 1
+    health = run_json(network_db, capsys, "health")
+    assert health["status"] == "ok"
+    assert health["counts"]["pipeline_jobs"] == 2
+    assert health["counts"]["job_dependencies"] == 1
+    assert health["pipeline"] == metrics["pipeline"]
