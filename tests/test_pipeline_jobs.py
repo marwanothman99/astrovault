@@ -246,3 +246,37 @@ def test_stale_jobs(store: Store) -> None:
     assert stale["stale"][0]["stale_seconds"] == 3600  # type: ignore[index]
     heartbeat_job(store, actor="worker-1", code="job-1", at="2027-03-02T01:00:00Z")
     assert stale_jobs(store, as_of="2027-03-02T01:05:00Z")["stale_count"] == 0
+
+
+def test_migration_10_upgrades_schema_9_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A schema-9 database gains configs/jobs/outbox; exposures keep null config."""
+    import astrovault.store as store_module
+    from astrovault.schema import LATEST_VERSION, MIGRATIONS
+
+    path = tmp_path / "v09.db"
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:9])
+    monkeypatch.setattr(store_module, "LATEST_VERSION", 9)
+    with Store(path) as store:
+        assert store.schema_version() == 9
+        tables = {
+            row["name"]
+            for row in store.query("SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
+        assert "pipeline_jobs" not in tables
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
+    monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
+    with Store(path) as store:
+        assert store.schema_version() == 10 == LATEST_VERSION
+        tables = {
+            row["name"]
+            for row in store.query("SELECT name FROM sqlite_master WHERE type = 'table'")
+        }
+        assert {
+            "instrument_configs",
+            "pipeline_jobs",
+            "job_dependencies",
+            "notifications",
+            "suppressed_emails",
+        } <= tables
+        columns = {row["name"] for row in store.query("PRAGMA table_info(exposures)")}
+        assert "config_code" in columns
