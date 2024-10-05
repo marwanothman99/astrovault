@@ -342,3 +342,45 @@ cannot be filled; `apply-plan` rosters through the same checked
 creator, so a roster that moved since planning yields reported
 refusals, not forced assignments. Night-log entries cannot be edited
 or deleted — append a correction with `--corrects ENTRY_ID` instead.
+
+
+## Instrument configs, pipeline jobs, and notifications
+
+```bash
+astrovault config create cfg-deep --instrument cam-1 --name deep \
+  --kind imaging --filter V --binning-x 2 --binning-y 2 --gain 1.25 \
+  --default-exposure-seconds 600
+astrovault config activate cfg-deep        # retires the incumbent imaging config
+astrovault config check cfg-deep --run run-1   # exit 1 if incompatible
+astrovault exposure create --run run-1 --target m31 --instrument cam-1 \
+  --started-at 2027-03-01T20:05:00Z --config cfg-deep
+astrovault job create job-reduce --pipeline reduce --pipeline-version 2.0 --run run-1
+astrovault job create job-stack --pipeline stack --pipeline-version 1.0 \
+  --run run-1 --depends-on job-reduce
+astrovault --actor worker-1 job claim-next     # exit 1 when nothing is unblocked
+astrovault --actor worker-1 job heartbeat job-reduce
+astrovault --actor worker-1 job succeed job-reduce --output-product red-1
+astrovault job graph
+astrovault job stale --older-than-minutes 30   # exit 1 while a worker is quiet
+astrovault notify list --status pending
+astrovault notify dispatch --dry-run --output handoff/mail.txt
+astrovault notify dispatch --mark-sent --output handoff/mail-2.txt
+astrovault notify scan-overdue --as-of 2027-06-15
+astrovault notify scan-run-reminders --within-hours 24
+astrovault notify suppress bounced@example.org --reason "hard bounce"
+```
+
+Workers are actors: run each worker process with its own `--actor`
+(or `ASTROVAULT_ACTOR`) so claims, heartbeats, and failures attribute
+correctly; only the claiming worker can heartbeat or finish a job.
+A failed job retries with `job retry` until its attempts run out;
+raise `--max-attempts` at creation for flaky pipelines. Dispatch is a
+handoff, not sending: render with `--dry-run` to inspect, then render
+again with `--mark-sent` (a fresh `--output` path each time — handoff
+files are never overwritten) and give the file to your mailer. If the
+mailer reports a failure, record it with `notify fail ID --reason`
+and `notify requeue ID` when the address is fixed. Suppressed
+addresses keep receiving nothing until `notify unsuppress`; old
+suppressed messages need an explicit requeue. In strict-actor mode
+dispatch and suppression need the `admin` group, job commands the
+`scheduling` group, and the scans the group of their domain.

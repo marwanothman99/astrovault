@@ -80,7 +80,13 @@ CSV export guards spreadsheet formula injection (leading `=`, `+`, `-`,
 
 ## Secrets
 
-Astrovault needs no secrets and accepts none. Configuration comes from the
+Astrovault needs no secrets and accepts none. In particular it holds no
+mail credential and sends no mail: notifications are rendered into an
+outbox and handed to an external mailer as a 0600 file (never
+overwritten) or stdout. The handoff contains recipient addresses and
+message bodies — treat it like the database, and note dispatch and
+suppression require the `admin` permission group in strict-actor
+mode. Configuration comes from the
 environment (`ASTROVAULT_DB`, `ASTROVAULT_ACTOR`) or flags; see `.env.example`,
 which contains no secret values. Never commit a real `.env` file; the
 repository hygiene test fails if one is tracked.
