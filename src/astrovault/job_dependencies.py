@@ -128,12 +128,13 @@ def list_dependencies(store: Store, code: str) -> dict[str, object]:
         "WHERE depends_on_code = ? ORDER BY job_code",
         (code,),
     )
+    blockers = job_blockers(store, code)
     return {
         "job": enrich_job(job),
         "dependencies": rows,
         "dependents": [str(row["code"]) for row in dependents],
-        "blockers": job_blockers(store, code),
-        "claimable": job["status"] == "queued" and not job_blockers(store, code),
+        "blockers": blockers,
+        "claimable": job["status"] == "queued" and not blockers,
     }
 
 

@@ -24,7 +24,8 @@ import datetime as dt
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import JOB_PRIORITIES, JOB_STATUSES
-from astrovault.errors import ConflictError, NotFoundError, ValidationError
+from astrovault.errors import ConflictError, ValidationError
+from astrovault.exposures import resolve_exposure_run
 from astrovault.store import Row, Store
 
 MAX_ATTEMPTS = 100
@@ -70,17 +71,9 @@ def _resolve_references(
             "a job needs an input: give --product, --exposure, or --run",
             code="job_input_required",
         )
-    exposure = None
-    if exposure_id is not None:
-        exposure = store.query_one("SELECT * FROM exposures WHERE id = ?", (exposure_id,))
-        if exposure is None:
-            raise NotFoundError(f"exposure not found: {exposure_id}", code="exposure_not_found")
-        if run_code is not None and exposure["run_code"] != run_code:
-            raise ConflictError(
-                f"exposure {exposure_id} belongs to run {exposure['run_code']}, " f"not {run_code}",
-                code="job_run_mismatch",
-            )
-        run_code = str(exposure["run_code"])
+    _exposure, run_code = resolve_exposure_run(
+        store, exposure_id, run_code, mismatch_code="job_run_mismatch"
+    )
     if product_code is not None:
         product = store.fetch("data_products", product_code, "product")
         if (

@@ -34,7 +34,7 @@ from astrovault.declarations import (
     EXPOSURE_TRANSITIONS,
     READOUT_MODES,
 )
-from astrovault.errors import ConflictError, StateError, ValidationError
+from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.store import Row, Store
 
 MAX_DURATION_SECONDS = 24 * 60 * 60
@@ -71,6 +71,33 @@ def _airmass(value: str | int | None) -> int | None:
     if not MIN_AIRMASS_MILLI <= milli <= MAX_AIRMASS_MILLI:
         raise ValidationError(f"airmass must be between 1 and 10: {value!r}", code="out_of_range")
     return milli
+
+
+def resolve_exposure_run(
+    store: Store,
+    exposure_id: int | None,
+    run_code: str | None,
+    *,
+    mismatch_code: str,
+) -> tuple[Row | None, str | None]:
+    """Validate an exposure/run reference pair and derive the run.
+
+    Shared by product provenance and pipeline job inputs: the exposure
+    must exist, a given run must be the exposure's run (refused with
+    the caller's mismatch code), and an omitted run derives from the
+    exposure. Returns the exposure row (or None) and the run code.
+    """
+    if exposure_id is None:
+        return None, run_code
+    exposure = store.query_one("SELECT * FROM exposures WHERE id = ?", (exposure_id,))
+    if exposure is None:
+        raise NotFoundError(f"exposure not found: {exposure_id}", code="exposure_not_found")
+    if run_code is not None and exposure["run_code"] != run_code:
+        raise ConflictError(
+            f"exposure {exposure_id} belongs to run {exposure['run_code']}, " f"not {run_code}",
+            code=mismatch_code,
+        )
+    return exposure, str(exposure["run_code"])
 
 
 def create_exposure(

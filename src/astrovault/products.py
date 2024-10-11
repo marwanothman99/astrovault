@@ -20,7 +20,8 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import PRODUCT_STATUSES, PRODUCT_TRANSITIONS, PRODUCT_TYPES
-from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
+from astrovault.errors import ConflictError, StateError, ValidationError
+from astrovault.exposures import resolve_exposure_run
 from astrovault.registry_shapes import getter, lister
 from astrovault.store import Row, Store
 
@@ -98,17 +99,9 @@ def create_product(
         )
     with store.transaction():
         rc.ensure_absent(store, "data_products", code, "product")
-        if exposure_id is not None:
-            exposure = store.query_one("SELECT * FROM exposures WHERE id = ?", (exposure_id,))
-            if exposure is None:
-                raise NotFoundError(f"exposure not found: {exposure_id}", code="exposure_not_found")
-            if run_code is not None and exposure["run_code"] != run_code:
-                raise ConflictError(
-                    f"exposure {exposure_id} belongs to run {exposure['run_code']}, "
-                    f"not {run_code}",
-                    code="product_run_mismatch",
-                )
-            run_code = str(exposure["run_code"])
+        _exposure, run_code = resolve_exposure_run(
+            store, exposure_id, run_code, mismatch_code="product_run_mismatch"
+        )
         if run_code is not None:
             store.fetch("observing_runs", run_code, "run")
         if derived_from_code is not None:
