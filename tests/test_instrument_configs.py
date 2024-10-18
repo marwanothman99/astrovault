@@ -241,3 +241,50 @@ def test_exposure_uses_config_defaults_and_validates(store: Store) -> None:
         sequence=2,
         planned_minutes=30,
     )
+
+
+def test_config_check_run_without_instrument_and_cancelled(store: Store) -> None:
+    from astrovault.run_lifecycle import cancel_run
+    from tests.test_runs import book, seed_network
+
+    allocation_id = seed_network(store)
+    book(store, allocation_id, instrument_code=None)
+    make_config(store)
+    activate_config(store, actor=ACTOR, code="cfg-1")
+    check = check_config_for_run(store, code="cfg-1", run_code="run-1")
+    assert check["reasons"] == ["run_has_no_instrument"]
+    cancel_run(store, actor=ACTOR, code="run-1")
+    check = check_config_for_run(store, code="cfg-1", run_code="run-1")
+    assert check["reasons"] == ["run_has_no_instrument", "run_not_active"]
+
+
+def test_exposure_config_without_filter_default_refused(store: Store) -> None:
+    from astrovault.exposures import create_exposure
+    from tests.test_exposures import seed_run_with_target
+
+    seed_run_with_target(store)
+    make_config(store, filter_name=None, readout_mode="fast")
+    activate_config(store, actor=ACTOR, code="cfg-1")
+    with raises_code(ValidationError, "blank_field", 2):
+        create_exposure(
+            store,
+            actor=ACTOR,
+            run_code="run-1",
+            target_code="m31",
+            instrument_code="cam-1",
+            started_at="2027-03-01T20:05:00Z",
+            config_code="cfg-1",
+        )
+    # Explicit readout wins over the config's; filter given explicitly.
+    created = create_exposure(
+        store,
+        actor=ACTOR,
+        run_code="run-1",
+        target_code="m31",
+        instrument_code="cam-1",
+        started_at="2027-03-01T20:05:00Z",
+        filter_name="R",
+        readout_mode="slow",
+        config_code="cfg-1",
+    )
+    assert created["readout_mode"] == "slow" and created["duration_seconds"] == 600

@@ -166,3 +166,30 @@ def test_maintenance_scheduled_and_run_reminder_scan(store: Store) -> None:
     assert again["duplicates"] == ["run-1"]
     rows = notifications(assets, "run-reminder")
     assert rows[0]["recipient_email"] == "pi-1@example.org"
+
+
+def test_escalating_non_critical_incident_sends_nothing(assets: Store) -> None:
+    from tests.test_incidents import escalate, report
+
+    report(assets, severity="major")
+    result = escalate(assets)
+    assert result["notification_ids"] == []
+    assert notifications(assets, "incident-critical") == []
+
+
+def test_incident_run_link_must_cover_scope(store: Store) -> None:
+    from astrovault.errors import ConflictError
+    from astrovault.instruments import create_instrument
+    from astrovault.safety_common import AssetScope
+    from tests.conftest import raises_code
+    from tests.test_incidents import report
+    from tests.test_runs import book, seed_network
+
+    book(store, seed_network(store))
+    create_instrument(store, actor=ACTOR, code="spec-1", name="Spec", kind="spectrograph")
+    with raises_code(ConflictError, "incident_link_scope_mismatch", 1):
+        report(
+            store,
+            scope=AssetScope("instrument", "spec-1"),
+            run_code="run-1",
+        )

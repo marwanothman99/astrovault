@@ -168,3 +168,20 @@ def test_enqueue_rolls_back_with_caller_transaction(store: Store) -> None:
         raise RuntimeError("boom")
     _rows, total = list_notifications(store)
     assert total == 0
+
+
+def test_dispatch_handoff_unwritable(store: Store, tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.errors import EnvironmentProblemError
+
+    enqueue(store)
+    blocker = tmp_path / "blocker"
+    blocker.write_text("not a directory")
+    with raises_code(EnvironmentProblemError, "handoff_unwritable", 2):
+        dispatch_notifications(store, actor=ACTOR, output_path=str(blocker / "mail.txt"))
+
+    def broken_fdopen(*args: object, **kwargs: object) -> object:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("astrovault.notification_dispatch.os.fdopen", broken_fdopen)
+    with raises_code(EnvironmentProblemError, "handoff_unwritable", 2):
+        dispatch_notifications(store, actor=ACTOR, output_path=str(tmp_path / "mail.txt"))

@@ -82,6 +82,11 @@ def _write_handoff(path: Path, text: str) -> None:
     """Write the handoff file exclusively at 0600; never overwrite."""
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise EnvironmentProblemError(
+            f"cannot write handoff file {path}: {exc}", code="handoff_unwritable"
+        ) from exc
+    try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError as exc:
         raise ConflictError(

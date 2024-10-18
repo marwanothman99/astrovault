@@ -280,3 +280,45 @@ def test_migration_10_upgrades_schema_9_database(tmp_path, monkeypatch) -> None:
         } <= tables
         columns = {row["name"] for row in store.query("PRAGMA table_info(exposures)")}
         assert "config_code" in columns
+
+
+def test_job_reference_mismatch_branches(store: Store) -> None:
+    from astrovault.exposures import create_exposure
+
+    exposure_id = seed_job_inputs(store)
+    other = create_exposure(
+        store,
+        actor=ACTOR,
+        run_code="run-1",
+        target_code="m31",
+        instrument_code="cam-1",
+        started_at="2027-03-01T20:20:00Z",
+        duration_seconds=60,
+        filter_name="R",
+    )
+    with raises_code(ConflictError, "job_exposure_mismatch", 1):
+        make_job(store, exposure_id=int(other["id"]))
+    with raises_code(ValidationError, "job_dependency_self", 2):
+        make_job(store, depends_on=("job-1",))
+    # Product and its own exposure given together agree and derive the run.
+    job = make_job(store, exposure_id=exposure_id)
+    assert job["run_code"] == "run-1" and job["exposure_id"] == exposure_id
+
+
+def test_dependency_diamond_and_non_queued_refusals(store: Store) -> None:
+    seed_job_inputs(store)
+    for code in ("job-a", "job-b", "job-c", "job-d"):
+        make_job(store, code)
+    add_dependency(store, actor=ACTOR, code="job-b", depends_on_code="job-a")
+    add_dependency(store, actor=ACTOR, code="job-c", depends_on_code="job-a")
+    add_dependency(store, actor=ACTOR, code="job-d", depends_on_code="job-b")
+    add_dependency(store, actor=ACTOR, code="job-d", depends_on_code="job-c")
+    graph = dependency_graph(store, root_code="job-d")
+    assert graph["node_count"] == 4 and graph["edge_count"] == 4
+    with raises_code(ConflictError, "job_dependency_cycle", 1):
+        add_dependency(store, actor=ACTOR, code="job-a", depends_on_code="job-d")
+    claim_job(store, actor="worker-1", code="job-a", at="2027-03-02T00:05:00Z")
+    with raises_code(StateError, "job_not_queued", 1):
+        add_dependency(store, actor=ACTOR, code="job-a", depends_on_code="job-b")
+    with raises_code(StateError, "job_not_queued", 1):
+        remove_dependency(store, actor=ACTOR, code="job-a", depends_on_code="job-b")
