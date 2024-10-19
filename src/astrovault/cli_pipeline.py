@@ -8,6 +8,7 @@ exits 1 while any running job has gone quiet.
 
 from __future__ import annotations
 
+from dataclasses import fields
 from typing import Any
 
 from astrovault import cli_common as cc
@@ -26,6 +27,16 @@ from astrovault.declarations import (
     READOUT_MODES,
 )
 
+_CONFIG_FIELD_DESTS = tuple(field.name for field in fields(instrument_configs.ConfigChanges))
+
+
+def _config_changes(args: Any) -> instrument_configs.ConfigChanges:
+    """Collect the shared config field flags into one changes value."""
+    return instrument_configs.ConfigChanges(
+        **{name: getattr(args, name) for name in _CONFIG_FIELD_DESTS}
+    )
+
+
 _CONFIG_FIELDS = (
     cc.choice("--filter", EXPOSURE_FILTERS, dest="filter_name"),
     cc.opt("--grating"),
@@ -37,6 +48,18 @@ _CONFIG_FIELDS = (
     cc.int_arg("--default-exposure-seconds", dest="default_exposure_seconds"),
     cc.opt("--notes"),
 )
+
+
+def _changes_command(name: str, help_text: str, fn: Any, extra: tuple[Any, ...] = ()) -> Any:
+    """One config mutation taking the shared field flags as changes."""
+    return cc.mutate(
+        name,
+        help_text,
+        fn,
+        (cc.CODE, *extra, *_CONFIG_FIELDS),
+        omit=_CONFIG_FIELD_DESTS,
+        derived={"changes": _config_changes},
+    )
 
 
 def _config(subparsers: Any) -> None:
@@ -68,22 +91,14 @@ def _config(subparsers: Any) -> None:
         cc.list_command(
             "configs",
             instrument_configs.list_configs,
-            extra_args=(
-                cc.instrument_arg(required=False),
-                cc.choice("--kind", CONFIG_KINDS),
-            ),
+            extra_args=(cc.instrument_arg(required=False), cc.choice("--kind", CONFIG_KINDS)),
         ),
-        cc.mutate(
-            "update",
-            "edit a draft configuration",
-            instrument_configs.update_config,
-            (cc.CODE, *_CONFIG_FIELDS),
-        ),
-        cc.mutate(
+        _changes_command("update", "edit a draft configuration", instrument_configs.update_config),
+        _changes_command(
             "new-version",
             "clone a configuration as the next draft version",
             instrument_configs.new_config_version,
-            (cc.CODE, cc.req("--new-code", "new_code"), *_CONFIG_FIELDS),
+            (cc.req("--new-code", "new_code"),),
         ),
         cc.mutate(
             "activate",
@@ -108,6 +123,17 @@ def _config(subparsers: Any) -> None:
         ),
         permission="registry-write",
     )
+
+
+_CODE_AT = (cc.CODE, cc.opt("--at"))
+_DEPEND_ON = (cc.CODE, cc.req("--on", "depends_on_code"))
+
+
+def _job_command(
+    name: str, help_text: str, fn: Any, args: tuple[Any, ...] = _CODE_AT, **kw: Any
+) -> Any:
+    """One job mutation; most take just a code and an optional --at."""
+    return cc.mutate(name, help_text, fn, args, **kw)
 
 
 def _job(subparsers: Any) -> None:
@@ -155,13 +181,8 @@ def _job(subparsers: Any) -> None:
                 cc.opt("--worker", "claimed_by"),
             ),
         ),
-        cc.mutate(
-            "claim",
-            "claim a queued job as this worker",
-            job_lifecycle.claim_job,
-            (cc.CODE, cc.opt("--at")),
-        ),
-        cc.mutate(
+        _job_command("claim", "claim a queued job as this worker", job_lifecycle.claim_job),
+        _job_command(
             "claim-next",
             "claim the highest-priority unblocked job (exit 1 if none)",
             job_lifecycle.claim_next_job,
@@ -169,48 +190,40 @@ def _job(subparsers: Any) -> None:
             kind="report",
             exit_code=cc.exit_unless("claimed"),
         ),
-        cc.mutate(
-            "heartbeat",
-            "report worker liveness for a running job",
-            job_lifecycle.heartbeat_job,
-            (cc.CODE, cc.opt("--at")),
+        _job_command(
+            "heartbeat", "report worker liveness for a running job", job_lifecycle.heartbeat_job
         ),
-        cc.mutate(
+        _job_command(
             "succeed",
             "mark a running job succeeded, optionally linking its output",
             job_lifecycle.succeed_job,
             (cc.CODE, cc.opt("--output-product", "output_product_code"), cc.opt("--at")),
         ),
-        cc.mutate(
+        _job_command(
             "fail",
             "mark a running job failed with a reason",
             job_lifecycle.fail_job,
             (cc.CODE, cc.req("--reason"), cc.opt("--at")),
         ),
-        cc.mutate(
+        _job_command(
             "cancel",
             "cancel a queued or running job",
             job_lifecycle.cancel_job,
             (cc.CODE, cc.REASON, cc.opt("--at")),
         ),
-        cc.mutate(
-            "retry",
-            "queue a failed job for its next attempt",
-            job_lifecycle.retry_job,
-            (cc.CODE, cc.opt("--at")),
-        ),
-        cc.mutate(
+        _job_command("retry", "queue a failed job for its next attempt", job_lifecycle.retry_job),
+        _job_command(
             "depend",
             "add a dependency: this job waits for another to succeed",
             job_dependencies.add_dependency,
-            (cc.CODE, cc.req("--on", "depends_on_code")),
+            _DEPEND_ON,
             kind="report",
         ),
-        cc.mutate(
+        _job_command(
             "undepend",
             "remove a job dependency",
             job_dependencies.remove_dependency,
-            (cc.CODE, cc.req("--on", "depends_on_code")),
+            _DEPEND_ON,
             kind="report",
         ),
         cc.read_command(
@@ -223,10 +236,7 @@ def _job(subparsers: Any) -> None:
             "graph",
             "dependency graph report (exit 1 if truncated)",
             job_dependencies.dependency_graph,
-            (
-                cc.opt("--root", "root_code"),
-                cc.int_arg("--limit", default=500),
-            ),
+            (cc.opt("--root", "root_code"), cc.int_arg("--limit", default=500)),
             exit_code=cc.exit_if("truncated"),
         ),
         cc.read_command(

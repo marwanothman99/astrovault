@@ -8,7 +8,7 @@ from astrovault.run_lifecycle import cancel_run, complete_run, start_run, weathe
 from astrovault.runs import create_run, get_run, list_runs
 from astrovault.store import Store
 from astrovault.telescopes import set_telescope_status
-from tests.conftest import ACTOR, make_instrument, make_telescope, raises_code
+from tests.conftest import ACTOR, call_with, make_instrument, make_telescope, raises_code
 from tests.test_reviews_allocations import accepted_proposal
 
 NIGHT = "2027-03-01"
@@ -37,8 +37,7 @@ def seed_second_telescope(store: Store) -> int:
 
 
 def book(store: Store, allocation_id: int, code: str = "run-1", **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
+    defaults: dict[str, object] = {
         "code": code,
         "allocation_id": allocation_id,
         "telescope_code": "tel-1",
@@ -47,8 +46,7 @@ def book(store: Store, allocation_id: int, code: str = "run-1", **overrides: obj
         "starts_at": f"{NIGHT}T20:00:00Z",
         "ends_at": f"{NIGHT}T23:00:00Z",
     }
-    kwargs.update(overrides)
-    return create_run(store, **kwargs)  # type: ignore[arg-type]
+    return call_with(store, create_run, defaults, overrides)
 
 
 def book_second(store: Store, allocation_id: int, **overrides: object) -> dict:

@@ -24,11 +24,7 @@ from collections.abc import Mapping
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
-    NOTIFICATION_KINDS,
-    NOTIFICATION_STATUSES,
-    NOTIFICATION_TRANSITIONS,
-)
+from astrovault.declarations import NOTIFICATION_KINDS, NOTIFICATION_STATUSES, NOTIFICATION_TRANSITIONS
 from astrovault.errors import ConflictError
 from astrovault.notification_templates import render_notification
 from astrovault.store import Row, Store
@@ -43,13 +39,34 @@ def _fetch(store: Store, notification_id: int) -> Row:
     return rc.fetch_by_id(store, "notifications", notification_id, "notification")
 
 
-def enqueue_in_transaction(
+def _require_id(notification_id: int) -> int:
+    return v.require_int(notification_id, "notification_id", minimum=1, maximum=10**12)
+
+
+def is_suppressed(store: Store, email: str) -> bool:
+    """Whether ``email`` (already normalised) is on the suppression list."""
+    row = store.query_one("SELECT email FROM suppressed_emails WHERE email = ?", (email,))
+    return row is not None
+
+
+def _transition(
     store: Store,
     *,
-    kind: str,
-    recipient_email: str,
-    dedupe_key: str,
-    values: Mapping[str, object],
+    actor: str,
+    notification_id: int,
+    status: str,
+    values: dict[str, object],
+    action: str,
+    detail: dict[str, object],
+) -> Row:
+    """Apply one checked notification transition and audit it."""
+    rc.update_row(store, "notifications", notification_id, {"status": status, **values})
+    store.audit(actor, action, "notification", str(notification_id), detail)
+    return _fetch(store, notification_id)
+
+
+def enqueue_in_transaction(
+    store: Store, *, kind: str, recipient_email: str, dedupe_key: str, values: Mapping[str, object]
 ) -> Row:
     """Enqueue inside the caller's transaction (the domain-event path).
 
@@ -65,9 +82,7 @@ def enqueue_in_transaction(
         existing["duplicate"] = True
         return existing
     subject, body = render_notification(kind, values)
-    suppressed = store.query_one(
-        "SELECT email FROM suppressed_emails WHERE email = ?", (recipient,)
-    )
+    suppressed = is_suppressed(store, recipient)
     notification_id = rc.insert_row(
         store,
         "notifications",
@@ -98,11 +113,7 @@ def enqueue_notification(
     actor = v.require_actor(actor)
     with store.transaction():
         row = enqueue_in_transaction(
-            store,
-            kind=kind,
-            recipient_email=recipient_email,
-            dedupe_key=dedupe_key,
-            values=values,
+            store, kind=kind, recipient_email=recipient_email, dedupe_key=dedupe_key, values=values
         )
         if not row["duplicate"]:
             store.audit(
@@ -121,7 +132,7 @@ def enqueue_notification(
 
 
 def get_notification(store: Store, notification_id: int) -> Row:
-    notification_id = v.require_int(notification_id, "notification_id", minimum=1, maximum=10**12)
+    notification_id = _require_id(notification_id)
     return _fetch(store, notification_id)
 
 
@@ -137,15 +148,10 @@ def list_notifications(
     return rc.paged_table(
         store,
         "notifications",
-        where=(
-            "WHERE (:status IS NULL OR status = :status) "
-            "AND (:kind IS NULL OR kind = :kind) "
-            "AND (:recipient IS NULL OR recipient_email = :recipient)"
-        ),
-        params={
+        equals={
             "status": v.optional_choice(status, NOTIFICATION_STATUSES, "status"),
             "kind": v.optional_choice(kind, NOTIFICATION_KINDS, "kind"),
-            "recipient": (normalize_email(recipient_email) if recipient_email else None),
+            "recipient_email": normalize_email(recipient_email) if recipient_email else None,
         },
         order_by="id",
         limit=limit,
@@ -156,52 +162,40 @@ def list_notifications(
 def mark_notification_failed(store: Store, *, actor: str, notification_id: int, reason: str) -> Row:
     """Record the external mailer's failure report for one message."""
     actor = v.require_actor(actor)
-    notification_id = v.require_int(notification_id, "notification_id", minimum=1, maximum=10**12)
+    notification_id = _require_id(notification_id)
     reason = v.require_text(reason, "reason")
     with store.transaction():
         row = _fetch(store, notification_id)
         rc.check_transition(str(row["status"]), "failed", NOTIFICATION_TRANSITIONS, "notification")
-        store.conn.execute(
-            "UPDATE notifications SET status = 'failed', attempts = attempts + 1, "
-            "last_error = ?, updated_at = ? WHERE id = ?",
-            (reason, rc.now_text(), notification_id),
+        return _transition(
+            store,
+            actor=actor,
+            notification_id=notification_id,
+            status="failed",
+            values={"attempts": int(row["attempts"]) + 1, "last_error": reason},
+            action="notification.failed",
+            detail={"reason": reason},
         )
-        store.audit(
-            actor,
-            "notification.failed",
-            "notification",
-            str(notification_id),
-            {"reason": reason},
-        )
-        return _fetch(store, notification_id)
 
 
 def requeue_notification(store: Store, *, actor: str, notification_id: int) -> Row:
     """Return a failed or suppressed message to pending for redispatch."""
     actor = v.require_actor(actor)
-    notification_id = v.require_int(notification_id, "notification_id", minimum=1, maximum=10**12)
+    notification_id = _require_id(notification_id)
     with store.transaction():
         row = _fetch(store, notification_id)
         rc.check_transition(str(row["status"]), "pending", NOTIFICATION_TRANSITIONS, "notification")
-        suppressed = store.query_one(
-            "SELECT email FROM suppressed_emails WHERE email = ?",
-            (row["recipient_email"],),
-        )
-        if suppressed is not None:
+        if is_suppressed(store, str(row["recipient_email"])):
             raise ConflictError(
                 f"recipient {row['recipient_email']} is still suppressed",
                 code="recipient_suppressed",
             )
-        store.conn.execute(
-            "UPDATE notifications SET status = 'pending', sent_at = NULL, "
-            "last_error = '', updated_at = ? WHERE id = ?",
-            (rc.now_text(), notification_id),
+        return _transition(
+            store,
+            actor=actor,
+            notification_id=notification_id,
+            status="pending",
+            values={"sent_at": None, "last_error": ""},
+            action="notification.requeue",
+            detail={"from": row["status"]},
         )
-        store.audit(
-            actor,
-            "notification.requeue",
-            "notification",
-            str(notification_id),
-            {"from": row["status"]},
-        )
-        return _fetch(store, notification_id)

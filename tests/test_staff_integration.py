@@ -9,7 +9,16 @@ from astrovault.errors import ConflictError, NotFoundError, StateError, Validati
 from astrovault.runs import get_run, list_runs
 from astrovault.safety_common import AssetScope
 from astrovault.store import Store
-from tests.conftest import ACTOR, make_shift, make_site, make_staff, raises_code
+from tests.conftest import (
+    ACTOR,
+    make_shift,
+    make_site,
+    make_staff,
+    raises_code,
+    store_at_latest,
+    store_at_schema,
+    table_names,
+)
 from tests.test_runs import book
 
 
@@ -146,13 +155,8 @@ def test_metrics_and_health_staffing_counts(store: Store) -> None:
 
 def test_migration_9_upgrades_schema_8_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """A schema-8 database gains staff tables; old rows keep null links."""
-    import astrovault.store as store_module
-    from astrovault.schema import LATEST_VERSION, MIGRATIONS
-
     path = tmp_path / "v08.db"
-    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:8])
-    monkeypatch.setattr(store_module, "LATEST_VERSION", 8)
-    with Store(path) as store:
+    with store_at_schema(path, monkeypatch, 8) as store:
         store.conn.execute(
             "INSERT INTO sites(code, name, latitude_deg, longitude_deg, elevation_m, "
             "status, created_at, updated_at) VALUES "
@@ -165,14 +169,8 @@ def test_migration_9_upgrades_schema_8_database(tmp_path, monkeypatch) -> None: 
             "'2027-03-01T00:00:00Z', 't', 't')"
         )
         assert store.schema_version() == 8
-    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
-    monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
-    with Store(path) as store:
-        assert store.schema_version() == 10 == LATEST_VERSION
-        tables = {
-            row["name"]
-            for row in store.query("SELECT name FROM sqlite_master WHERE type = 'table'")
-        }
+    with store_at_latest(path, monkeypatch) as store:
+        assert store.schema_version() == 10
         assert {
             "staff_members",
             "staff_certifications",
@@ -182,35 +180,8 @@ def test_migration_9_upgrades_schema_8_database(tmp_path, monkeypatch) -> None: 
             "handovers",
             "handover_items",
             "night_log_entries",
-        } <= tables
+        } <= table_names(store)
         incident = incidents.get_incident(store, "inc-1")
         assert incident["assigned_staff_code"] is None
         columns = {row["name"] for row in store.query("PRAGMA table_info(observing_runs)")}
         assert "duty_operator_code" in columns
-
-
-def test_staff_members_travel_in_portability_bundle(store: Store, tmp_path) -> None:  # type: ignore[no-untyped-def]
-    """Staff registry exports/imports; operational shifts stay behind."""
-    import json
-
-    from astrovault.portability_export import build_bundle
-    from astrovault.portability_import import import_data
-    from astrovault.portability_specs import ENTITIES
-
-    make_site(store)
-    make_staff(store, home_site_code="cerro-alto", max_shift_minutes=600)
-    make_staff(store, "op-2", staff_role="manager")
-    staff.set_staff_status(store, actor=ACTOR, code="op-2", status="on-leave")
-    bundle = build_bundle(store, ENTITIES)
-    assert bundle["counts"]["staff_members"] == 2  # type: ignore[index]
-    assert "shifts" not in bundle["entities"]  # type: ignore[operator]
-    path = tmp_path / "bundle.json"
-    path.write_text(json.dumps(bundle))
-    with Store(tmp_path / "fresh.db") as fresh:
-        report, _kind, code = import_data(fresh, actor=ACTOR, path=str(path))
-        assert code == 0, report
-        assert report["failures"] == [], report
-        member = staff.get_staff_member(fresh, "op-1")
-        assert member["home_site_code"] == "cerro-alto"
-        assert member["max_shift_minutes"] == 600 and member["min_rest_minutes"] == 480
-        assert staff.get_staff_member(fresh, "op-2")["status"] == "on-leave"

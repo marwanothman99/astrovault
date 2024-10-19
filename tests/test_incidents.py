@@ -14,21 +14,19 @@ from astrovault.maintenance import get_maintenance_window
 from astrovault.registry_common import Page
 from astrovault.safety_common import AssetScope
 from astrovault.store import Store
-from tests.conftest import ACTOR, raises_code, with_scope_override
+from tests.conftest import ACTOR, call_scoped, call_with, raises_code
 from tests.test_maintenance import make_window
 
 
 def report(store: Store, code: str = "inc-1", **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
+    defaults: dict[str, object] = {
         "code": code,
         "scope": AssetScope("telescope", "tel-1"),
         "severity": "major",
         "title": "Drive encoder fault",
         "occurred_at": "2027-03-01T21:15:00Z",
     }
-    kwargs = with_scope_override(kwargs, overrides)
-    return create_incident(store, **kwargs)  # type: ignore[arg-type]
+    return call_scoped(store, create_incident, defaults, overrides)
 
 
 def test_incident_lifecycle_and_resolution(assets: Store) -> None:
@@ -95,16 +93,14 @@ def test_incident_links_must_cover_scope(store: Store, allocation_id: int) -> No
 
 
 def escalate(store: Store, **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
+    defaults: dict[str, object] = {
         "code": "inc-1",
         "interlock_code": "inc-1-hold",
         "window_code": "inc-1-emergency",
         "window_starts_at": "2027-03-01T22:00:00Z",
         "window_ends_at": "2027-03-03T22:00:00Z",
     }
-    kwargs.update(overrides)
-    return escalate_incident(store, **kwargs)  # type: ignore[arg-type]
+    return call_with(store, escalate_incident, defaults, overrides)
 
 
 def test_escalate_is_atomic(assets: Store) -> None:

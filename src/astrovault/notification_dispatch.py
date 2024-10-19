@@ -23,25 +23,23 @@ from astrovault.store import Row, Store
 MAX_DISPATCH = 500
 
 
+def _suppression_row(store: Store, email: str) -> Row | None:
+    return store.query_one("SELECT * FROM suppressed_emails WHERE email = ?", (email,))
+
+
 def suppress_email(store: Store, *, actor: str, email: str, reason: str = "") -> Row:
     """Add an address to the suppression list (idempotent, reason kept)."""
     actor = v.require_actor(actor)
     email = normalize_email(email, "email")
     reason = v.optional_text(reason, "reason")
     with store.transaction():
-        existing = store.query_one("SELECT * FROM suppressed_emails WHERE email = ?", (email,))
+        existing = _suppression_row(store, email)
         if existing is not None:
             existing["duplicate"] = True
             return existing
         rc.insert_row(store, "suppressed_emails", {"email": email, "reason": reason})
-        store.audit(
-            actor,
-            "notification.suppress",
-            "suppressed_email",
-            email,
-            {"reason": reason},
-        )
-        row = store.query_one("SELECT * FROM suppressed_emails WHERE email = ?", (email,))
+        store.audit(actor, "notification.suppress", "suppressed_email", email, {"reason": reason})
+        row = _suppression_row(store, email)
         assert row is not None  # noqa: S101 - just inserted
         row["duplicate"] = False
         return row
@@ -52,7 +50,7 @@ def unsuppress_email(store: Store, *, actor: str, email: str) -> Row:
     actor = v.require_actor(actor)
     email = normalize_email(email, "email")
     with store.transaction():
-        existing = store.query_one("SELECT * FROM suppressed_emails WHERE email = ?", (email,))
+        existing = _suppression_row(store, email)
         if existing is None:
             raise NotFoundError(
                 f"email is not suppressed: {email}", code="suppressed_email_not_found"
@@ -125,8 +123,7 @@ def dispatch_notifications(
     limit = v.require_int(limit, "limit", minimum=1, maximum=MAX_DISPATCH)
     with store.transaction():
         rows = store.query(
-            "SELECT * FROM notifications WHERE status = 'pending' " "ORDER BY id LIMIT ?",
-            (limit,),
+            "SELECT * FROM notifications WHERE status = 'pending' " "ORDER BY id LIMIT ?", (limit,)
         )
         rendered = "\n---\n".join(_render_block(row) for row in rows)
         if output_path:

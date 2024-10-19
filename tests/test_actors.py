@@ -122,11 +122,14 @@ def test_strict_mode_cli_bootstrap_and_enforcement(tmp_path, capsys, monkeypatch
 
     db = str(tmp_path / "n.db")
 
-    def run(actor: str, *argv: str, strict: bool = True) -> int:
+    def run(actor: str, *argv: str, strict: bool = True, drain: bool = False) -> int:
         flags = ["--db", db, "--actor", actor]
         if strict:
             flags.append("--strict-actors")
-        return main([*flags, *argv])
+        code = main([*flags, *argv])
+        if drain:
+            capsys.readouterr()
+        return code
 
     site = (
         "site",
@@ -145,38 +148,46 @@ def test_strict_mode_cli_bootstrap_and_enforcement(tmp_path, capsys, monkeypatch
     assert run("ghost", *site) == 1
     assert "actor_not_registered" in capsys.readouterr().err
     # Bootstrap: first actor creation needs no existing actor.
-    assert run("anyone", "actor", "create", "root", "--name", "Root", "--role", "admin") == 0
-    capsys.readouterr()
+    assert (
+        run("anyone", "actor", "create", "root", "--name", "Root", "--role", "admin", drain=True)
+        == 0
+    )
     # Second actor creation now requires admin.
     assert run("anyone", "actor", "create", "op-1", "--name", "Op") == 1
     assert run("root", "actor", "create", "op-1", "--name", "Op", "--role", "operator") == 0
     assert run("root", "actor", "create", "obs-1", "--name", "Obs", "--role", "observer") == 0
     assert run("root", "actor", "create", "bill-1", "--name", "Bill", "--role", "billing") == 0
     assert (
-        run("root", "actor", "create", "safe-1", "--name", "Safe", "--role", "safety-officer") == 0
+        run(
+            "root",
+            "actor",
+            "create",
+            "safe-1",
+            "--name",
+            "Safe",
+            "--role",
+            "safety-officer",
+            drain=True,
+        )
+        == 0
     )
-    capsys.readouterr()
     # Operator: registry-write yes, billing/safety/admin no.
     assert run("op-1", *site) == 0
     assert run("op-1", "credits", "open", "--institution", "x-inst") == 1
     assert run("obs-1", "site", "status", "cerro", "maintenance") == 1
     assert run("bill-1", "site", "status", "cerro", "maintenance") == 1
-    assert run("safe-1", "site", "status", "cerro", "maintenance") == 1
-    capsys.readouterr()
+    assert run("safe-1", "site", "status", "cerro", "maintenance", drain=True) == 1
     # Reads stay open to everyone, actor or not.
     assert main(["--db", db, "--strict-actors", "site", "list"]) == 0
-    capsys.readouterr()
     # Disabled actor is denied even with the right role.
     assert run("root", "actor", "status", "op-1", "disabled") == 0
     assert run("op-1", "site", "status", "cerro", "maintenance") == 1
     assert "actor_disabled" in capsys.readouterr().err
     # Default mode unchanged: attribution only, any actor string mutates.
-    assert run("whoever", "site", "status", "cerro", "maintenance", strict=False) == 0
-    capsys.readouterr()
+    assert run("whoever", "site", "status", "cerro", "maintenance", strict=False, drain=True) == 0
     # Environment opt-in works like the flag.
     monkeypatch.setenv("ASTROVAULT_STRICT_ACTORS", "1")
-    assert run("whoever", "site", "status", "cerro", "active", strict=False) == 1
-    capsys.readouterr()
+    assert run("whoever", "site", "status", "cerro", "active", strict=False, drain=True) == 1
 
 
 def test_actor_cli_reads_and_role(blank_db, capsys) -> None:  # type: ignore[no-untyped-def]

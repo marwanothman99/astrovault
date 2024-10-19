@@ -20,10 +20,17 @@ from astrovault.job_lifecycle import (
     retry_job,
     succeed_job,
 )
-from astrovault.pipeline_jobs import create_job, get_job, list_jobs
+from astrovault.pipeline_jobs import get_job, list_jobs
 from astrovault.products import create_product
 from astrovault.store import Store
-from tests.conftest import ACTOR, raises_code
+from tests.conftest import (
+    ACTOR,
+    make_job,
+    raises_code,
+    store_at_latest,
+    store_at_schema,
+    table_names,
+)
 from tests.test_exposures import exposure, seed_run_with_target
 
 CHECKSUM = "a" * 64
@@ -33,45 +40,23 @@ def seed_job_inputs(store: Store) -> int:
     """run-1 with exposure 1 and product raw-1; returns exposure id."""
     seed_run_with_target(store)
     created = exposure(store)
-    create_product(
-        store,
-        actor=ACTOR,
-        code="raw-1",
-        product_type="raw",
-        pipeline_name="ingest",
-        pipeline_version="1.0",
-        file_path="raw/1.fits",
-        size_bytes=1000,
-        checksum_sha256=CHECKSUM,
-        exposure_id=int(created["id"]),
-    )
-    create_product(
-        store,
-        actor=ACTOR,
-        code="red-1",
-        product_type="reduced",
-        pipeline_name="reduce",
-        pipeline_version="2.0",
-        file_path="red/1.fits",
-        size_bytes=900,
-        checksum_sha256="b" * 64,
-        run_code="run-1",
-        derived_from_code="raw-1",
-    )
+    for code, product_type, extra in (
+        ("raw-1", "raw", {"exposure_id": int(created["id"])}),
+        ("red-1", "reduced", {"run_code": "run-1", "derived_from_code": "raw-1"}),
+    ):
+        create_product(
+            store,
+            actor=ACTOR,
+            code=code,
+            product_type=product_type,
+            pipeline_name="ingest" if code == "raw-1" else "reduce",
+            pipeline_version="1.0",
+            file_path=f"{code}/1.fits",
+            size_bytes=1000,
+            checksum_sha256=CHECKSUM if code == "raw-1" else "b" * 64,
+            **extra,  # type: ignore[arg-type]
+        )
     return int(created["id"])
-
-
-def make_job(store: Store, code: str = "job-1", **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
-        "code": code,
-        "pipeline_name": "reduce",
-        "pipeline_version": "2.0",
-        "product_code": "raw-1",
-        "queued_at": "2027-03-02T00:00:00Z",
-    }
-    kwargs.update(overrides)
-    return create_job(store, **kwargs)  # type: ignore[arg-type]
 
 
 def test_create_derives_references_and_queue_order(store: Store) -> None:
@@ -160,10 +145,7 @@ def test_two_worker_claim_race_exactly_one_wins(tmp_path: Path) -> None:
         thread.start()
     for thread in threads:
         thread.join(timeout=30)
-    assert sorted(outcome.split(":")[1] for outcome in outcomes) == [
-        "job_already_claimed",
-        "won",
-    ]
+    assert sorted(outcome.split(":")[1] for outcome in outcomes) == ["job_already_claimed", "won"]
     with Store(db) as store:
         job = get_job(store, "job-1")
         assert job["status"] == "running"
@@ -250,75 +232,18 @@ def test_stale_jobs(store: Store) -> None:
 
 def test_migration_10_upgrades_schema_9_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """A schema-9 database gains configs/jobs/outbox; exposures keep null config."""
-    import astrovault.store as store_module
-    from astrovault.schema import LATEST_VERSION, MIGRATIONS
-
     path = tmp_path / "v09.db"
-    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:9])
-    monkeypatch.setattr(store_module, "LATEST_VERSION", 9)
-    with Store(path) as store:
+    with store_at_schema(path, monkeypatch, 9) as store:
         assert store.schema_version() == 9
-        tables = {
-            row["name"]
-            for row in store.query("SELECT name FROM sqlite_master WHERE type = 'table'")
-        }
-        assert "pipeline_jobs" not in tables
-    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
-    monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
-    with Store(path) as store:
-        assert store.schema_version() == 10 == LATEST_VERSION
-        tables = {
-            row["name"]
-            for row in store.query("SELECT name FROM sqlite_master WHERE type = 'table'")
-        }
+        assert "pipeline_jobs" not in table_names(store)
+    with store_at_latest(path, monkeypatch) as store:
+        assert store.schema_version() == 10
         assert {
             "instrument_configs",
             "pipeline_jobs",
             "job_dependencies",
             "notifications",
             "suppressed_emails",
-        } <= tables
+        } <= table_names(store)
         columns = {row["name"] for row in store.query("PRAGMA table_info(exposures)")}
         assert "config_code" in columns
-
-
-def test_job_reference_mismatch_branches(store: Store) -> None:
-    from astrovault.exposures import create_exposure
-
-    exposure_id = seed_job_inputs(store)
-    other = create_exposure(
-        store,
-        actor=ACTOR,
-        run_code="run-1",
-        target_code="m31",
-        instrument_code="cam-1",
-        started_at="2027-03-01T20:20:00Z",
-        duration_seconds=60,
-        filter_name="R",
-    )
-    with raises_code(ConflictError, "job_exposure_mismatch", 1):
-        make_job(store, exposure_id=int(other["id"]))
-    with raises_code(ValidationError, "job_dependency_self", 2):
-        make_job(store, depends_on=("job-1",))
-    # Product and its own exposure given together agree and derive the run.
-    job = make_job(store, exposure_id=exposure_id)
-    assert job["run_code"] == "run-1" and job["exposure_id"] == exposure_id
-
-
-def test_dependency_diamond_and_non_queued_refusals(store: Store) -> None:
-    seed_job_inputs(store)
-    for code in ("job-a", "job-b", "job-c", "job-d"):
-        make_job(store, code)
-    add_dependency(store, actor=ACTOR, code="job-b", depends_on_code="job-a")
-    add_dependency(store, actor=ACTOR, code="job-c", depends_on_code="job-a")
-    add_dependency(store, actor=ACTOR, code="job-d", depends_on_code="job-b")
-    add_dependency(store, actor=ACTOR, code="job-d", depends_on_code="job-c")
-    graph = dependency_graph(store, root_code="job-d")
-    assert graph["node_count"] == 4 and graph["edge_count"] == 4
-    with raises_code(ConflictError, "job_dependency_cycle", 1):
-        add_dependency(store, actor=ACTOR, code="job-a", depends_on_code="job-d")
-    claim_job(store, actor="worker-1", code="job-a", at="2027-03-02T00:05:00Z")
-    with raises_code(StateError, "job_not_queued", 1):
-        add_dependency(store, actor=ACTOR, code="job-a", depends_on_code="job-b")
-    with raises_code(StateError, "job_not_queued", 1):
-        remove_dependency(store, actor=ACTOR, code="job-a", depends_on_code="job-b")

@@ -114,22 +114,18 @@ def list_entries(
         store,
         select=_COLUMNS,
         from_sql="FROM night_log_entries e",
+        equals={
+            "e.site_code": v.optional_code(site_code, "site_code"),
+            "e.log_date": v.optional_date(log_date, "log_date"),
+            "e.author_staff_code": v.optional_code(author_staff_code, "author_staff_code"),
+            "e.category": v.optional_choice(category, NIGHT_LOG_CATEGORIES, "category"),
+        },
         where=(
-            "WHERE (:site IS NULL OR e.site_code = :site) "
-            "AND (:log_date IS NULL OR e.log_date = :log_date) "
-            "AND (:author IS NULL OR e.author_staff_code = :author) "
-            "AND (:category IS NULL OR e.category = :category) "
-            "AND (:from_date IS NULL OR e.log_date >= :from_date) "
+            "(:from_date IS NULL OR e.log_date >= :from_date) "
             "AND (:to_date IS NULL OR e.log_date <= :to_date) "
             "AND (:text_query IS NULL OR e.text LIKE :text_query ESCAPE '\\') "
         ),
-        params={
-            "site": v.optional_code(site_code, "site_code"),
-            "log_date": v.optional_date(log_date, "log_date"),
-            "author": v.optional_code(author_staff_code, "author_staff_code"),
-            "category": v.optional_choice(category, NIGHT_LOG_CATEGORIES, "category"),
-            **_search_params(from_date, to_date, text_query),
-        },
+        params={**_search_params(from_date, to_date, text_query)},
         order_by="e.log_date, e.id",
         limit=limit,
         offset=offset,

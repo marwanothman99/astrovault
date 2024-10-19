@@ -178,12 +178,8 @@ def list_credit_transactions(
     return rc.paged_table(
         store,
         "credit_transactions",
-        where=(
-            "WHERE (:institution IS NULL OR institution_code = :institution) "
-            "AND (:kind IS NULL OR kind = :kind)"
-        ),
-        params={
-            "institution": v.optional_code(institution_code, "institution_code"),
+        equals={
+            "institution_code": v.optional_code(institution_code, "institution_code"),
             "kind": v.optional_choice(kind, CREDIT_KINDS, "kind"),
         },
         order_by="id DESC",

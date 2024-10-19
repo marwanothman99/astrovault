@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import cast
 
 from astrovault import handovers, nightlog, oncall, roster_reports, staffing
+from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault import validation as v
 from astrovault.declarations import CERTIFICATIONS, SHIFT_KINDS, STAFF_ROLES
@@ -38,18 +39,15 @@ def certification_matrix(
     on = v.parse_date(as_of, "as_of") if as_of else v.utc_now().date()
     role = v.optional_choice(staff_role, STAFF_ROLES, "staff_role")
     limit, offset = _page(limit, offset)
+    fragment, params = rc.equals_clauses({"staff_role": role})
+    where = "FROM staff_members WHERE status != 'departed' AND " + fragment
     members = store.query(
         "SELECT code, full_name, staff_role, home_site_code, status "
-        "FROM staff_members WHERE status != 'departed' "
-        "AND (:role IS NULL OR staff_role = :role) ORDER BY code "
-        "LIMIT :limit OFFSET :offset",
-        {"role": role, "limit": limit, "offset": offset},
+        + where
+        + " ORDER BY code LIMIT :limit OFFSET :offset",
+        {**params, "limit": limit, "offset": offset},
     )
-    counted = store.query_one(
-        "SELECT COUNT(*) AS n FROM staff_members WHERE status != 'departed' "
-        "AND (:role IS NULL OR staff_role = :role)",
-        {"role": role},
-    )
+    counted = store.query_one("SELECT COUNT(*) AS n " + where, params)
     latest = _latest_certifications(store, [str(member["code"]) for member in members])
     rows = [_matrix_row(member, latest, on) for member in members]
     return {
@@ -62,8 +60,6 @@ def certification_matrix(
 
 
 def _page(limit: int, offset: int) -> tuple[int, int]:
-    from astrovault import registry_common as rc
-
     return rc.page_bounds(limit, offset)
 
 
@@ -140,22 +136,17 @@ def roster_calendar(
     if member is not None:
         store.fetch("staff_members", member, "staff_member")
     kind = v.optional_choice(shift_kind, SHIFT_KINDS, "shift_kind")
+    fragment, params = rc.equals_clauses(
+        {"s.site_code": site, "s.staff_code": member, "s.shift_kind": kind}
+    )
     shifts = store.query(
-        "SELECT s.*, m.full_name FROM shifts s "
+        "SELECT s.*, m.full_name FROM shifts s "  # noqa: S608 - static fragment, bound values
         "JOIN staff_members m ON m.code = s.staff_code "
-        "WHERE s.status IN ('scheduled', 'active', 'completed') "
-        "AND (:site IS NULL OR s.site_code = :site) "
-        "AND (:staff IS NULL OR s.staff_code = :staff) "
-        "AND (:kind IS NULL OR s.shift_kind = :kind) "
-        "AND s.starts_at < :to_ts AND s.ends_at > :from_ts "
+        "WHERE s.status IN ('scheduled', 'active', 'completed') AND "
+        + fragment
+        + " AND s.starts_at < :to_ts AND s.ends_at > :from_ts "
         "ORDER BY s.starts_at, s.code LIMIT 5000",
-        {
-            "site": site,
-            "staff": member,
-            "kind": kind,
-            "from_ts": span.from_ts,
-            "to_ts": span.to_ts_exclusive,
-        },
+        {**params, "from_ts": span.from_ts, "to_ts": span.to_ts_exclusive},
     )
     stamp = _ical_stamp(v.format_datetime(v.utc_now()))
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Astrovault//Roster//EN"]

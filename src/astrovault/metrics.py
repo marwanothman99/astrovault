@@ -45,6 +45,12 @@ ENTITIES = (
 )
 
 
+def _counts(store: Store, sql: str) -> dict[str, int]:
+    """Run one single-row count query and return it as plain ints."""
+    row = store.query_one(sql)
+    return {key: int(value) for key, value in row.items()} if row else {}
+
+
 def billing_counts(store: Store) -> dict[str, int]:
     """Headline visitor/billing figures, one set-based query.
 
@@ -53,7 +59,8 @@ def billing_counts(store: Store) -> dict[str, int]:
     overdue as of today (derived, never stored), and total credit minutes
     held across institution accounts.
     """
-    row = store.query_one(
+    return _counts(
+        store,
         "SELECT "
         "(SELECT COUNT(*) FROM visitor_programs WHERE status IN ('open', 'full')) "
         "AS open_programs, "
@@ -67,15 +74,8 @@ def billing_counts(store: Store) -> dict[str, int]:
         "WHERE i.status = 'issued' AND i.due_on < date('now') "
         "AND i.total_cents > COALESCE(p.paid_cents, 0)) AS overdue_invoices, "
         "(SELECT COALESCE(SUM(balance_minutes), 0) FROM credit_accounts) "
-        "AS credit_minutes_total"
+        "AS credit_minutes_total",
     )
-    keys = (
-        "open_programs",
-        "outstanding_invoice_cents",
-        "overdue_invoices",
-        "credit_minutes_total",
-    )
-    return {key: int(row[key]) if row else 0 for key in keys}
 
 
 def staffing_counts(store: Store) -> dict[str, int]:
@@ -87,7 +87,8 @@ def staffing_counts(store: Store) -> dict[str, int]:
     configured minimums — the same distinct-staff, live-status counting
     as the coverage report, evaluated for the current date in SQL.
     """
-    row = store.query_one(
+    return _counts(
+        store,
         "SELECT "
         "(SELECT COUNT(*) FROM shifts WHERE status = 'active') AS active_shifts, "
         "(SELECT COUNT(*) FROM handovers WHERE status = 'open') AS open_handovers, "
@@ -101,16 +102,19 @@ def staffing_counts(store: Store) -> dict[str, int]:
         "WHERE s.site_code = r.site_code AND s.shift_kind = r.shift_kind "
         "AND s.status IN ('scheduled', 'active', 'completed') "
         "AND s.starts_at < date('now', '+1 day') || 'T00:00:00Z' "
-        "AND s.ends_at > date('now') || 'T00:00:00Z')) AS understaffed_sites_today"
+        "AND s.ends_at > date('now') || 'T00:00:00Z')) AS understaffed_sites_today",
     )
-    keys = (
-        "active_shifts",
-        "open_handovers",
-        "pending_swaps",
-        "on_call_now",
-        "understaffed_sites_today",
-    )
-    return {key: int(row[key]) if row else 0 for key in keys}
+
+
+_PIPELINE_STATUS_COUNTS = (
+    ("pipeline_jobs", "queued", "queued_jobs"),
+    ("pipeline_jobs", "running", "running_jobs"),
+    ("pipeline_jobs", "failed", "failed_jobs"),
+    ("notifications", "pending", "pending_notifications"),
+    ("notifications", "failed", "failed_notifications"),
+    ("notifications", "suppressed", "suppressed_notifications"),
+    ("instrument_configs", "active", "active_configs"),
+)
 
 
 def pipeline_counts(store: Store) -> dict[str, int]:
@@ -118,41 +122,23 @@ def pipeline_counts(store: Store) -> dict[str, int]:
 
     Shared by metrics and health, like ``staffing_counts``: jobs queued,
     running, and failed, queued jobs blocked on unfinished dependencies,
-    notifications pending/failed/suppressed, and active configs.
+    notifications pending/failed/suppressed, and active configs. The
+    plain status counts are generated from the declared table above;
+    only the blocked-jobs join is written out.
     """
-    row = store.query_one(
-        "SELECT "
-        "(SELECT COUNT(*) FROM pipeline_jobs WHERE status = 'queued') "
-        "AS queued_jobs, "
-        "(SELECT COUNT(*) FROM pipeline_jobs WHERE status = 'running') "
-        "AS running_jobs, "
-        "(SELECT COUNT(*) FROM pipeline_jobs WHERE status = 'failed') "
-        "AS failed_jobs, "
+    simple = ", ".join(
+        f"(SELECT COUNT(*) FROM {table} WHERE status = '{status}') AS {alias}"  # noqa: S608
+        for table, status, alias in _PIPELINE_STATUS_COUNTS
+    )
+    return _counts(
+        store,
+        f"SELECT {simple}, "  # noqa: S608
         "(SELECT COUNT(DISTINCT j.code) FROM pipeline_jobs j "
         "JOIN job_dependencies d ON d.job_code = j.code "
         "JOIN pipeline_jobs dep ON dep.code = d.depends_on_code "
         "WHERE j.status = 'queued' AND dep.status != 'succeeded') "
-        "AS blocked_jobs, "
-        "(SELECT COUNT(*) FROM notifications WHERE status = 'pending') "
-        "AS pending_notifications, "
-        "(SELECT COUNT(*) FROM notifications WHERE status = 'failed') "
-        "AS failed_notifications, "
-        "(SELECT COUNT(*) FROM notifications WHERE status = 'suppressed') "
-        "AS suppressed_notifications, "
-        "(SELECT COUNT(*) FROM instrument_configs WHERE status = 'active') "
-        "AS active_configs"
+        "AS blocked_jobs",
     )
-    keys = (
-        "queued_jobs",
-        "running_jobs",
-        "failed_jobs",
-        "blocked_jobs",
-        "pending_notifications",
-        "failed_notifications",
-        "suppressed_notifications",
-        "active_configs",
-    )
-    return {key: int(row[key]) if row else 0 for key in keys}
 
 
 def metrics(store: Store) -> dict[str, object]:

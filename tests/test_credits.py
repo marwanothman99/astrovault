@@ -31,7 +31,7 @@ def post(store: Store, delta: int, kind: str, **overrides: object) -> dict:
     return call_with(
         store,
         post_credit_transaction,
-        {"actor": ACTOR, "institution_code": "astro-inst", "delta_minutes": delta, "kind": kind},
+        {"institution_code": "astro-inst", "delta_minutes": delta, "kind": kind},
         overrides,
     )  # type: ignore[arg-type]
 
@@ -119,7 +119,6 @@ def charged_award(store: Store, hours: str = "10", **overrides: object) -> dict:
         store,
         award_allocation,
         {
-            "actor": ACTOR,
             "proposal_code": "prop-1",
             "telescope_code": "tel-1",
             "allocated_hours": hours,

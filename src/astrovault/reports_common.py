@@ -39,6 +39,7 @@ __all__ = [
     "known_code",
     "mean_tenths",
     "merge_totals",
+    "optional_equals",
     "paged_section",
     "parse_range",
     "section",
@@ -65,6 +66,15 @@ def ts_in_range(column: str, prefix: str = "") -> str:
         f"(:{prefix}from_ts IS NULL OR {column} >= :{prefix}from_ts) "
         f"AND (:{prefix}to_ts IS NULL OR {column} < :{prefix}to_ts)"
     )
+
+
+def optional_equals(column: str, param: str) -> str:
+    """Nullable equality predicate for one column (static names only).
+
+    A ``None`` bound parameter matches every row; the shared spelling
+    of the optional-filter clause reports otherwise restate per query.
+    """
+    return f"(:{param} IS NULL OR {column} = :{param})"
 
 
 def date_in_range(column: str, prefix: str = "") -> str:

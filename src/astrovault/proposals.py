@@ -23,7 +23,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import PROPOSAL_STATUSES, PROPOSAL_TRANSITIONS, SCIENCE_CATEGORIES
 from astrovault.errors import ConflictError, StateError, ValidationError
-from astrovault.notification_events import notify_proposal_decided
+from astrovault.notification_events import notification_detail, notify_proposal_decided
 from astrovault.registry_shapes import getter
 from astrovault.store import Row, Store
 
@@ -273,11 +273,6 @@ def decide_proposal(store: Store, *, actor: str, code: str, decision: str) -> Ro
             "proposal.decide",
             "proposal",
             code,
-            {
-                "decision": decision,
-                "reviews": reviews,
-                "notification_id": notification["id"],
-                "notification_status": notification["status"],
-            },
+            {"decision": decision, "reviews": reviews, **notification_detail(notification)},
         )
         return constraint_profiles.enrich_proposal(store.fetch("proposals", code, "proposal"))

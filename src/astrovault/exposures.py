@@ -74,11 +74,7 @@ def _airmass(value: str | int | None) -> int | None:
 
 
 def resolve_exposure_run(
-    store: Store,
-    exposure_id: int | None,
-    run_code: str | None,
-    *,
-    mismatch_code: str,
+    store: Store, exposure_id: int | None, run_code: str | None, *, mismatch_code: str
 ) -> tuple[Row | None, str | None]:
     """Validate an exposure/run reference pair and derive the run.
 
@@ -98,6 +94,40 @@ def resolve_exposure_run(
             code=mismatch_code,
         )
     return exposure, str(exposure["run_code"])
+
+
+def _apply_config_defaults(
+    store: Store,
+    *,
+    config_code: str | None,
+    instrument_code: str,
+    duration_seconds: int | None,
+    filter_name: str | None,
+    readout_mode: str | None,
+) -> tuple[int, str, str]:
+    """Fill omitted exposure fields from the active config, or refuse.
+
+    Explicit values win; a config must belong to the instrument and be
+    active. Duration and filter have no other default, so omitting
+    both the value and a config that supplies it is a blank field.
+    """
+    if config_code is not None:
+        config = require_usable_config(store, config_code, instrument_code)
+        if duration_seconds is None:
+            duration_seconds = config["default_exposure_seconds"]
+        if filter_name is None:
+            filter_name = config["filter_name"]
+        if readout_mode is None:
+            readout_mode = str(config["readout_mode"])
+    if duration_seconds is None:
+        raise ValidationError(
+            "duration_seconds is required (or give a config with a default)", code="blank_field"
+        )
+    if filter_name is None:
+        raise ValidationError(
+            "filter is required (or give a config with a filter)", code="blank_field"
+        )
+    return int(duration_seconds), str(filter_name), readout_mode or "slow"
 
 
 def create_exposure(
@@ -141,26 +171,15 @@ def create_exposure(
             )
         store.fetch("targets", target_code, "target")
         store.fetch("instruments", instrument_code, "instrument")
-        if config_code is not None:
-            config = require_usable_config(store, config_code, instrument_code)
-            if duration_seconds is None:
-                duration_seconds = config["default_exposure_seconds"]
-            if filter_name is None:
-                filter_name = config["filter_name"]
-            if readout_mode is None:
-                readout_mode = str(config["readout_mode"])
-        if duration_seconds is None:
-            raise ValidationError(
-                "duration_seconds is required (or give a config with a default)",
-                code="blank_field",
-            )
-        if filter_name is None:
-            raise ValidationError(
-                "filter is required (or give a config with a filter)",
-                code="blank_field",
-            )
-        readout_mode = readout_mode or "slow"
-        ends = started + dt.timedelta(seconds=int(duration_seconds))
+        duration_seconds, filter_name, readout_mode = _apply_config_defaults(
+            store,
+            config_code=config_code,
+            instrument_code=instrument_code,
+            duration_seconds=duration_seconds,
+            filter_name=filter_name,
+            readout_mode=readout_mode,
+        )
+        ends = started + dt.timedelta(seconds=duration_seconds)
         if run["instrument_code"] is not None and run["instrument_code"] != instrument_code:
             raise ConflictError(
                 f"run {run_code} booked instrument {run['instrument_code']}, "
@@ -245,19 +264,12 @@ def list_exposures(
     rows, total = rc.paged_table(
         store,
         "exposures",
-        where=(
-            "WHERE (:run IS NULL OR run_code = :run) "
-            "AND (:target IS NULL OR target_code = :target) "
-            "AND (:instrument IS NULL OR instrument_code = :instrument) "
-            "AND (:status IS NULL OR status = :status) "
-            "AND (:config IS NULL OR config_code = :config)"
-        ),
-        params={
-            "run": v.optional_code(run_code, "run_code"),
-            "target": v.optional_code(target_code, "target_code"),
-            "instrument": v.optional_code(instrument_code, "instrument_code"),
+        equals={
+            "run_code": v.optional_code(run_code, "run_code"),
+            "target_code": v.optional_code(target_code, "target_code"),
+            "instrument_code": v.optional_code(instrument_code, "instrument_code"),
             "status": v.optional_choice(status, EXPOSURE_STATUSES, "status"),
-            "config": v.optional_code(config_code, "config_code"),
+            "config_code": v.optional_code(config_code, "config_code"),
         },
         order_by="started_at, id",
         limit=limit,

@@ -121,6 +121,7 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "credit_accounts": "institution_code",
     "staff_certifications": "id",
     "handover_items": "id",
+    "notifications": "id",
 }
 
 
@@ -201,6 +202,25 @@ def page_bounds(limit: int, offset: int) -> tuple[int, int]:
     )
 
 
+def equals_clauses(equals: dict[str, object]) -> tuple[str, dict[str, object]]:
+    """Optional equality filters as a WHERE fragment plus bound params.
+
+    Keys are column names, optionally table-qualified (``a.status``);
+    the parameter name is the bare column. A ``None`` value matches
+    every row. Column names are internal constants, checked as plain
+    identifiers so they can never carry user input into the SQL text.
+    """
+    clauses = []
+    bound: dict[str, object] = {}
+    for column, value in equals.items():
+        if not re.fullmatch(r"([a-z][a-z0-9_]*\.)?[a-z][a-z0-9_]*", column):
+            raise ValidationError(f"cannot filter by {column!r}", code="unknown_column")
+        param = column.rsplit(".", 1)[-1]
+        clauses.append(f"(:{param} IS NULL OR {column} = :{param})")
+        bound[param] = value
+    return " AND ".join(clauses), bound
+
+
 def list_rows(
     store: Store,
     table: str,
@@ -232,16 +252,9 @@ def list_rows(
     limit, offset = page_bounds(limit, offset)
     pattern = f"%{escape_like(search)}%" if search else None
     search_sql = " OR ".join(f"{column} LIKE :pattern ESCAPE '\\'" for column in search_columns)
-    equality_sql = " ".join(
-        f"AND (:eq{index} IS NULL OR {column} = :eq{index})"
-        for index, (column, _value) in enumerate(pairs)
-    )
-    where = (
-        f"WHERE (:status IS NULL OR status = :status) "
-        f"AND (:pattern IS NULL OR ({search_sql})) {equality_sql}"
-    )
-    params: dict[str, object] = {"status": status, "pattern": pattern}
-    params.update({f"eq{index}": value for index, (_column, value) in enumerate(pairs)})
+    fragment, params = equals_clauses({"status": status, **dict(pairs)})
+    where = f"WHERE {fragment} AND (:pattern IS NULL OR ({search_sql}))"
+    params["pattern"] = pattern
     count = store.conn.execute(
         f"SELECT COUNT(*) AS n FROM {table} {where}",  # noqa: S608
         params,
@@ -261,8 +274,9 @@ def paged_rows(
     *,
     select: str,
     from_sql: str,
-    where: str,
-    params: dict[str, object],
+    where: str = "",
+    params: dict[str, object] | None = None,
+    equals: dict[str, object] | None = None,
     order_by: str,
     limit: int,
     offset: int,
@@ -271,9 +285,17 @@ def paged_rows(
 
     ``select``/``from_sql``/``where``/``order_by`` are static SQL fragments
     written by domain code (never user input); every value travels in the
-    bound ``params``. This is the shared count-then-page shape behind the
-    frame, exposure, and archive-search lists.
+    bound ``params``. ``equals`` declares optional equality filters (see
+    :func:`equals_clauses`); ``where`` then carries only the extra
+    clauses, joined with AND. This is the shared count-then-page shape
+    behind the frame, exposure, and archive-search lists.
     """
+    bound = dict(params or {})
+    if equals:
+        fragment, equals_params = equals_clauses(equals)
+        bound = {**equals_params, **bound}
+        where = "WHERE " + fragment + (f" AND {where}" if where else "")
+    params = bound
     limit, offset = page_bounds(limit, offset)
     count = store.conn.execute(f"SELECT COUNT(*) AS n {from_sql} {where}", params).fetchone()
     rows = [
@@ -293,6 +315,7 @@ def paged_table(
     *,
     where: str = "",
     params: dict[str, object] | None = None,
+    equals: dict[str, object] | None = None,
     order_by: str,
     limit: int = 100,
     offset: int = 0,
@@ -300,7 +323,10 @@ def paged_table(
     """One page of whole rows from an allowlisted table (``SELECT *``).
 
     The common case of :func:`paged_rows` for single-table lists; joins and
-    computed columns keep the general form.
+    computed columns keep the general form. ``equals`` declares optional
+    equality filters by column name: a ``None`` value matches every row,
+    anything else must equal the column, always as a bound parameter.
+    Column names are internal constants, checked as plain identifiers.
     """
     if table not in _INSERT_TABLES and table not in {"audit_log", "environmental_readings"}:
         raise ValidationError(f"cannot list {table!r}", code="unknown_table")
@@ -309,7 +335,8 @@ def paged_table(
         select="*",
         from_sql=f"FROM {table}",
         where=where,
-        params=params or {},
+        params=params,
+        equals=equals,
         order_by=order_by,
         limit=limit,
         offset=offset,

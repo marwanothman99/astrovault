@@ -4,7 +4,7 @@ import pytest
 
 from astrovault.notifications import list_notifications
 from astrovault.store import Store
-from tests.conftest import ACTOR
+from tests.conftest import ACTOR, make_staff
 from tests.test_reviews_allocations import accepted_proposal
 
 
@@ -23,11 +23,7 @@ def test_proposal_decision_and_allocation_award_notify_pi(store: Store) -> None:
     assert decided[0]["status"] == "pending"
     assert decided[0]["dedupe_key"] == "proposal-decided:prop-1:accepted"
     award_allocation(
-        store,
-        actor=ACTOR,
-        proposal_code="prop-1",
-        telescope_code="tel-1",
-        allocated_hours="10",
+        store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="10"
     )
     awarded = notifications(store, "allocation-awarded")
     assert len(awarded) == 1
@@ -48,25 +44,10 @@ def test_failed_decision_leaves_no_notification(store: Store) -> None:
 
 
 def test_critical_incident_notifies_safety_staff_and_escalation(assets: Store) -> None:
-    from astrovault.staff import create_staff_member
     from tests.test_incidents import escalate, report
 
-    create_staff_member(
-        assets,
-        actor=ACTOR,
-        code="safety-1",
-        full_name="Sue Safety",
-        email="safety@example.org",
-        staff_role="safety-officer",
-    )
-    create_staff_member(
-        assets,
-        actor=ACTOR,
-        code="ops-1",
-        full_name="Ollie Ops",
-        email="ops@example.org",
-        staff_role="operator",
-    )
+    make_staff(assets, "safety-1", email="safety@example.org", staff_role="safety-officer")
+    make_staff(assets, "ops-1", email="ops@example.org", staff_role="operator")
     report(assets, severity="major")
     assert notifications(assets, "incident-critical") == []
     critical = report(assets, "inc-2", severity="critical", title="Dome fault")
@@ -77,30 +58,14 @@ def test_critical_incident_notifies_safety_staff_and_escalation(assets: Store) -
     assert len(result["notification_ids"]) == 1
     rows = notifications(assets, "incident-critical")
     assert len(rows) == 2
-    assert {row["dedupe_key"].split(":")[2] for row in rows} == {
-        "created",
-        "escalated",
-    }
+    assert {row["dedupe_key"].split(":")[2] for row in rows} == {"created", "escalated"}
 
 
 def test_assigned_critical_incident_notifies_assignee(assets: Store) -> None:
-    from astrovault.staff import create_staff_member
     from tests.test_incidents import report
 
-    create_staff_member(
-        assets,
-        actor=ACTOR,
-        code="eng-1",
-        full_name="Eve Engineer",
-        email="eng@example.org",
-        staff_role="engineer",
-    )
-    report(
-        assets,
-        severity="critical",
-        title="Cooling fault",
-        assigned_staff_code="eng-1",
-    )
+    make_staff(assets, "eng-1", email="eng@example.org", staff_role="engineer")
+    report(assets, severity="critical", title="Cooling fault", assigned_staff_code="eng-1")
     rows = notifications(assets, "incident-critical")
     assert [row["recipient_email"] for row in rows] == ["eng@example.org"]
 
@@ -116,10 +81,7 @@ def test_booking_confirmation_and_waitlist_promotion(assets: Store) -> None:
     assert [row["recipient_email"] for row in rows] == ["bk-1@example.org"]
     cancel_booking(assets, actor=ACTOR, code="bk-1")
     rows = notifications(assets, "booking-confirmed")
-    assert {row["recipient_email"] for row in rows} == {
-        "bk-1@example.org",
-        "bk-2@example.org",
-    }
+    assert {row["recipient_email"] for row in rows} == {"bk-1@example.org", "bk-2@example.org"}
 
 
 def test_invoice_issue_and_overdue_scan(assets: Store) -> None:
@@ -188,8 +150,4 @@ def test_incident_run_link_must_cover_scope(store: Store) -> None:
     book(store, seed_network(store))
     create_instrument(store, actor=ACTOR, code="spec-1", name="Spec", kind="spectrograph")
     with raises_code(ConflictError, "incident_link_scope_mismatch", 1):
-        report(
-            store,
-            scope=AssetScope("instrument", "spec-1"),
-            run_code="run-1",
-        )
+        report(store, scope=AssetScope("instrument", "spec-1"), run_code="run-1")

@@ -1,17 +1,11 @@
 import pytest
 
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
-from astrovault.exposures import (
-    capture_exposure,
-    create_exposure,
-    fail_exposure,
-    get_exposure,
-    list_exposures,
-)
+from astrovault.exposures import capture_exposure, fail_exposure, get_exposure, list_exposures
 from astrovault.run_lifecycle import cancel_run, complete_run, start_run
 from astrovault.run_targets import add_run_target
 from astrovault.store import Store
-from tests.conftest import ACTOR, make_instrument, raises_code
+from tests.conftest import ACTOR, make_exposure, make_instrument, raises_code
 from tests.test_runs import NIGHT, book, seed_network
 from tests.test_targets import seed_target
 
@@ -27,18 +21,7 @@ def seed_run_with_target(store: Store) -> None:
     )
 
 
-def exposure(store: Store, **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
-        "run_code": "run-1",
-        "target_code": "m31",
-        "instrument_code": "cam-1",
-        "started_at": f"{NIGHT}T20:05:00Z",
-        "duration_seconds": 600,
-        "filter_name": "V",
-    }
-    kwargs.update(overrides)
-    return create_exposure(store, **kwargs)  # type: ignore[arg-type]
+exposure = make_exposure
 
 
 def test_exposure_creation_exact_conditions_and_listing(

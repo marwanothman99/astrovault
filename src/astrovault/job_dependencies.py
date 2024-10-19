@@ -24,46 +24,66 @@ from astrovault.store import Row, Store
 MAX_GRAPH_NODES = 5000
 
 
-def _would_cycle(store: Store, code: str, depends_on_code: str) -> bool:
-    """True when ``depends_on_code`` already (transitively) needs ``code``."""
+def _prerequisite_closure(store: Store, roots: list[str]) -> set[str]:
+    """Roots plus every transitive prerequisite, walked set-wise per node."""
     seen: set[str] = set()
-    frontier = [depends_on_code]
+    frontier = list(roots)
     while frontier:
         current = frontier.pop()
-        if current == code:
-            return True
         if current in seen:
             continue
         seen.add(current)
         rows = store.query(
-            "SELECT depends_on_code FROM job_dependencies WHERE job_code = ?",
-            (current,),
+            "SELECT depends_on_code FROM job_dependencies WHERE job_code = ?", (current,)
         )
         frontier.extend(str(row["depends_on_code"]) for row in rows)
-    return False
+    return seen
+
+
+def _would_cycle(store: Store, code: str, depends_on_code: str) -> bool:
+    """True when ``depends_on_code`` already (transitively) needs ``code``."""
+    return code in _prerequisite_closure(store, [depends_on_code])
+
+
+def _require_queued(store: Store, code: str) -> Row:
+    """Fetch a job that may still change its dependencies, or refuse."""
+    job = store.fetch("pipeline_jobs", code, "job")
+    if job["status"] != "queued":
+        raise StateError(
+            f"job {code} is {job['status']}; dependencies change only " "while it is queued",
+            code="job_not_queued",
+        )
+    return job
+
+
+def _edge_args(actor: str, code: str, depends_on_code: str) -> tuple[str, str, str]:
+    actor, code = v.require_actor_code(actor, code)
+    return actor, code, v.require_code(depends_on_code, "depends_on_code")
+
+
+def _edge_report(store: Store, code: str, depends_on_code: str, **extra: object) -> Row:
+    return {
+        "job_code": code,
+        "depends_on_code": depends_on_code,
+        **extra,
+        "blockers": job_blockers(store, code),
+    }
 
 
 def add_dependency(store: Store, *, actor: str, code: str, depends_on_code: str) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    depends_on_code = v.require_code(depends_on_code, "depends_on_code")
+    actor, code, depends_on_code = _edge_args(actor, code, depends_on_code)
     if code == depends_on_code:
         raise ConflictError(f"job {code} cannot depend on itself", code="job_dependency_self")
     with store.transaction():
-        job = store.fetch("pipeline_jobs", code, "job")
+        _require_queued(store, code)
         dependency = store.fetch("pipeline_jobs", depends_on_code, "job")
-        if job["status"] != "queued":
-            raise StateError(
-                f"job {code} is {job['status']}; dependencies change only " "while it is queued",
-                code="job_not_queued",
-            )
         existing = store.query_one(
             "SELECT job_code FROM job_dependencies " "WHERE job_code = ? AND depends_on_code = ?",
             (code, depends_on_code),
         )
         if existing is not None:
             raise ConflictError(
-                f"job {code} already depends on {depends_on_code}",
-                code="job_dependency_exists",
+                f"job {code} already depends on {depends_on_code}", code="job_dependency_exists"
             )
         if _would_cycle(store, code, depends_on_code):
             raise ConflictError(
@@ -77,39 +97,23 @@ def add_dependency(store: Store, *, actor: str, code: str, depends_on_code: str)
             stamp_updated=False,
         )
         store.audit(actor, "job.depend", "job", code, {"depends_on": depends_on_code})
-        return {
-            "job_code": code,
-            "depends_on_code": depends_on_code,
-            "depends_on_status": dependency["status"],
-            "blockers": job_blockers(store, code),
-        }
+        return _edge_report(store, code, depends_on_code, depends_on_status=dependency["status"])
 
 
 def remove_dependency(store: Store, *, actor: str, code: str, depends_on_code: str) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    depends_on_code = v.require_code(depends_on_code, "depends_on_code")
+    actor, code, depends_on_code = _edge_args(actor, code, depends_on_code)
     with store.transaction():
-        job = store.fetch("pipeline_jobs", code, "job")
-        if job["status"] != "queued":
-            raise StateError(
-                f"job {code} is {job['status']}; dependencies change only " "while it is queued",
-                code="job_not_queued",
-            )
+        _require_queued(store, code)
         cursor = store.conn.execute(
             "DELETE FROM job_dependencies WHERE job_code = ? AND depends_on_code = ?",
             (code, depends_on_code),
         )
         if cursor.rowcount != 1:
             raise NotFoundError(
-                f"job {code} does not depend on {depends_on_code}",
-                code="job_dependency_not_found",
+                f"job {code} does not depend on {depends_on_code}", code="job_dependency_not_found"
             )
         store.audit(actor, "job.undepend", "job", code, {"depends_on": depends_on_code})
-        return {
-            "job_code": code,
-            "depends_on_code": depends_on_code,
-            "blockers": job_blockers(store, code),
-        }
+        return _edge_report(store, code, depends_on_code)
 
 
 def list_dependencies(store: Store, code: str) -> dict[str, object]:
@@ -138,24 +142,6 @@ def list_dependencies(store: Store, code: str) -> dict[str, object]:
     }
 
 
-def _closure(store: Store, root: str) -> set[str]:
-    """A job plus every transitive prerequisite."""
-    seen = {root}
-    frontier = [root]
-    while frontier:
-        current = frontier.pop()
-        rows = store.query(
-            "SELECT depends_on_code FROM job_dependencies WHERE job_code = ?",
-            (current,),
-        )
-        for row in rows:
-            code = str(row["depends_on_code"])
-            if code not in seen:
-                seen.add(code)
-                frontier.append(code)
-    return seen
-
-
 def dependency_graph(
     store: Store, *, root_code: str | None = None, limit: int = 500
 ) -> dict[str, object]:
@@ -165,7 +151,7 @@ def dependency_graph(
     if root_code is not None:
         root_code = v.require_code(root_code, "root_code")
         store.fetch("pipeline_jobs", root_code, "job")
-        keep = _closure(store, root_code)
+        keep = _prerequisite_closure(store, [root_code])
     nodes = store.query(
         "SELECT code, status, priority, pipeline_name, attempt_count, "
         "max_attempts, claimed_by FROM pipeline_jobs ORDER BY code LIMIT ?",
@@ -210,11 +196,7 @@ def dependency_graph(
 
 
 def stale_jobs(
-    store: Store,
-    *,
-    as_of: str | None = None,
-    older_than_minutes: int = 30,
-    limit: int = 100,
+    store: Store, *, as_of: str | None = None, older_than_minutes: int = 30, limit: int = 100
 ) -> dict[str, object]:
     """Running jobs with no heartbeat inside the threshold window."""
     moment = v.parse_datetime(as_of, "as_of") if as_of else v.utc_now().replace(microsecond=0)

@@ -2,7 +2,6 @@ import pytest
 
 from astrovault.archive import (
     archive_product,
-    create_archive_location,
     get_archive_location,
     list_archive_locations,
     set_archive_location_status,
@@ -11,21 +10,11 @@ from astrovault.archive import (
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.products import create_product, product_access, validate_product
 from astrovault.store import Store
-from tests.conftest import ACTOR, raises_code
+from tests.conftest import ACTOR, make_location, raises_code
 from tests.test_calibration_frames import checksum
 from tests.test_products import product
 
-
-def location(store: Store, code: str = "tape-1", **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
-        "code": code,
-        "name": "Tape Library One",
-        "medium": "tape",
-        "capacity_bytes": 3_000_000,
-    }
-    kwargs.update(overrides)
-    return create_archive_location(store, **kwargs)  # type: ignore[arg-type]
+location = make_location
 
 
 def validated(store: Store, code: str, size: int) -> None:

@@ -25,7 +25,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import BOOKING_STATUSES, BOOKING_TRANSITIONS, PROGRAM_BOOKABLE_STATUSES
 from astrovault.errors import ConflictError, StateError
-from astrovault.notification_events import notify_booking_confirmed
+from astrovault.notification_events import notification_detail, notify_booking_confirmed
 from astrovault.registry_shapes import getter, lister
 from astrovault.store import Row, Store
 from astrovault.visitor_programs import decorate_program, seated_seats, sync_program_fullness
@@ -111,7 +111,7 @@ def create_booking(
                 "status": status,
                 "amount_cents": values["amount_cents"],
                 "program_status": program_status,
-                "notification_id": notification["id"] if notification else None,
+                "notification_id": notification_detail(notification)["notification_id"],
             },
         )
         return get_booking(store, code)

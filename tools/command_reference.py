@@ -138,12 +138,7 @@ def generate() -> str:
         group = path[0] if len(path) > 1 else "top level"
         if group != current_group:
             lines.extend(
-                [
-                    f"## {group}",
-                    "",
-                    "| Command | Arguments | Description |",
-                    "| --- | --- | --- |",
-                ]
+                [f"## {group}", "", "| Command | Arguments | Description |", "| --- | --- | --- |"]
             )
             current_group = group
         command = " ".join(path)

@@ -59,11 +59,9 @@ def test_calibration_cli_and_coverage_exit_codes(
     assert report["deficits"][0]["deficit"] == 2
     assert run_cmd(db, "calibration-frame accept 1") == 0
     assert run_cmd(db, "calibration-frame reject 2 --reason cloud") == 0
-    assert run_cmd(db, "calibration-frame reject 2 --reason again") == 1  # terminal
-    capsys.readouterr()
+    assert run_cmd(db, "calibration-frame reject 2 --reason again", capsys=capsys) == 1  # terminal
     assert coverage(db, capsys, "--kind", "flat")[0] == 1
-    assert run_cmd(db, "calibration-plan status flat-nightly retired") == 0
-    capsys.readouterr()
+    assert run_cmd(db, "calibration-plan status flat-nightly retired", capsys=capsys) == 0
     assert coverage(db, capsys)[0] == 0
     # Validation failure exits 2; unknown plan exits 1.
     assert (
@@ -74,8 +72,7 @@ def test_calibration_cli_and_coverage_exit_codes(
         )
         == 2
     )
-    assert run_cmd(db, "calibration-plan show ghost") == 1
-    capsys.readouterr()
+    assert run_cmd(db, "calibration-plan show ghost", capsys=capsys) == 1
 
 
 def test_exposure_product_archive_cli_end_to_end(
@@ -95,18 +92,17 @@ def test_exposure_product_archive_cli_end_to_end(
     # Capture before the run starts is a state error (exit 1).
     assert run_cmd(db, "exposure capture 1") == 1
     assert run_cmd(db, "run start run-1") == 0
-    assert run_cmd(db, "exposure capture 1") == 0
-    capsys.readouterr()
+    assert run_cmd(db, "exposure capture 1", capsys=capsys) == 0
     assert (
         run_cmd(
             db,
             f"product create raw-1 --type raw --pipeline ingest --pipeline-version 1.0 "
             f"--file data/raw-1.fits --size-bytes 1000 --checksum {checksum(11)} --exposure 1 "
             "--proprietary-until 2027-12-31",
+            capsys=capsys,
         )
         == 0
     )
-    capsys.readouterr()
     # Embargoed access: report prints, exit 1; after embargo, exit 0.
     assert (
         main(["--db", str(db), "--json", "product", "access", "raw-1", "--on", "2027-06-01"]) == 1
@@ -115,7 +111,6 @@ def test_exposure_product_archive_cli_end_to_end(
     assert (
         main(["--db", str(db), "--json", "product", "access", "raw-1", "--on", "2028-01-01"]) == 0
     )
-    capsys.readouterr()
     assert run_cmd(db, "product validate raw-1") == 0
     assert (
         run_cmd(

@@ -9,7 +9,6 @@ of the domain they scan.
 
 from __future__ import annotations
 
-import argparse
 from typing import Any
 
 from astrovault import cli_common as cc
@@ -24,7 +23,7 @@ from astrovault.errors import ValidationError
 from astrovault.store import Store
 
 
-def _template_values(args: argparse.Namespace) -> dict[str, str]:
+def _template_values(args: Any) -> dict[str, str]:
     """Parse repeated --value key=value flags for notify enqueue."""
     values: dict[str, str] = {}
     for item in args.values_list or []:
@@ -39,6 +38,26 @@ def _template_values(args: argparse.Namespace) -> dict[str, str]:
 
 def _templates(store: Store) -> dict[str, object]:
     return notification_templates.template_catalogue()
+
+
+_ID_FIELDS = {"notification_id": "id"}
+
+
+def _scan_command(
+    name: str, help_text: str, fn: Any, args: tuple[Any, ...], permission: str
+) -> Any:
+    """One idempotent notification scan, under its domain permission."""
+    return cc.mutate(name, help_text, fn, args, kind="report", permission=permission)
+
+
+def _id_command(name: str, help_text: str, fn: Any, args: tuple[Any, ...], **kw: Any) -> Any:
+    """One notification mutation addressed by numeric id."""
+    return cc.mutate(name, help_text, fn, args, fields=_ID_FIELDS, **kw)
+
+
+def _admin_command(name: str, help_text: str, fn: Any, args: tuple[Any, ...]) -> Any:
+    """One admin-permission suppression mutation addressed by email."""
+    return cc.mutate(name, help_text, fn, args, permission="admin")
 
 
 def register_notify(subparsers: Any) -> None:
@@ -70,7 +89,7 @@ def register_notify(subparsers: Any) -> None:
             "show one notification",
             notifications.get_notification,
             (cc.ID,),
-            fields={"notification_id": "id"},
+            fields=_ID_FIELDS,
             kind="row",
         ),
         cc.paged_command(
@@ -96,33 +115,29 @@ def register_notify(subparsers: Any) -> None:
             kind="report",
             permission="admin",
         ),
-        cc.mutate(
+        _id_command(
             "fail",
             "record the mailer's failure report for one notification",
             notifications.mark_notification_failed,
             (cc.ID, cc.req("--reason")),
-            fields={"notification_id": "id", "reason": "reason"},
         ),
-        cc.mutate(
+        _id_command(
             "requeue",
             "return a failed or suppressed notification to pending",
             notifications.requeue_notification,
             (cc.ID,),
-            fields={"notification_id": "id"},
         ),
-        cc.mutate(
+        _admin_command(
             "suppress",
             "suppress an email address",
             notification_dispatch.suppress_email,
             (cc.arg("email"), cc.REASON),
-            permission="admin",
         ),
-        cc.mutate(
+        _admin_command(
             "unsuppress",
             "remove an email address from suppression",
             notification_dispatch.unsuppress_email,
             (cc.arg("email"),),
-            permission="admin",
         ),
         cc.paged_command(
             "suppressed",
@@ -131,19 +146,16 @@ def register_notify(subparsers: Any) -> None:
             (),
         ),
         cc.read_command(
-            "templates",
-            "list notification kinds, placeholders, and templates",
-            _templates,
+            "templates", "list notification kinds, placeholders, and templates", _templates
         ),
-        cc.mutate(
+        _scan_command(
             "scan-overdue",
             "enqueue overdue-invoice notices (idempotent)",
             notification_events.scan_overdue_invoices,
             (cc.opt("--as-of", "as_of"),),
-            kind="report",
-            permission="billing",
+            "billing",
         ),
-        cc.mutate(
+        _scan_command(
             "scan-run-reminders",
             "enqueue reminders for runs starting soon (idempotent)",
             notification_events.scan_run_reminders,
@@ -151,8 +163,7 @@ def register_notify(subparsers: Any) -> None:
                 cc.opt("--as-of", "as_of"),
                 cc.int_arg("--within-hours", dest="within_hours", default=24),
             ),
-            kind="report",
-            permission="scheduling",
+            "scheduling",
         ),
         permission="registry-write",
     )

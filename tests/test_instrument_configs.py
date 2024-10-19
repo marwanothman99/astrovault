@@ -9,7 +9,7 @@ from astrovault.config_activation import (
 )
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.instrument_configs import (
-    create_config,
+    ConfigChanges,
     get_config,
     list_configs,
     new_config_version,
@@ -18,25 +18,7 @@ from astrovault.instrument_configs import (
 from astrovault.instruments import create_instrument, set_instrument_status
 from astrovault.registry_common import Page
 from astrovault.store import Store
-from tests.conftest import ACTOR, raises_code
-
-
-def make_config(store: Store, code: str = "cfg-1", **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
-        "code": code,
-        "instrument_code": "cam-1",
-        "name": "deep-imaging",
-        "kind": "imaging",
-        "filter_name": "V",
-        "readout_mode": "slow",
-        "binning_x": 2,
-        "binning_y": 2,
-        "gain": "1.25",
-        "default_exposure_seconds": 600,
-    }
-    kwargs.update(overrides)
-    return create_config(store, **kwargs)  # type: ignore[arg-type]
+from tests.conftest import ACTOR, make_config, raises_code
 
 
 def test_create_defaults_and_exact_gain(assets: Store) -> None:
@@ -94,7 +76,9 @@ def test_versions_increase_per_instrument_and_name(assets: Store) -> None:
         make_config(assets, "cfg-5", version=10)
     with raises_code(ConflictError, "config_version_not_increasing", 1):
         make_config(assets, "cfg-5", version=3)
-    cloned = new_config_version(assets, actor=ACTOR, code="cfg-4", new_code="cfg-6", binning_x=4)
+    cloned = new_config_version(
+        assets, actor=ACTOR, code="cfg-4", new_code="cfg-6", changes=ConfigChanges(binning_x=4)
+    )
     assert cloned["version"] == 11 and cloned["binning_x"] == 4
     assert cloned["status"] == "draft" and cloned["gain_milli"] == 1250
 
@@ -105,21 +89,23 @@ def test_update_draft_only(assets: Store) -> None:
         assets,
         actor=ACTOR,
         code="cfg-1",
-        filter_name="",
-        grating="",
-        readout_mode="fast",
-        binning_y=1,
-        gain_milli=2000,
-        default_exposure_seconds=300,
-        notes="tuned",
+        changes=ConfigChanges(
+            filter_name="",
+            grating="",
+            readout_mode="fast",
+            binning_y=1,
+            gain_milli=2000,
+            default_exposure_seconds=300,
+            notes="tuned",
+        ),
     )
     assert updated["filter_name"] is None and updated["readout_mode"] == "fast"
     assert updated["gain"] == "2" and updated["notes"] == "tuned"
     with raises_code(ValidationError, "no_changes", 2):
-        update_config(assets, actor=ACTOR, code="cfg-1")
+        update_config(assets, actor=ACTOR, code="cfg-1", changes=ConfigChanges())
     activate_config(assets, actor=ACTOR, code="cfg-1")
     with raises_code(StateError, "config_not_draft", 1):
-        update_config(assets, actor=ACTOR, code="cfg-1", binning_x=1)
+        update_config(assets, actor=ACTOR, code="cfg-1", changes=ConfigChanges(binning_x=1))
 
 
 def test_activation_retires_incumbent_atomically(assets: Store) -> None:
@@ -189,7 +175,7 @@ def test_require_usable_and_run_check(store: Store) -> None:
 
 
 def test_exposure_uses_config_defaults_and_validates(store: Store) -> None:
-    from astrovault.exposures import create_exposure, list_exposures
+    from astrovault.exposures import list_exposures
     from astrovault.run_targets import add_run_target
     from tests.test_exposures import exposure, seed_run_with_target
 
@@ -199,15 +185,7 @@ def test_exposure_uses_config_defaults_and_validates(store: Store) -> None:
     with raises_code(StateError, "config_not_active", 1):
         exposure(store, config_code="cfg-1")
     activate_config(store, actor=ACTOR, code="cfg-1")
-    created = create_exposure(
-        store,
-        actor=ACTOR,
-        run_code="run-1",
-        target_code="m31",
-        instrument_code="cam-1",
-        started_at="2027-03-01T20:05:00Z",
-        config_code="cfg-1",
-    )
+    created = exposure(store, duration_seconds=None, filter_name=None, config_code="cfg-1")
     assert created["duration_seconds"] == 600
     assert created["filter_name"] == "V"
     assert created["readout_mode"] == "binned-2x2"
@@ -225,21 +203,9 @@ def test_exposure_uses_config_defaults_and_validates(store: Store) -> None:
     assert explicit["duration_seconds"] == 60 and explicit["filter_name"] == "R"
     # No config and no duration/filter is a validation error, not a default.
     with raises_code(ValidationError, "blank_field", 2):
-        create_exposure(
-            store,
-            actor=ACTOR,
-            run_code="run-1",
-            target_code="m31",
-            instrument_code="cam-1",
-            started_at="2027-03-01T21:00:00Z",
-        )
+        exposure(store, started_at="2027-03-01T21:00:00Z", duration_seconds=None, filter_name=None)
     add_run_target(
-        store,
-        actor=ACTOR,
-        run_code="run-1",
-        target_code="m42",
-        sequence=2,
-        planned_minutes=30,
+        store, actor=ACTOR, run_code="run-1", target_code="m42", sequence=2, planned_minutes=30
     )
 
 
@@ -259,32 +225,15 @@ def test_config_check_run_without_instrument_and_cancelled(store: Store) -> None
 
 
 def test_exposure_config_without_filter_default_refused(store: Store) -> None:
-    from astrovault.exposures import create_exposure
-    from tests.test_exposures import seed_run_with_target
+    from tests.test_exposures import exposure, seed_run_with_target
 
     seed_run_with_target(store)
     make_config(store, filter_name=None, readout_mode="fast")
     activate_config(store, actor=ACTOR, code="cfg-1")
     with raises_code(ValidationError, "blank_field", 2):
-        create_exposure(
-            store,
-            actor=ACTOR,
-            run_code="run-1",
-            target_code="m31",
-            instrument_code="cam-1",
-            started_at="2027-03-01T20:05:00Z",
-            config_code="cfg-1",
-        )
+        exposure(store, duration_seconds=None, filter_name=None, config_code="cfg-1")
     # Explicit readout wins over the config's; filter given explicitly.
-    created = create_exposure(
-        store,
-        actor=ACTOR,
-        run_code="run-1",
-        target_code="m31",
-        instrument_code="cam-1",
-        started_at="2027-03-01T20:05:00Z",
-        filter_name="R",
-        readout_mode="slow",
-        config_code="cfg-1",
+    created = exposure(
+        store, duration_seconds=None, filter_name="R", readout_mode="slow", config_code="cfg-1"
     )
     assert created["readout_mode"] == "slow" and created["duration_seconds"] == 600

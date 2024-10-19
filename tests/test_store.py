@@ -6,15 +6,11 @@ import pytest
 from astrovault.errors import EnvironmentProblemError, NotFoundError, ValidationError
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
-from tests.conftest import raises_code
+from tests.conftest import raises_code, store_at_latest, store_at_schema, table_names
 
 
 def assert_tables_exist(store: Store, tables: tuple[str, ...]) -> None:
-    for table in tables:
-        row = store.query_one(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)
-        )
-        assert row is not None, table
+    assert set(tables) <= table_names(store)
 
 
 def test_migrations_apply_and_reopen(tmp_path) -> None:  # type: ignore[no-untyped-def]
@@ -89,13 +85,8 @@ def test_preexisting_loose_database_is_tightened(tmp_path) -> None:  # type: ign
 
 def test_migration_3_backfills_minutes_and_rates(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """A v0.2.0 database (float hours) upgrades to exact integer minutes."""
-    import astrovault.store as store_module
-    from astrovault.schema import MIGRATIONS
-
     path = tmp_path / "legacy.db"
-    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:2])
-    monkeypatch.setattr(store_module, "LATEST_VERSION", 2)
-    with Store(path) as store:
+    with store_at_schema(path, monkeypatch, 2) as store:
         conn = store.conn
         conn.execute(
             "INSERT INTO sites(code, name, latitude_deg, longitude_deg, elevation_m, "
@@ -130,9 +121,7 @@ def test_migration_3_backfills_minutes_and_rates(tmp_path, monkeypatch) -> None:
             "allocated_hours, created_at, updated_at) VALUES "
             "('p1', 'tel-1', 10.5, 't', 't')"
         )
-    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:3])
-    monkeypatch.setattr(store_module, "LATEST_VERSION", 3)
-    with Store(path) as store:
+    with store_at_schema(path, monkeypatch, 3) as store:
         assert store.schema_version() == 3
         cycle = store.query_one("SELECT * FROM observing_cycles WHERE code = 'c1'")
         assert cycle is not None and cycle["max_requested_minutes"] == 6030
@@ -148,13 +137,8 @@ def test_migration_3_backfills_minutes_and_rates(tmp_path, monkeypatch) -> None:
 
 def test_migration_4_upgrades_v03_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """A v0.3.0 database (schema 3, with data) upgrades to schema 4 intact."""
-    import astrovault.store as store_module
-    from astrovault.schema import MIGRATIONS
-
     path = tmp_path / "v03.db"
-    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:3])
-    monkeypatch.setattr(store_module, "LATEST_VERSION", 3)
-    with Store(path) as store:
+    with store_at_schema(path, monkeypatch, 3) as store:
         store.conn.execute(
             "INSERT INTO sites(code, name, latitude_deg, longitude_deg, elevation_m, "
             "created_at, updated_at) VALUES ('s1', 'S', 0, 0, 0, 't', 't')"
@@ -164,9 +148,7 @@ def test_migration_4_upgrades_v03_database(tmp_path, monkeypatch) -> None:  # ty
             "VALUES ('cam-1', 'Camera', 'imager', 't', 't')"
         )
         assert store.schema_version() == 3
-    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
-    monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
-    with Store(path) as store:
+    with store_at_latest(path, monkeypatch) as store:
         assert store.schema_version() == LATEST_VERSION
         site = store.query_one("SELECT code FROM sites WHERE code = 's1'")
         assert site is not None  # pre-existing data survives the upgrade
@@ -196,21 +178,14 @@ def test_registry_helpers_reject_unknown_identifiers(store: Store) -> None:
 
 def test_migration_5_upgrades_v04_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """A v0.4.0 database (schema 4, with data) upgrades to schema 5 intact."""
-    import astrovault.store as store_module
-    from astrovault.schema import MIGRATIONS
-
     path = tmp_path / "v04.db"
-    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:4])
-    monkeypatch.setattr(store_module, "LATEST_VERSION", 4)
-    with Store(path) as store:
+    with store_at_schema(path, monkeypatch, 4) as store:
         store.conn.execute(
             "INSERT INTO sites(code, name, latitude_deg, longitude_deg, elevation_m, "
             "created_at, updated_at) VALUES ('s1', 'S', 0, 0, 0, 't', 't')"
         )
         assert store.schema_version() == 4
-    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
-    monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
-    with Store(path) as store:
+    with store_at_latest(path, monkeypatch) as store:
         assert store.schema_version() == LATEST_VERSION
         assert store.exists("sites", "s1")  # pre-existing data survives
         assert_tables_exist(
@@ -229,21 +204,14 @@ def test_migration_5_upgrades_v04_database(tmp_path, monkeypatch) -> None:  # ty
 
 def test_migrations_upgrade_v05_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """A v0.5.0 database (schema 5, with data) upgrades to latest intact."""
-    import astrovault.store as store_module
-    from astrovault.schema import MIGRATIONS
-
     path = tmp_path / "v05.db"
-    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:5])
-    monkeypatch.setattr(store_module, "LATEST_VERSION", 5)
-    with Store(path) as store:
+    with store_at_schema(path, monkeypatch, 5) as store:
         store.conn.execute(
             "INSERT INTO institutions(code, name, created_at, updated_at) "
             "VALUES ('astro-inst', 'Institute', 't', 't')"
         )
         assert store.schema_version() == 5
-    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
-    monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
-    with Store(path) as store:
+    with store_at_latest(path, monkeypatch) as store:
         assert store.schema_version() == 10 == LATEST_VERSION
         assert store.exists("institutions", "astro-inst")
         assert_tables_exist(

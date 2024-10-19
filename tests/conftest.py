@@ -41,8 +41,12 @@ def raises_code(
 
 
 def call_with(store: Store, func: Any, defaults: dict[str, Any], overrides: dict[str, Any]) -> Any:
-    """Call a domain creator with factory defaults plus test overrides."""
-    return func(store, **{**defaults, **overrides})
+    """Call a domain creator with factory defaults plus test overrides.
+
+    The shared test actor is supplied unless defaults or overrides name
+    another, so factory shapes state only what they vary.
+    """
+    return func(store, **{"actor": ACTOR, **defaults, **overrides})
 
 
 @pytest.fixture()
@@ -54,9 +58,64 @@ def assets(store: Store) -> Store:
     return store
 
 
-def run_cmd(db: Path, command: str, *, actor: str = "ops") -> int:
-    """Run one CLI command line (shlex-split) against ``db`` as ``actor``."""
-    return main(["--db", str(db), "--actor", actor, *shlex.split(command)])
+@contextmanager
+def store_at_schema(path: Path, monkeypatch: Any, version: int) -> Iterator[Store]:
+    """Open a store with migrations truncated to ``version`` (upgrade tests)."""
+    import astrovault.store as store_module
+    from astrovault.schema import MIGRATIONS
+
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS[:version])
+    monkeypatch.setattr(store_module, "LATEST_VERSION", version)
+    with Store(path) as opened:
+        yield opened
+
+
+@contextmanager
+def store_at_latest(path: Path, monkeypatch: Any) -> Iterator[Store]:
+    """Reopen a store with the full migration set after a truncated open."""
+    import astrovault.store as store_module
+    from astrovault.schema import LATEST_VERSION, MIGRATIONS
+
+    monkeypatch.setattr(store_module, "MIGRATIONS", MIGRATIONS)
+    monkeypatch.setattr(store_module, "LATEST_VERSION", LATEST_VERSION)
+    with Store(path) as opened:
+        yield opened
+
+
+def table_names(store: Store) -> set[str]:
+    """All table names in the database, for migration assertions."""
+    return {
+        str(row["name"])
+        for row in store.query("SELECT name FROM sqlite_master WHERE type = 'table'")
+    }
+
+
+def run_cmd(
+    db: Path, command: str, *, actor: str = "ops", capsys: pytest.CaptureFixture[str] | None = None
+) -> int:
+    """Run one CLI command line (shlex-split) against ``db`` as ``actor``.
+
+    With ``capsys`` given, captured output is drained afterwards, for
+    commands whose output the test does not inspect.
+    """
+    code = main(["--db", str(db), "--actor", actor, *shlex.split(command)])
+    if capsys is not None:
+        capsys.readouterr()
+    return code
+
+
+def run_parse(
+    db: Path, capsys: pytest.CaptureFixture[str], command: str, actor: str = "ops"
+) -> tuple[int, Any]:
+    """Run one CLI command whose stdout is JSON; return (exit code, payload).
+
+    For commands that print a JSON report without ``--json`` (export,
+    import, backup), so tests do not restate the drain-and-parse pair.
+    """
+    capsys.readouterr()
+    code = run_cmd(db, command, actor=actor)
+    out = capsys.readouterr().out
+    return code, json.loads(out) if out.strip() else {}
 
 
 def run_json(db: Path, capsys: pytest.CaptureFixture[str], command: str) -> Any:
@@ -107,9 +166,11 @@ NETWORK_COMMANDS = (
 )
 
 
-def seed_network_cli(db: Path) -> None:
+def seed_network_cli(db: Path, capsys: pytest.CaptureFixture[str] | None = None) -> None:
     for command in NETWORK_COMMANDS:
         assert run_cmd(db, command) == 0, command
+    if capsys is not None:
+        capsys.readouterr()
 
 
 @pytest.fixture()
@@ -137,6 +198,13 @@ def with_scope_override(
     return kwargs
 
 
+def call_scoped(
+    store: Store, func: Any, defaults: dict[str, Any], overrides: dict[str, Any]
+) -> Any:
+    """``call_with`` for scoped creators (scope_type/scope_code overrides)."""
+    return call_with(store, func, defaults, with_scope_override({}, dict(overrides)))
+
+
 # Shared record factories: one home for the default site/telescope/people/
 # target shapes every seed helper used to restate. Overrides pass through
 # to the domain creator, so a test states only what it varies.
@@ -153,7 +221,22 @@ def _factory(creator: Any, defaults: dict[str, Any]) -> Any:
 
 
 def _make_factories() -> tuple[Any, ...]:
-    from astrovault import instruments, people, shifts, sites, staff, targets, telescopes
+    from astrovault import (
+        archive,
+        calibration_plans,
+        conditions,
+        exposures,
+        instrument_configs,
+        instruments,
+        people,
+        pipeline_jobs,
+        proposals,
+        shifts,
+        sites,
+        staff,
+        targets,
+        telescopes,
+    )
 
     return (
         _factory(
@@ -223,6 +306,86 @@ def _make_factories() -> tuple[Any, ...]:
                 "catalogue": "Messier",
             },
         ),
+        _factory(
+            instrument_configs.create_config,
+            {
+                "code": "cfg-1",
+                "instrument_code": "cam-1",
+                "name": "deep-imaging",
+                "kind": "imaging",
+                "filter_name": "V",
+                "readout_mode": "slow",
+                "binning_x": 2,
+                "binning_y": 2,
+                "gain": "1.25",
+                "default_exposure_seconds": 600,
+            },
+        ),
+        _factory(
+            pipeline_jobs.create_job,
+            {
+                "code": "job-1",
+                "pipeline_name": "reduce",
+                "pipeline_version": "2.0",
+                "product_code": "raw-1",
+                "queued_at": "2027-03-02T00:00:00Z",
+            },
+        ),
+        _factory(
+            archive.create_archive_location,
+            {
+                "code": "tape-1",
+                "name": "Tape Library One",
+                "medium": "tape",
+                "capacity_bytes": 3_000_000,
+            },
+        ),
+        _factory(
+            calibration_plans.create_calibration_plan,
+            {
+                "code": "flat-nightly",
+                "instrument_code": "cam-1",
+                "kind": "flat",
+                "cadence": "nightly",
+                "required_count": 10,
+                "exposure_seconds": "2.5",
+            },
+        ),
+        _factory(
+            conditions.record_reading,
+            {
+                "site_code": "cerro-alto",
+                "recorded_at": "2027-03-01T20:00:00Z",
+                "temperature_c": "8.5",
+                "humidity_percent": 40,
+                "wind_speed_ms": "6.2",
+                "wind_direction_deg": 270,
+                "pressure_hpa": "780.4",
+            },
+        ),
+        _factory(
+            proposals.create_proposal,
+            {
+                "code": "prop-1",
+                "cycle_code": "cycle-2027a",
+                "pi_code": "pi-1",
+                "title": "Transits",
+                "abstract": "We observe.",
+                "science_category": "exoplanets",
+                "requested_hours": "40",
+            },
+        ),
+        _factory(
+            exposures.create_exposure,
+            {
+                "run_code": "run-1",
+                "target_code": "m31",
+                "instrument_code": "cam-1",
+                "started_at": "2027-03-01T20:05:00Z",
+                "duration_seconds": 600,
+                "filter_name": "V",
+            },
+        ),
     )
 
 
@@ -235,6 +398,13 @@ def _make_factories() -> tuple[Any, ...]:
     make_staff,
     make_shift,
     make_target,
+    make_config,
+    make_job,
+    make_location,
+    make_plan,
+    make_reading,
+    make_proposal,
+    make_exposure,
 ) = _make_factories()
 
 

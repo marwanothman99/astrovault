@@ -26,6 +26,7 @@ from astrovault import validation as v
 from astrovault.declarations import JOB_PRIORITIES, JOB_STATUSES
 from astrovault.errors import ConflictError, ValidationError
 from astrovault.exposures import resolve_exposure_run
+from astrovault.registry_shapes import insert_audited
 from astrovault.store import Row, Store
 
 MAX_ATTEMPTS = 100
@@ -53,23 +54,17 @@ def _moment(at: str | None, field: str) -> dt.datetime:
 def _check_not_before(moment: dt.datetime, floor: str | None, what: str) -> None:
     if floor is not None and moment < v.parse_datetime(floor, what):
         raise ValidationError(
-            f"{what} {v.format_datetime(moment)} is before {floor}",
-            code="timestamp_out_of_order",
+            f"{what} {v.format_datetime(moment)} is before {floor}", code="timestamp_out_of_order"
         )
 
 
 def _resolve_references(
-    store: Store,
-    *,
-    product_code: str | None,
-    exposure_id: int | None,
-    run_code: str | None,
+    store: Store, *, product_code: str | None, exposure_id: int | None, run_code: str | None
 ) -> tuple[str | None, int | None, str | None]:
     """Validate job provenance references and derive omitted links."""
     if product_code is None and exposure_id is None and run_code is None:
         raise ValidationError(
-            "a job needs an input: give --product, --exposure, or --run",
-            code="job_input_required",
+            "a job needs an input: give --product, --exposure, or --run", code="job_input_required"
         )
     _exposure, run_code = resolve_exposure_run(
         store, exposure_id, run_code, mismatch_code="job_run_mismatch"
@@ -139,28 +134,18 @@ def create_job(
     with store.transaction():
         rc.ensure_absent(store, "pipeline_jobs", code, "job")
         product_code, exposure_id, run_code = _resolve_references(
-            store,
-            product_code=product_code,
-            exposure_id=exposure_id,
-            run_code=run_code,
+            store, product_code=product_code, exposure_id=exposure_id, run_code=run_code
         )
         for dependency in dependencies:
             store.fetch("pipeline_jobs", dependency, "job")
         values.update(product_code=product_code, exposure_id=exposure_id, run_code=run_code)
-        rc.insert_row(store, "pipeline_jobs", values)
-        for dependency in dependencies:
-            rc.insert_row(
-                store,
-                "job_dependencies",
-                {"job_code": code, "depends_on_code": dependency},
-                stamp_updated=False,
-            )
-        store.audit(
-            actor,
-            "job.create",
+        created = insert_audited(
+            store,
+            "pipeline_jobs",
             "job",
-            code,
-            {
+            values,
+            actor=actor,
+            detail={
                 "pipeline": values["pipeline_name"],
                 "priority": values["priority"],
                 "product": product_code,
@@ -168,8 +153,16 @@ def create_job(
                 "run": run_code,
                 "depends_on": list(dependencies),
             },
+            enrich=enrich_job,
         )
-        return enrich_job(store.fetch("pipeline_jobs", code, "job"))
+        for dependency in dependencies:
+            rc.insert_row(
+                store,
+                "job_dependencies",
+                {"job_code": code, "depends_on_code": dependency},
+                stamp_updated=False,
+            )
+        return created
 
 
 def get_job(store: Store, code: str) -> Row:
@@ -192,25 +185,17 @@ def list_jobs(
     rows, total = rc.paged_table(
         store,
         "pipeline_jobs",
-        where=(
-            "WHERE (:status IS NULL OR status = :status) "
-            "AND (:priority IS NULL OR priority = :priority) "
-            "AND (:pipeline IS NULL OR pipeline_name = :pipeline) "
-            "AND (:run IS NULL OR run_code = :run) "
-            "AND (:product IS NULL OR product_code = :product) "
-            "AND (:worker IS NULL OR claimed_by = :worker)"
-        ),
-        params={
+        equals={
             "status": v.optional_choice(status, JOB_STATUSES, "status"),
             "priority": v.optional_choice(priority, JOB_PRIORITIES, "priority"),
-            "pipeline": (
+            "pipeline_name": (
                 v.require_text(pipeline_name, "pipeline_name", max_length=200)
                 if pipeline_name
                 else None
             ),
-            "run": v.optional_code(run_code, "run_code"),
-            "product": v.optional_code(product_code, "product_code"),
-            "worker": v.require_text(claimed_by, "claimed_by") if claimed_by else None,
+            "run_code": v.optional_code(run_code, "run_code"),
+            "product_code": v.optional_code(product_code, "product_code"),
+            "claimed_by": v.require_text(claimed_by, "claimed_by") if claimed_by else None,
         },
         order_by=(
             "CASE priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 "

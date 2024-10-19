@@ -126,14 +126,9 @@ def list_calibration_frames(
     return rc.paged_table(
         store,
         "calibration_frames",
-        where=(
-            "WHERE (:plan IS NULL OR plan_code = :plan) "
-            "AND (:run IS NULL OR run_code = :run) "
-            "AND (:status IS NULL OR status = :status)"
-        ),
-        params={
-            "plan": v.optional_code(plan_code, "plan_code"),
-            "run": v.optional_code(run_code, "run_code"),
+        equals={
+            "plan_code": v.optional_code(plan_code, "plan_code"),
+            "run_code": v.optional_code(run_code, "run_code"),
             "status": v.optional_choice(status, CALIBRATION_FRAME_STATUSES, "status"),
         },
         order_by="captured_at, id",
@@ -210,31 +205,32 @@ def calibration_coverage(
             f"exceeds {MAX_COVERAGE_DAYS} days",
             code="date_range_too_wide",
         )
-    instrument_code = v.optional_code(instrument_code, "instrument_code")
-    kind = v.optional_choice(kind, CALIBRATION_KINDS, "kind")
+    fragment, params = rc.equals_clauses(
+        {
+            "p.instrument_code": v.optional_code(instrument_code, "instrument_code"),
+            "p.kind": v.optional_choice(kind, CALIBRATION_KINDS, "kind"),
+        }
+    )
     rows = store.query(
         "SELECT p.code AS plan_code, p.instrument_code, p.kind, p.cadence, "
         "p.required_count, COUNT(f.id) AS accepted_count "
         "FROM calibration_plans p "
         "LEFT JOIN calibration_frames f ON f.plan_code = p.code "
-        "AND f.status = 'accepted' AND f.captured_at >= ? AND f.captured_at < ? "
+        "AND f.status = 'accepted' AND f.captured_at >= :from_ts "
+        "AND f.captured_at < :to_ts "
         "WHERE p.status = 'active' "
-        "AND (p.valid_from IS NULL OR p.valid_from <= ?) "
-        "AND (p.valid_until IS NULL OR p.valid_until >= ?) "
-        "AND (? IS NULL OR p.instrument_code = ?) "
-        "AND (? IS NULL OR p.kind = ?) "
-        "GROUP BY p.code, p.instrument_code, p.kind, p.cadence, p.required_count "
+        "AND (p.valid_from IS NULL OR p.valid_from <= :end_date) "
+        "AND (p.valid_until IS NULL OR p.valid_until >= :start_date) AND "
+        + fragment
+        + " GROUP BY p.code, p.instrument_code, p.kind, p.cadence, p.required_count "
         "ORDER BY p.instrument_code, p.kind, p.code",
-        (
-            span.from_ts,
-            span.to_ts_exclusive,
-            end.isoformat(),
-            start.isoformat(),
-            instrument_code,
-            instrument_code,
-            kind,
-            kind,
-        ),
+        {
+            **params,
+            "from_ts": span.from_ts,
+            "to_ts": span.to_ts_exclusive,
+            "end_date": end.isoformat(),
+            "start_date": start.isoformat(),
+        },
     )
     plans: list[dict[str, object]] = []
     for row in rows:
