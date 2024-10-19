@@ -177,6 +177,14 @@ def test_dispatch_handoff_unwritable(store: Store, tmp_path: Path, monkeypatch) 
     with raises_code(EnvironmentProblemError, "handoff_unwritable", 2):
         dispatch_notifications(store, actor=ACTOR, output_path=str(blocker / "mail.txt"))
 
+    def broken_open(*args: object, **kwargs: object) -> object:
+        raise PermissionError("read-only directory")
+
+    monkeypatch.setattr("astrovault.notification_dispatch.os.open", broken_open)
+    with raises_code(EnvironmentProblemError, "handoff_unwritable", 2):
+        dispatch_notifications(store, actor=ACTOR, output_path=str(tmp_path / "mail.txt"))
+    monkeypatch.undo()
+
     def broken_fdopen(*args: object, **kwargs: object) -> object:
         raise OSError("disk full")
 

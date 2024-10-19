@@ -247,3 +247,30 @@ def test_migration_10_upgrades_schema_9_database(tmp_path, monkeypatch) -> None:
         } <= table_names(store)
         columns = {row["name"] for row in store.query("PRAGMA table_info(exposures)")}
         assert "config_code" in columns
+
+
+def test_job_reference_and_dependency_edges(store: Store) -> None:
+    """Product/exposure mismatch, self-dependency, diamond, non-queued edits."""
+    exposure_id = seed_job_inputs(store)
+    other = exposure(store, started_at="2027-03-01T20:20:00Z")
+    with raises_code(ConflictError, "job_exposure_mismatch", 1):
+        make_job(store, exposure_id=int(other["id"]))
+    with raises_code(ValidationError, "job_dependency_self", 2):
+        make_job(store, "job-self", depends_on=("job-self",))
+    # Run-only product with the run restated: nothing left to derive.
+    run_job = make_job(store, "job-run-only", product_code="red-1", run_code="run-1")
+    assert run_job["exposure_id"] is None and run_job["run_code"] == "run-1"
+    # Diamond: d needs b and c, both need a; cycle check walks a twice.
+    for code in ("job-a", "job-b", "job-c", "job-d"):
+        make_job(store, code, product_code=None, exposure_id=exposure_id)
+    add_dependency(store, actor=ACTOR, code="job-b", depends_on_code="job-a")
+    add_dependency(store, actor=ACTOR, code="job-c", depends_on_code="job-a")
+    add_dependency(store, actor=ACTOR, code="job-d", depends_on_code="job-b")
+    add_dependency(store, actor=ACTOR, code="job-d", depends_on_code="job-c")
+    with raises_code(ConflictError, "job_dependency_cycle", 1):
+        add_dependency(store, actor=ACTOR, code="job-a", depends_on_code="job-d")
+    claim_job(store, actor="worker-1", code="job-a", at="2027-03-02T00:05:00Z")
+    with raises_code(StateError, "job_not_queued", 1):
+        add_dependency(store, actor=ACTOR, code="job-a", depends_on_code="job-b")
+    with raises_code(StateError, "job_not_queued", 1):
+        remove_dependency(store, actor=ACTOR, code="job-a", depends_on_code="job-b")
