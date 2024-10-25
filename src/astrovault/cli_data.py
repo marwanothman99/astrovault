@@ -49,11 +49,10 @@ def _exposures(subparsers: Any) -> None:
                 cc.target_arg(),
                 cc.instrument_arg(),
                 cc.req("--started-at", "started_at"),
-                cc.int_arg("--duration-seconds", required=True, dest="duration_seconds"),
-                cc.choice("--filter", EXPOSURE_FILTERS, required=True, dest="filter_name"),
-                cc.arg(
-                    "--readout-mode", default="slow", choices=READOUT_MODES, dest="readout_mode"
-                ),
+                cc.int_arg("--duration-seconds", dest="duration_seconds"),
+                cc.choice("--filter", EXPOSURE_FILTERS, dest="filter_name"),
+                cc.arg("--readout-mode", default=None, choices=READOUT_MODES, dest="readout_mode"),
+                cc.opt("--config", "config_code"),
                 cc.opt("--seeing-arcsec", "seeing_arcsec"),
                 cc.opt("--airmass"),
                 cc.NOTES,
@@ -76,12 +75,14 @@ def _exposures(subparsers: Any) -> None:
                 cc.target_arg(required=False),
                 cc.instrument_arg(required=False),
                 cc.choice("--status", EXPOSURE_STATUSES),
+                cc.opt("--config", "config_code"),
             ),
             fields={
                 "run_code": "run_code",
                 "target_code": "target_code",
                 "instrument_code": "instrument_code",
                 "status": "status",
+                "config_code": "config_code",
             },
         ),
         cc.mutate(

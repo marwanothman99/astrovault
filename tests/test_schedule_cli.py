@@ -73,8 +73,7 @@ def test_night_schedule_totals(store: Store) -> None:
 
 
 def test_run_cli_end_to_end(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    seed_network_cli(blank_db)
-    capsys.readouterr()
+    seed_network_cli(blank_db, capsys)
     # Allocation and run price their minutes at the telescope rate.
     assert main(["--db", str(blank_db), "--json", "allocation", "list"]) == 0
     allocation = json.loads(capsys.readouterr().out)["records"][0]
@@ -112,10 +111,13 @@ def test_run_cli_end_to_end(blank_db: Path, capsys: pytest.CaptureFixture[str]) 
     assert run_cmd(blank_db, clash) == 1
     assert "telescope_overlap" in capsys.readouterr().err
     assert (
-        run_cmd(blank_db, "allocation award --proposal prop-1 --telescope tel-1 " "--hours 0.01")
+        run_cmd(
+            blank_db,
+            "allocation award --proposal prop-1 --telescope tel-1 " "--hours 0.01",
+            capsys=capsys,
+        )
         == 2
     )
-    capsys.readouterr()
     for command in (
         "run start run-1",
         "run mark-target run-1 --target m31 observed",

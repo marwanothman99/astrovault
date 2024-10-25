@@ -13,10 +13,7 @@ from tests.conftest import ACTOR, call_with, raises_code
 
 def make_invoice(store: Store, code: str = "inv-1", **overrides: object) -> dict:
     return call_with(
-        store,
-        create_invoice,
-        {"actor": ACTOR, "code": code, "institution_code": "astro-inst"},
-        overrides,
+        store, create_invoice, {"code": code, "institution_code": "astro-inst"}, overrides
     )  # type: ignore[arg-type]
 
 
@@ -24,12 +21,7 @@ def add_line(store: Store, **overrides: object) -> dict:
     return call_with(
         store,
         add_invoice_line,
-        {
-            "actor": ACTOR,
-            "invoice_code": "inv-1",
-            "description": "Telescope time",
-            "unit_price": "120.00",
-        },
+        {"invoice_code": "inv-1", "description": "Telescope time", "unit_price": "120.00"},
         overrides,
     )  # type: ignore[arg-type]
 
@@ -45,7 +37,6 @@ def pay(store: Store, amount: str, **overrides: object) -> dict:
         store,
         record_payment,
         {
-            "actor": ACTOR,
             "invoice_code": "inv-1",
             "amount": amount,
             "paid_on": "2027-05-10",

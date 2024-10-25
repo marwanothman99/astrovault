@@ -26,8 +26,11 @@ per-proposal observing constraints and a queue scheduling assistant; staff
 members with dated certifications, rostered shifts checked for overlap,
 rest, length, and certification, site staffing requirements with coverage
 reports, segregated shift swaps, on-call rota queries, handovers with
-tracked items, an append-only night log, a greedy roster planner, and
-opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
+tracked items, an append-only night log, a greedy roster planner,
+versioned instrument configurations with atomic activation, data
+pipeline jobs with dependencies and atomic worker claiming, a
+notification outbox drained by an external mailer (Astrovault sends no
+mail itself), and opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
 capacities as integer bytes, telescope charging is integer cents, and
@@ -99,6 +102,17 @@ uv run astrovault calibration-frame accept 1
 uv run astrovault calibration-plan coverage --from 2027-03-01 --to 2027-03-01
 uv run astrovault exposure create --run run-1 --target m31 --instrument cam-1 \
   --started-at 2027-03-01T20:05:00Z --duration-seconds 600 --filter V
+uv run astrovault config create cfg-deep --instrument cam-1 --name deep \
+  --kind imaging --filter V --binning-x 2 --binning-y 2 --gain 1.25 \
+  --default-exposure-seconds 600
+uv run astrovault config activate cfg-deep
+uv run astrovault config check cfg-deep --run run-1
+uv run astrovault job create job-reduce --pipeline reduce \
+  --pipeline-version 2.0 --run run-1
+uv run astrovault job claim job-reduce
+uv run astrovault job succeed job-reduce
+uv run astrovault notify list --status pending
+uv run astrovault notify dispatch --dry-run
 uv run astrovault archive location-create tape-1 --name "Tape Library" \
   --medium tape --capacity-bytes 1000000000000
 uv run astrovault archive verify
@@ -481,6 +495,54 @@ never the actor, database path, or record contents.
   and do not — backup/restore is the full-fidelity path. `site brief`
   assembles one site's coverage, on-call, handovers, night log, pending
   swaps, and expiring certifications for a date.
+- **Instrument configurations** are versioned detector setups per
+  instrument (`imaging`/`spectroscopy`/`photometry`/`polarimetry`:
+  filter, grating, readout mode, binning 1-8 per axis, exact gain in
+  milli-units, optional default exposure seconds). Versions are unique
+  per instrument and name and only increase; drafts are editable,
+  active/retired configurations are immutable (change is a new version
+  via `config new-version`). Activating a configuration atomically
+  retires the previously active one for the same instrument and kind;
+  re-activating a retired configuration rolls back the same way.
+  `exposure create --config CODE` requires the config to belong to the
+  exposure's instrument and be active, and inherits omitted duration,
+  filter, and readout from it. `config check CODE --run RUN` reports
+  run compatibility and **exits 1** while incompatible.
+- **Pipeline jobs** queue data-processing work over a product,
+  exposure, and/or run (references validated and required to agree;
+  omitted links derive from provenance). Lifecycle
+  `queued -> running -> succeeded/failed/cancelled`; retry requeues a
+  failed job as a new attempt while attempts remain. A worker claims
+  with `job claim`/`job claim-next` — claiming is atomic, so two
+  workers racing produce exactly one winner — and only the claiming
+  worker may heartbeat, succeed (optionally linking the output
+  product), or fail (reason required). Jobs may depend on other jobs
+  (`--depends-on`, `job depend`): cycles are refused, claiming is
+  refused listing the unfinished blockers, and `job graph` reports
+  nodes, edges, roots, leaves, and blocked jobs. `job stale` lists
+  running jobs whose heartbeat has gone quiet, **exiting 1** while any
+  stand. Queue order is priority, then oldest queued.
+- **Notification outbox**: domain events enqueue rendered messages in
+  the same transaction as the triggering mutation — proposal decisions
+  and allocation awards to the PI, critical incident creation and
+  escalation to assigned staff (else safety-officers/managers),
+  booking confirmations (including waitlist promotion) to the visitor,
+  invoice issue to the institution contact (skipped, and audited as
+  skipped, when none is recorded), and maintenance scheduling to the
+  assignee. Templates are declared per kind with strict placeholders;
+  enqueue is idempotent on a unique dedupe key (a repeat is a reported
+  duplicate no-op), and suppressed addresses enqueue as `suppressed`.
+  Astrovault sends nothing itself and holds no mail secret:
+  `notify dispatch --dry-run` renders pending mail to stdout or a
+  0600 handoff file (`--output`, never overwritten) for an external
+  mailer, and marks sent only with `--mark-sent` — delivery is
+  at-least-once, deduplicated by the rendered dedupe keys. The mailer
+  reports failures with `notify fail`; `notify requeue` returns
+  failed/suppressed messages to pending. `notify scan-overdue` and
+  `notify scan-run-reminders` enqueue overdue-invoice and run-reminder
+  notices idempotently. Configs, jobs, and notifications are
+  operational history: they do not travel in import/export bundles —
+  backup/restore is the full-fidelity path.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -491,8 +553,10 @@ never the actor, database path, or record contents.
   reports counts by status for the main entities; both include a
   `staffing` summary (active shifts, open handovers, pending swaps,
   on-call now, understaffed sites today), a `safety` summary (open incidents, engaged interlocks, active/planned
-  maintenance windows) and a `billing` summary (open programs,
+  maintenance windows), a `billing` summary (open programs,
   outstanding invoice cents, overdue invoices, total credit minutes),
+  and a `pipeline` summary (queued/running/failed/blocked jobs,
+  pending/failed/suppressed notifications, active configs),
   informational in health — neither degrades database health.
 
 ## Commands
@@ -533,6 +597,9 @@ never the actor, database path, or record contents.
 | `oncall` | `at`, `next`, `gaps` (exit 1 while uncovered) |
 | `handover` | `create`, `show`, `list`, `digest` (exit 1 over unseen critical), `add-item`, `items`, `acknowledge`, `resolve`, `close` |
 | `nightlog` | `add`, `show`, `list` (append-only; no update/delete) |
+| `config` | `create`, `show`, `list`, `update` (drafts), `new-version`, `activate` (retires incumbent), `retire`, `active`, `check` (exit 1 if incompatible) |
+| `job` | `create` (`--depends-on`), `show`, `list`, `claim`, `claim-next` (exit 1 if none unblocked), `heartbeat`, `succeed`, `fail`, `cancel`, `retry`, `depend`, `undepend`, `dependencies`, `graph` (exit 1 if truncated), `stale` (exit 1 if any) |
+| `notify` | `enqueue`, `show`, `list`, `dispatch` (dry run unless `--mark-sent`), `fail`, `requeue`, `suppress`, `unsuppress`, `suppressed`, `templates`, `scan-overdue`, `scan-run-reminders` |
 | (top level) | `health`, `metrics`, `export`, `import` |
 
 List commands accept `--limit`, `--offset`, `--search`, and `--status`

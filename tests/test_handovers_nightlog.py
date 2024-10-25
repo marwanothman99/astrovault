@@ -11,7 +11,6 @@ from astrovault.store import Store
 from tests.conftest import ACTOR, call_with, make_shift, make_site, raises_code
 
 HANDOVER = {
-    "actor": ACTOR,
     "code": "ho-1",
     "site_code": "cerro-alto",
     "outgoing_staff_code": "op-1",
@@ -25,7 +24,7 @@ def hand_over(store: Store, **overrides: object) -> dict:
 
 
 def add_item(store: Store, **overrides: object) -> dict:
-    defaults = {"actor": ACTOR, "handover_code": "ho-1", "text": "Check shutter motor"}
+    defaults = {"handover_code": "ho-1", "text": "Check shutter motor"}
     return call_with(store, handover_items.add_handover_item, defaults, overrides)
 
 
@@ -133,7 +132,6 @@ def test_item_resolution_and_linked_incident_counts(roster: Store) -> None:
 
 
 ENTRY = {
-    "actor": ACTOR,
     "site_code": "cerro-alto",
     "author_staff_code": "op-1",
     "category": "observation",

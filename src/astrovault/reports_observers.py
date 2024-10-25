@@ -102,7 +102,7 @@ _COLUMNS = (
     "COALESCE(rev.reviews_done, 0) AS reviews_done, "
     "COALESCE(rev.review_score_total, 0) AS review_score_total"
 )
-_WHERE = "WHERE (:institution IS NULL OR inv.institution_code = :institution)"
+_WHERE = "WHERE " + rp.optional_equals("inv.institution_code", "institution")
 
 
 def _decorate(row: dict[str, Any], *, with_identity: bool) -> dict[str, Any]:
@@ -160,7 +160,8 @@ def observers_report(
         "FROM run_targets rt JOIN observing_runs r ON r.code = rt.run_code "
         "JOIN investigators inv ON inv.code = r.observer_code "
         "WHERE rt.status = 'observed' AND "
-        "(:institution IS NULL OR inv.institution_code = :institution) AND "
+        + rp.optional_equals("inv.institution_code", "institution")
+        + " AND "
         + rp.ts_in_range("r.starts_at"),
         params,
     )

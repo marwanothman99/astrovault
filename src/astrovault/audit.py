@@ -28,20 +28,16 @@ def list_audit(
     rows, total = rc.paged_table(
         store,
         "audit_log",
-        where=(
-            "WHERE (:actor IS NULL OR actor = :actor) "
-            "AND (:entity IS NULL OR entity = :entity) "
-            "AND (:entity_id IS NULL OR entity_id = :entity_id) "
-            "AND (:since IS NULL OR created_at >= :since) "
-            "AND (:until IS NULL OR created_at <= :until)"
-        ),
-        params={
+        equals={
             "actor": v.optional_text(actor, "actor", max_length=200) or None,
             "entity": v.optional_text(entity, "entity", max_length=100) or None,
             "entity_id": v.optional_text(entity_id, "entity_id", max_length=200) or None,
-            "since": _bound(since, "since"),
-            "until": _bound(until, "until"),
         },
+        where=(
+            "(:since IS NULL OR created_at >= :since) "
+            "AND (:until IS NULL OR created_at <= :until)"
+        ),
+        params={"since": _bound(since, "since"), "until": _bound(until, "until")},
         order_by="id DESC",
         limit=limit,
         offset=offset,

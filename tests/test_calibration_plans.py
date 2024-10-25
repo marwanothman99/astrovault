@@ -1,7 +1,6 @@
 import pytest
 
 from astrovault.calibration_plans import (
-    create_calibration_plan,
     get_calibration_plan,
     list_calibration_plans,
     set_calibration_plan_status,
@@ -10,25 +9,14 @@ from astrovault.declarations import INSTRUMENT_STATUSES, INSTRUMENT_TRANSITIONS
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.registry_common import Page, set_status
 from astrovault.store import Store
-from tests.conftest import ACTOR, make_instrument, raises_code
+from tests.conftest import ACTOR, make_instrument, make_plan, raises_code
 
 
 def seed_instrument(store: Store, code: str = "cam-1") -> None:
     make_instrument(store, code)
 
 
-def plan(store: Store, code: str = "flat-nightly", **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
-        "code": code,
-        "instrument_code": "cam-1",
-        "kind": "flat",
-        "cadence": "nightly",
-        "required_count": 10,
-        "exposure_seconds": "2.5",
-    }
-    kwargs.update(overrides)
-    return create_calibration_plan(store, **kwargs)  # type: ignore[arg-type]
+plan = make_plan
 
 
 def test_plan_creation_exact_exposure_and_listing(store: Store) -> None:

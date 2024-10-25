@@ -6,6 +6,50 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-22
+
+### Added
+
+- Instrument configurations (schema migration 10): versioned per
+  instrument and name, with kind vocabulary
+  (imaging/spectroscopy/photometry/polarimetry), filter, grating,
+  readout mode, binning 1-8 per axis, exact milli-gain, and exposure
+  defaults. Activating a configuration atomically retires the previous
+  active configuration for the same instrument and kind; reactivating a
+  retired configuration rolls back. Exposures may reference an active
+  configuration of their instrument and inherit its defaults, and
+  `config check` reports compatibility with a run's instrument.
+  CLI: `config create|show|list|update|new-version|activate|retire|check`.
+- Data pipeline jobs: validated product/exposure/run inputs with
+  provenance-derived links, priority vocabulary, atomic worker claim
+  (exactly one of two racing workers wins), heartbeat, failure reason,
+  bounded retry as a new attempt on the same job, validated output
+  product on success, and derived queue-wait/duration. Dependencies
+  refuse cycles, block claiming with typed blockers until every
+  prerequisite has succeeded, and render a dependency graph report;
+  stale-heartbeat report included. CLI: `job create|show|list|claim|
+  claim-next|heartbeat|succeed|fail|retry|cancel|depend|undepend|
+  dependencies|graph|stale`.
+- Notification outbox: declared templates per kind with strict
+  placeholder rendering, unique dedupe keys (re-enqueue is an
+  idempotent duplicate), suppression list, and transactional enqueue
+  from proposal decisions, allocation awards, critical incidents,
+  booking confirmations, invoice issue, and maintenance scheduling,
+  plus overdue-invoice and run-reminder scans. No real sending:
+  `notify dispatch` renders pending messages as an external-mailer
+  handoff (stdout or an exclusive 0600 file) and marks them sent only
+  with `--mark-sent`. CLI: `notify enqueue|show|list|templates|
+  dispatch|fail|requeue|suppress|unsuppress|suppressions|
+  scan-overdue|scan-run-reminders`.
+- Metrics/health counts for queued/running/failed/blocked jobs,
+  pending/failed/suppressed notifications, and active configurations.
+
+### Changed
+
+- Equality-filter list queries, test factories, and CLI test drain
+  helpers are shared instead of restated per module; configuration
+  changes travel as one typed `ConfigChanges` value.
+
 ## [0.10.0] - 2026-12-22
 
 ### Added

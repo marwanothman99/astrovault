@@ -48,7 +48,9 @@ _INVOICES = (
     "WHERE paid_on <= :as_of GROUP BY invoice_code"
     ") p ON p.invoice_code = i.code "
     "WHERE i.status IN ('issued', 'paid') "
-    "AND (:institution IS NULL OR i.institution_code = :institution) AND "
+    "AND "
+    + rp.optional_equals("i.institution_code", "institution")
+    + " AND "
     + rp.date_in_range("i.issued_on")
     + ") "
 )
@@ -75,7 +77,9 @@ _PAYMENTS = (
     "substr(p.paid_on, 1, 7) AS month, COUNT(*) AS payments, "
     "COALESCE(SUM(p.amount_cents), 0) AS paid_cents "
     "FROM invoice_payments p JOIN invoices i ON i.code = p.invoice_code "
-    "WHERE (:institution IS NULL OR i.institution_code = :institution) AND "
+    "WHERE "
+    + rp.optional_equals("i.institution_code", "institution")
+    + " AND "
     + rp.date_in_range("p.paid_on")
     + " GROUP BY i.institution_code, month"
 )
@@ -84,7 +88,9 @@ _DRAFTS = (
     "COALESCE(SUM(status = 'draft'), 0) AS draft_invoices, "
     "COALESCE(SUM(status = 'void'), 0) AS void_invoices FROM invoices "
     "WHERE status IN ('draft', 'void') "
-    "AND (:institution IS NULL OR institution_code = :institution) AND "
+    "AND "
+    + rp.optional_equals("institution_code", "institution")
+    + " AND "
     + rp.ts_in_range("created_at")
     + " GROUP BY institution_code"
 )
@@ -126,7 +132,7 @@ def _by_institution(store: Store, params: dict[str, object], limit: int, offset:
         f"SUM(paid_cents) AS paid_cents FROM ({_PAYMENTS}) "
         "GROUP BY institution_code) pay ON pay.institution_code = inst.code "
         f"LEFT JOIN ({_DRAFTS}) d ON d.institution_code = inst.code "
-        "WHERE (:institution IS NULL OR inst.code = :institution)"
+        "WHERE " + rp.optional_equals("inst.code", "institution")
     )
     rows, total = rp.paged_section(
         store, sql, params, order_by="institution_code", limit=limit, offset=offset
@@ -172,7 +178,9 @@ def _credits(store: Store, params: dict[str, object], limit: int, offset: int) -
         "LEFT JOIN credit_accounts a ON a.institution_code = inst.code "
         "LEFT JOIN credit_transactions t ON t.institution_code = inst.code AND "
         + rp.ts_in_range("t.created_at")
-        + " WHERE (:institution IS NULL OR inst.code = :institution) "
+        + " WHERE "
+        + rp.optional_equals("inst.code", "institution")
+        + " "
         "GROUP BY inst.code, a.balance_minutes"
     )
     rows, total = rp.paged_section(
@@ -208,7 +216,7 @@ _VISITOR_AGG = (
 )
 _VISITOR_FROM = (
     "FROM visitor_programs p LEFT JOIN bookings b ON b.program_code = p.code "
-    "WHERE (:site IS NULL OR p.site_code = :site) AND " + rp.ts_in_range("p.starts_at")
+    "WHERE " + rp.optional_equals("p.site_code", "site") + " AND " + rp.ts_in_range("p.starts_at")
 )
 
 
@@ -256,14 +264,14 @@ def billing_report(
     credit_row = store.query_one(
         "SELECT COALESCE(SUM(t.delta_minutes), 0) AS credit_net_minutes "
         "FROM credit_transactions t WHERE "
-        "(:institution IS NULL OR t.institution_code = :institution) AND "
+        + rp.optional_equals("t.institution_code", "institution")
+        + " AND "
         + rp.ts_in_range("t.created_at"),
         params,
     )
     balance_row = store.query_one(
         "SELECT COALESCE(SUM(balance_minutes), 0) AS credit_balance_minutes "
-        "FROM credit_accounts WHERE "
-        "(:institution IS NULL OR institution_code = :institution)",
+        "FROM credit_accounts WHERE " + rp.optional_equals("institution_code", "institution"),
         params,
     )
     visitor_row = store.query_one(f"SELECT {_VISITOR_AGG} {_VISITOR_FROM}", params)

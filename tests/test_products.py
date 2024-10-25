@@ -13,14 +13,13 @@ from astrovault.products import (
 from astrovault.registry_common import Page
 from astrovault.run_lifecycle import start_run
 from astrovault.store import Store
-from tests.conftest import ACTOR, raises_code
+from tests.conftest import ACTOR, call_with, raises_code
 from tests.test_calibration_frames import checksum
 from tests.test_exposures import exposure, seed_run_with_target
 
 
 def product(store: Store, code: str = "raw-1", **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
+    defaults: dict[str, object] = {
         "code": code,
         "product_type": "raw",
         "pipeline_name": "ingest",
@@ -30,8 +29,7 @@ def product(store: Store, code: str = "raw-1", **overrides: object) -> dict:
         "checksum_sha256": checksum(abs(hash(code)) % 10_000 + 1),
         "run_code": "run-1",
     }
-    kwargs.update(overrides)
-    return create_product(store, **kwargs)  # type: ignore[arg-type]
+    return call_with(store, create_product, defaults, overrides)
 
 
 def test_product_creation_provenance_and_listing(store: Store, run_with_target: Store) -> None:

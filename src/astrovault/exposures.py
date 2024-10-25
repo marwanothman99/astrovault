@@ -10,6 +10,9 @@ Rules, all re-read inside the write transaction:
   refused (``target_not_planned``) so the night plan stays the record of
   what was intended.
 - If the run booked an instrument, the exposure uses that instrument.
+- An optional instrument configuration must belong to the exposure's
+  instrument and be active; omitted duration, filter, and readout then
+  fall back to the configuration's defaults (explicit values win).
 - Non-failed exposures on one instrument may not overlap in time.
 - ``planned -> captured/failed`` only once the run is in progress or
   completed; a scheduled run has taken nothing yet.
@@ -24,13 +27,14 @@ import datetime as dt
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
+from astrovault.config_activation import require_usable_config
 from astrovault.declarations import (
     EXPOSURE_FILTERS,
     EXPOSURE_STATUSES,
     EXPOSURE_TRANSITIONS,
     READOUT_MODES,
 )
-from astrovault.errors import ConflictError, StateError, ValidationError
+from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.store import Row, Store
 
 MAX_DURATION_SECONDS = 24 * 60 * 60
@@ -69,6 +73,63 @@ def _airmass(value: str | int | None) -> int | None:
     return milli
 
 
+def resolve_exposure_run(
+    store: Store, exposure_id: int | None, run_code: str | None, *, mismatch_code: str
+) -> tuple[Row | None, str | None]:
+    """Validate an exposure/run reference pair and derive the run.
+
+    Shared by product provenance and pipeline job inputs: the exposure
+    must exist, a given run must be the exposure's run (refused with
+    the caller's mismatch code), and an omitted run derives from the
+    exposure. Returns the exposure row (or None) and the run code.
+    """
+    if exposure_id is None:
+        return None, run_code
+    exposure = store.query_one("SELECT * FROM exposures WHERE id = ?", (exposure_id,))
+    if exposure is None:
+        raise NotFoundError(f"exposure not found: {exposure_id}", code="exposure_not_found")
+    if run_code is not None and exposure["run_code"] != run_code:
+        raise ConflictError(
+            f"exposure {exposure_id} belongs to run {exposure['run_code']}, " f"not {run_code}",
+            code=mismatch_code,
+        )
+    return exposure, str(exposure["run_code"])
+
+
+def _apply_config_defaults(
+    store: Store,
+    *,
+    config_code: str | None,
+    instrument_code: str,
+    duration_seconds: int | None,
+    filter_name: str | None,
+    readout_mode: str | None,
+) -> tuple[int, str, str]:
+    """Fill omitted exposure fields from the active config, or refuse.
+
+    Explicit values win; a config must belong to the instrument and be
+    active. Duration and filter have no other default, so omitting
+    both the value and a config that supplies it is a blank field.
+    """
+    if config_code is not None:
+        config = require_usable_config(store, config_code, instrument_code)
+        if duration_seconds is None:
+            duration_seconds = config["default_exposure_seconds"]
+        if filter_name is None:
+            filter_name = config["filter_name"]
+        if readout_mode is None:
+            readout_mode = str(config["readout_mode"])
+    if duration_seconds is None:
+        raise ValidationError(
+            "duration_seconds is required (or give a config with a default)", code="blank_field"
+        )
+    if filter_name is None:
+        raise ValidationError(
+            "filter is required (or give a config with a filter)", code="blank_field"
+        )
+    return int(duration_seconds), str(filter_name), readout_mode or "slow"
+
+
 def create_exposure(
     store: Store,
     *,
@@ -77,9 +138,10 @@ def create_exposure(
     target_code: str,
     instrument_code: str,
     started_at: str,
-    duration_seconds: int,
-    filter_name: str,
-    readout_mode: str = "slow",
+    duration_seconds: int | None = None,
+    filter_name: str | None = None,
+    readout_mode: str | None = None,
+    config_code: str | None = None,
     seeing_arcsec: str | int | None = None,
     airmass: str | int | None = None,
     notes: str = "",
@@ -89,15 +151,18 @@ def create_exposure(
     target_code = v.require_code(target_code, "target_code")
     instrument_code = v.require_code(instrument_code, "instrument_code")
     started = v.parse_datetime(started_at, "started_at")
-    duration_seconds = v.require_int(
-        duration_seconds, "duration_seconds", minimum=1, maximum=MAX_DURATION_SECONDS
-    )
-    filter_name = v.require_choice(filter_name, EXPOSURE_FILTERS, "filter")
-    readout_mode = v.require_choice(readout_mode, READOUT_MODES, "readout_mode")
+    config_code = v.optional_code(config_code, "config_code")
+    if duration_seconds is not None:
+        duration_seconds = v.require_int(
+            duration_seconds, "duration_seconds", minimum=1, maximum=MAX_DURATION_SECONDS
+        )
+    if filter_name is not None:
+        filter_name = v.require_choice(filter_name, EXPOSURE_FILTERS, "filter")
+    if readout_mode is not None:
+        readout_mode = v.require_choice(readout_mode, READOUT_MODES, "readout_mode")
     seeing = _seeing(seeing_arcsec)
     airmass_milli = _airmass(airmass)
     notes = v.optional_text(notes, "notes")
-    ends = started + dt.timedelta(seconds=duration_seconds)
     with store.transaction():
         run = store.fetch("observing_runs", run_code, "run")
         if run["status"] in ("cancelled", "weather_lost"):
@@ -106,6 +171,15 @@ def create_exposure(
             )
         store.fetch("targets", target_code, "target")
         store.fetch("instruments", instrument_code, "instrument")
+        duration_seconds, filter_name, readout_mode = _apply_config_defaults(
+            store,
+            config_code=config_code,
+            instrument_code=instrument_code,
+            duration_seconds=duration_seconds,
+            filter_name=filter_name,
+            readout_mode=readout_mode,
+        )
+        ends = started + dt.timedelta(seconds=duration_seconds)
         if run["instrument_code"] is not None and run["instrument_code"] != instrument_code:
             raise ConflictError(
                 f"run {run_code} booked instrument {run['instrument_code']}, "
@@ -158,6 +232,7 @@ def create_exposure(
                 "seeing_milli_arcsec": seeing,
                 "airmass_milli": airmass_milli,
                 "notes": notes,
+                "config_code": config_code,
             },
         )
         store.audit(
@@ -165,7 +240,7 @@ def create_exposure(
             "exposure.create",
             "exposure",
             str(exposure_id),
-            {"run": run_code, "target": target_code, "filter": filter_name},
+            {"run": run_code, "target": target_code, "filter": filter_name, "config": config_code},
         )
         return enrich_exposure(rc.fetch_by_id(store, "exposures", exposure_id, "exposure"))
 
@@ -182,23 +257,19 @@ def list_exposures(
     target_code: str | None = None,
     instrument_code: str | None = None,
     status: str | None = None,
+    config_code: str | None = None,
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[Row], int]:
     rows, total = rc.paged_table(
         store,
         "exposures",
-        where=(
-            "WHERE (:run IS NULL OR run_code = :run) "
-            "AND (:target IS NULL OR target_code = :target) "
-            "AND (:instrument IS NULL OR instrument_code = :instrument) "
-            "AND (:status IS NULL OR status = :status)"
-        ),
-        params={
-            "run": v.optional_code(run_code, "run_code"),
-            "target": v.optional_code(target_code, "target_code"),
-            "instrument": v.optional_code(instrument_code, "instrument_code"),
+        equals={
+            "run_code": v.optional_code(run_code, "run_code"),
+            "target_code": v.optional_code(target_code, "target_code"),
+            "instrument_code": v.optional_code(instrument_code, "instrument_code"),
             "status": v.optional_choice(status, EXPOSURE_STATUSES, "status"),
+            "config_code": v.optional_code(config_code, "config_code"),
         },
         order_by="started_at, id",
         limit=limit,

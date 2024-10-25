@@ -258,23 +258,20 @@ def list_runs(
             "(SELECT COUNT(*) FROM run_targets rt WHERE rt.run_code = r.code) AS target_count"
         ),
         from_sql="FROM observing_runs r JOIN telescopes t ON t.code = r.telescope_code",
+        equals={
+            "r.status": v.optional_choice(status, RUN_STATUSES, "status"),
+            "r.telescope_code": v.optional_code(telescope_code, "telescope_code"),
+            "r.observer_code": v.optional_code(observer_code, "observer_code"),
+            "r.allocation_id": v.optional_int(
+                allocation_id, "allocation_id", minimum=1, maximum=10**12
+            ),
+            "r.duty_operator_code": v.optional_code(duty_operator_code, "duty_operator_code"),
+        },
         where=(
-            "WHERE (:status IS NULL OR r.status = :status) "
-            "AND (:telescope IS NULL OR r.telescope_code = :telescope) "
-            "AND (:observer IS NULL OR r.observer_code = :observer) "
-            "AND (:allocation IS NULL OR r.allocation_id = :allocation) "
-            "AND (:duty IS NULL OR r.duty_operator_code = :duty) "
-            "AND (:pattern IS NULL OR r.code LIKE :pattern ESCAPE '\\' "
+            "(:pattern IS NULL OR r.code LIKE :pattern ESCAPE '\\' "
             "OR r.notes LIKE :pattern ESCAPE '\\')"
         ),
-        params={
-            "status": v.optional_choice(status, RUN_STATUSES, "status"),
-            "telescope": v.optional_code(telescope_code, "telescope_code"),
-            "observer": v.optional_code(observer_code, "observer_code"),
-            "allocation": v.optional_int(allocation_id, "allocation_id", minimum=1, maximum=10**12),
-            "duty": v.optional_code(duty_operator_code, "duty_operator_code"),
-            "pattern": f"%{v.escape_like(search)}%" if search else None,
-        },
+        params={"pattern": f"%{v.escape_like(search)}%" if search else None},
         order_by="r.starts_at, r.code",
         limit=limit,
         offset=offset,

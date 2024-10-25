@@ -9,7 +9,14 @@ from astrovault.queue_schedule import apply_schedule, suggest_schedule
 from astrovault.run_targets import add_run_target, list_run_targets
 from astrovault.store import Store
 from astrovault.targets import create_target, set_target_status
-from tests.conftest import ACTOR, make_north_target, make_site, make_telescope, raises_code
+from tests.conftest import (
+    ACTOR,
+    call_with,
+    make_north_target,
+    make_site,
+    make_telescope,
+    raises_code,
+)
 from tests.test_runs import book, seed_second_telescope
 
 DATE = "2027-03-01"  # night of 2027-03-01/02 at cerro-alto
@@ -169,8 +176,7 @@ def test_suggest_derived_candidates_from_plans(store: Store, allocation_id: int)
 
 
 def _apply(store: Store, allocation_id: int, candidates: list[str], **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
+    defaults: dict[str, object] = {
         "run_code": "queue-1",
         "telescope_code": "tel-1",
         "on_date": DATE,
@@ -178,8 +184,7 @@ def _apply(store: Store, allocation_id: int, candidates: list[str], **overrides:
         "observer_code": "pi-1",
         "candidates": candidates,
     }
-    kwargs.update(overrides)
-    return apply_schedule(store, **kwargs)  # type: ignore[arg-type]
+    return call_with(store, apply_schedule, defaults, overrides)
 
 
 def test_apply_creates_run_and_plan(store: Store, allocation_id: int) -> None:

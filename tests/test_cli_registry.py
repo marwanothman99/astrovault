@@ -10,39 +10,34 @@ from tests.conftest import SITE_CMD, TELESCOPE_CMD, raises_code, run_cmd, run_js
 
 
 def test_telescope_and_instrument_cli(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert run_cmd(blank_db, SITE_CMD) == 0
-    capsys.readouterr()
-    assert run_cmd(blank_db, TELESCOPE_CMD) == 0
-    capsys.readouterr()
+    assert run_cmd(blank_db, SITE_CMD, capsys=capsys) == 0
+    assert run_cmd(blank_db, TELESCOPE_CMD, capsys=capsys) == 0
     assert run_cmd(blank_db, "telescope show tel-1") == 0
     assert "operational" in capsys.readouterr().out
     assert run_json(blank_db, capsys, "telescope list --site cerro-alto")["total"] == 1
     assert run_cmd(blank_db, "telescope status tel-1 maintenance") == 0
     assert "maintenance" in capsys.readouterr().out
-    assert run_cmd(blank_db, "telescope status tel-1 operational") == 0
-    capsys.readouterr()
+    assert run_cmd(blank_db, "telescope status tel-1 operational", capsys=capsys) == 0
     assert (
         run_cmd(
             blank_db,
             'instrument create cam-1 --name "Camera One" --kind imager'
             ' --detector "CCD 4k" --pixel-scale 0.25',
+            capsys=capsys,
         )
         == 0
     )
-    capsys.readouterr()
     assert run_cmd(blank_db, "instrument mount cam-1 --telescope tel-1") == 0
     assert "mounted" in capsys.readouterr().out
     assert run_cmd(blank_db, "instrument mount cam-1 --telescope tel-1") == 1
     assert "instrument_already_mounted" in capsys.readouterr().err
     assert run_json(blank_db, capsys, "instrument list --telescope tel-1")["total"] == 1
-    assert run_cmd(blank_db, "instrument unmount cam-1") == 0
-    capsys.readouterr()
+    assert run_cmd(blank_db, "instrument unmount cam-1", capsys=capsys) == 0
     assert run_cmd(blank_db, "instrument maintenance cam-1 --on") == 0
     assert "maintenance" in capsys.readouterr().out
     assert run_cmd(blank_db, "instrument maintenance cam-1") == 0
     assert "available" in capsys.readouterr().out
-    assert run_cmd(blank_db, "instrument show cam-1") == 0
-    capsys.readouterr()
+    assert run_cmd(blank_db, "instrument show cam-1", capsys=capsys) == 0
     assert run_cmd(blank_db, "instrument show nowhere") == 1
     assert "instrument_not_found" in capsys.readouterr().err
 
@@ -53,10 +48,10 @@ def test_people_and_audit_cli(blank_db: Path, capsys: pytest.CaptureFixture[str]
             blank_db,
             'institution create astro-inst --name "Astronomy Institute"'
             " --country Exampleland --contact-email office@example.org",
+            capsys=capsys,
         )
         == 0
     )
-    capsys.readouterr()
     assert run_cmd(blank_db, "institution show astro-inst") == 0
     assert "active" in capsys.readouterr().out
     assert run_json(blank_db, capsys, "institution list")["total"] == 1
@@ -65,10 +60,10 @@ def test_people_and_audit_cli(blank_db: Path, capsys: pytest.CaptureFixture[str]
             blank_db,
             'investigator create pi-1 --institution astro-inst --name "Pat Investigator"'
             " --email pat@example.org --role principal-investigator",
+            capsys=capsys,
         )
         == 0
     )
-    capsys.readouterr()
     assert run_cmd(blank_db, "investigator show pi-1") == 0
     assert "pat@example.org" in capsys.readouterr().out
     assert run_json(blank_db, capsys, "investigator list --institution astro-inst")["total"] == 1
@@ -86,7 +81,7 @@ def test_health_counts_and_empty_render(blank_db: Path, capsys: pytest.CaptureFi
     assert run_cmd(blank_db, SITE_CMD) == 0
     payload = run_json(blank_db, capsys, "health")
     assert payload["status"] == "ok"
-    assert payload["schema_version"] == payload["latest_schema_version"] == 9
+    assert payload["schema_version"] == payload["latest_schema_version"] == 10
     assert payload["counts"]["sites"] == 1
     assert payload["counts"]["telescopes"] == 0
     assert payload["counts"]["cycles"] == 0

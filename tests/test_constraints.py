@@ -6,9 +6,9 @@ import pytest
 
 from astrovault import constraints
 from astrovault.errors import NotFoundError, StateError, ValidationError
-from astrovault.proposals import create_proposal, get_proposal, list_proposals, withdraw_proposal
+from astrovault.proposals import get_proposal, list_proposals, withdraw_proposal
 from astrovault.store import Store
-from tests.conftest import ACTOR, raises_code
+from tests.conftest import ACTOR, make_proposal, raises_code
 from tests.test_proposals import seed_cycle, seed_people, seed_proposal
 
 
@@ -19,19 +19,7 @@ def seeded(store: Store) -> Store:
     return store
 
 
-def _create(store: Store, code: str = "prop-1", **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
-        "code": code,
-        "cycle_code": "cycle-2027a",
-        "pi_code": "pi-1",
-        "title": "Transits",
-        "abstract": "We observe.",
-        "science_category": "exoplanets",
-        "requested_hours": "40",
-    }
-    kwargs.update(overrides)
-    return create_proposal(store, **kwargs)  # type: ignore[arg-type]
+_create = make_proposal
 
 
 def test_defaults_applied_and_formatted(seeded: Store) -> None:

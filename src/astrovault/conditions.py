@@ -122,8 +122,7 @@ def list_readings(
     rows, total = rc.paged_table(
         store,
         "environmental_readings",
-        where="WHERE (:site IS NULL OR site_code = :site)",
-        params={"site": v.optional_code(site_code, "site_code")},
+        equals={"site_code": v.optional_code(site_code, "site_code")},
         order_by="recorded_at DESC, id DESC",
         limit=limit,
         offset=offset,

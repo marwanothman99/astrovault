@@ -1,7 +1,7 @@
 import pytest
 
 from astrovault import errors
-from astrovault.conditions import latest_readings_per_site, list_readings, record_reading
+from astrovault.conditions import latest_readings_per_site, list_readings
 from astrovault.site_thresholds import (
     ensure_conditions_allow_start,
     evaluate_conditions,
@@ -9,24 +9,12 @@ from astrovault.site_thresholds import (
     set_site_thresholds,
 )
 from astrovault.store import Store
-from tests.conftest import ACTOR, make_site, raises_code
+from tests.conftest import ACTOR, make_reading, make_site, raises_code
 
 EVENING = "2027-03-01T20:00:00Z"
 
 
-def record(store: Store, **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
-        "site_code": "cerro-alto",
-        "recorded_at": EVENING,
-        "temperature_c": "8.5",
-        "humidity_percent": 40,
-        "wind_speed_ms": "6.2",
-        "wind_direction_deg": 270,
-        "pressure_hpa": "780.4",
-    }
-    kwargs.update(overrides)
-    return record_reading(store, **kwargs)  # type: ignore[arg-type]
+record = make_reading
 
 
 def test_record_reading_exact_tenths(assets: Store) -> None:

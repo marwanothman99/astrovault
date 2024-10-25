@@ -349,3 +349,45 @@ overlap/rest against its own proposals; applying rechecks through
 back successes. Metrics and health share one `staffing_counts` query.
 Staff members are a portable registry entity; operational staff
 history deliberately is not in bundles.
+
+
+## Instrument configurations, pipeline jobs, and the outbox
+
+Migration 10 adds `instrument_configs` (plus nullable
+`exposures.config_code`), `pipeline_jobs`, `job_dependencies`,
+`notifications`, and `suppressed_emails`. Configuration versions are
+unique per instrument and name (`UNIQUE(instrument_code, name,
+version)`) and assigned as max-plus-one inside the write transaction;
+an explicit version must exceed the current maximum. At most one
+active configuration per instrument and kind is enforced twice:
+activation retires the incumbent in the same transaction, and a
+partial unique index (`WHERE status = 'active'`) backstops it under
+any writer. Exposure creation resolves config defaults (duration,
+filter, readout) only after validating the config is active and
+belongs to the exposure's instrument, inside the same transaction.
+
+Job claiming re-reads the job and its blockers inside
+`BEGIN IMMEDIATE` and finishes with a conditional
+`UPDATE ... WHERE status = 'queued' AND claimed_by IS NULL`, so two
+workers on separate connections produce exactly one claim and one
+`job_already_claimed` conflict. `claim-next` selects the
+highest-priority queued job with no unfinished dependency in one
+set-based query (`NOT EXISTS` over the dependency join). Dependency
+edges are added only while the job is queued; cycle prevention walks
+the proposed prerequisite's transitive closure inside the transaction.
+`attempt_count` is the current attempt number: 1 at creation,
+incremented by retry, which is refused once it reaches `max_attempts`.
+
+Notifications are rendered at enqueue time from declared templates
+(`notification_templates.py`: unknown placeholders and missing values
+are typed errors, values are never re-scanned) and inserted by
+`enqueue_in_transaction` inside the triggering mutation's transaction,
+so a rollback leaves no message and a commit cannot lose one. The
+unique `dedupe_key` makes enqueue idempotent; suppression is consulted
+at enqueue and stored as the message status. Dispatch selects pending
+rows and, only with `mark_sent`, marks exactly that page sent in the
+same transaction (a bounded subquery update); the handoff file is
+created exclusively at 0600 and never overwritten. There is no SMTP
+client and no mail credential anywhere: delivery is the external
+mailer's job, at-least-once, deduplicated on the rendered keys.
+Metrics and health share one `pipeline_counts` query.

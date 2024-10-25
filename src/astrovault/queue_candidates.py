@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from astrovault import constraints as constraint_profiles
+from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.allocations import fetch_allocation
 from astrovault.declarations import RUN_TARGET_PRIORITIES
@@ -105,6 +106,7 @@ def _strictest(rows: list[Row]) -> ObservingConstraints:
 def derived_candidates(
     store: Store, telescope_code: str, allocation_id: int | None
 ) -> list[Candidate]:
+    fragment, params = rc.equals_clauses({"a.id": allocation_id})
     rows = store.query(
         "SELECT rt.target_code, t.ra_deg, t.dec_deg, p.*, "
         "SUM(rt.planned_minutes) AS planned_minutes, "
@@ -115,11 +117,11 @@ def derived_candidates(
         "JOIN allocations a ON a.id = r.allocation_id "
         "JOIN proposals p ON p.code = a.proposal_code "
         "JOIN targets t ON t.code = rt.target_code "
-        "WHERE r.telescope_code = ? AND r.status = 'scheduled' "
-        "AND rt.status = 'planned' AND a.status = 'awarded' AND t.status = 'active' "
-        "AND (? IS NULL OR a.id = ?) "
-        "GROUP BY rt.target_code, p.code ORDER BY rt.target_code, p.code",
-        (telescope_code, allocation_id, allocation_id),
+        "WHERE r.telescope_code = :telescope_code AND r.status = 'scheduled' "
+        "AND rt.status = 'planned' AND a.status = 'awarded' AND t.status = 'active' AND "
+        + fragment
+        + " GROUP BY rt.target_code, p.code ORDER BY rt.target_code, p.code",
+        {**params, "telescope_code": telescope_code},
     )
     grouped: dict[str, list[Row]] = {}
     for row in rows:

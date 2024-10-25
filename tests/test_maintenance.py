@@ -12,7 +12,7 @@ from astrovault.maintenance_reports import maintenance_due, set_maintenance_inte
 from astrovault.registry_common import Page
 from astrovault.safety_common import AssetScope
 from astrovault.store import Store
-from tests.conftest import ACTOR, make_instrument, raises_code, with_scope_override
+from tests.conftest import ACTOR, call_scoped, make_instrument, raises_code
 from tests.test_proposals import seed_people
 from tests.test_registry import seed_telescope
 
@@ -28,16 +28,14 @@ def seed_assets(store: Store) -> None:
 
 
 def make_window(store: Store, code: str = "maint-1", **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
+    defaults: dict[str, object] = {
         "code": code,
         "scope": AssetScope("telescope", "tel-1"),
         "kind": "preventive",
         "starts_at": f"{DAY}T08:00:00Z",
         "ends_at": f"{DAY}T16:00:00Z",
     }
-    kwargs = with_scope_override(kwargs, overrides)
-    return create_maintenance_window(store, **kwargs)  # type: ignore[arg-type]
+    return call_scoped(store, create_maintenance_window, defaults, overrides)
 
 
 def test_window_creation_scope_and_listing(assets: Store) -> None:

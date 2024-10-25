@@ -25,6 +25,7 @@ from astrovault.declarations import (
     MAINTENANCE_TRANSITIONS,
 )
 from astrovault.errors import ConflictError
+from astrovault.notification_events import notification_ids, notify_maintenance_scheduled
 from astrovault.registry_shapes import getter, lister
 from astrovault.store import Row, Store
 
@@ -156,6 +157,8 @@ def create_maintenance_window(
             if blocks_scheduling
             else []
         )
+        sent = notify_maintenance_scheduled(store, window)
+        window["notification_ids"] = notification_ids(sent)
         window["affected_runs"] = affected
         window["affected_run_codes"] = [run["code"] for run in affected]
         return window

@@ -5,19 +5,17 @@ from astrovault.interlocks import engage_interlock, get_interlock, list_interloc
 from astrovault.registry_common import Page
 from astrovault.safety_common import AssetScope
 from astrovault.store import Store
-from tests.conftest import ACTOR, raises_code, with_scope_override
+from tests.conftest import ACTOR, call_scoped, raises_code
 
 
 def engage(store: Store, code: str = "wind-stop", **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
+    defaults: dict[str, object] = {
         "code": code,
         "scope": AssetScope("site", "cerro-alto"),
         "interlock_type": "wind-limit",
         "reason": "gusts above limit",
     }
-    kwargs = with_scope_override(kwargs, overrides)
-    return engage_interlock(store, **kwargs)  # type: ignore[arg-type]
+    return call_scoped(store, engage_interlock, defaults, overrides)
 
 
 def test_engage_release_segregation_and_reengage(assets: Store) -> None:

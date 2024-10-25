@@ -26,6 +26,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import ALLOCATION_STATUSES, ALLOCATION_TRANSITIONS
 from astrovault.errors import ConflictError, NotFoundError, StateError
+from astrovault.notification_events import notification_detail, notify_allocation_awarded
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 
@@ -107,6 +108,14 @@ def award_allocation(
                     allow_unfunded=allow_unfunded,
                 )
             )
+        notification = notify_allocation_awarded(
+            store,
+            proposal,
+            allocation_id=allocation_id,
+            telescope_code=telescope_code,
+            allocated_minutes=allocated_minutes,
+        )
+        detail.update(notification_detail(notification))
         store.audit(actor, "allocation.award", "proposal", proposal_code, detail)
         return fetch_allocation(store, allocation_id)
 
@@ -163,15 +172,10 @@ def list_allocations(
         store,
         select="a.*, t.hourly_rate_cents",
         from_sql="FROM allocations a JOIN telescopes t ON t.code = a.telescope_code",
-        where=(
-            "WHERE (:proposal IS NULL OR a.proposal_code = :proposal) "
-            "AND (:telescope IS NULL OR a.telescope_code = :telescope) "
-            "AND (:status IS NULL OR a.status = :status)"
-        ),
-        params={
-            "proposal": v.optional_code(proposal_code, "proposal_code"),
-            "telescope": v.optional_code(telescope_code, "telescope_code"),
-            "status": v.optional_choice(status, ALLOCATION_STATUSES, "status"),
+        equals={
+            "a.proposal_code": v.optional_code(proposal_code, "proposal_code"),
+            "a.telescope_code": v.optional_code(telescope_code, "telescope_code"),
+            "a.status": v.optional_choice(status, ALLOCATION_STATUSES, "status"),
         },
         order_by="a.id",
         limit=limit,

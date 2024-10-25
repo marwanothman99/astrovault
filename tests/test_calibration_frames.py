@@ -11,7 +11,7 @@ from astrovault.calibration_frames import (
 from astrovault.calibration_plans import set_calibration_plan_status
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.store import Store
-from tests.conftest import ACTOR, raises_code
+from tests.conftest import ACTOR, call_with, raises_code
 from tests.test_calibration_plans import plan, seed_instrument
 from tests.test_runs import book
 
@@ -21,15 +21,13 @@ def checksum(number: int) -> str:
 
 
 def frame(store: Store, number: int = 1, **overrides: object) -> dict:
-    kwargs: dict[str, object] = {
-        "actor": ACTOR,
+    defaults: dict[str, object] = {
         "plan_code": "flat-nightly",
         "captured_at": "2027-03-01T19:00:00Z",
         "file_path": f"cal/flat-{number}.fits",
         "checksum_sha256": checksum(number),
     }
-    kwargs.update(overrides)
-    return record_calibration_frame(store, **kwargs)  # type: ignore[arg-type]
+    return call_with(store, record_calibration_frame, defaults, overrides)
 
 
 def test_frame_record_accept_reject_lifecycle(store: Store) -> None:

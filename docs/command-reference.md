@@ -188,9 +188,9 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 
 | Command | Arguments | Description |
 | --- | --- | --- |
-| `astrovault exposure create` | `--run` RUN_CODE — required; `--target` TARGET_CODE — required; `--instrument` INSTRUMENT_CODE — required; `--started-at` STARTED_AT — required; `--duration-seconds` DURATION_SECONDS — required; `--filter` FILTER_NAME — required; one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--readout-mode` READOUT_MODE — one of: `slow`, `fast`, `windowed`, `binned-2x2`, `binned-3x3`; default `slow`; `--seeing-arcsec` SEEING_ARCSEC; `--airmass` AIRMASS; `--notes` NOTES | Plan an exposure inside a run window. |
+| `astrovault exposure create` | `--run` RUN_CODE — required; `--target` TARGET_CODE — required; `--instrument` INSTRUMENT_CODE — required; `--started-at` STARTED_AT — required; `--duration-seconds` DURATION_SECONDS; `--filter` FILTER_NAME — one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--readout-mode` READOUT_MODE — one of: `slow`, `fast`, `windowed`, `binned-2x2`, `binned-3x3`; `--config` CONFIG_CODE; `--seeing-arcsec` SEEING_ARCSEC; `--airmass` AIRMASS; `--notes` NOTES | Plan an exposure inside a run window. |
 | `astrovault exposure show` | `id` — required | Show one exposure. |
-| `astrovault exposure list` | `--run` RUN_CODE; `--target` TARGET_CODE; `--instrument` INSTRUMENT_CODE; `--status` STATUS — one of: `planned`, `captured`, `failed`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List exposures. |
+| `astrovault exposure list` | `--run` RUN_CODE; `--target` TARGET_CODE; `--instrument` INSTRUMENT_CODE; `--status` STATUS — one of: `planned`, `captured`, `failed`; `--config` CONFIG_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | List exposures. |
 | `astrovault exposure capture` | `id` — required; `--seeing-arcsec` SEEING_ARCSEC; `--airmass` AIRMASS; `--notes` NOTES | Mark an exposure captured. |
 | `astrovault exposure fail` | `id` — required; `--reason` REASON | Mark an exposure failed. |
 ## product
@@ -390,3 +390,51 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault nightlog add` | `--site` SITE_CODE — required; `--author` AUTHOR_STAFF_CODE — required; `--category` CATEGORY — required; one of: `observation`, `weather`, `instrument`, `safety`, `visitor`, `maintenance`, `general`; `--text` TEXT — required; `--date` LOG_DATE; `--corrects` CORRECTS_ENTRY_ID | Append a night log entry (immutable once written). |
 | `astrovault nightlog show` | `entry_id` — required | Show one night log entry. |
 | `astrovault nightlog list` | `--site` SITE_CODE; `--date` LOG_DATE; `--author` AUTHOR_STAFF_CODE; `--category` CATEGORY — one of: `observation`, `weather`, `instrument`, `safety`, `visitor`, `maintenance`, `general`; `--from` FROM_DATE; `--to` TO_DATE; `--text-query` TEXT_QUERY; `--limit` LIMIT — default `100`; `--offset` OFFSET | List night log entries in log order. |
+## config
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault config create` | `code` — required; `--instrument` INSTRUMENT_CODE — required; `--name` NAME — required; `--kind` KIND — required; one of: `imaging`, `spectroscopy`, `photometry`, `polarimetry`; `--filter` FILTER_NAME — one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--grating` GRATING; `--readout-mode` READOUT_MODE — one of: `slow`, `fast`, `windowed`, `binned-2x2`, `binned-3x3`; `--binning-x` BINNING_X; `--binning-y` BINNING_Y; `--gain` GAIN; `--gain-milli` GAIN_MILLI; `--default-exposure-seconds` DEFAULT_EXPOSURE_SECONDS; `--notes` NOTES; `--version` VERSION | Create a draft instrument configuration. |
+| `astrovault config show` | `code` — required | Show one config. |
+| `astrovault config list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--instrument` INSTRUMENT_CODE; `--kind` KIND — one of: `imaging`, `spectroscopy`, `photometry`, `polarimetry` | List configs. |
+| `astrovault config update` | `code` — required; `--filter` FILTER_NAME — one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--grating` GRATING; `--readout-mode` READOUT_MODE — one of: `slow`, `fast`, `windowed`, `binned-2x2`, `binned-3x3`; `--binning-x` BINNING_X; `--binning-y` BINNING_Y; `--gain` GAIN; `--gain-milli` GAIN_MILLI; `--default-exposure-seconds` DEFAULT_EXPOSURE_SECONDS; `--notes` NOTES | Edit a draft configuration. |
+| `astrovault config new-version` | `code` — required; `--new-code` NEW_CODE — required; `--filter` FILTER_NAME — one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--grating` GRATING; `--readout-mode` READOUT_MODE — one of: `slow`, `fast`, `windowed`, `binned-2x2`, `binned-3x3`; `--binning-x` BINNING_X; `--binning-y` BINNING_Y; `--gain` GAIN; `--gain-milli` GAIN_MILLI; `--default-exposure-seconds` DEFAULT_EXPOSURE_SECONDS; `--notes` NOTES | Clone a configuration as the next draft version. |
+| `astrovault config activate` | `code` — required | Activate a config, retiring the incumbent for instrument+kind. |
+| `astrovault config retire` | `code` — required | Retire a configuration. |
+| `astrovault config active` | `--instrument` INSTRUMENT_CODE — required; `--kind` KIND — required; one of: `imaging`, `spectroscopy`, `photometry`, `polarimetry` | Show the active config for an instrument and kind. |
+| `astrovault config check` | `code` — required; `--run` RUN_CODE — required | Check config compatibility with a run (exit 1 if incompatible). Partial answer: exits 1 while the config is incompatible with the run. |
+## job
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault job create` | `code` — required; `--pipeline` PIPELINE_NAME — required; `--pipeline-version` PIPELINE_VERSION — required; `--product` PRODUCT_CODE; `--exposure` EXPOSURE_ID; `--run` RUN_CODE; `--priority` PRIORITY — one of: `critical`, `high`, `normal`, `low`; default `normal`; `--max-attempts` MAX_ATTEMPTS — default `3`; `--queued-at` QUEUED_AT; `--depends-on` DEPENDS_ON_LIST — default `[]`; job code this job waits for (repeatable); `--notes` NOTES | Queue a pipeline job over a product, exposure, or run. |
+| `astrovault job show` | `code` — required | Show one job. |
+| `astrovault job list` | `--status` STATUS — one of: `queued`, `running`, `succeeded`, `failed`, `cancelled`; `--priority` PRIORITY — one of: `critical`, `high`, `normal`, `low`; `--pipeline` PIPELINE_NAME; `--run` RUN_CODE; `--product` PRODUCT_CODE; `--worker` CLAIMED_BY; `--limit` LIMIT — default `100`; `--offset` OFFSET | List pipeline jobs in queue order. |
+| `astrovault job claim` | `code` — required; `--at` AT | Claim a queued job as this worker. |
+| `astrovault job claim-next` | `--at` AT | Claim the highest-priority unblocked job (exit 1 if none). Partial answer: exits 1 when no unblocked job is queued. |
+| `astrovault job heartbeat` | `code` — required; `--at` AT | Report worker liveness for a running job. |
+| `astrovault job succeed` | `code` — required; `--output-product` OUTPUT_PRODUCT_CODE; `--at` AT | Mark a running job succeeded, optionally linking its output. |
+| `astrovault job fail` | `code` — required; `--reason` REASON — required; `--at` AT | Mark a running job failed with a reason. |
+| `astrovault job cancel` | `code` — required; `--reason` REASON; `--at` AT | Cancel a queued or running job. |
+| `astrovault job retry` | `code` — required; `--at` AT | Queue a failed job for its next attempt. |
+| `astrovault job depend` | `code` — required; `--on` DEPENDS_ON_CODE — required | Add a dependency: this job waits for another to succeed. |
+| `astrovault job undepend` | `code` — required; `--on` DEPENDS_ON_CODE — required | Remove a job dependency. |
+| `astrovault job dependencies` | `code` — required | Show a job's prerequisites, dependents, and blockers. |
+| `astrovault job graph` | `--root` ROOT_CODE; `--limit` LIMIT — default `500` | Dependency graph report (exit 1 if truncated). Partial answer: exits 1 when the graph is truncated. |
+| `astrovault job stale` | `--as-of` AS_OF; `--older-than-minutes` OLDER_THAN_MINUTES — default `30`; `--limit` LIMIT — default `100` | Running jobs with no recent heartbeat (exit 1 if any). Partial answer: exits 1 while any running job has gone quiet. |
+## notify
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault notify enqueue` | `--kind` KIND — required; one of: `proposal-decided`, `allocation-awarded`, `run-reminder`, `incident-critical`, `invoice-issued`, `invoice-overdue`, `booking-confirmed`, `maintenance-scheduled`; `--to` RECIPIENT_EMAIL — required; `--dedupe-key` DEDUPE_KEY — required; `--value` VALUES_LIST — default `[]`; template placeholder key=value (repeatable) | Enqueue a templated notification. |
+| `astrovault notify show` | `id` — required | Show one notification. |
+| `astrovault notify list` | `--status` STATUS — one of: `pending`, `sent`, `failed`, `suppressed`; `--kind` KIND — one of: `proposal-decided`, `allocation-awarded`, `run-reminder`, `incident-critical`, `invoice-issued`, `invoice-overdue`, `booking-confirmed`, `maintenance-scheduled`; `--to` RECIPIENT_EMAIL; `--limit` LIMIT — default `100`; `--offset` OFFSET | List notifications. |
+| `astrovault notify dispatch` | `--dry-run`; `--mark-sent`; `--output` OUTPUT_PATH; `--limit` LIMIT — default `500` | Render pending mail for the external mailer (dry run unless --mark-sent). |
+| `astrovault notify fail` | `id` — required; `--reason` REASON — required | Record the mailer's failure report for one notification. |
+| `astrovault notify requeue` | `id` — required | Return a failed or suppressed notification to pending. |
+| `astrovault notify suppress` | `email` — required; `--reason` REASON | Suppress an email address. |
+| `astrovault notify unsuppress` | `email` — required | Remove an email address from suppression. |
+| `astrovault notify suppressed` | `--limit` LIMIT — default `100`; `--offset` OFFSET | List suppressed email addresses. |
+| `astrovault notify templates` | — | List notification kinds, placeholders, and templates. |
+| `astrovault notify scan-overdue` | `--as-of` AS_OF | Enqueue overdue-invoice notices (idempotent). |
+| `astrovault notify scan-run-reminders` | `--as-of` AS_OF; `--within-hours` WITHIN_HOURS — default `24` | Enqueue reminders for runs starting soon (idempotent). |

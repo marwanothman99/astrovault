@@ -442,3 +442,53 @@ NIGHT_LOG_CATEGORIES = (
     "maintenance",
     "general",
 )
+
+
+# --- Instrument configurations, pipeline jobs, and notifications ---
+#
+# A configuration's version is unique per instrument and name and only
+# ever increases; activating one retires the previously active
+# configuration for the same instrument and kind in the same
+# transaction. A pipeline job's attempt_count is the current attempt
+# number (1 at creation, incremented by retry); only failed jobs with
+# attempts left may retry. Notifications are an outbox: domain events
+# enqueue rendered messages in the triggering transaction and an
+# external mailer drains them; Astrovault itself sends nothing.
+
+CONFIG_KINDS = ("imaging", "spectroscopy", "photometry", "polarimetry")
+CONFIG_STATUSES = ("draft", "active", "retired")
+CONFIG_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "draft": ("active", "retired"),
+    "active": ("retired",),
+    "retired": ("active",),
+}
+
+JOB_STATUSES = ("queued", "running", "succeeded", "failed", "cancelled")
+JOB_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "queued": ("running", "cancelled"),
+    "running": ("succeeded", "failed", "cancelled"),
+    "succeeded": (),
+    "failed": ("queued",),
+    "cancelled": (),
+}
+JOB_PRIORITIES = ("critical", "high", "normal", "low")
+# Queue order: most urgent first, then oldest queued_at, then code.
+JOB_PRIORITY_RANK: dict[str, int] = {name: rank for rank, name in enumerate(JOB_PRIORITIES)}
+
+NOTIFICATION_KINDS = (
+    "proposal-decided",
+    "allocation-awarded",
+    "run-reminder",
+    "incident-critical",
+    "invoice-issued",
+    "invoice-overdue",
+    "booking-confirmed",
+    "maintenance-scheduled",
+)
+NOTIFICATION_STATUSES = ("pending", "sent", "failed", "suppressed")
+NOTIFICATION_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "pending": ("sent", "failed", "suppressed"),
+    "sent": (),
+    "failed": ("pending",),
+    "suppressed": ("pending",),
+}

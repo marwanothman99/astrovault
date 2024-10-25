@@ -64,6 +64,10 @@ PARTIAL_EXIT = {
     "oncall at": "exits 1 when nobody is on call",
     "oncall next": "exits 1 when no on-call shift is rostered",
     "oncall gaps": "exits 1 while any coverage gap stands",
+    "config check": "exits 1 while the config is incompatible with the run",
+    "job claim-next": "exits 1 when no unblocked job is queued",
+    "job graph": "exits 1 when the graph is truncated",
+    "job stale": "exits 1 while any running job has gone quiet",
 }
 
 
@@ -134,12 +138,7 @@ def generate() -> str:
         group = path[0] if len(path) > 1 else "top level"
         if group != current_group:
             lines.extend(
-                [
-                    f"## {group}",
-                    "",
-                    "| Command | Arguments | Description |",
-                    "| --- | --- | --- |",
-                ]
+                [f"## {group}", "", "| Command | Arguments | Description |", "| --- | --- | --- |"]
             )
             current_group = group
         command = " ".join(path)

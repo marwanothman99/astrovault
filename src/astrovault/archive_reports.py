@@ -44,24 +44,18 @@ def archive_search(
         store,
         select="p.*, e.target_code AS target_code",
         from_sql="FROM data_products p LEFT JOIN exposures e ON e.id = p.exposure_id",
+        equals={
+            "e.target_code": target_code,
+            "p.run_code": run_code,
+            "p.product_type": product_type,
+            "p.status": status,
+            "p.archive_location_code": location_code,
+        },
         where=(
-            "WHERE (:target IS NULL OR e.target_code = :target) "
-            "AND (:run IS NULL OR p.run_code = :run) "
-            "AND (:type IS NULL OR p.product_type = :type) "
-            "AND (:status IS NULL OR p.status = :status) "
-            "AND (:location IS NULL OR p.archive_location_code = :location) "
-            "AND (:from_ts IS NULL OR p.created_at >= :from_ts) "
+            "(:from_ts IS NULL OR p.created_at >= :from_ts) "
             "AND (:to_ts IS NULL OR p.created_at < :to_ts)"
         ),
-        params={
-            "target": target_code,
-            "run": run_code,
-            "type": product_type,
-            "status": status,
-            "location": location_code,
-            "from_ts": span.from_ts,
-            "to_ts": span.to_ts_exclusive,
-        },
+        params={"from_ts": span.from_ts, "to_ts": span.to_ts_exclusive},
         order_by="p.created_at, p.code",
         limit=limit,
         offset=offset,

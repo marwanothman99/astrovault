@@ -21,6 +21,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import INVOICE_STATUSES, INVOICE_TRANSITIONS
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
+from astrovault.notification_events import notification_detail, notify_invoice_issued
 from astrovault.store import Row, Store
 
 MAX_TAX_BASIS_POINTS = 10_000
@@ -105,21 +106,17 @@ def list_invoices(
         store,
         select=_INVOICE_SELECT,
         from_sql=_INVOICE_FROM,
+        equals={
+            "i.institution_code": v.optional_code(institution_code, "institution_code"),
+            "i.status": None if status == "overdue" else status,
+        },
         where=(
-            "WHERE (:institution IS NULL OR i.institution_code = :institution) "
-            "AND (:pattern IS NULL OR i.code LIKE :pattern ESCAPE '\\' "
+            "(:pattern IS NULL OR i.code LIKE :pattern ESCAPE '\\' "
             "OR i.notes LIKE :pattern ESCAPE '\\') "
-            "AND (:status IS NULL OR i.status = :status) "
             "AND (:overdue = 0 OR (i.status = 'issued' AND i.due_on < :today "
             "AND i.total_cents > COALESCE(p.paid_cents, 0)))"
         ),
-        params={
-            "institution": v.optional_code(institution_code, "institution_code"),
-            "pattern": pattern,
-            "status": None if status == "overdue" else status,
-            "overdue": int(status == "overdue"),
-            "today": today,
-        },
+        params={"pattern": pattern, "overdue": int(status == "overdue"), "today": today},
         order_by="i.code",
         limit=page.limit,
         offset=page.offset,
@@ -174,6 +171,8 @@ def issue_invoice(store: Store, *, actor: str, code: str, issued_on: str, due_on
             code,
             {"status": "issued", "issued_on": issued.isoformat(), "due_on": due.isoformat()},
         )
+        issued_invoice = store.fetch("invoices", code, "invoice")
+        notification = notify_invoice_issued(store, issued_invoice)
         store.audit(
             actor,
             "invoice.issue",
@@ -183,6 +182,7 @@ def issue_invoice(store: Store, *, actor: str, code: str, issued_on: str, due_on
                 "issued_on": issued.isoformat(),
                 "due_on": due.isoformat(),
                 "total_cents": invoice["total_cents"],
+                **notification_detail(notification),
             },
         )
         return get_invoice(store, code)

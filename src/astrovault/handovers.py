@@ -143,21 +143,17 @@ def list_handovers(
         store,
         select=f"h.*, {_COUNTS_SQL}",
         from_sql="FROM handovers h",
+        equals={
+            "h.status": status,
+            "h.site_code": v.optional_code(site_code, "site_code"),
+            "h.outgoing_staff_code": v.optional_code(outgoing_staff_code, "outgoing_staff_code"),
+            "h.incoming_staff_code": v.optional_code(incoming_staff_code, "incoming_staff_code"),
+        },
         where=(
-            "WHERE (:status IS NULL OR h.status = :status) "
-            "AND (:site IS NULL OR h.site_code = :site) "
-            "AND (:outgoing IS NULL OR h.outgoing_staff_code = :outgoing) "
-            "AND (:incoming IS NULL OR h.incoming_staff_code = :incoming) "
-            "AND (:pattern IS NULL OR h.code LIKE :pattern ESCAPE '\\' "
+            "(:pattern IS NULL OR h.code LIKE :pattern ESCAPE '\\' "
             "OR h.summary LIKE :pattern ESCAPE '\\')"
         ),
-        params={
-            "status": status,
-            "site": v.optional_code(site_code, "site_code"),
-            "outgoing": v.optional_code(outgoing_staff_code, "outgoing_staff_code"),
-            "incoming": v.optional_code(incoming_staff_code, "incoming_staff_code"),
-            "pattern": pattern,
-        },
+        params={"pattern": pattern},
         order_by="h.created_at, h.code",
         limit=page.limit,
         offset=page.offset,
@@ -211,6 +207,7 @@ def open_handover_digest(store: Store, *, site_code: str | None = None) -> dict[
     site = v.optional_code(site_code, "site_code")
     if site is not None:
         store.fetch("sites", site, "site")
+    fragment, params = rc.equals_clauses({"h.site_code": site})
     rows = store.query(
         "SELECT h.site_code, COUNT(DISTINCT h.code) AS open_handovers, "
         "COUNT(i.id) AS open_items, "
@@ -219,9 +216,8 @@ def open_handover_digest(store: Store, *, site_code: str | None = None) -> dict[
         "MIN(h.created_at) AS oldest_open_at "
         "FROM handovers h LEFT JOIN handover_items i "
         "ON i.handover_code = h.code AND i.status != 'resolved' "
-        "WHERE h.status = 'open' AND (:site IS NULL OR h.site_code = :site) "
-        "GROUP BY h.site_code ORDER BY h.site_code",
-        {"site": site},
+        "WHERE h.status = 'open' AND " + fragment + " GROUP BY h.site_code ORDER BY h.site_code",
+        params,
     )
     for row in rows:
         row["unacknowledged_critical"] = int(row["unacknowledged_critical"] or 0)
