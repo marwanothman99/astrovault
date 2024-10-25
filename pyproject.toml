@@ -68,6 +68,6 @@ source = ["astrovault"]
 branch = true
 
 [tool.coverage.report]
-fail_under = 99.63
+fail_under = 99.69
 precision = 2
 show_missing = true
