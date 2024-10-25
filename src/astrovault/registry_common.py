@@ -47,6 +47,10 @@ _ID_TABLES = frozenset(
         "handover_items",
         "night_log_entries",
         "notifications",
+        "member_conflicts",
+        "review_assignments",
+        "panel_recommendations",
+        "data_rights_extensions",
     }
 )
 
@@ -79,6 +83,11 @@ _INSERT_TABLES = (
         "site_staffing_requirements",
         "job_dependencies",
         "suppressed_emails",
+        "panel_members",
+        "member_conflicts",
+        "review_assignments",
+        "panel_recommendations",
+        "data_rights_extensions",
     }
 )
 
@@ -122,6 +131,9 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "staff_certifications": "id",
     "handover_items": "id",
     "notifications": "id",
+    "review_assignments": "id",
+    "panel_recommendations": "id",
+    "data_rights_extensions": "id",
 }
 
 
@@ -350,6 +362,7 @@ _CHILD_PARENTS = {
     "invoice_lines": ("invoices", "invoice", "invoice_code"),
     "invoice_payments": ("invoices", "invoice", "invoice_code"),
     "handover_items": ("handovers", "handover", "handover_code"),
+    "panel_members": ("tac_panels", "panel", "panel_code"),
 }
 
 
@@ -477,5 +490,12 @@ _EQUALITY_COLUMNS = frozenset(
         "priority",
         "claimed_by",
         "pipeline_name",
+        "panel_code",
+        "proposal_code",
+        "reviewer_code",
+        "science_category",
+        "chair_code",
+        "product_code",
+        "investigator_code",
     }
 )
