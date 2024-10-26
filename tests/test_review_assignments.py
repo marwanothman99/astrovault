@@ -120,3 +120,89 @@ def test_decline_requires_reason_and_frees_reassignment(store: Store) -> None:
     assert again["id"] != row["id"] and again["status"] == "assigned"
     rows, total = list_assignments(store, proposal_code="prop-1", status="declined")
     assert total == 1
+
+
+def _extra_proposal(store: Store, code: str, category: str = "exoplanets") -> None:
+    from astrovault.proposals import create_proposal, submit_proposal
+
+    create_proposal(
+        store,
+        actor=ACTOR,
+        code=code,
+        cycle_code="cycle-2027a",
+        pi_code="pi-1",
+        title=f"Proposal {code}",
+        abstract="We observe.",
+        science_category=category,
+        requested_hours="10",
+    )
+    submit_proposal(store, actor=ACTOR, code=code)
+
+
+def test_auto_assign_balances_deterministically(store: Store) -> None:
+    from astrovault.review_assignments import auto_assign_reviews
+
+    seed_tac(store)
+    seed_panel(store)
+    _extra_proposal(store, "prop-2")
+    _extra_proposal(store, "prop-3", category="stellar")  # outside panel scope
+    result = auto_assign_reviews(store, actor=ACTOR, panel_code="panel-exo", due_on="2027-03-01")
+    # min_reviews=2, eligible members chair-1/rev-1/rev-2/rev-3 (pi-1 blocked).
+    assert result["target_reviews"] == 2 and result["unassignable_count"] == 0
+    pairs = [
+        (row["proposal_code"], row["reviewer_code"])
+        for row in result["assigned"]  # type: ignore[union-attr]
+    ]
+    assert pairs == [
+        ("prop-1", "chair-1"),
+        ("prop-1", "rev-1"),
+        ("prop-2", "rev-2"),
+        ("prop-2", "rev-3"),
+    ]
+    loads = {row["reviewer_code"]: row["load"] for row in result["loads"]}  # type: ignore[union-attr]
+    assert loads == {"chair-1": 1, "pi-1": 0, "rev-1": 1, "rev-2": 1, "rev-3": 1}
+    # Idempotent top-up: a second run assigns nothing new.
+    again = auto_assign_reviews(store, actor=ACTOR, panel_code="panel-exo", due_on="2027-03-01")
+    assert again["assigned_count"] == 0 and again["unassignable_count"] == 0
+
+
+def test_auto_assign_buffer_conflicts_and_unassignable(store: Store) -> None:
+    from astrovault.review_assignments import auto_assign_reviews
+
+    seed_tac(store)
+    seed_panel(store)
+    declare_conflict(
+        store,
+        actor=ACTOR,
+        panel_code="panel-exo",
+        investigator_code="rev-1",
+        proposal_code="prop-1",
+        reason="competing",
+    )
+    declare_conflict(
+        store,
+        actor=ACTOR,
+        panel_code="panel-exo",
+        investigator_code="rev-2",
+        institution_code="astro-inst",
+        reason="PI institution",
+    )
+    declare_conflict(
+        store,
+        actor=ACTOR,
+        panel_code="panel-exo",
+        investigator_code="rev-3",
+        institution_code="other-inst",
+        reason="co-I institution",
+    )
+    # Eligible: chair-1 only; target 2+1 buffer cannot be met.
+    result = auto_assign_reviews(
+        store, actor=ACTOR, panel_code="panel-exo", due_on="2027-03-01", buffer=1
+    )
+    assert result["assigned_count"] == 1
+    assert result["unassignable_count"] == 1
+    short = result["unassignable"][0]  # type: ignore[index]
+    assert short["proposal_code"] == "prop-1" and short["shortfall"] == 2
+    assert short["excluded"]["principal-investigator"] >= 1
+    assert short["excluded"]["declared-proposal-conflict"] >= 1
+    assert short["excluded"]["declared-institution-conflict"] >= 1
