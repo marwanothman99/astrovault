@@ -10,6 +10,9 @@ Rules, each re-read inside the write transaction:
 - A decision (accept/reject) needs the cycle in review and at least the
   cycle's ``min_reviews`` reviews on record.
 - Withdrawal is possible from draft, submitted, or under_review only.
+- A decision may consume a panel's final recommendation
+  (``panel_code``): its recommended minutes become the allocation
+  suggestion on an acceptance; the decision rules do not change.
 - Every proposal carries an observing-constraint profile (see
   ``constraints.py``), defaulted at creation and revisable while live.
 """
@@ -244,9 +247,12 @@ def withdraw_proposal(store: Store, *, actor: str, code: str) -> Row:
         return constraint_profiles.enrich_proposal(store.fetch("proposals", code, "proposal"))
 
 
-def decide_proposal(store: Store, *, actor: str, code: str, decision: str) -> Row:
+def decide_proposal(
+    store: Store, *, actor: str, code: str, decision: str, panel_code: str | None = None
+) -> Row:
     actor, code = v.require_actor_code(actor, code)
     decision = v.require_choice(decision, DECISIONS, "decision")
+    panel_code = v.optional_code(panel_code, "panel_code")
     with store.transaction():
         proposal = store.fetch("proposals", code, "proposal")
         rc.check_transition(str(proposal["status"]), decision, PROPOSAL_TRANSITIONS, "proposal")
@@ -266,13 +272,38 @@ def decide_proposal(store: Store, *, actor: str, code: str, decision: str) -> Ro
                 f"cycle {cycle['code']} requires at least {cycle['min_reviews']}",
                 code="insufficient_reviews",
             )
+        recommendation = None
+        if panel_code is not None:
+            # Consuming a panel recommendation: it must be final, and an
+            # acceptance surfaces its minutes as the allocation
+            # suggestion. The decision rules above are unchanged.
+            from astrovault.panel_recommendations import final_recommendation
+
+            recommendation = final_recommendation(store, panel_code=panel_code, proposal_code=code)
         rc.update_row(store, "proposals", code, {"status": decision, "decided_at": rc.now_text()})
         notification = notify_proposal_decided(store, proposal, decision)
-        store.audit(
-            actor,
-            "proposal.decide",
-            "proposal",
-            code,
-            {"decision": decision, "reviews": reviews, **notification_detail(notification)},
-        )
-        return constraint_profiles.enrich_proposal(store.fetch("proposals", code, "proposal"))
+        detail: dict[str, object] = {
+            "decision": decision,
+            "reviews": reviews,
+            **notification_detail(notification),
+        }
+        if recommendation is not None:
+            detail.update(
+                {
+                    "panel": panel_code,
+                    "recommendation": recommendation["id"],
+                    "recommended_minutes": recommendation["recommended_minutes"],
+                    "rank": recommendation["rank"],
+                }
+            )
+        store.audit(actor, "proposal.decide", "proposal", code, detail)
+        row = constraint_profiles.enrich_proposal(store.fetch("proposals", code, "proposal"))
+        if recommendation is not None:
+            row["panel_code"] = panel_code
+            row["recommendation_id"] = recommendation["id"]
+            row["recommended_minutes"] = recommendation["recommended_minutes"]
+            row["recommendation_rank"] = recommendation["rank"]
+            row["allocation_suggestion_minutes"] = (
+                int(recommendation["recommended_minutes"]) if decision == "accepted" else 0
+            )
+        return row
