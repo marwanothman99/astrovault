@@ -3,8 +3,10 @@
 A cycle moves ``draft -> open -> review -> closed`` (it may also be closed
 early from draft or open). Proposals are submitted while the cycle is open,
 reviewed and decided while it is in review, and a closed cycle accepts no
-new proposals. ``min_reviews`` is the review quorum a decision requires and
-``max_requested_hours`` caps what any single proposal may ask for. Hours
+new proposals. ``min_reviews`` is the review quorum a decision requires,
+``max_requested_hours`` caps what any single proposal may ask for, and
+``proprietary_months`` is the default data-rights embargo (see
+``data_rights.py``). Hours
 are accepted as decimal text and stored as exact integer minutes.
 """
 
@@ -32,6 +34,7 @@ def create_cycle(
     min_reviews: int = 2,
     max_requested_hours: str | int | None = None,
     max_requested_minutes: int | None = None,
+    proprietary_months: int = 12,
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
     starts = v.parse_date(starts_on, "starts_on")
@@ -60,6 +63,9 @@ def create_cycle(
             "max_requested_minutes",
             minimum=1,
             maximum=MAX_CYCLE_MINUTES,
+        ),
+        "proprietary_months": v.require_int(
+            proprietary_months, "proprietary_months", minimum=0, maximum=120
         ),
     }
     with store.transaction():

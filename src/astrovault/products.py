@@ -4,7 +4,9 @@ A product records its provenance (an exposure, a run, or both — when both
 are given they must agree; when only an exposure is given the run is
 derived from it), the pipeline name and version that made it, its exact
 size in bytes and SHA-256 checksum, an optional proprietary-until embargo
-date, and the actor who created it. ``derived_from`` links a product to
+date, and the actor who created it. Without an explicit embargo the
+cycle's proprietary-period policy computes one from the observation
+date (explicit date wins; see ``data_rights.py``). ``derived_from`` links a product to
 the product it was made from, forming a lineage chain: self-reference is
 refused, raw products have no parent, deriving from a withdrawn product is
 refused, and the ancestor walk is depth-bounded and cycle-checked so a
@@ -99,11 +101,15 @@ def create_product(
         )
     with store.transaction():
         rc.ensure_absent(store, "data_products", code, "product")
-        _exposure, run_code = resolve_exposure_run(
+        exposure, run_code = resolve_exposure_run(
             store, exposure_id, run_code, mismatch_code="product_run_mismatch"
         )
         if run_code is not None:
             store.fetch("observing_runs", run_code, "run")
+        if embargo is None:
+            from astrovault.data_rights import computed_embargo
+
+            embargo = computed_embargo(store, run_code=run_code, exposure=exposure)
         if derived_from_code is not None:
             parent = store.fetch("data_products", derived_from_code, "product")
             if parent["status"] == "withdrawn":
@@ -138,7 +144,12 @@ def create_product(
             "product.create",
             "product",
             code,
-            {"type": product_type, "run": run_code, "derived_from": derived_from_code},
+            {
+                "type": product_type,
+                "run": run_code,
+                "derived_from": derived_from_code,
+                "proprietary_until": embargo,
+            },
         )
         return store.fetch("data_products", code, "product")
 
