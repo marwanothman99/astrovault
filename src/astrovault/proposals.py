@@ -46,6 +46,7 @@ def create_proposal(
     requested_hours: str | int | None = None,
     requested_minutes: int | None = None,
     abstract: str = "",
+    program_code: str | None = None,
     max_airmass: str | int | None = None,
     max_airmass_tenths: int | None = None,
     twilight_level: str | None = None,
@@ -58,6 +59,7 @@ def create_proposal(
     actor, code = v.require_actor_code(actor, code)
     cycle_code = v.require_code(cycle_code, "cycle_code")
     pi_code = v.require_code(pi_code, "pi_code")
+    program_code = v.optional_code(program_code, "program_code")
     minutes = v.require_int(
         v.resolve_exact_unit(
             requested_hours, requested_minutes, v.parse_hours_to_minutes, "requested_hours"
@@ -77,6 +79,7 @@ def create_proposal(
         ),
         "requested_minutes": minutes,
         "status": "draft",
+        "program_code": program_code,
         **constraint_profiles.resolve_constraint_columns(
             min_altitude_deg=min_altitude_deg,
             min_altitude_tenths=min_altitude_tenths,
@@ -105,6 +108,10 @@ def create_proposal(
             raise ConflictError(
                 f"principal investigator {pi_code} is {pi['status']}", code="pi_not_active"
             )
+        if program_code is not None:
+            from astrovault.research_programs import require_linkable_program
+
+            require_linkable_program(store, program_code, pi_code=pi_code)
         if minutes > int(cycle["max_requested_minutes"]):
             raise ValidationError(
                 f"requested {minutes} minutes exceeds cycle cap "
@@ -113,7 +120,11 @@ def create_proposal(
             )
         rc.insert_row(store, "proposals", values)
         store.audit(
-            actor, "proposal.create", "proposal", code, {"cycle": cycle_code, "pi": pi_code}
+            actor,
+            "proposal.create",
+            "proposal",
+            code,
+            {"cycle": cycle_code, "pi": pi_code, "program": program_code},
         )
         return constraint_profiles.enrich_proposal(store.fetch("proposals", code, "proposal"))
 
