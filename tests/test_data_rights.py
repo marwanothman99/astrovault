@@ -78,3 +78,74 @@ def test_create_product_direct(store: Store, run_with_target: Store) -> None:
         run_code="run-1",
     )
     assert row["proprietary_until"] == "2028-03-01"
+
+
+def test_extension_segregation_and_atomic_move(store: Store, run_with_target: Store) -> None:
+    from astrovault.data_rights import approve_extension, request_extension
+    from astrovault.errors import PermissionDeniedError
+    from astrovault.products import get_product
+
+    product(store, proprietary_until="2027-01-31")
+    row = request_extension(
+        store, actor="pi-actor", product_code="raw-1", extension_months=1, reason="thesis"
+    )
+    assert row["previous_proprietary_until"] == "2027-01-31"
+    with raises_code(PermissionDeniedError, "extension_segregation"):
+        approve_extension(store, actor="pi-actor", extension_id=int(row["id"]))
+    approved = approve_extension(store, actor="tac-chair", extension_id=int(row["id"]))
+    # Jan 31 + 1 month clamps to Feb 28.
+    assert approved["new_proprietary_until"] == "2027-02-28"
+    assert get_product(store, "raw-1")["proprietary_until"] == "2027-02-28"
+
+
+def test_extension_reject_stale_and_no_embargo(store: Store, run_with_target: Store) -> None:
+    from astrovault.data_rights import (
+        approve_extension,
+        list_extensions,
+        reject_extension,
+        request_extension,
+    )
+    from astrovault.errors import ConflictError, StateError
+
+    product(store, proprietary_until="2027-12-31")
+    first = request_extension(
+        store, actor="pi-actor", product_code="raw-1", extension_months=6, reason="a"
+    )
+    second = request_extension(
+        store, actor="pi-actor", product_code="raw-1", extension_months=6, reason="b"
+    )
+    approve_extension(store, actor="tac-chair", extension_id=int(first["id"]))
+    with raises_code(ConflictError, "extension_stale"):
+        approve_extension(store, actor="tac-chair", extension_id=int(second["id"]))
+    rejected = reject_extension(
+        store, actor="tac-chair", extension_id=int(second["id"]), reason="enough"
+    )
+    assert rejected["status"] == "rejected"
+    with raises_code(StateError, "invalid_transition"):
+        approve_extension(store, actor="other", extension_id=int(second["id"]))
+    rows, total = list_extensions(store, product_code="raw-1", status="approved")
+    assert total == 1 and rows[0]["id"] == first["id"]
+    # No embargo: zero policy product cannot be extended.
+    cycle = store.query_one("SELECT cycle_code FROM proposals WHERE code = 'prop-1'")
+    assert cycle is not None
+    set_cycle_proprietary_months(
+        store, actor=ACTOR, cycle_code=str(cycle["cycle_code"]), proprietary_months=0
+    )
+    product(store, "open-1")
+    with raises_code(ConflictError, "no_embargo_to_extend"):
+        request_extension(
+            store, actor="pi-actor", product_code="open-1", extension_months=1, reason="x"
+        )
+
+
+def test_public_release_report(store: Store, run_with_target: Store) -> None:
+    from astrovault.data_rights import public_release_report
+
+    product(store, "soon-1", proprietary_until="2027-04-15")
+    product(store, "later-1", proprietary_until="2028-01-01")
+    product(store, "past-1", proprietary_until="2027-01-01")
+    report = public_release_report(store, as_of="2027-04-01", within_days=30)
+    assert report["upcoming_count"] == 1
+    upcoming = report["upcoming"][0]  # type: ignore[index]
+    assert upcoming["code"] == "soon-1" and upcoming["public_from"] == "2027-04-16"
+    assert report["embargoed_count"] == 2 and report["public_count"] == 1
