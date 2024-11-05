@@ -16,6 +16,7 @@ from astrovault import validation as v
 from astrovault.declarations import REVIEW_RECOMMENDATIONS
 from astrovault.errors import ConflictError, PermissionDeniedError, StateError
 from astrovault.store import Row, Store
+from astrovault.tac_panels import segregation_blockers
 
 
 def add_review(
@@ -53,21 +54,10 @@ def add_review(
             raise ConflictError(
                 f"reviewer {reviewer_code} is {reviewer['status']}", code="reviewer_not_active"
             )
-        if reviewer_code == proposal["pi_code"]:
+        if segregation_blockers(store, proposal=proposal, reviewer_code=reviewer_code):
             raise PermissionDeniedError(
-                f"investigator {reviewer_code} is the principal investigator of "
-                f"{proposal_code} and cannot review it",
-                code="reviewer_conflict_of_interest",
-            )
-        co = store.query_one(
-            "SELECT investigator_code FROM proposal_co_investigators "
-            "WHERE proposal_code = ? AND investigator_code = ?",
-            (proposal_code, reviewer_code),
-        )
-        if co is not None:
-            raise PermissionDeniedError(
-                f"investigator {reviewer_code} is a co-investigator on "
-                f"{proposal_code} and cannot review it",
+                f"investigator {reviewer_code} is the principal investigator or a "
+                f"co-investigator on {proposal_code} and cannot review it",
                 code="reviewer_conflict_of_interest",
             )
         try:

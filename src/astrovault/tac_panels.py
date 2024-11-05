@@ -383,6 +383,21 @@ def proposal_in_panel_scope(panel: Row, proposal: Row) -> bool:
     return category is None or category == proposal["science_category"]
 
 
+def segregation_blockers(store: Store, *, proposal: Row, reviewer_code: str) -> list[str]:
+    """PI/co-investigator segregation, shared by review and assignment."""
+    blockers: list[str] = []
+    if reviewer_code == proposal["pi_code"]:
+        blockers.append("principal-investigator")
+    co = store.query_one(
+        "SELECT investigator_code FROM proposal_co_investigators "
+        "WHERE proposal_code = ? AND investigator_code = ?",
+        (proposal["code"], reviewer_code),
+    )
+    if co is not None:
+        blockers.append("co-investigator")
+    return blockers
+
+
 def reviewer_blockers(
     store: Store, *, panel_code: str, proposal: Row, reviewer_code: str
 ) -> list[str]:
@@ -394,16 +409,12 @@ def reviewer_blockers(
     assignment can refuse with the first and auto-assignment can count
     exclusions per proposal.
     """
-    blockers: list[str] = []
-    if reviewer_code == proposal["pi_code"]:
-        blockers.append("principal-investigator")
+    blockers = segregation_blockers(store, proposal=proposal, reviewer_code=reviewer_code)
     co = store.query(
-        "SELECT c.investigator_code, i.institution_code FROM proposal_co_investigators c "
+        "SELECT i.institution_code FROM proposal_co_investigators c "
         "JOIN investigators i ON i.code = c.investigator_code WHERE c.proposal_code = ?",
         (proposal["code"],),
     )
-    if any(row["investigator_code"] == reviewer_code for row in co):
-        blockers.append("co-investigator")
     pi = store.fetch("investigators", str(proposal["pi_code"]), "investigator")
     institutions = {str(pi["institution_code"])} | {str(row["institution_code"]) for row in co}
     conflicts = store.query(

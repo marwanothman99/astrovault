@@ -206,17 +206,17 @@ def list_assignments(
     return [_enrich(row, on) for row in rows], total
 
 
+def _assigned_or_refuse(store: Store, assignment_id: int, target: str) -> Row:
+    assignment = rc.fetch_by_id(store, "review_assignments", assignment_id, "assignment")
+    rc.check_transition(str(assignment["status"]), target, ASSIGNMENT_TRANSITIONS, "assignment")
+    return assignment
+
+
 def complete_assignment(store: Store, *, actor: str, assignment_id: int) -> Row:
     actor = v.require_actor(actor)
     assignment_id = v.require_int(assignment_id, "assignment_id", minimum=1, maximum=10**12)
     with store.transaction():
-        assignment = rc.fetch_by_id(store, "review_assignments", assignment_id, "assignment")
-        rc.check_transition(
-            str(assignment["status"]),
-            "completed",
-            ASSIGNMENT_TRANSITIONS,
-            "assignment",
-        )
+        assignment = _assigned_or_refuse(store, assignment_id, "completed")
         review = store.query_one(
             "SELECT id FROM reviews WHERE proposal_code = ? AND reviewer_code = ?",
             (assignment["proposal_code"], assignment["reviewer_code"]),
@@ -253,13 +253,7 @@ def decline_assignment(store: Store, *, actor: str, assignment_id: int, reason: 
     assignment_id = v.require_int(assignment_id, "assignment_id", minimum=1, maximum=10**12)
     reason = v.require_text(reason, "reason")
     with store.transaction():
-        assignment = rc.fetch_by_id(store, "review_assignments", assignment_id, "assignment")
-        rc.check_transition(
-            str(assignment["status"]),
-            "declined",
-            ASSIGNMENT_TRANSITIONS,
-            "assignment",
-        )
+        assignment = _assigned_or_refuse(store, assignment_id, "declined")
         rc.update_row(
             store,
             "review_assignments",
