@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import cli_common as cc
-from astrovault import constraints, cycles, proposals
+from astrovault import constraints, cycles, proposals, research_programs
 from astrovault.declarations import CYCLE_STATUSES, SCIENCE_CATEGORIES, TWILIGHT_LEVELS
 from astrovault.proposals import DECISIONS
 
@@ -39,6 +39,7 @@ def register_proposals(subparsers: Any) -> None:
                 cc.req("--ends-on", "ends_on"),
                 cc.int_arg("--min-reviews", dest="min_reviews", default=2),
                 cc.req("--max-requested-hours", "max_requested_hours"),
+                cc.int_arg("--proprietary-months", dest="proprietary_months", default=12),
             ),
         ),
         cc.show_command("cycle", cycles.get_cycle),
@@ -67,6 +68,7 @@ def register_proposals(subparsers: Any) -> None:
                     dest="science_category",
                 ),
                 cc.req("--requested-hours", "requested_hours"),
+                cc.opt("--program", "program_code"),
                 *_CONSTRAINT_ARGS,
             ),
         ),
@@ -82,7 +84,14 @@ def register_proposals(subparsers: Any) -> None:
             "decide",
             "accept or reject a reviewed proposal",
             proposals.decide_proposal,
-            (cc.CODE, cc.arg("decision", choices=DECISIONS)),
+            (cc.CODE, cc.arg("decision", choices=DECISIONS), cc.opt("--panel", "panel_code")),
+        ),
+        cc.mutate(
+            "link-program",
+            "link a live proposal to a long-term program (or --clear)",
+            research_programs.link_proposal,
+            (cc.CODE, cc.opt("--program", "program_code")),
+            fields={"proposal_code": "code", "program_code": "program_code"},
         ),
         cc.mutate(
             "add-co-investigator",

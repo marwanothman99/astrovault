@@ -68,6 +68,7 @@ PARTIAL_EXIT = {
     "job claim-next": "exits 1 when no unblocked job is queued",
     "job graph": "exits 1 when the graph is truncated",
     "job stale": "exits 1 while any running job has gone quiet",
+    "assignment auto-assign": "exits 1 while any proposal cannot reach its target",
 }
 
 
