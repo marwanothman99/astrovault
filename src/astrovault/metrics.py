@@ -42,6 +42,11 @@ ENTITIES = (
     ("instrument_config", "instrument_configs", "instrument_configs"),
     ("pipeline_job", "pipeline_jobs", "pipeline_jobs"),
     ("notification", "notifications", "notifications"),
+    ("panel", "tac_panels", "panels"),
+    ("research_program", "research_programs", "research_programs"),
+    ("review_assignment", "review_assignments", "review_assignments"),
+    ("panel_recommendation", "panel_recommendations", "panel_recommendations"),
+    ("data_rights_extension", "data_rights_extensions", "data_rights_extensions"),
 )
 
 
@@ -141,6 +146,35 @@ def pipeline_counts(store: Store) -> dict[str, int]:
     )
 
 
+def tac_counts(store: Store) -> dict[str, int]:
+    """Headline TAC/LTP/data-rights figures, one set-based query.
+
+    Shared by metrics and health: active panels, assignments still
+    owed and overdue (derived against today, UTC), draft
+    recommendations awaiting finalisation, active long-term programs,
+    extension requests pending a segregated decision, and products
+    still under embargo.
+    """
+    return _counts(
+        store,
+        "SELECT "
+        "(SELECT COUNT(*) FROM tac_panels WHERE status = 'active') AS active_panels, "
+        "(SELECT COUNT(*) FROM review_assignments WHERE status = 'assigned') "
+        "AS assigned_reviews, "
+        "(SELECT COUNT(*) FROM review_assignments WHERE status = 'assigned' "
+        "AND due_on < date('now')) AS overdue_assignments, "
+        "(SELECT COUNT(*) FROM panel_recommendations WHERE status = 'draft') "
+        "AS draft_recommendations, "
+        "(SELECT COUNT(*) FROM research_programs WHERE status = 'active') "
+        "AS active_research_programs, "
+        "(SELECT COUNT(*) FROM data_rights_extensions WHERE status = 'pending') "
+        "AS pending_extensions, "
+        "(SELECT COUNT(*) FROM data_products WHERE status != 'withdrawn' "
+        "AND proprietary_until IS NOT NULL AND proprietary_until >= date('now')) "
+        "AS embargoed_products",
+    )
+
+
 def metrics(store: Store) -> dict[str, object]:
     union = " UNION ALL ".join(
         f"SELECT '{label}' AS entity, status, COUNT(*) AS n FROM {table} GROUP BY status"  # noqa: S608
@@ -167,4 +201,5 @@ def metrics(store: Store) -> dict[str, object]:
         "billing": billing_counts(store),
         "staffing": staffing_counts(store),
         "pipeline": pipeline_counts(store),
+        "tac": tac_counts(store),
     }

@@ -240,3 +240,51 @@ def test_declared_conflicts_and_blockers(store: Store) -> None:
         reviewer_blockers(store, panel_code="panel-exo", proposal=proposal, reviewer_code="rev-1")
         == []
     )
+
+
+def test_migration_11_upgrades_schema_10_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A schema-10 database gains TAC/LTP/rights; defaults backfill."""
+    from tests.conftest import store_at_latest, store_at_schema, table_names
+
+    path = tmp_path / "v10.db"
+    with store_at_schema(path, monkeypatch, 10) as store:
+        assert store.schema_version() == 10
+        assert "tac_panels" not in table_names(store)
+        # Insert as schema 10 knew these rows: no proprietary_months
+        # on cycles and no program_code on proposals yet.
+        store.conn.execute(
+            "INSERT INTO institutions(code, name, status, created_at, updated_at) "
+            "VALUES ('astro-inst', 'Institute', 'active', 't', 't')"
+        )
+        store.conn.execute(
+            "INSERT INTO investigators(code, institution_code, full_name, email, "
+            "role, status, created_at, updated_at) VALUES ('pi-1', 'astro-inst', "
+            "'Pat', 'pi-1@example.org', 'principal-investigator', 'active', 't', 't')"
+        )
+        store.conn.execute(
+            "INSERT INTO observing_cycles(code, name, starts_on, ends_on, status, "
+            "min_reviews, max_requested_minutes, created_at, updated_at) VALUES "
+            "('cycle-2027a', '2027A', '2027-02-01', '2027-07-31', 'open', 2, "
+            "6000, 't', 't')"
+        )
+        store.conn.execute(
+            "INSERT INTO proposals(code, cycle_code, pi_code, title, abstract, "
+            "science_category, requested_minutes, status, created_at, updated_at) "
+            "VALUES ('prop-1', 'cycle-2027a', 'pi-1', 'Transits', 'x', "
+            "'exoplanets', 2400, 'submitted', 't', 't')"
+        )
+    with store_at_latest(path, monkeypatch) as store:
+        assert store.schema_version() == 11
+        assert {
+            "tac_panels",
+            "panel_members",
+            "member_conflicts",
+            "review_assignments",
+            "panel_recommendations",
+            "research_programs",
+            "data_rights_extensions",
+        } <= table_names(store)
+        cycle = store.fetch("observing_cycles", "cycle-2027a", "cycle")
+        assert cycle["proprietary_months"] == 12
+        proposal = store.fetch("proposals", "prop-1", "proposal")
+        assert proposal["program_code"] is None

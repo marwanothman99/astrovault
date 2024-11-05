@@ -204,3 +204,23 @@ def test_metrics_and_health_cover_billing_state(store: Store) -> None:
     assert counts["invoices"] == 1 and counts["invoice_lines"] == 1
     assert counts["credit_accounts"] == 1 and counts["credit_transactions"] == 1
     assert counts["invoice_payments"] == 0
+
+
+def test_metrics_and_health_tac_counts(store: Store) -> None:
+    from tests.test_tac_panels import seed_panel, seed_tac
+
+    seed_tac(store)
+    seed_panel(store)
+    result = metrics(store)
+    tac = result["tac"]
+    assert isinstance(tac, dict)
+    assert tac["active_panels"] == 1 and tac["assigned_reviews"] == 0
+    assert tac["pending_extensions"] == 0 and tac["embargoed_products"] == 0
+    by_status = result["by_status"]
+    assert isinstance(by_status, dict)
+    assert by_status["panel"] == {"active": 1}
+    report = health(store)
+    counts = report["counts"]
+    assert isinstance(counts, dict)
+    assert counts["panels"] == 1 and counts["panel_members"] == 5
+    assert report["tac"] == tac
