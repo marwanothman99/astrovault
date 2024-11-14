@@ -104,8 +104,8 @@ def create_product(
         exposure, run_code = resolve_exposure_run(
             store, exposure_id, run_code, mismatch_code="product_run_mismatch"
         )
-        if run_code is not None:
-            store.fetch("observing_runs", run_code, "run")
+        assert run_code is not None  # noqa: S101 - provenance checked above
+        store.fetch("observing_runs", run_code, "run")
         if embargo is None:
             from astrovault.data_rights import computed_embargo
 

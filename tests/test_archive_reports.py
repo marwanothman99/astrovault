@@ -20,7 +20,14 @@ def seed_archive(store: Store) -> None:
     taken = exposure(store)
     start_run(store, actor=ACTOR, code="run-1")
     capture_exposure(store, actor=ACTOR, exposure_id=int(taken["id"]))
-    product(store, "raw-1", exposure_id=int(taken["id"]), run_code=None, size_bytes=1000)
+    product(
+        store,
+        "raw-1",
+        exposure_id=int(taken["id"]),
+        run_code=None,
+        size_bytes=1000,
+        proprietary_until="2027-01-01",
+    )
     validate_product(store, actor=ACTOR, code="raw-1")
     archive_product(store, actor=ACTOR, code="raw-1", location_code="tape-1")
     product(
@@ -33,7 +40,7 @@ def seed_archive(store: Store) -> None:
     )
     validate_product(store, actor=ACTOR, code="cal-1")
     archive_product(store, actor=ACTOR, code="cal-1", location_code="tape-1")
-    product(store, "stack-1", product_type="stack", size_bytes=4000)
+    product(store, "stack-1", product_type="stack", size_bytes=4000, proprietary_until="2027-01-01")
     product(store, "bad-1", size_bytes=500)
     withdraw_product(store, actor=ACTOR, code="bad-1", reason="corrupt")
 

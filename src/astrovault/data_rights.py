@@ -43,11 +43,6 @@ def add_months(day: date, months: int) -> date:
     return date(year, month, clamped)
 
 
-def cycle_policy_months(store: Store, cycle_code: str) -> int:
-    cycle = store.fetch("observing_cycles", cycle_code, "cycle")
-    return int(cycle["proprietary_months"])
-
-
 def set_cycle_proprietary_months(
     store: Store, *, actor: str, cycle_code: str, proprietary_months: int
 ) -> Row:

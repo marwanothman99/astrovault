@@ -115,7 +115,13 @@ def test_migration_8_defaults_existing_proposals(tmp_path: Path, monkeypatch) ->
     monkeypatch.setattr(store_module, "LATEST_VERSION", 7)
     with Store(path) as store:
         seed_people(store)
-        seed_cycle(store)
+        # Insert the cycle as schema 7 knew it: no proprietary_months.
+        store.conn.execute(
+            "INSERT INTO observing_cycles(code, name, starts_on, ends_on, status, "
+            "min_reviews, max_requested_minutes, created_at, updated_at) VALUES "
+            "('cycle-2027a', '2027A', '2027-02-01', '2027-07-31', 'draft', 2, "
+            "6000, 't', 't')"
+        )
         # Insert as schema 7 knew proposals: no constraint columns exist.
         store.conn.execute(
             "INSERT INTO proposals(code, cycle_code, pi_code, title, abstract, "
