@@ -384,3 +384,40 @@ addresses keep receiving nothing until `notify unsuppress`; old
 suppressed messages need an explicit requeue. In strict-actor mode
 dispatch and suppression need the `admin` group, job commands the
 `scheduling` group, and the scans the group of their domain.
+
+
+## TAC panels, long-term programs, and data rights
+
+```bash
+astrovault panel create panel-exo --cycle cycle-2027a --name Exoplanets \
+  --chair chair-1 --science-category exoplanets
+astrovault panel add-member panel-exo --investigator rev-1
+astrovault panel status panel-exo active
+astrovault panel declare-conflict panel-exo --investigator rev-1 \
+  --institution astro-inst --reason "same institution as the PI"
+astrovault assignment auto-assign --panel panel-exo --due-on 2027-03-01 --buffer 1
+# exit 1 while any proposal cannot reach min_reviews + buffer
+astrovault assignment list --panel panel-exo --status overdue --as-of 2027-03-02
+astrovault assignment complete 3        # requires rev-1's review on record
+astrovault assignment decline 4 --reason "too busy"   # frees reassignment
+astrovault panel recommend panel-exo --proposal prop-1 \
+  --recommended-minutes 1500 --rank 1 --rationale "strong science"
+astrovault panel finalise-recommendation 1   # quorum: half the panel reviewed
+astrovault proposal decide prop-1 accepted --panel panel-exo
+astrovault ltp create ltp-1 --pi pi-1 --title Survey --cycles-span 5 \
+  --total-requested-hours 200
+astrovault proposal link-program prop-2 --program ltp-1
+astrovault ltp progress ltp-1
+astrovault rights set-policy --cycle cycle-2027a --proprietary-months 12
+astrovault rights request-extension --product raw-1 --months 6 --reason thesis
+astrovault --actor tac-chair rights approve-extension 1  # segregated actor
+astrovault rights releases --as-of 2027-04-01 --within-days 90
+```
+
+Form panels before the cycle leaves review, declare conflicts before
+auto-assigning, and re-run `assignment auto-assign` after declines —
+it tops proposals back up deterministically and assigns nothing when
+targets already stand. A product's embargo is fixed at creation from
+the cycle policy unless `--proprietary-until` was explicit; changing
+the policy never moves existing embargoes, only an approved extension
+does, and the approver must differ from the requester.

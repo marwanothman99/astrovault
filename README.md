@@ -30,7 +30,10 @@ tracked items, an append-only night log, a greedy roster planner,
 versioned instrument configurations with atomic activation, data
 pipeline jobs with dependencies and atomic worker claiming, a
 notification outbox drained by an external mailer (Astrovault sends no
-mail itself), and opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
+mail itself), Time Allocation Committee panels with conflict-aware
+review assignment and ranked recommendations, long-term research
+programs spanning cycles, data-rights proprietary periods with
+segregated extensions, and opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
 capacities as integer bytes, telescope charging is integer cents, and
@@ -197,6 +200,38 @@ never the actor, database path, or record contents.
   (`reviewer_conflict_of_interest`); one review per reviewer, scored 0-10
   with a declared recommendation. A decision requires the cycle's review
   quorum.
+- **TAC panels** (`panel`) are scoped to one cycle and optionally one
+  science category; the chair named at creation is the chair member,
+  activation needs at least two members, and members declare conflicts
+  with an institution or a proposal. Review assignment (`assignment`)
+  respects those conflicts plus PI/co-investigator segregation:
+  `assignment auto-assign` deterministically balances proposals up to
+  the cycle's `min_reviews` plus `--buffer` (least-loaded eligible
+  member, code tie-break), reports proposals it cannot fill, and
+  **exits 1** while any fall short. Completing an assignment requires
+  the reviewer's review on record; declining needs a reason and frees
+  reassignment; `overdue` is derived from the due date. Panels record
+  ranked recommendations (unique rank per panel, minutes never above
+  requested); finalising needs a quorum — at least half the members,
+  rounded up, have reviewed the proposal — and
+  `proposal decide CODE accepted --panel PANEL` consumes a final
+  recommendation as the allocation suggestion.
+- **Long-term programs** (`ltp`, distinct from visitor `program`s) are
+  one PI's multi-cycle ask: total requested time, cycles spanned, and
+  `active -> completed|terminated`. Proposals link at creation
+  (`--program`) or while live (`proposal link-program`); only an
+  active program led by the proposal's PI accepts links, so
+  terminating blocks new links. `ltp progress` reports requested,
+  allocated, and used minutes across cycles with completion in basis
+  points.
+- **Data rights** (`rights`): each cycle sets a default proprietary
+  period (`--proprietary-months`, default 12, 0 = none). A product
+  created without `--proprietary-until` gets an embargo computed from
+  the observation date plus the cycle policy — an explicit date always
+  wins, and month arithmetic clamps (Jan 31 + 1 month = Feb 28).
+  Extensions are requested and then approved or rejected by a
+  *different* actor; approval moves the embargo by the exact months
+  atomically. `rights releases` lists upcoming public-release dates.
 - **Time allocation** awards telescope time to accepted proposals only,
   never from a decommissioned telescope, and the awarded total may not
   exceed the requested minutes. Declining or expiring an award frees its
@@ -566,7 +601,7 @@ never the actor, database path, or record contents.
 | `site` | `create`, `show`, `brief` (exit 1 if attention needed), `list`, `status` |
 | `telescope`, `institution`, `investigator`, `cycle` | `create`, `show`, `list`, `status` |
 | `instrument` | `create`, `show`, `list`, `mount`, `unmount`, `maintenance`, `status` |
-| `proposal` | `create` (constraint flags), `show`, `list`, `submit`, `withdraw`, `decide`, `add-co-investigator`, `list-co-investigators`, `constraints`, `set-constraints` |
+| `proposal` | `create` (constraint/`--program` flags), `show`, `list`, `submit`, `withdraw`, `decide` (`--panel` consumes a recommendation), `link-program`, `add-co-investigator`, `list-co-investigators`, `constraints`, `set-constraints` |
 | `review` | `add`, `list` |
 | `allocation` | `award` (`--charge-credits`, `--allow-unfunded`), `list`, `decline`, `expire` |
 | `target` | `create`, `show`, `list`, `status` |
@@ -599,6 +634,10 @@ never the actor, database path, or record contents.
 | `nightlog` | `add`, `show`, `list` (append-only; no update/delete) |
 | `config` | `create`, `show`, `list`, `update` (drafts), `new-version`, `activate` (retires incumbent), `retire`, `active`, `check` (exit 1 if incompatible) |
 | `job` | `create` (`--depends-on`), `show`, `list`, `claim`, `claim-next` (exit 1 if none unblocked), `heartbeat`, `succeed`, `fail`, `cancel`, `retry`, `depend`, `undepend`, `dependencies`, `graph` (exit 1 if truncated), `stale` (exit 1 if any) |
+| `panel` | `create`, `show`, `list`, `status`, `add-member`, `remove-member`, `members`, `declare-conflict`, `conflicts`, `remove-conflict`, `recommend`, `update-recommendation`, `finalise-recommendation`, `recommendation`, `recommendations` |
+| `assignment` | `assign`, `auto-assign` (exit 1 if any proposal short), `show`, `list`, `complete`, `decline` |
+| `ltp` | `create`, `show`, `list`, `status`, `progress` |
+| `rights` | `set-policy`, `request-extension`, `approve-extension`/`reject-extension` (segregated), `extension`, `extensions`, `releases` |
 | `notify` | `enqueue`, `show`, `list`, `dispatch` (dry run unless `--mark-sent`), `fail`, `requeue`, `suppress`, `unsuppress`, `suppressed`, `templates`, `scan-overdue`, `scan-run-reminders` |
 | (top level) | `health`, `metrics`, `export`, `import` |
 
