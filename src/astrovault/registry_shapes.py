@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.errors import ConflictError, ValidationError
+from astrovault.errors import conflict, refuse
 from astrovault.registry_common import Page, StatusGuard
 from astrovault.schema import CODE_TABLES
 from astrovault.store import Row, Store
@@ -24,6 +24,7 @@ Getter = Callable[[Store, str], Row]
 StatusSetter = Callable[..., Row]
 Lister = Callable[..., tuple[list[Row], int]]
 Enrich = Callable[[Row], Row]
+EnrichGiven = Callable[[Row, Mapping[str, object]], Row]
 
 
 def getter(table: str, label: str, enrich: Enrich | None = None) -> Getter:
@@ -66,9 +67,48 @@ def status_setter(
 
 
 # One list filter: (column, vocabulary) where a vocabulary validates as a
-# choice and None validates as a code. The keyword a caller passes is the
-# column name, so CLI flags and domain filters cannot drift apart.
-FilterSpec = tuple[str, tuple[str, ...] | None]
+# choice, "text"/"email" validate as those shapes, and None validates as
+# a code. The keyword a caller passes is the column name, so CLI flags
+# and domain filters cannot drift apart.
+FilterVocab = tuple[str, ...] | str | None
+FilterSpec = tuple[str, FilterVocab]
+# A joined-list filter: caller keyword -> (SQL column, vocabulary), where
+# the vocabulary may also be "date" or "int" for those filter shapes.
+QueryFilters = Mapping[str, tuple[str, FilterVocab]]
+# Extra clauses for a joined list: given all caller keywords, return the
+# static WHERE fragment, its bound params, and the keywords it consumed.
+QueryExtra = Callable[
+    [Mapping[str, object]],
+    tuple[str, dict[str, object], frozenset[str], dict[str, object]],
+]
+
+
+def _validated_filters(
+    specs: tuple[FilterSpec, ...], given: Mapping[str, object]
+) -> dict[str, object]:
+    """Validate declared list filters; unknown filters are refused."""
+    unknown = sorted(set(given) - {column for column, _vocab in specs})
+    if unknown:
+        raise refuse("unknown_filter", f"unknown list filter(s): {', '.join(unknown)}")
+    return {column: _validated_value(column, given.get(column), vocab) for column, vocab in specs}
+
+
+def _validated_value(column: str, raw: object, vocabulary: FilterVocab) -> object:
+    """Validate one declared list-filter value against its vocabulary."""
+    if vocabulary == "int":
+        return v.optional_int(raw, column, minimum=1, maximum=10**12)  # type: ignore[arg-type]
+    if raw is not None and not isinstance(raw, str):
+        raise refuse("invalid_filter", f"{column} must be text")
+    if isinstance(vocabulary, str) and vocabulary.startswith("text"):
+        limit = int(vocabulary[4:]) if vocabulary[4:].isdigit() else 200
+        return v.require_text(raw, column, max_length=limit) if raw else None
+    if vocabulary == "email":
+        return v.require_email(raw, column).lower() if raw else None
+    if vocabulary == "date":
+        return v.optional_date(raw, column)
+    if vocabulary is not None:
+        return v.optional_choice(raw, vocabulary, column)  # type: ignore[arg-type]
+    return v.optional_code(raw, column)
 
 
 def lister(
@@ -97,22 +137,7 @@ def lister(
     def list_records(
         store: Store, page: Page | None = None, **given: object
     ) -> tuple[list[Row], int]:
-        unknown = sorted(set(given) - {column for column, _vocab in specs})
-        if unknown:
-            raise ValidationError(
-                f"unknown list filter(s): {', '.join(unknown)}", code="unknown_filter"
-            )
-        validated: list[tuple[str, object]] = []
-        for column, vocabulary in specs:
-            raw = given.get(column)
-            if raw is not None and not isinstance(raw, str):
-                raise ValidationError(f"{column} must be text", code="invalid_filter")
-            value = (
-                v.optional_choice(raw, vocabulary, column)
-                if vocabulary is not None
-                else v.optional_code(raw, column)
-            )
-            validated.append((column, value))
+        validated = list(_validated_filters(specs, given).items())
         if parent is not None:
             column, parent_table, parent_label = parent
             parent_value = dict(validated).get(column)
@@ -136,11 +161,12 @@ def insert_audited(
     table: str,
     label: str,
     values: Mapping[str, object],
-    *,
     actor: str,
-    detail: Mapping[str, object],
+    detail: Mapping[str, object] | None = None,
+    *,
     enrich: Enrich | None = None,
     unique_email: bool = False,
+    **extra: object,
 ) -> Row:
     """Insert one code-keyed record, audit ``<label>.create``, return it.
 
@@ -154,14 +180,14 @@ def insert_audited(
     email = str(values["email"]) if unique_email else None
     if email is not None:
         if table not in CODE_TABLES:
-            raise ValidationError(f"cannot insert into {table!r}", code="unknown_table")
+            raise refuse("unknown_table", f"cannot insert into {table!r}")
         duplicate = store.query_one(
             f"SELECT code FROM {table} WHERE email = ?",  # noqa: S608
             (email,),
         )
         if duplicate is not None:
-            raise ConflictError(
-                f"email {email} already belongs to {label} {duplicate['code']}", code="email_taken"
+            raise conflict(
+                "email_taken", f"email {email} already belongs to {label} {duplicate['code']}"
             )
     code = str(values["code"])
     try:
@@ -169,9 +195,124 @@ def insert_audited(
     except sqlite3.IntegrityError as exc:
         if email is None or "email" not in str(exc):
             raise
-        raise ConflictError(
-            f"email {email} already belongs to another {label}", code="email_taken"
-        ) from exc
-    store.audit(actor, f"{label}.create", label, code, detail)
+        raise conflict("email_taken", f"email {email} already belongs to another {label}") from exc
+    store.audit(actor, f"{label}.create", label, code, {**(detail or {}), **extra})
     row = store.fetch(table, code, label)
     return enrich(row) if enrich is not None else row
+
+
+def child_lister(
+    table: str,
+    order_by: str,
+    filters: tuple[FilterSpec, ...],
+    *,
+    parent: tuple[str, str, str] | None = None,
+    enrich: Enrich | None = None,
+) -> Lister:
+    """Paged list of an id-keyed child table with declared filters.
+
+    The id-keyed twin of :func:`lister`: filters arrive under their
+    column names, choice filters validate against their vocabulary and
+    code filters as codes, unknown filters are refused, and with
+    ``parent=(filter_column, table, label)`` a given parent filter must
+    name an existing record.
+    """
+
+    def list_children(
+        store: Store, limit: int = 100, offset: int = 0, **given: object
+    ) -> tuple[list[Row], int]:
+        equals = _validated_filters(filters, given)
+        if parent is not None:
+            column, parent_table, parent_label = parent
+            if equals.get(column) is not None:
+                store.fetch(parent_table, str(equals[column]), parent_label)
+        rows, total = rc.paged_table(
+            store, table, equals=equals, order_by=order_by, page=(limit, offset)
+        )
+        return ([enrich(row) for row in rows] if enrich is not None else rows), total
+
+    return list_children
+
+
+def query_lister(
+    select: str,
+    from_sql: str,
+    order_by: str,
+    filters: QueryFilters,
+    *,
+    parent: tuple[str, str, str] | None = None,
+    enrich: Enrich | None = None,
+    extra: QueryExtra | None = None,
+    enrich_given: EnrichGiven | None = None,
+) -> Lister:
+    """Paged list over a join/computed select with declared filters.
+
+    The joined twin of :func:`child_lister`: caller keywords map to SQL
+    columns (``proposal_code`` -> ``a.proposal_code``) and validate by
+    vocabulary exactly as child filters do; ``extra`` adds static WHERE
+    clauses (ranges, substring search, derived-status overrides) and
+    ``parent=(filter_keyword, table, label)`` requires a given parent
+    filter to name an existing record.
+    """
+
+    def list_query(
+        store: Store,
+        limit: int = 100,
+        offset: int = 0,
+        page: Page | None = None,
+        **given: object,
+    ) -> tuple[list[Row], int]:
+        if page is not None:
+            limit, offset = page.limit, page.offset
+            given.setdefault("status", page.status)
+            given.setdefault("search", page.search)
+        where, params, consumed, overrides = (
+            extra(given) if extra is not None else ("", {}, frozenset(), {})
+        )
+        unknown = sorted(set(given) - consumed - set(filters))
+        if unknown:
+            raise refuse("unknown_filter", f"unknown list filter(s): {', '.join(unknown)}")
+        equals = {
+            column: _validated_value(name, given.get(name), vocabulary)
+            for name, (column, vocabulary) in filters.items()
+        }
+        equals.update(overrides)
+        if parent is not None:
+            keyword, parent_table, parent_label = parent
+            if equals.get(filters[keyword][0]) is not None:
+                store.fetch(parent_table, str(equals[filters[keyword][0]]), parent_label)
+        rows, total = rc.paged_rows(
+            store,
+            select=select,
+            from_sql=from_sql,
+            equals=equals,
+            where=where,
+            params=params,
+            order_by=order_by,
+            page=(limit, offset),
+        )
+        if enrich_given is not None:
+            rows = [enrich_given(row, given) for row in rows]
+        elif enrich is not None:
+            rows = [enrich(row) for row in rows]
+        return rows, total
+
+    return list_query
+
+
+def like_extra(*columns: str) -> QueryExtra:
+    """Substring-search extra over static columns (``search`` keyword).
+
+    The pattern is escaped for LIKE, so a literal ``%`` or ``_`` in an
+    operator's query matches itself, never a wildcard.
+    """
+    clauses = " OR ".join(f"{column} LIKE :pattern ESCAPE '\\'" for column in columns)
+
+    def extra(
+        given: Mapping[str, object],
+    ) -> tuple[str, dict[str, object], frozenset[str], dict[str, object]]:
+        search = given.get("search")
+        pattern = f"%{v.escape_like(str(search))}%" if search else None
+        return f"(:pattern IS NULL OR {clauses})", {"pattern": pattern}, frozenset({"search"}), {}
+
+    return extra

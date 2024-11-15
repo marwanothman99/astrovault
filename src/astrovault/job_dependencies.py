@@ -17,7 +17,7 @@ import datetime as dt
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.errors import ConflictError, NotFoundError, StateError
+from astrovault.errors import conflict, missing, state
 from astrovault.pipeline_jobs import enrich_job, job_blockers
 from astrovault.store import Row, Store
 
@@ -49,9 +49,9 @@ def _require_queued(store: Store, code: str) -> Row:
     """Fetch a job that may still change its dependencies, or refuse."""
     job = store.fetch("pipeline_jobs", code, "job")
     if job["status"] != "queued":
-        raise StateError(
+        raise state(
+            "job_not_queued",
             f"job {code} is {job['status']}; dependencies change only " "while it is queued",
-            code="job_not_queued",
         )
     return job
 
@@ -73,7 +73,7 @@ def _edge_report(store: Store, code: str, depends_on_code: str, **extra: object)
 def add_dependency(store: Store, *, actor: str, code: str, depends_on_code: str) -> Row:
     actor, code, depends_on_code = _edge_args(actor, code, depends_on_code)
     if code == depends_on_code:
-        raise ConflictError(f"job {code} cannot depend on itself", code="job_dependency_self")
+        raise conflict("job_dependency_self", f"job {code} cannot depend on itself")
     with store.transaction():
         _require_queued(store, code)
         dependency = store.fetch("pipeline_jobs", depends_on_code, "job")
@@ -82,13 +82,13 @@ def add_dependency(store: Store, *, actor: str, code: str, depends_on_code: str)
             (code, depends_on_code),
         )
         if existing is not None:
-            raise ConflictError(
-                f"job {code} already depends on {depends_on_code}", code="job_dependency_exists"
+            raise conflict(
+                "job_dependency_exists", f"job {code} already depends on {depends_on_code}"
             )
         if _would_cycle(store, code, depends_on_code):
-            raise ConflictError(
+            raise conflict(
+                "job_dependency_cycle",
                 f"job {code} depending on {depends_on_code} would close a cycle",
-                code="job_dependency_cycle",
             )
         rc.insert_row(
             store,
@@ -96,7 +96,7 @@ def add_dependency(store: Store, *, actor: str, code: str, depends_on_code: str)
             {"job_code": code, "depends_on_code": depends_on_code},
             stamp_updated=False,
         )
-        store.audit(actor, "job.depend", "job", code, {"depends_on": depends_on_code})
+        store.audit(actor, "job.depend", "job", code, depends_on=depends_on_code)
         return _edge_report(store, code, depends_on_code, depends_on_status=dependency["status"])
 
 
@@ -109,10 +109,10 @@ def remove_dependency(store: Store, *, actor: str, code: str, depends_on_code: s
             (code, depends_on_code),
         )
         if cursor.rowcount != 1:
-            raise NotFoundError(
-                f"job {code} does not depend on {depends_on_code}", code="job_dependency_not_found"
+            raise missing(
+                "job_dependency_not_found", f"job {code} does not depend on {depends_on_code}"
             )
-        store.audit(actor, "job.undepend", "job", code, {"depends_on": depends_on_code})
+        store.audit(actor, "job.undepend", "job", code, depends_on=depends_on_code)
         return _edge_report(store, code, depends_on_code)
 
 

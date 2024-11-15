@@ -74,7 +74,7 @@ def _section(
     offset: int,
 ) -> Row:
     rows, total = rp.paged_section(
-        store, sql, params, order_by=", ".join(keys), limit=limit, offset=offset
+        store, sql, params, order_by=", ".join(keys), page=(limit, offset)
     )
     records = [{**{key: row[key] for key in keys}, **rp.int_fields(row, fields)} for row in rows]
     return rp.section(records, total, limit, offset)

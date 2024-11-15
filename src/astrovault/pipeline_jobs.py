@@ -24,9 +24,9 @@ import datetime as dt
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import JOB_PRIORITIES, JOB_STATUSES
-from astrovault.errors import ConflictError, ValidationError
+from astrovault.errors import conflict, refuse
 from astrovault.exposures import resolve_exposure_run
-from astrovault.registry_shapes import insert_audited
+from astrovault.registry_shapes import child_lister, insert_audited
 from astrovault.store import Row, Store
 
 MAX_ATTEMPTS = 100
@@ -53,8 +53,8 @@ def _moment(at: str | None, field: str) -> dt.datetime:
 
 def _check_not_before(moment: dt.datetime, floor: str | None, what: str) -> None:
     if floor is not None and moment < v.parse_datetime(floor, what):
-        raise ValidationError(
-            f"{what} {v.format_datetime(moment)} is before {floor}", code="timestamp_out_of_order"
+        raise refuse(
+            "timestamp_out_of_order", f"{what} {v.format_datetime(moment)} is before {floor}"
         )
 
 
@@ -63,8 +63,8 @@ def _resolve_references(
 ) -> tuple[str | None, int | None, str | None]:
     """Validate job provenance references and derive omitted links."""
     if product_code is None and exposure_id is None and run_code is None:
-        raise ValidationError(
-            "a job needs an input: give --product, --exposure, or --run", code="job_input_required"
+        raise refuse(
+            "job_input_required", "a job needs an input: give --product, --exposure, or --run"
         )
     _exposure, run_code = resolve_exposure_run(
         store, exposure_id, run_code, mismatch_code="job_run_mismatch"
@@ -76,15 +76,15 @@ def _resolve_references(
             and product["exposure_id"] is not None
             and int(product["exposure_id"]) != exposure_id
         ):
-            raise ConflictError(
+            raise conflict(
+                "job_exposure_mismatch",
                 f"product {product_code} came from exposure "
                 f"{product['exposure_id']}, not {exposure_id}",
-                code="job_exposure_mismatch",
             )
         if run_code is not None and product["run_code"] != run_code:
-            raise ConflictError(
+            raise conflict(
+                "job_run_mismatch",
                 f"product {product_code} belongs to run {product['run_code']}, " f"not {run_code}",
-                code="job_run_mismatch",
             )
         if exposure_id is None and product["exposure_id"] is not None:
             exposure_id = int(product["exposure_id"])
@@ -111,26 +111,24 @@ def create_job(
     notes: str = "",
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
-    values: dict[str, object] = {
-        "code": code,
-        "pipeline_name": v.require_text(pipeline_name, "pipeline_name", max_length=200),
-        "pipeline_version": v.require_text(pipeline_version, "pipeline_version", max_length=64),
-        "status": "queued",
-        "priority": v.require_choice(priority, JOB_PRIORITIES, "priority"),
-        "queued_at": v.format_datetime(_moment(queued_at, "queued_at")),
-        "attempt_count": 1,
-        "max_attempts": v.require_int(
-            max_attempts, "max_attempts", minimum=1, maximum=MAX_ATTEMPTS
-        ),
-        "notes": v.optional_text(notes, "notes"),
-    }
+    values = rc.coded_values(
+        code,
+        "queued",
+        pipeline_name=v.require_text(pipeline_name, "pipeline_name", max_length=200),
+        pipeline_version=v.require_text(pipeline_version, "pipeline_version", max_length=64),
+        priority=v.require_choice(priority, JOB_PRIORITIES, "priority"),
+        queued_at=v.format_datetime(_moment(queued_at, "queued_at")),
+        attempt_count=1,
+        max_attempts=v.require_int(max_attempts, "max_attempts", minimum=1, maximum=MAX_ATTEMPTS),
+        notes=v.optional_text(notes, "notes"),
+    )
     product_code = v.optional_code(product_code, "product_code")
     run_code = v.optional_code(run_code, "run_code")
     if exposure_id is not None:
         exposure_id = v.require_int(exposure_id, "exposure_id", minimum=1, maximum=10**12)
     dependencies = tuple(dict.fromkeys(v.require_code(item, "depends_on") for item in depends_on))
     if code in dependencies:
-        raise ValidationError(f"job {code} cannot depend on itself", code="job_dependency_self")
+        raise refuse("job_dependency_self", f"job {code} cannot depend on itself")
     with store.transaction():
         rc.ensure_absent(store, "pipeline_jobs", code, "job")
         product_code, exposure_id, run_code = _resolve_references(
@@ -144,15 +142,13 @@ def create_job(
             "pipeline_jobs",
             "job",
             values,
-            actor=actor,
-            detail={
-                "pipeline": values["pipeline_name"],
-                "priority": values["priority"],
-                "product": product_code,
-                "exposure": exposure_id,
-                "run": run_code,
-                "depends_on": list(dependencies),
-            },
+            actor,
+            pipeline=values["pipeline_name"],
+            priority=values["priority"],
+            product=product_code,
+            exposure=exposure_id,
+            run=run_code,
+            depends_on=list(dependencies),
             enrich=enrich_job,
         )
         for dependency in dependencies:
@@ -169,42 +165,21 @@ def get_job(store: Store, code: str) -> Row:
     return enrich_job(store.fetch("pipeline_jobs", v.require_code(code), "job"))
 
 
-def list_jobs(
-    store: Store,
-    *,
-    status: str | None = None,
-    priority: str | None = None,
-    pipeline_name: str | None = None,
-    run_code: str | None = None,
-    product_code: str | None = None,
-    claimed_by: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    """Jobs in queue order: priority first, then oldest queued."""
-    rows, total = rc.paged_table(
-        store,
-        "pipeline_jobs",
-        equals={
-            "status": v.optional_choice(status, JOB_STATUSES, "status"),
-            "priority": v.optional_choice(priority, JOB_PRIORITIES, "priority"),
-            "pipeline_name": (
-                v.require_text(pipeline_name, "pipeline_name", max_length=200)
-                if pipeline_name
-                else None
-            ),
-            "run_code": v.optional_code(run_code, "run_code"),
-            "product_code": v.optional_code(product_code, "product_code"),
-            "claimed_by": v.require_text(claimed_by, "claimed_by") if claimed_by else None,
-        },
-        order_by=(
-            "CASE priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 "
-            "WHEN 'normal' THEN 2 ELSE 3 END, queued_at, code"
-        ),
-        limit=limit,
-        offset=offset,
-    )
-    return [enrich_job(row) for row in rows], total
+# Jobs in queue order: priority first, then oldest queued.
+list_jobs = child_lister(
+    "pipeline_jobs",
+    "CASE priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 "
+    "WHEN 'normal' THEN 2 ELSE 3 END, queued_at, code",
+    (
+        ("status", JOB_STATUSES),
+        ("priority", JOB_PRIORITIES),
+        ("pipeline_name", "text"),
+        ("run_code", None),
+        ("product_code", None),
+        ("claimed_by", "text"),
+    ),
+    enrich=enrich_job,
+)
 
 
 def job_blockers(store: Store, code: str) -> list[Row]:

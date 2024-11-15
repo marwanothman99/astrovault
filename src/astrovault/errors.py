@@ -82,6 +82,16 @@ def unusable(code: str, message: str) -> EnvironmentProblemError:
     return EnvironmentProblemError(message, code=code)
 
 
+def state(code: str, message: str) -> StateError:
+    """A lifecycle refusal with its stable code first, like :func:`refuse`."""
+    return StateError(message, code=code)
+
+
 def denied(code: str, message: str) -> PermissionDeniedError:
     """A permission denial with its stable code first, like :func:`refuse`."""
     return PermissionDeniedError(message, code=code)
+
+
+def missing(code: str, message: str) -> NotFoundError:
+    """A missing record with its stable code first, like :func:`refuse`."""
+    return NotFoundError(message, code=code)

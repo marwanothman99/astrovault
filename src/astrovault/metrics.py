@@ -175,6 +175,17 @@ def tac_counts(store: Store) -> dict[str, int]:
     )
 
 
+def summary_counts(store: Store) -> dict[str, object]:
+    """The headline summaries metrics and health both report."""
+    return {
+        "safety": safety_counts(store),
+        "billing": billing_counts(store),
+        "staffing": staffing_counts(store),
+        "pipeline": pipeline_counts(store),
+        "tac": tac_counts(store),
+    }
+
+
 def metrics(store: Store) -> dict[str, object]:
     union = " UNION ALL ".join(
         f"SELECT '{label}' AS entity, status, COUNT(*) AS n FROM {table} GROUP BY status"  # noqa: S608
@@ -197,9 +208,5 @@ def metrics(store: Store) -> dict[str, object]:
         "audit_entries": int(totals["audit_entries"]) if totals else 0,
         "archive_used_bytes": int(totals["archive_used_bytes"]) if totals else 0,
         "archive_capacity_bytes": int(totals["archive_capacity_bytes"]) if totals else 0,
-        "safety": safety_counts(store),
-        "billing": billing_counts(store),
-        "staffing": staffing_counts(store),
-        "pipeline": pipeline_counts(store),
-        "tac": tac_counts(store),
+        **summary_counts(store),
     }

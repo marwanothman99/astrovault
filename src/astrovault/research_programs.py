@@ -21,7 +21,8 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import RESEARCH_PROGRAM_STATUSES, RESEARCH_PROGRAM_TRANSITIONS
-from astrovault.errors import ConflictError, StateError
+from astrovault.errors import conflict, state
+from astrovault.people import require_active_pi
 from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.runs import DURATION_SQL
 from astrovault.store import Row, Store
@@ -44,11 +45,12 @@ def create_research_program(
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
     pi_code = v.require_code(pi_code, "pi_code")
-    values: dict[str, object] = {
-        "code": code,
-        "pi_code": pi_code,
-        "title": v.require_text(title, "title", max_length=300),
-        "total_requested_minutes": v.require_int(
+    values = rc.coded_values(
+        code,
+        "active",
+        pi_code=pi_code,
+        title=v.require_text(title, "title", max_length=300),
+        total_requested_minutes=v.require_int(
             v.resolve_exact_unit(
                 total_requested_hours,
                 total_requested_minutes,
@@ -59,32 +61,20 @@ def create_research_program(
             minimum=1,
             maximum=MAX_PROGRAM_MINUTES,
         ),
-        "cycles_span": v.require_int(
-            cycles_span, "cycles_span", minimum=1, maximum=MAX_CYCLES_SPAN
-        ),
-        "status": "active",
-        "notes": v.optional_text(notes, "notes"),
-    }
+        cycles_span=v.require_int(cycles_span, "cycles_span", minimum=1, maximum=MAX_CYCLES_SPAN),
+        notes=v.optional_text(notes, "notes"),
+    )
     with store.transaction():
         rc.ensure_absent(store, "research_programs", code, "research_program")
-        pi = store.fetch("investigators", pi_code, "investigator")
-        if pi["role"] != "principal-investigator":
-            raise ConflictError(
-                f"investigator {pi_code} has role {pi['role']}; "
-                "only a principal-investigator may lead a long-term program",
-                code="pi_role_required",
-            )
-        if pi["status"] != "active":
-            raise ConflictError(
-                f"principal investigator {pi_code} is {pi['status']}", code="pi_not_active"
-            )
+        require_active_pi(store, pi_code, "a long-term program")
         return insert_audited(
             store,
             "research_programs",
             "research_program",
             values,
-            actor=actor,
-            detail={"pi": pi_code, "cycles_span": values["cycles_span"]},
+            actor,
+            pi=pi_code,
+            cycles_span=values["cycles_span"],
         )
 
 
@@ -109,15 +99,15 @@ def require_linkable_program(store: Store, program_code: str, *, pi_code: str) -
     """An active program led by ``pi_code``, or the typed refusal."""
     program = store.fetch("research_programs", program_code, "research_program")
     if program["status"] != "active":
-        raise StateError(
+        raise state(
+            "program_not_active",
             f"long-term program {program_code} is {program['status']}; "
             "it accepts no new proposal links",
-            code="program_not_active",
         )
     if program["pi_code"] != pi_code:
-        raise ConflictError(
+        raise conflict(
+            "program_pi_mismatch",
             f"long-term program {program_code} is led by {program['pi_code']}, " f"not {pi_code}",
-            code="program_pi_mismatch",
         )
     return program
 
@@ -130,10 +120,10 @@ def link_proposal(store: Store, *, actor: str, proposal_code: str, program_code:
     with store.transaction():
         proposal = store.fetch("proposals", proposal_code, "proposal")
         if proposal["status"] not in ("draft", "submitted", "under_review"):
-            raise StateError(
+            raise state(
+                "proposal_not_live",
                 f"proposal {proposal_code} is {proposal['status']}; "
                 "program links change only while it is live",
-                code="proposal_not_live",
             )
         if program_code is not None:
             require_linkable_program(store, program_code, pi_code=str(proposal["pi_code"]))
@@ -143,7 +133,8 @@ def link_proposal(store: Store, *, actor: str, proposal_code: str, program_code:
             "proposal.link_program",
             "proposal",
             proposal_code,
-            {"program": program_code, "previous": proposal["program_code"]},
+            program=program_code,
+            previous=proposal["program_code"],
         )
         return store.fetch("proposals", proposal_code, "proposal")
 

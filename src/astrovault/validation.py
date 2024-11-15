@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
-from astrovault.errors import ValidationError
+from astrovault.errors import refuse
 
 _CODE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -23,24 +23,22 @@ _SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 def require_actor(actor: str | None) -> str:
     """Return a non-blank actor or refuse the mutation."""
     if actor is None or not actor.strip():
-        raise ValidationError(
+        raise refuse(
+            "actor_required",
             "an actor is required for every mutation (pass --actor or set ASTROVAULT_ACTOR)",
-            code="actor_required",
         )
     return actor.strip()
 
 
 def _check_length(text: str, field: str, max_length: int) -> str:
     if len(text) > max_length:
-        raise ValidationError(
-            f"{field} must be at most {max_length} characters", code="field_too_long"
-        )
+        raise refuse("field_too_long", f"{field} must be at most {max_length} characters")
     return text
 
 
 def require_text(value: str | None, field: str, *, max_length: int = 500) -> str:
     if value is None or not value.strip():
-        raise ValidationError(f"{field} must not be blank", code="blank_field")
+        raise refuse("blank_field", f"{field} must not be blank")
     return _check_length(value.strip(), field, max_length)
 
 
@@ -59,18 +57,14 @@ def require_code(value: str | None, field: str = "code") -> str:
     """Codes are stable lowercase identifiers used in scripts and exports."""
     text = require_text(value, field, max_length=64)
     if not _CODE_RE.match(text):
-        raise ValidationError(
-            f"{field} must match [a-z0-9][a-z0-9_-]{{1,63}}: {text!r}", code="invalid_code"
-        )
+        raise refuse("invalid_code", f"{field} must match [a-z0-9][a-z0-9_-]{{1,63}}: {text!r}")
     return text
 
 
 def require_email(value: str | None, field: str = "email") -> str:
     text = require_text(value, field, max_length=254)
     if not _EMAIL_RE.match(text):
-        raise ValidationError(
-            f"{field} is not a valid email address: {text!r}", code="invalid_email"
-        )
+        raise refuse("invalid_email", f"{field} is not a valid email address: {text!r}")
     return text
 
 
@@ -99,32 +93,26 @@ def optional_date(value: str | None, field: str) -> str | None:
 def require_choice(value: str | None, choices: tuple[str, ...], field: str) -> str:
     text = require_text(value, field, max_length=64)
     if text not in choices:
-        raise ValidationError(
-            f"{field} must be one of {', '.join(choices)}: {text!r}", code="invalid_choice"
-        )
+        raise refuse("invalid_choice", f"{field} must be one of {', '.join(choices)}: {text!r}")
     return text
 
 
 def require_int(value: int | None, field: str, *, minimum: int, maximum: int) -> int:
     if value is None or isinstance(value, bool) or not isinstance(value, int):
-        raise ValidationError(f"{field} must be an integer", code="invalid_integer")
+        raise refuse("invalid_integer", f"{field} must be an integer")
     if value < minimum or value > maximum:
-        raise ValidationError(
-            f"{field} must be between {minimum} and {maximum}: {value}", code="out_of_range"
-        )
+        raise refuse("out_of_range", f"{field} must be between {minimum} and {maximum}: {value}")
     return value
 
 
 def require_float(value: float | None, field: str, *, minimum: float, maximum: float) -> float:
     if value is None or isinstance(value, bool) or not isinstance(value, int | float):
-        raise ValidationError(f"{field} must be a number", code="invalid_number")
+        raise refuse("invalid_number", f"{field} must be a number")
     number = float(value)
     if number != number or number in (float("inf"), float("-inf")):
-        raise ValidationError(f"{field} must be finite", code="invalid_number")
+        raise refuse("invalid_number", f"{field} must be finite")
     if number < minimum or number > maximum:
-        raise ValidationError(
-            f"{field} must be between {minimum} and {maximum}: {number}", code="out_of_range"
-        )
+        raise refuse("out_of_range", f"{field} must be between {minimum} and {maximum}: {number}")
     return number
 
 
@@ -133,8 +121,8 @@ def parse_date(value: str | None, field: str = "date") -> date:
     try:
         return date.fromisoformat(text)
     except ValueError:
-        raise ValidationError(
-            f"{field} must be an ISO date (YYYY-MM-DD): {text!r}", code="invalid_date"
+        raise refuse(
+            "invalid_date", f"{field} must be an ISO date (YYYY-MM-DD): {text!r}"
         ) from None
 
 
@@ -145,9 +133,7 @@ def parse_datetime(value: str | None, field: str = "datetime") -> datetime:
     try:
         parsed = datetime.fromisoformat(candidate)
     except ValueError:
-        raise ValidationError(
-            f"{field} must be an ISO datetime: {text!r}", code="invalid_datetime"
-        ) from None
+        raise refuse("invalid_datetime", f"{field} must be an ISO datetime: {text!r}") from None
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed.astimezone(timezone.utc)
@@ -204,9 +190,9 @@ def parse_range(from_date: str | None, to_date: str | None) -> DateRange:
     start = parse_date(from_date, "from_date") if from_date else None
     end = parse_date(to_date, "to_date") if to_date else None
     if start is not None and end is not None and end < start:
-        raise ValidationError(
+        raise refuse(
+            "invalid_date_range",
             f"to_date {end.isoformat()} is before from_date {start.isoformat()}",
-            code="invalid_date_range",
         )
     return DateRange(start, end)
 
@@ -214,20 +200,16 @@ def parse_range(from_date: str | None, to_date: str | None) -> DateRange:
 def _decimal(value: str | int | None, field: str, code: str) -> Decimal:
     """Exact decimal from text/int; binary floats are refused outright."""
     if isinstance(value, bool) or value is None or isinstance(value, float):
-        raise ValidationError(
-            f"{field} must be given as decimal text, not {type(value).__name__}", code=code
-        )
+        raise refuse(code, f"{field} must be given as decimal text, not {type(value).__name__}")
     if isinstance(value, int):
         return Decimal(value)
     text = require_text(value, field, max_length=32)
     try:
         number = Decimal(text)
     except InvalidOperation:
-        raise ValidationError(
-            f"{field} is not a valid decimal number: {text!r}", code=code
-        ) from None
+        raise refuse(code, f"{field} is not a valid decimal number: {text!r}") from None
     if not number.is_finite():
-        raise ValidationError(f"{field} must be finite: {text!r}", code=code)
+        raise refuse(code, f"{field} must be finite: {text!r}")
     return number
 
 
@@ -236,7 +218,7 @@ def _scaled(
 ) -> int:
     scaled = _decimal(value, field, invalid) * factor
     if scaled != scaled.to_integral_value():
-        raise ValidationError(f"{field} {fraction}: {value!r}", code=code)
+        raise refuse(code, f"{field} {fraction}: {value!r}")
     return int(scaled)
 
 
@@ -256,9 +238,8 @@ def resolve_exact_unit(
     ``default`` when the creator has one.
     """
     if text is not None and exact is not None:
-        raise ValidationError(
-            f"give only one of {field} as decimal text or exact integer units",
-            code="ambiguous_quantity",
+        raise refuse(
+            "ambiguous_quantity", f"give only one of {field} as decimal text or exact integer units"
         )
     if exact is not None:
         return require_int(exact, field, minimum=-(10**18), maximum=10**18)
@@ -266,16 +247,14 @@ def resolve_exact_unit(
         return parser(text, field)
     if default is not None:
         return default
-    raise ValidationError(f"{field} is required", code="blank_field")
+    raise refuse("blank_field", f"{field} is required")
 
 
 def parse_money_cents(value: str | int | None, field: str = "amount") -> int:
     """Parse a USD amount exactly into integer cents; refuse fractions of a cent."""
     cents = _decimal(value, field, "invalid_amount") * 100
     if cents != cents.to_integral_value():
-        raise ValidationError(
-            f"{field} has a fraction of a cent: {value!r}", code="fractional_cents"
-        )
+        raise refuse("fractional_cents", f"{field} has a fraction of a cent: {value!r}")
     return int(cents)
 
 
@@ -356,9 +335,7 @@ def require_sha256(value: str | None, field: str = "checksum_sha256") -> str:
     """A SHA-256 checksum as 64 hex characters, normalised to lowercase."""
     text = require_text(value, field, max_length=64)
     if not _SHA256_RE.match(text):
-        raise ValidationError(
-            f"{field} must be 64 hexadecimal characters: {text!r}", code="invalid_checksum"
-        )
+        raise refuse("invalid_checksum", f"{field} must be 64 hexadecimal characters: {text!r}")
     return text.lower()
 
 
@@ -405,9 +382,9 @@ def escape_like(value: str) -> str:
 def require_minute_aligned(moment: datetime, label: str) -> datetime:
     """Refuse sub-minute timestamps rather than truncating them away."""
     if moment.second or moment.microsecond:
-        raise ValidationError(
+        raise refuse(
+            "datetime_not_minute_aligned",
             f"{label} must be aligned to a whole minute: {format_datetime(moment)}",
-            code="datetime_not_minute_aligned",
         )
     return moment
 
@@ -430,12 +407,10 @@ def parse_time_window(
     ends = require_minute_aligned(parse_datetime(ends_at, "ends_at"), "ends_at")
     minutes = int((ends - starts).total_seconds()) // 60
     if minutes <= 0:
-        raise ValidationError(
+        raise refuse(
+            "invalid_time_window",
             f"ends_at {format_datetime(ends)} must be after starts_at {format_datetime(starts)}",
-            code="invalid_time_window",
         )
     if max_minutes is not None and minutes > max_minutes:
-        raise ValidationError(
-            f"a {noun} may last at most {max_minutes} minutes: {minutes}", code=too_long_code
-        )
+        raise refuse(too_long_code, f"a {noun} may last at most {max_minutes} minutes: {minutes}")
     return starts, ends, minutes

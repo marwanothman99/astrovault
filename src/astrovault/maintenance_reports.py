@@ -40,7 +40,7 @@ def set_maintenance_interval(
             "maintenance.set_interval",
             "maintenance_config",
             scope.key,
-            {"interval_days": interval_days},
+            interval_days=interval_days,
         )
         return {
             "scope_type": scope.scope_type,

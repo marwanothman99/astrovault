@@ -31,7 +31,7 @@ _PROPOSAL = cc.req("--proposal", "proposal_code")
 
 
 def _panel(subparsers: Any) -> None:
-    cc.add_group(
+    cc.scheduling_group(
         subparsers,
         "panel",
         "Time Allocation Committee panels",
@@ -65,22 +65,18 @@ def _panel(subparsers: Any) -> None:
             "add an investigator to a panel",
             tac_panels.add_panel_member,
             (cc.CODE, cc.req("--investigator", "investigator_code")),
-            fields={"panel_code": "code", "investigator_code": "investigator_code"},
         ),
         cc.mutate(
             "remove-member",
             "remove a member (not the chair, not with live assignments)",
             tac_panels.remove_panel_member,
             (cc.CODE, cc.req("--investigator", "investigator_code")),
-            fields={"panel_code": "code", "investigator_code": "investigator_code"},
         ),
-        cc.read_command(
+        cc.rows_command(
             "members",
             "list panel members",
             tac_panels.list_panel_members,
             (cc.CODE,),
-            fields={"panel_code": "code"},
-            kind="rows",
         ),
         cc.mutate(
             "declare-conflict",
@@ -93,13 +89,6 @@ def _panel(subparsers: Any) -> None:
                 cc.opt("--proposal", "proposal_code"),
                 cc.req("--reason"),
             ),
-            fields={
-                "panel_code": "code",
-                "investigator_code": "investigator_code",
-                "institution_code": "institution_code",
-                "proposal_code": "proposal_code",
-                "reason": "reason",
-            },
         ),
         cc.paged_command(
             "conflicts",
@@ -125,13 +114,6 @@ def _panel(subparsers: Any) -> None:
                 cc.int_arg("--rank", required=True),
                 cc.req("--rationale"),
             ),
-            fields={
-                "panel_code": "code",
-                "proposal_code": "proposal_code",
-                "recommended_minutes": "recommended_minutes",
-                "rank": "rank",
-                "rationale": "rationale",
-            },
         ),
         cc.mutate(
             "update-recommendation",
@@ -150,12 +132,11 @@ def _panel(subparsers: Any) -> None:
             panel_recommendations.finalise_recommendation,
             (cc.arg("recommendation_id", type=int),),
         ),
-        cc.read_command(
+        cc.row_command(
             "recommendation",
             "show one recommendation",
             panel_recommendations.get_recommendation,
             (cc.arg("recommendation_id", type=int),),
-            kind="row",
         ),
         cc.paged_command(
             "recommendations",
@@ -167,12 +148,11 @@ def _panel(subparsers: Any) -> None:
                 cc.choice("--status", RECOMMENDATION_STATUSES),
             ),
         ),
-        permission="scheduling",
     )
 
 
 def _assignment(subparsers: Any) -> None:
-    cc.add_group(
+    cc.scheduling_group(
         subparsers,
         "assignment",
         "panel review assignments",
@@ -187,20 +167,18 @@ def _assignment(subparsers: Any) -> None:
                 cc.req("--due-on", "due_on"),
             ),
         ),
-        cc.mutate(
+        cc.mutate_report(
             "auto-assign",
             "balance assignments across a panel (exit 1 if any proposal is short)",
             review_assignments.auto_assign_reviews,
             (_PANEL, cc.req("--due-on", "due_on"), cc.int_arg("--buffer", default=0)),
-            kind="report",
             exit_code=cc.exit_if("unassignable_count"),
         ),
-        cc.read_command(
+        cc.row_command(
             "show",
             "show one assignment (overdue is derived)",
             review_assignments.get_assignment,
             (cc.arg("assignment_id", type=int), cc.opt("--as-of", "as_of")),
-            kind="row",
         ),
         cc.paged_command(
             "list",
@@ -226,12 +204,11 @@ def _assignment(subparsers: Any) -> None:
             review_assignments.decline_assignment,
             (cc.arg("assignment_id", type=int), cc.req("--reason")),
         ),
-        permission="scheduling",
     )
 
 
 def _ltp(subparsers: Any) -> None:
-    cc.add_group(
+    cc.scheduling_group(
         subparsers,
         "ltp",
         "long-term research programs",
@@ -265,14 +242,12 @@ def _ltp(subparsers: Any) -> None:
             "allocated/used minutes and completion across cycles",
             research_programs.program_progress,
             (cc.CODE,),
-            kind="report",
         ),
-        permission="scheduling",
     )
 
 
 def _rights(subparsers: Any) -> None:
-    cc.add_group(
+    cc.scheduling_group(
         subparsers,
         "rights",
         "data rights and proprietary periods",
@@ -308,12 +283,11 @@ def _rights(subparsers: Any) -> None:
             data_rights.reject_extension,
             (cc.arg("extension_id", type=int), cc.req("--reason")),
         ),
-        cc.read_command(
+        cc.row_command(
             "extension",
             "show one extension request",
             data_rights.get_extension,
             (cc.arg("extension_id", type=int),),
-            kind="row",
         ),
         cc.paged_command(
             "extensions",
@@ -330,7 +304,6 @@ def _rights(subparsers: Any) -> None:
                 cc.int_arg("--within-days", default=90, dest="within_days"),
             ),
         ),
-        permission="scheduling",
     )
 
 

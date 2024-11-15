@@ -10,11 +10,14 @@ the time and what replaced it.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault import validation as v
 from astrovault.declarations import NIGHT_LOG_CATEGORIES
-from astrovault.errors import ConflictError, NotFoundError
+from astrovault.errors import conflict, missing
+from astrovault.registry_shapes import query_lister
 from astrovault.store import Row, Store
 
 _COLUMNS = (
@@ -66,10 +69,10 @@ def add_entry(
         if corrects is not None:
             original = rc.fetch_by_id(store, "night_log_entries", corrects, "night_log_entry")
             if original["site_code"] != site_code:
-                raise ConflictError(
+                raise conflict(
+                    "night_log_correction_site_mismatch",
                     f"entry {original['id']} belongs to site {original['site_code']}; "
                     f"a correction at {site_code} cannot reference it",
-                    code="night_log_correction_site_mismatch",
                 )
         entry_id = rc.insert_row(store, "night_log_entries", values, stamp_updated=False)
         store.audit(
@@ -77,12 +80,10 @@ def add_entry(
             "night_log_entry.create",
             "night_log_entry",
             str(entry_id),
-            {
-                "site": site_code,
-                "author": author_staff_code,
-                "category": values["category"],
-                "corrects": values["corrects_entry_id"],
-            },
+            site=site_code,
+            author=author_staff_code,
+            category=values["category"],
+            corrects=values["corrects_entry_id"],
         )
         return get_entry(store, entry_id)
 
@@ -91,46 +92,40 @@ def get_entry(store: Store, entry_id: int) -> Row:
     entry_id = v.require_int(entry_id, "entry_id", minimum=1, maximum=10**12)
     row = store.query_one(f"{_SELECT} WHERE e.id = ?", (entry_id,))
     if row is None:
-        raise NotFoundError(
-            f"night_log_entry not found: {entry_id}", code="night_log_entry_not_found"
-        )
+        raise missing("night_log_entry_not_found", f"night_log_entry not found: {entry_id}")
     return _enrich(row)
 
 
-def list_entries(
-    store: Store,
-    *,
-    site_code: str | None = None,
-    log_date: str | None = None,
-    author_staff_code: str | None = None,
-    category: str | None = None,
-    from_date: str | None = None,
-    to_date: str | None = None,
-    text_query: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    rows, total = rc.paged_rows(
-        store,
-        select=_COLUMNS,
-        from_sql="FROM night_log_entries e",
-        equals={
-            "e.site_code": v.optional_code(site_code, "site_code"),
-            "e.log_date": v.optional_date(log_date, "log_date"),
-            "e.author_staff_code": v.optional_code(author_staff_code, "author_staff_code"),
-            "e.category": v.optional_choice(category, NIGHT_LOG_CATEGORIES, "category"),
-        },
-        where=(
-            "(:from_date IS NULL OR e.log_date >= :from_date) "
-            "AND (:to_date IS NULL OR e.log_date <= :to_date) "
-            "AND (:text_query IS NULL OR e.text LIKE :text_query ESCAPE '\\') "
+def _search_extra(
+    given: Mapping[str, object],
+) -> tuple[str, dict[str, object], frozenset[str], dict[str, object]]:
+    return (
+        "(:from_date IS NULL OR e.log_date >= :from_date) "
+        "AND (:to_date IS NULL OR e.log_date <= :to_date) "
+        "AND (:text_query IS NULL OR e.text LIKE :text_query ESCAPE '\\') ",
+        _search_params(
+            given.get("from_date"),  # type: ignore[arg-type]
+            given.get("to_date"),  # type: ignore[arg-type]
+            given.get("text_query"),  # type: ignore[arg-type]
         ),
-        params={**_search_params(from_date, to_date, text_query)},
-        order_by="e.log_date, e.id",
-        limit=limit,
-        offset=offset,
+        frozenset({"from_date", "to_date", "text_query"}),
+        {},
     )
-    return [_enrich(row) for row in rows], total
+
+
+list_entries = query_lister(
+    _COLUMNS,
+    "FROM night_log_entries e",
+    "e.log_date, e.id",
+    {
+        "site_code": ("e.site_code", None),
+        "log_date": ("e.log_date", "date"),
+        "author_staff_code": ("e.author_staff_code", None),
+        "category": ("e.category", NIGHT_LOG_CATEGORIES),
+    },
+    enrich=_enrich,
+    extra=_search_extra,
+)
 
 
 def _search_params(

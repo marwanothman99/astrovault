@@ -14,12 +14,15 @@ the allocation suggestion without changing the decision rules.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from astrovault import registry_common as rc
 from astrovault import tac_panels
 from astrovault import validation as v
 from astrovault.declarations import RECOMMENDATION_STATUSES
-from astrovault.errors import ConflictError, StateError
+from astrovault.errors import conflict, state
+from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 
 MAX_RECOMMENDED_MINUTES = 100_000 * 60
@@ -35,42 +38,65 @@ def _validate_minutes_rank(proposal: Row, recommended_minutes: int, rank: int) -
         recommended_minutes, "recommended_minutes", minimum=0, maximum=MAX_RECOMMENDED_MINUTES
     )
     if minutes > int(proposal["requested_minutes"]):
-        raise ConflictError(
+        raise conflict(
+            "recommendation_exceeds_requested",
             f"recommended {minutes} minutes exceeds requested "
             f"{proposal['requested_minutes']} minutes for {proposal['code']}",
-            code="recommendation_exceeds_requested",
         )
     return minutes, v.require_int(rank, "rank", minimum=1, maximum=10_000)
 
 
 def _check_scope(panel: Row, proposal: Row) -> None:
     if not tac_panels.proposal_in_panel_scope(panel, proposal):
-        raise ConflictError(
+        raise conflict(
+            "proposal_outside_panel_scope",
             f"proposal {proposal['code']} is outside panel {panel['code']} scope",
-            code="proposal_outside_panel_scope",
         )
+
+
+def _require_id(recommendation_id: int) -> int:
+    return v.require_int(recommendation_id, "recommendation_id", minimum=1, maximum=10**12)
 
 
 def _fetch(store: Store, recommendation_id: int) -> Row:
     return rc.fetch_by_id(store, "panel_recommendations", recommendation_id, "recommendation")
 
 
+def _draft_or_refuse(store: Store, recommendation_id: int, message: str, code: str) -> Row:
+    row = _fetch(store, recommendation_id)
+    if row["status"] != "draft":
+        raise state(code, message)
+    tac_panels.require_active_panel(store, str(row["panel_code"]))
+    return row
+
+
+@contextmanager
+def _draft_transaction(
+    store: Store, actor: str, recommendation_id: int, message: str, code: str
+) -> Iterator[tuple[str, int, Row]]:
+    """Validate actor/id, then yield the draft row inside a transaction."""
+    actor = v.require_actor(actor)
+    recommendation_id = _require_id(recommendation_id)
+    with store.transaction():
+        yield actor, recommendation_id, _draft_or_refuse(store, recommendation_id, message, code)
+
+
 def create_recommendation(
     store: Store,
     *,
     actor: str,
-    panel_code: str,
+    code: str,
     proposal_code: str,
     recommended_minutes: int,
     rank: int,
     rationale: str,
 ) -> Row:
     actor = v.require_actor(actor)
-    panel_code = v.require_code(panel_code, "panel_code")
+    code = v.require_code(code, "code")
     proposal_code = v.require_code(proposal_code, "proposal_code")
     rationale = v.require_text(rationale, "rationale", max_length=5000)
     with store.transaction():
-        panel = tac_panels.require_active_panel(store, panel_code)
+        panel = tac_panels.require_active_panel(store, code)
         proposal = store.fetch("proposals", proposal_code, "proposal")
         _check_scope(panel, proposal)
         minutes, rank = _validate_minutes_rank(proposal, recommended_minutes, rank)
@@ -79,7 +105,7 @@ def create_recommendation(
                 store,
                 "panel_recommendations",
                 {
-                    "panel_code": panel_code,
+                    "panel_code": code,
                     "proposal_code": proposal_code,
                     "recommended_minutes": minutes,
                     "rank": rank,
@@ -88,17 +114,19 @@ def create_recommendation(
                 },
             )
         except sqlite3.IntegrityError as exc:
-            raise ConflictError(
-                f"panel {panel_code} already has a recommendation for "
+            raise conflict(
+                "recommendation_conflict",
+                f"panel {code} already has a recommendation for "
                 f"{proposal_code} or at rank {rank}; ranks are unique per panel",
-                code="recommendation_conflict",
             ) from exc
         store.audit(
             actor,
             "recommendation.create",
             "panel",
-            panel_code,
-            {"recommendation": recommendation_id, "proposal": proposal_code, "rank": rank},
+            code,
+            recommendation=recommendation_id,
+            proposal=proposal_code,
+            rank=rank,
         )
         return _fetch(store, recommendation_id)
 
@@ -112,18 +140,12 @@ def update_recommendation(
     rank: int | None = None,
     rationale: str | None = None,
 ) -> Row:
-    actor = v.require_actor(actor)
-    recommendation_id = v.require_int(
-        recommendation_id, "recommendation_id", minimum=1, maximum=10**12
-    )
-    with store.transaction():
-        row = _fetch(store, recommendation_id)
-        if row["status"] != "draft":
-            raise StateError(
-                f"recommendation {recommendation_id} is final and immutable",
-                code="recommendation_final",
-            )
-        tac_panels.require_active_panel(store, str(row["panel_code"]))
+    message = f"recommendation {recommendation_id} is final and immutable"
+    with _draft_transaction(store, actor, recommendation_id, message, "recommendation_final") as (
+        actor,
+        recommendation_id,
+        row,
+    ):
         proposal = store.fetch("proposals", str(row["proposal_code"]), "proposal")
         minutes, new_rank = _validate_minutes_rank(
             proposal,
@@ -136,34 +158,30 @@ def update_recommendation(
         try:
             rc.update_row(store, "panel_recommendations", recommendation_id, values)
         except sqlite3.IntegrityError as exc:
-            raise ConflictError(
+            raise conflict(
+                "recommendation_conflict",
                 f"panel {row['panel_code']} already uses rank {new_rank}; "
                 "ranks are unique per panel",
-                code="recommendation_conflict",
             ) from exc
         store.audit(
             actor,
             "recommendation.update",
             "panel",
             str(row["panel_code"]),
-            {"recommendation": recommendation_id, "rank": new_rank, "minutes": minutes},
+            recommendation=recommendation_id,
+            rank=new_rank,
+            minutes=minutes,
         )
         return _fetch(store, recommendation_id)
 
 
 def finalise_recommendation(store: Store, *, actor: str, recommendation_id: int) -> Row:
-    actor = v.require_actor(actor)
-    recommendation_id = v.require_int(
-        recommendation_id, "recommendation_id", minimum=1, maximum=10**12
-    )
-    with store.transaction():
-        row = _fetch(store, recommendation_id)
-        if row["status"] != "draft":
-            raise StateError(
-                f"recommendation {recommendation_id} is already final",
-                code="already_in_state",
-            )
-        tac_panels.require_active_panel(store, str(row["panel_code"]))
+    message = f"recommendation {recommendation_id} is already final"
+    with _draft_transaction(store, actor, recommendation_id, message, "already_in_state") as (
+        actor,
+        recommendation_id,
+        row,
+    ):
         proposal = store.fetch("proposals", str(row["proposal_code"]), "proposal")
         _validate_minutes_rank(proposal, int(row["recommended_minutes"]), int(row["rank"]))
         members = tac_panels.panel_member_codes(store, str(row["panel_code"]))
@@ -176,11 +194,11 @@ def finalise_recommendation(store: Store, *, actor: str, recommendation_id: int)
         reviewers = int(reviewed["n"]) if reviewed else 0
         quorum = quorum_required(len(members))
         if reviewers < quorum:
-            raise ConflictError(
+            raise conflict(
+                "recommendation_quorum_not_met",
                 f"panel {row['panel_code']} quorum is {quorum} of {len(members)} "
                 f"members with a review of {row['proposal_code']}; only "
                 f"{reviewers} have reviewed it",
-                code="recommendation_quorum_not_met",
             )
         rc.update_row(
             store,
@@ -193,39 +211,23 @@ def finalise_recommendation(store: Store, *, actor: str, recommendation_id: int)
             "recommendation.finalise",
             "panel",
             str(row["panel_code"]),
-            {"recommendation": recommendation_id, "reviewers": reviewers, "quorum": quorum},
+            recommendation=recommendation_id,
+            reviewers=reviewers,
+            quorum=quorum,
         )
         return _fetch(store, recommendation_id)
 
 
 def get_recommendation(store: Store, recommendation_id: int) -> Row:
-    recommendation_id = v.require_int(
-        recommendation_id, "recommendation_id", minimum=1, maximum=10**12
-    )
+    recommendation_id = _require_id(recommendation_id)
     return _fetch(store, recommendation_id)
 
 
-def list_recommendations(
-    store: Store,
-    *,
-    panel_code: str | None = None,
-    proposal_code: str | None = None,
-    status: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    return rc.paged_table(
-        store,
-        "panel_recommendations",
-        equals={
-            "panel_code": v.optional_code(panel_code, "panel_code"),
-            "proposal_code": v.optional_code(proposal_code, "proposal_code"),
-            "status": v.optional_choice(status, RECOMMENDATION_STATUSES, "status"),
-        },
-        order_by="panel_code, rank",
-        limit=limit,
-        offset=offset,
-    )
+list_recommendations = child_lister(
+    "panel_recommendations",
+    "panel_code, rank",
+    (("panel_code", None), ("proposal_code", None), ("status", RECOMMENDATION_STATUSES)),
+)
 
 
 def final_recommendation(store: Store, *, panel_code: str, proposal_code: str) -> Row:
@@ -235,13 +237,13 @@ def final_recommendation(store: Store, *, panel_code: str, proposal_code: str) -
         (panel_code, proposal_code),
     )
     if row is None:
-        raise ConflictError(
+        raise conflict(
+            "recommendation_missing",
             f"panel {panel_code} has no recommendation for {proposal_code}",
-            code="recommendation_missing",
         )
     if row["status"] != "final":
-        raise StateError(
+        raise state(
+            "recommendation_not_final",
             f"panel {panel_code} recommendation for {proposal_code} is still draft",
-            code="recommendation_not_final",
         )
     return row

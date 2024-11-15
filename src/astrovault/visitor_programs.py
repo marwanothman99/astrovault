@@ -29,7 +29,7 @@ from astrovault.declarations import (
     PROGRAM_STATUSES,
     PROGRAM_TRANSITIONS,
 )
-from astrovault.errors import ConflictError, StateError
+from astrovault.errors import conflict, state
 from astrovault.registry_shapes import getter, insert_audited, lister
 from astrovault.store import Row, Store
 
@@ -73,41 +73,43 @@ def create_program(
         minimum=0,
         maximum=10**12,
     )
-    values: dict[str, object] = {
-        "code": code,
-        "site_code": site_code,
-        "name": v.require_text(name, "name"),
-        "kind": v.require_choice(kind, PROGRAM_KINDS, "kind"),
-        "status": "draft",
-        "starts_at": v.format_datetime(starts),
-        "ends_at": v.format_datetime(ends),
-        "capacity": v.require_int(capacity, "capacity", minimum=1, maximum=MAX_CAPACITY),
-        "ticket_price_cents": price_cents,
-        "guide_code": guide_code,
-        "description": v.optional_text(description, "description"),
-    }
+    values = rc.coded_values(
+        code,
+        "draft",
+        name=v.require_text(name, "name"),
+        site_code=site_code,
+        kind=v.require_choice(kind, PROGRAM_KINDS, "kind"),
+        starts_at=v.format_datetime(starts),
+        ends_at=v.format_datetime(ends),
+        capacity=v.require_int(capacity, "capacity", minimum=1, maximum=MAX_CAPACITY),
+        ticket_price_cents=price_cents,
+        guide_code=guide_code,
+        description=v.optional_text(description, "description"),
+    )
     with store.transaction():
         rc.ensure_absent(store, "visitor_programs", code, "program")
         site = store.fetch("sites", site_code, "site")
         if site["status"] == "decommissioned":
-            raise ConflictError(
+            raise conflict(
+                "site_decommissioned",
                 f"site {site_code} is decommissioned; it hosts no visitor programs",
-                code="site_decommissioned",
             )
         if guide_code is not None:
             guide = store.fetch("investigators", guide_code, "investigator")
             if guide["status"] != "active":
-                raise ConflictError(
+                raise conflict(
+                    "guide_not_active",
                     f"guide {guide_code} is {guide['status']}; guides must be active",
-                    code="guide_not_active",
                 )
         return insert_audited(
             store,
             "visitor_programs",
             "program",
             values,
-            actor=actor,
-            detail={"site": site_code, "kind": values["kind"], "capacity": values["capacity"]},
+            actor,
+            site=site_code,
+            kind=values["kind"],
+            capacity=values["capacity"],
             enrich=decorate_program,
         )
 
@@ -168,9 +170,9 @@ def set_program_status(
     with store.transaction():
         program = store.fetch("visitor_programs", code, "program")
         if status == "full":
-            raise StateError(
+            raise state(
+                "program_full_is_derived",
                 "full is maintained by the booking rules and cannot be set by hand",
-                code="program_full_is_derived",
             )
         rc.check_transition(str(program["status"]), status, PROGRAM_TRANSITIONS, "program")
         detail: dict[str, object] = {"from": program["status"], "to": status}
@@ -200,10 +202,10 @@ def _booking_counts(store: Store, program_code: str) -> dict[str, int]:
 def _complete_bookings(store: Store, program: Row, moment: datetime, reason: str) -> dict[str, int]:
     ends = v.parse_datetime(str(program["ends_at"]), "ends_at")
     if moment < ends and not reason:
-        raise StateError(
+        raise state(
+            "program_not_ended",
             f"program {program['code']} ends at {program['ends_at']}; completing it "
             "early requires an override reason",
-            code="program_not_ended",
         )
     counts = _booking_counts(store, str(program["code"]))
     store.conn.execute(

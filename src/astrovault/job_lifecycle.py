@@ -15,7 +15,7 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import JOB_TRANSITIONS
-from astrovault.errors import ConflictError, StateError
+from astrovault.errors import conflict, state
 from astrovault.pipeline_jobs import _check_not_before, _moment, enrich_job, job_blockers
 from astrovault.store import Row, Store
 
@@ -43,17 +43,17 @@ def _claim_row(store: Store, *, actor: str, job: Row, at: str | None) -> Row:
     """Claim one queued job inside the caller's transaction."""
     code = str(job["code"])
     if job["status"] != "queued" or job["claimed_by"] is not None:
-        raise ConflictError(
+        raise conflict(
+            "job_already_claimed",
             f"job {code} is {job['status']}"
             + (f", claimed by {job['claimed_by']}" if job["claimed_by"] else ""),
-            code="job_already_claimed",
         )
     blockers = job_blockers(store, code)
     if blockers:
         listing = ", ".join(f"{b['code']} ({b['status']})" for b in blockers)
-        raise ConflictError(
+        raise conflict(
+            "job_dependencies_unfinished",
             f"job {code} is blocked by unfinished dependencies: {listing}",
-            code="job_dependencies_unfinished",
         )
     moment = _moment(at, "at")
     _check_not_before(moment, str(job["queued_at"]), "claim time")
@@ -64,8 +64,8 @@ def _claim_row(store: Store, *, actor: str, job: Row, at: str | None) -> Row:
         (actor, v.format_datetime(moment), v.format_datetime(moment), rc.now_text(), code),
     )
     if cursor.rowcount != 1:  # pragma: no cover - write lock serialises claims
-        raise ConflictError(f"job {code} was claimed first", code="job_already_claimed")
-    store.audit(actor, "job.claim", "job", code, {"worker": actor})
+        raise conflict("job_already_claimed", f"job {code} was claimed first")
+    store.audit(actor, "job.claim", "job", code, worker=actor)
     return _enriched(store, code)
 
 
@@ -105,9 +105,9 @@ def claim_next_job(store: Store, *, actor: str, at: str | None = None) -> dict[s
 
 def _require_worker(job: Row, actor: str) -> None:
     if job["claimed_by"] != actor:
-        raise ConflictError(
+        raise conflict(
+            "job_claimed_by_other",
             f"job {job['code']} is claimed by {job['claimed_by']}, not {actor}",
-            code="job_claimed_by_other",
         )
 
 
@@ -116,9 +116,8 @@ def heartbeat_job(store: Store, *, actor: str, code: str, at: str | None = None)
     with store.transaction():
         job = store.fetch("pipeline_jobs", code, "job")
         if job["status"] != "running":
-            raise StateError(
-                f"job {code} is {job['status']}; only running jobs heartbeat",
-                code="job_not_running",
+            raise state(
+                "job_not_running", f"job {code} is {job['status']}; only running jobs heartbeat"
             )
         _require_worker(job, actor)
         moment = _moment(at, "at")
@@ -170,9 +169,9 @@ def succeed_job(
         if output_product_code is not None:
             store.fetch("data_products", output_product_code, "product")
             if output_product_code == job["product_code"]:
-                raise ConflictError(
+                raise conflict(
+                    "job_output_is_input",
                     f"output product {output_product_code} is the job's input",
-                    code="job_output_is_input",
                 )
         return _finish(
             store,
@@ -224,9 +223,9 @@ def retry_job(store: Store, *, actor: str, code: str, at: str | None = None) -> 
         job = store.fetch("pipeline_jobs", code, "job")
         rc.check_transition(str(job["status"]), "queued", JOB_TRANSITIONS, "job")
         if int(job["attempt_count"]) >= int(job["max_attempts"]):
-            raise ConflictError(
+            raise conflict(
+                "job_attempts_exhausted",
                 f"job {code} has used all {job['max_attempts']} attempt(s)",
-                code="job_attempts_exhausted",
             )
         moment = _moment(at, "at")
         _check_not_before(moment, job["finished_at"], "retry time")

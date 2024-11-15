@@ -158,8 +158,7 @@ def utilisation_report(
             _section_sql(keys, alloc_keys, run_keys),
             params,
             order_by=", ".join(keys),
-            limit=limit,
-            offset=offset,
+            page=(limit, offset),
         )
         sections[name] = rp.section([_decorate(row, keys) for row in rows], total, limit, offset)
     allocated = store.query_one(

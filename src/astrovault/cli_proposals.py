@@ -24,7 +24,7 @@ _CONSTRAINT_ARGS = (
 
 
 def register_proposals(subparsers: Any) -> None:
-    cc.add_group(
+    cc.scheduling_group(
         subparsers,
         "cycle",
         "observing cycles",
@@ -45,9 +45,8 @@ def register_proposals(subparsers: Any) -> None:
         cc.show_command("cycle", cycles.get_cycle),
         cc.list_command("cycles", cycles.list_cycles),
         cc.status_command("cycle", CYCLE_STATUSES, cycles.set_cycle_status),
-        permission="scheduling",
     )
-    cc.add_group(
+    cc.scheduling_group(
         subparsers,
         "proposal",
         "observing proposals",
@@ -91,14 +90,14 @@ def register_proposals(subparsers: Any) -> None:
             "link a live proposal to a long-term program (or --clear)",
             research_programs.link_proposal,
             (cc.CODE, cc.opt("--program", "program_code")),
-            fields={"proposal_code": "code", "program_code": "program_code"},
+            fields={"proposal_code": "code"},
         ),
         cc.mutate(
             "add-co-investigator",
             "add a co-investigator to a draft",
             proposals.add_co_investigator,
             (cc.CODE, cc.req("--investigator", "investigator_code")),
-            fields={"proposal_code": "code", "investigator_code": "investigator_code"},
+            fields={"proposal_code": "code"},
         ),
         cc.read_command(
             "constraints",
@@ -107,28 +106,18 @@ def register_proposals(subparsers: Any) -> None:
             (cc.CODE,),
             fields={"proposal_code": "code"},
         ),
-        cc.mutate(
+        cc.mutate_report(
             "set-constraints",
             "revise part of a live proposal's constraint profile",
             constraints.set_proposal_constraints,
             (cc.CODE, *_CONSTRAINT_ARGS),
-            fields={
-                "proposal_code": "code",
-                "min_altitude_deg": "min_altitude_deg",
-                "max_airmass": "max_airmass",
-                "max_moon_illumination_percent": "max_moon_illumination_percent",
-                "min_moon_separation_deg": "min_moon_separation_deg",
-                "twilight_level": "twilight_level",
-            },
-            kind="report",
+            fields={"proposal_code": "code"},
         ),
-        cc.read_command(
+        cc.rows_command(
             "list-co-investigators",
             "list a proposal's co-investigators",
             proposals.list_co_investigators,
             (cc.CODE,),
             fields={"proposal_code": "code"},
-            kind="rows",
         ),
-        permission="scheduling",
     )

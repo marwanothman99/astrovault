@@ -19,7 +19,7 @@ from astrovault import (
     notifications,
 )
 from astrovault.declarations import NOTIFICATION_KINDS, NOTIFICATION_STATUSES
-from astrovault.errors import ValidationError
+from astrovault.errors import refuse
 from astrovault.store import Store
 
 
@@ -29,9 +29,7 @@ def _template_values(args: Any) -> dict[str, str]:
     for item in args.values_list or []:
         key, separator, value = item.partition("=")
         if not separator or not key.strip():
-            raise ValidationError(
-                f"--value must be key=value: {item!r}", code="invalid_template_value"
-            )
+            raise refuse("invalid_template_value", f"--value must be key=value: {item!r}")
         values[key.strip()] = value
     return values
 
@@ -47,7 +45,7 @@ def _scan_command(
     name: str, help_text: str, fn: Any, args: tuple[Any, ...], permission: str
 ) -> Any:
     """One idempotent notification scan, under its domain permission."""
-    return cc.mutate(name, help_text, fn, args, kind="report", permission=permission)
+    return cc.mutate_report(name, help_text, fn, args, permission=permission)
 
 
 def _id_command(name: str, help_text: str, fn: Any, args: tuple[Any, ...], **kw: Any) -> Any:
@@ -61,7 +59,7 @@ def _admin_command(name: str, help_text: str, fn: Any, args: tuple[Any, ...]) ->
 
 
 def register_notify(subparsers: Any) -> None:
-    cc.add_group(
+    cc.registry_group(
         subparsers,
         "notify",
         "notification outbox for an external mailer",
@@ -84,13 +82,12 @@ def register_notify(subparsers: Any) -> None:
             omit=("values_list",),
             derived={"values": _template_values},
         ),
-        cc.read_command(
+        cc.row_command(
             "show",
             "show one notification",
             notifications.get_notification,
             (cc.ID,),
             fields=_ID_FIELDS,
-            kind="row",
         ),
         cc.paged_command(
             "list",
@@ -102,7 +99,7 @@ def register_notify(subparsers: Any) -> None:
                 cc.opt("--to", "recipient_email"),
             ),
         ),
-        cc.mutate(
+        cc.mutate_report(
             "dispatch",
             "render pending mail for the external mailer " "(dry run unless --mark-sent)",
             notification_dispatch.dispatch_notifications,
@@ -112,7 +109,6 @@ def register_notify(subparsers: Any) -> None:
                 cc.opt("--output", "output_path"),
                 cc.int_arg("--limit", default=500),
             ),
-            kind="report",
             permission="admin",
         ),
         _id_command(
@@ -165,5 +161,4 @@ def register_notify(subparsers: Any) -> None:
             ),
             "scheduling",
         ),
-        permission="registry-write",
     )

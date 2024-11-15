@@ -135,8 +135,7 @@ def observers_report(
         f"FROM investigators inv {_JOINS} {_WHERE}",
         params,
         order_by="investigator_code",
-        limit=limit,
-        offset=offset,
+        page=(limit, offset),
     )
     records = [_decorate(row, with_identity=True) for row in rows]
     # Totals sum the per-investigator rows in SQL; each aggregate join

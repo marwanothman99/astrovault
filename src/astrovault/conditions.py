@@ -18,7 +18,8 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.errors import ConflictError
+from astrovault.errors import conflict
+from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 
 
@@ -99,9 +100,9 @@ def record_reading(
             (site_code, values["recorded_at"]),
         )
         if duplicate is not None:
-            raise ConflictError(
+            raise conflict(
+                "environmental_reading_exists",
                 f"site {site_code} already has a reading at {values['recorded_at']}",
-                code="environmental_reading_exists",
             )
         reading_id = rc.insert_row(store, "environmental_readings", values, stamp_updated=False)
         store.audit(
@@ -109,25 +110,20 @@ def record_reading(
             "conditions.record",
             "environmental_reading",
             str(reading_id),
-            {"site": site_code, "recorded_at": values["recorded_at"]},
+            site=site_code,
+            recorded_at=values["recorded_at"],
         )
         row = store.query_one("SELECT * FROM environmental_readings WHERE id = ?", (reading_id,))
         assert row is not None  # noqa: S101 - just inserted in this transaction
         return enrich_reading(row)
 
 
-def list_readings(
-    store: Store, *, site_code: str | None = None, limit: int = 100, offset: int = 0
-) -> tuple[list[Row], int]:
-    rows, total = rc.paged_table(
-        store,
-        "environmental_readings",
-        equals={"site_code": v.optional_code(site_code, "site_code")},
-        order_by="recorded_at DESC, id DESC",
-        limit=limit,
-        offset=offset,
-    )
-    return [enrich_reading(row) for row in rows], total
+list_readings = child_lister(
+    "environmental_readings",
+    "recorded_at DESC, id DESC",
+    (("site_code", None),),
+    enrich=enrich_reading,
+)
 
 
 def latest_readings_per_site(store: Store) -> tuple[list[Row], int]:

@@ -16,7 +16,7 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import PAYMENT_METHODS
-from astrovault.errors import ConflictError, StateError, ValidationError
+from astrovault.errors import conflict, refuse, state
 from astrovault.invoices import decorate_invoice
 from astrovault.store import Row, Store
 
@@ -41,16 +41,16 @@ def record_payment(
     with store.transaction():
         invoice = store.fetch("invoices", invoice_code, "invoice")
         if invoice["status"] != "issued":
-            raise StateError(
+            raise state(
+                "invoice_not_issued",
                 f"invoice {invoice_code} is {invoice['status']}; "
                 "payments are taken only on issued invoices",
-                code="invoice_not_issued",
             )
         if invoice["issued_on"] and paid_date.isoformat() < str(invoice["issued_on"]):
-            raise ValidationError(
+            raise refuse(
+                "paid_before_issued",
                 f"paid_on {paid_date} is before the invoice was issued "
                 f"({invoice['issued_on']})",
-                code="paid_before_issued",
             )
         paid = store.query_one(
             "SELECT COALESCE(SUM(amount_cents), 0) AS cents FROM invoice_payments "
@@ -60,12 +60,12 @@ def record_payment(
         already = int(paid["cents"]) if paid else 0
         total = int(invoice["total_cents"])
         if already + amount_cents > total:
-            raise ConflictError(
+            raise conflict(
+                "invoice_overpayment",
                 f"paying {v.format_money(amount_cents)} would bring invoice "
                 f"{invoice_code} to {v.format_money(already + amount_cents)}, over its "
                 f"total {v.format_money(total)} "
                 f"({v.format_money(total - already)} outstanding)",
-                code="invoice_overpayment",
             )
         payment_id = rc.insert_row(
             store,
@@ -88,12 +88,10 @@ def record_payment(
             "invoice.payment",
             "invoice",
             invoice_code,
-            {
-                "payment": payment_id,
-                "amount_cents": amount_cents,
-                "method": method,
-                "outstanding_cents": total - already - amount_cents,
-            },
+            payment=payment_id,
+            amount_cents=amount_cents,
+            method=method,
+            outstanding_cents=total - already - amount_cents,
         )
         payment = rc.fetch_by_id(store, "invoice_payments", payment_id, "invoice_payment")
         payment["amount"] = v.format_money(amount_cents)
@@ -106,9 +104,7 @@ def record_payment(
 def list_payments(
     store: Store, invoice_code: str, *, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
-    rows, total = rc.list_child_rows(
-        store, "invoice_payments", invoice_code, limit=limit, offset=offset
-    )
+    rows, total = rc.list_child_rows(store, "invoice_payments", invoice_code, page=(limit, offset))
     for row in rows:
         row["amount"] = v.format_money(int(row["amount_cents"]))
     return rows, total

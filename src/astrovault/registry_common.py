@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
+from astrovault.errors import conflict, missing, refuse, state
 from astrovault.schema import CODE_TABLES
 from astrovault.store import Row, Store
 from astrovault.validation import (
@@ -55,13 +55,18 @@ _ID_TABLES = frozenset(
 )
 
 
+def coded_values(code: str, status: str, **fields: object) -> dict[str, object]:
+    """Creator values for a code-keyed record in its initial status."""
+    return {"code": code, "status": status, **fields}
+
+
 def fetch_by_id(store: Store, table: str, row_id: int, label: str) -> Row:
     """Fetch one id-keyed row from an allowlisted table or raise NotFound."""
     if table not in _ID_TABLES:
-        raise ValidationError(f"cannot fetch from {table!r}", code="unknown_table")
+        raise refuse("unknown_table", f"cannot fetch from {table!r}")
     row = store.query_one(f"SELECT * FROM {table} WHERE id = ?", (row_id,))  # noqa: S608
     if row is None:
-        raise NotFoundError(f"{label} not found: {row_id}", code=f"{label}_not_found")
+        raise missing(f"{label}_not_found", f"{label} not found: {row_id}")
     return row
 
 
@@ -84,10 +89,6 @@ _INSERT_TABLES = (
         "job_dependencies",
         "suppressed_emails",
         "panel_members",
-        "member_conflicts",
-        "review_assignments",
-        "panel_recommendations",
-        "data_rights_extensions",
     }
 )
 
@@ -103,7 +104,7 @@ def insert_row(
     creators do not each restate the timestamp plumbing.
     """
     if table not in _INSERT_TABLES:
-        raise ValidationError(f"cannot insert into {table!r}", code="unknown_table")
+        raise refuse("unknown_table", f"cannot insert into {table!r}")
     row = dict(values)
     stamp = now_text()
     row.setdefault("created_at", stamp)
@@ -112,7 +113,7 @@ def insert_row(
     columns = list(row)
     for column in columns:
         if not _COLUMN_RE.match(column):
-            raise ValidationError(f"cannot insert column {column!r}", code="unknown_column")
+            raise refuse("unknown_column", f"cannot insert column {column!r}")
     placeholders = ", ".join("?" for _ in columns)
     cursor = store.conn.execute(
         f"INSERT INTO {table}({', '.join(columns)}) VALUES ({placeholders})",  # noqa: S608
@@ -146,12 +147,12 @@ def update_row(store: Store, table: str, key_value: object, values: Mapping[str,
     """
     key_column = _UPDATE_KEYS.get(table)
     if key_column is None:
-        raise ValidationError(f"cannot update {table!r}", code="unknown_table")
+        raise refuse("unknown_table", f"cannot update {table!r}")
     row = dict(values)
     row.setdefault("updated_at", now_text())
     for column in row:
         if not _COLUMN_RE.match(column):
-            raise ValidationError(f"cannot update column {column!r}", code="unknown_column")
+            raise refuse("unknown_column", f"cannot update column {column!r}")
     assignments = ", ".join(f"{column} = ?" for column in row)
     store.conn.execute(
         f"UPDATE {table} SET {assignments} WHERE {key_column} = ?",  # noqa: S608
@@ -161,18 +162,16 @@ def update_row(store: Store, table: str, key_value: object, values: Mapping[str,
 
 def ensure_absent(store: Store, table: str, code: str, label: str) -> None:
     if store.exists(table, code):
-        raise ConflictError(f"{label} already exists: {code}", code=f"{label}_exists")
+        raise conflict(f"{label}_exists", f"{label} already exists: {code}")
 
 
 def check_transition(
     current: str, target: str, transitions: dict[str, tuple[str, ...]], label: str
 ) -> None:
     if target == current:
-        raise StateError(f"{label} is already {current}", code="already_in_state")
+        raise state("already_in_state", f"{label} is already {current}")
     if target not in transitions.get(current, ()):
-        raise StateError(
-            f"{label} cannot move from {current} to {target}", code="invalid_transition"
-        )
+        raise state("invalid_transition", f"{label} cannot move from {current} to {target}")
 
 
 def set_status(
@@ -203,7 +202,7 @@ def set_status(
         if guard is not None:
             guard(store, row, status)
         update_row(store, table, code, {"status": status})
-        store.audit(actor, audit_action, label, code, {"from": row["status"], "to": status})
+        store.audit(actor, audit_action, label, code, **{"from": row["status"]}, to=status)
         return store.fetch(table, code, label)
 
 
@@ -226,7 +225,7 @@ def equals_clauses(equals: dict[str, object]) -> tuple[str, dict[str, object]]:
     bound: dict[str, object] = {}
     for column, value in equals.items():
         if not re.fullmatch(r"([a-z][a-z0-9_]*\.)?[a-z][a-z0-9_]*", column):
-            raise ValidationError(f"cannot filter by {column!r}", code="unknown_column")
+            raise refuse("unknown_column", f"cannot filter by {column!r}")
         param = column.rsplit(".", 1)[-1]
         clauses.append(f"(:{param} IS NULL OR {column} = :{param})")
         bound[param] = value
@@ -253,14 +252,14 @@ def list_rows(
     status/search parameters. No caller can inject a raw SQL fragment.
     """
     if table not in CODE_TABLES:
-        raise ValidationError(f"cannot list {table!r}", code="unknown_table")
+        raise refuse("unknown_table", f"cannot list {table!r}")
     for column in search_columns:
         if column not in _SEARCH_COLUMNS:
-            raise ValidationError(f"cannot search {column!r}", code="unknown_column")
+            raise refuse("unknown_column", f"cannot search {column!r}")
     pairs = ((equality,) if equality is not None else ()) + filters
     for column, _value in pairs:
         if column not in _EQUALITY_COLUMNS:
-            raise ValidationError(f"cannot filter by {column!r}", code="unknown_column")
+            raise refuse("unknown_column", f"cannot filter by {column!r}")
     limit, offset = page_bounds(limit, offset)
     pattern = f"%{escape_like(search)}%" if search else None
     search_sql = " OR ".join(f"{column} LIKE :pattern ESCAPE '\\'" for column in search_columns)
@@ -290,8 +289,7 @@ def paged_rows(
     params: dict[str, object] | None = None,
     equals: dict[str, object] | None = None,
     order_by: str,
-    limit: int,
-    offset: int,
+    page: tuple[int, int],
 ) -> tuple[list[Row], int]:
     """One page plus total for a set-based list query.
 
@@ -308,7 +306,7 @@ def paged_rows(
         bound = {**equals_params, **bound}
         where = "WHERE " + fragment + (f" AND {where}" if where else "")
     params = bound
-    limit, offset = page_bounds(limit, offset)
+    limit, offset = page_bounds(*page)
     count = store.conn.execute(f"SELECT COUNT(*) AS n {from_sql} {where}", params).fetchone()
     rows = [
         dict(row)
@@ -329,8 +327,7 @@ def paged_table(
     params: dict[str, object] | None = None,
     equals: dict[str, object] | None = None,
     order_by: str,
-    limit: int = 100,
-    offset: int = 0,
+    page: tuple[int, int] = (100, 0),
 ) -> tuple[list[Row], int]:
     """One page of whole rows from an allowlisted table (``SELECT *``).
 
@@ -341,7 +338,7 @@ def paged_table(
     Column names are internal constants, checked as plain identifiers.
     """
     if table not in _INSERT_TABLES and table not in {"audit_log", "environmental_readings"}:
-        raise ValidationError(f"cannot list {table!r}", code="unknown_table")
+        raise refuse("unknown_table", f"cannot list {table!r}")
     return paged_rows(
         store,
         select="*",
@@ -350,8 +347,7 @@ def paged_table(
         params=params,
         equals=equals,
         order_by=order_by,
-        limit=limit,
-        offset=offset,
+        page=page,
     )
 
 
@@ -367,7 +363,7 @@ _CHILD_PARENTS = {
 
 
 def list_child_rows(
-    store: Store, table: str, parent_code: str, *, limit: int = 100, offset: int = 0
+    store: Store, table: str, parent_code: str, *, page: tuple[int, int] = (100, 0)
 ) -> tuple[list[Row], int]:
     """One page of rows belonging to a parent record, parent verified first.
 
@@ -377,7 +373,7 @@ def list_child_rows(
     """
     parent = _CHILD_PARENTS.get(table)
     if parent is None:
-        raise ValidationError(f"cannot list children from {table!r}", code="unknown_table")
+        raise refuse("unknown_table", f"cannot list children from {table!r}")
     parent_table, parent_label, parent_column = parent
     parent_code = require_code(parent_code, parent_column)
     store.fetch(parent_table, parent_code, parent_label)
@@ -388,8 +384,7 @@ def list_child_rows(
         where=f"WHERE {parent_column} = :parent",
         params={"parent": parent_code},
         order_by="id",
-        limit=limit,
-        offset=offset,
+        page=page,
     )
 
 

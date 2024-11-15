@@ -20,7 +20,7 @@ from astrovault.declarations import (
 
 
 def register_calibration(subparsers: Any) -> None:
-    cc.add_group(
+    cc.registry_group(
         subparsers,
         "calibration-plan",
         "calibration plans",
@@ -68,9 +68,8 @@ def register_calibration(subparsers: Any) -> None:
             ),
             exit_code=cc.exit_if("deficit_count"),
         ),
-        permission="registry-write",
     )
-    cc.add_group(
+    cc.registry_group(
         subparsers,
         "calibration-frame",
         "calibration frames",
@@ -87,13 +86,12 @@ def register_calibration(subparsers: Any) -> None:
                 cc.arg("--quality-notes", default="", dest="quality_notes"),
             ),
         ),
-        cc.read_command(
+        cc.row_command(
             "show",
             "show one calibration frame",
             calibration_frames.get_calibration_frame,
             (cc.ID,),
             fields={"frame_id": "id"},
-            kind="row",
         ),
         cc.paged_command(
             "list",
@@ -110,7 +108,7 @@ def register_calibration(subparsers: Any) -> None:
             "accept a captured calibration frame",
             calibration_frames.accept_calibration_frame,
             (cc.ID, cc.arg("--quality-notes", default="", dest="quality_notes")),
-            fields={"frame_id": "id", "quality_notes": "quality_notes"},
+            fields={"frame_id": "id"},
         ),
         cc.mutate(
             "reject",
@@ -121,7 +119,6 @@ def register_calibration(subparsers: Any) -> None:
                 cc.req("--reason"),
                 cc.arg("--quality-notes", default="", dest="quality_notes"),
             ),
-            fields={"frame_id": "id", "reason": "reason", "quality_notes": "quality_notes"},
+            fields={"frame_id": "id"},
         ),
-        permission="registry-write",
     )

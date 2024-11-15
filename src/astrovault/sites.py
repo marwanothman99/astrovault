@@ -5,7 +5,7 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import SITE_STATUSES, SITE_TRANSITIONS
-from astrovault.errors import ConflictError
+from astrovault.errors import conflict
 from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
@@ -24,24 +24,22 @@ def create_site(
     notes: str = "",
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
-    values: dict[str, object] = {
-        "code": code,
-        "name": v.require_text(name, "name"),
-        "country": v.optional_text(country, "country", max_length=100),
-        "latitude_deg": v.require_float(latitude_deg, "latitude_deg", minimum=-90.0, maximum=90.0),
-        "longitude_deg": v.require_float(
+    values = rc.coded_values(
+        code,
+        "active",
+        name=v.require_text(name, "name"),
+        country=v.optional_text(country, "country", max_length=100),
+        latitude_deg=v.require_float(latitude_deg, "latitude_deg", minimum=-90.0, maximum=90.0),
+        longitude_deg=v.require_float(
             longitude_deg, "longitude_deg", minimum=-180.0, maximum=180.0
         ),
-        "elevation_m": v.require_float(elevation_m, "elevation_m", minimum=-500.0, maximum=9000.0),
-        "timezone": v.require_text(timezone, "timezone", max_length=64),
-        "status": "active",
-        "notes": v.optional_text(notes, "notes"),
-    }
+        elevation_m=v.require_float(elevation_m, "elevation_m", minimum=-500.0, maximum=9000.0),
+        timezone=v.require_text(timezone, "timezone", max_length=64),
+        notes=v.optional_text(notes, "notes"),
+    )
     with store.transaction():
         rc.ensure_absent(store, "sites", code, "site")
-        return insert_audited(
-            store, "sites", "site", values, actor=actor, detail={"name": values["name"]}
-        )
+        return insert_audited(store, "sites", "site", values, actor, name=values["name"])
 
 
 get_site = getter("sites", "site")
@@ -59,9 +57,9 @@ def _guard_site_decommission(store: Store, site: Row, status: str) -> None:
         (site["code"],),
     )
     if live and int(live["n"]) > 0:
-        raise ConflictError(
+        raise conflict(
+            "site_has_live_telescopes",
             f"site {site['code']} still hosts {live['n']} non-decommissioned telescope(s)",
-            code="site_has_live_telescopes",
         )
 
 

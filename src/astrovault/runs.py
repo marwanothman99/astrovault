@@ -36,9 +36,10 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.allocations import fetch_allocation, require_allocation_telescope, with_cost
 from astrovault.declarations import RUN_STATUSES
-from astrovault.errors import ConflictError, NotFoundError, StateError
+from astrovault.errors import conflict, missing, state
 from astrovault.interlocks import engaged_interlocks_for_run
 from astrovault.maintenance import ensure_no_blocking_window
+from astrovault.registry_shapes import like_extra, query_lister
 from astrovault.safety_common import RunAssets
 from astrovault.shifts import require_duty_operator
 from astrovault.store import Row, Store
@@ -74,7 +75,7 @@ def fetch_run(store: Store, code: str) -> Row:
         (code,),
     )
     if row is None:
-        raise NotFoundError(f"run not found: {code}", code="run_not_found")
+        raise missing("run_not_found", f"run not found: {code}")
     return enrich_run(row)
 
 
@@ -102,9 +103,9 @@ def _check_overlap(
         (value, ends_text, starts_text),
     )
     if clash is not None:
-        raise ConflictError(
+        raise conflict(
+            f"{label}_overlap",
             f"{label} {value} already has run {clash['code']} overlapping this window",
-            code=f"{label}_overlap",
         )
 
 
@@ -138,10 +139,10 @@ def create_run(
         rc.ensure_absent(store, "observing_runs", code, "run")
         allocation = fetch_allocation(store, allocation_id)
         if allocation["status"] != "awarded":
-            raise StateError(
+            raise state(
+                "allocation_not_awarded",
                 f"allocation {allocation_id} is {allocation['status']}; "
                 "runs book against awarded allocations",
-                code="allocation_not_awarded",
             )
         require_allocation_telescope(allocation, telescope_code)
         telescope = require_live_telescope(store, telescope_code)
@@ -155,16 +156,16 @@ def create_run(
             )
         observer = store.fetch("investigators", observer_code, "investigator")
         if observer["status"] != "active":
-            raise ConflictError(
-                f"observer {observer_code} is {observer['status']}", code="observer_not_active"
+            raise conflict(
+                "observer_not_active", f"observer {observer_code} is {observer['status']}"
             )
         if instrument_code is not None:
             instrument = store.fetch("instruments", instrument_code, "instrument")
             if instrument["telescope_code"] != telescope_code:
-                raise ConflictError(
+                raise conflict(
+                    "instrument_not_mounted",
                     f"instrument {instrument_code} is not mounted on {telescope_code} "
                     f"(mounted on: {instrument['telescope_code'] or 'nothing'})",
-                    code="instrument_not_mounted",
                 )
         checks = (
             [("instrument_code", instrument_code, "instrument")] if instrument_code else []
@@ -194,10 +195,10 @@ def create_run(
         allocated = int(allocation["allocated_minutes"])
         consumed = consumed_minutes(store, allocation_id)
         if consumed + minutes > allocated:
-            raise ConflictError(
+            raise conflict(
+                "allocation_time_exceeded",
                 f"run of {minutes} minutes would bring allocation {allocation_id} to "
                 f"{consumed + minutes} of {allocated} allocated minutes",
-                code="allocation_time_exceeded",
             )
         rc.insert_row(
             store,
@@ -220,13 +221,11 @@ def create_run(
             "run.create",
             "run",
             code,
-            {
-                "allocation": allocation_id,
-                "telescope": telescope_code,
-                "observer": observer_code,
-                "minutes": minutes,
-                "duty_operator": duty_operator_code,
-            },
+            allocation=allocation_id,
+            telescope=telescope_code,
+            observer=observer_code,
+            minutes=minutes,
+            duty_operator=duty_operator_code,
         )
         created = fetch_run(store, code)
         engaged = engaged_interlocks_for_run(store, assets)
@@ -239,41 +238,18 @@ def get_run(store: Store, code: str) -> Row:
     return fetch_run(store, v.require_code(code))
 
 
-def list_runs(
-    store: Store,
-    *,
-    status: str | None = None,
-    telescope_code: str | None = None,
-    observer_code: str | None = None,
-    allocation_id: int | None = None,
-    duty_operator_code: str | None = None,
-    search: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    rows, total = rc.paged_rows(
-        store,
-        select=(
-            "r.*, t.hourly_rate_cents, "
-            "(SELECT COUNT(*) FROM run_targets rt WHERE rt.run_code = r.code) AS target_count"
-        ),
-        from_sql="FROM observing_runs r JOIN telescopes t ON t.code = r.telescope_code",
-        equals={
-            "r.status": v.optional_choice(status, RUN_STATUSES, "status"),
-            "r.telescope_code": v.optional_code(telescope_code, "telescope_code"),
-            "r.observer_code": v.optional_code(observer_code, "observer_code"),
-            "r.allocation_id": v.optional_int(
-                allocation_id, "allocation_id", minimum=1, maximum=10**12
-            ),
-            "r.duty_operator_code": v.optional_code(duty_operator_code, "duty_operator_code"),
-        },
-        where=(
-            "(:pattern IS NULL OR r.code LIKE :pattern ESCAPE '\\' "
-            "OR r.notes LIKE :pattern ESCAPE '\\')"
-        ),
-        params={"pattern": f"%{v.escape_like(search)}%" if search else None},
-        order_by="r.starts_at, r.code",
-        limit=limit,
-        offset=offset,
-    )
-    return [enrich_run(row) for row in rows], total
+list_runs = query_lister(
+    "r.*, t.hourly_rate_cents, "
+    "(SELECT COUNT(*) FROM run_targets rt WHERE rt.run_code = r.code) AS target_count",
+    "FROM observing_runs r JOIN telescopes t ON t.code = r.telescope_code",
+    "r.starts_at, r.code",
+    {
+        "status": ("r.status", RUN_STATUSES),
+        "telescope_code": ("r.telescope_code", None),
+        "observer_code": ("r.observer_code", None),
+        "allocation_id": ("r.allocation_id", "int"),
+        "duty_operator_code": ("r.duty_operator_code", None),
+    },
+    enrich=enrich_run,
+    extra=like_extra("r.code", "r.notes"),
+)

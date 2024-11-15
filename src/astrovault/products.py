@@ -22,7 +22,7 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import PRODUCT_STATUSES, PRODUCT_TRANSITIONS, PRODUCT_TYPES
-from astrovault.errors import ConflictError, StateError, ValidationError
+from astrovault.errors import conflict, refuse, state
 from astrovault.exposures import resolve_exposure_run
 from astrovault.registry_shapes import getter, lister
 from astrovault.store import Row, Store
@@ -38,14 +38,12 @@ def _check_lineage(store: Store, code: str, derived_from_code: str) -> None:
     depth = 0
     while current is not None:
         if current in seen:
-            raise ConflictError(
-                f"lineage cycle detected at product {current}", code="lineage_cycle"
-            )
+            raise conflict("lineage_cycle", f"lineage cycle detected at product {current}")
         seen.add(current)
         depth += 1
         if depth > MAX_LINEAGE_DEPTH:
-            raise ConflictError(
-                f"lineage chain exceeds {MAX_LINEAGE_DEPTH} products", code="lineage_too_deep"
+            raise conflict(
+                "lineage_too_deep", f"lineage chain exceeds {MAX_LINEAGE_DEPTH} products"
             )
         parent = store.query_one(
             "SELECT derived_from_code FROM data_products WHERE code = ?", (current,)
@@ -86,18 +84,14 @@ def create_product(
     derived_from_code = v.optional_code(derived_from_code, "derived_from_code")
     notes = v.optional_text(notes, "notes")
     if exposure_id is None and run_code is None:
-        raise ValidationError(
-            "a product needs provenance: give --exposure, --run, or both",
-            code="provenance_required",
+        raise refuse(
+            "provenance_required", "a product needs provenance: give --exposure, --run, or both"
         )
     if derived_from_code == code:
-        raise ValidationError(
-            f"product {code} cannot be derived from itself", code="lineage_self_reference"
-        )
+        raise refuse("lineage_self_reference", f"product {code} cannot be derived from itself")
     if product_type == "raw" and derived_from_code is not None:
-        raise ValidationError(
-            "raw products are originals and have no derived_from parent",
-            code="raw_product_has_parent",
+        raise refuse(
+            "raw_product_has_parent", "raw products are originals and have no derived_from parent"
         )
     with store.transaction():
         rc.ensure_absent(store, "data_products", code, "product")
@@ -113,10 +107,10 @@ def create_product(
         if derived_from_code is not None:
             parent = store.fetch("data_products", derived_from_code, "product")
             if parent["status"] == "withdrawn":
-                raise ConflictError(
+                raise conflict(
+                    "parent_product_withdrawn",
                     f"parent product {derived_from_code} is withdrawn; "
                     "nothing derives from a withdrawn product",
-                    code="parent_product_withdrawn",
                 )
             _check_lineage(store, code, derived_from_code)
         rc.insert_row(
@@ -144,12 +138,10 @@ def create_product(
             "product.create",
             "product",
             code,
-            {
-                "type": product_type,
-                "run": run_code,
-                "derived_from": derived_from_code,
-                "proprietary_until": embargo,
-            },
+            type=product_type,
+            run=run_code,
+            derived_from=derived_from_code,
+            proprietary_until=embargo,
         )
         return store.fetch("data_products", code, "product")
 
@@ -189,12 +181,10 @@ def product_lineage(store: Store, code: str) -> dict[str, object]:
     current = product["derived_from_code"]
     while current is not None:
         if str(current) in seen:
-            raise ConflictError(
-                f"lineage cycle detected at product {current}", code="lineage_cycle"
-            )
+            raise conflict("lineage_cycle", f"lineage cycle detected at product {current}")
         if len(ancestors) >= MAX_LINEAGE_DEPTH:
-            raise ConflictError(
-                f"lineage chain exceeds {MAX_LINEAGE_DEPTH} products", code="lineage_too_deep"
+            raise conflict(
+                "lineage_too_deep", f"lineage chain exceeds {MAX_LINEAGE_DEPTH} products"
             )
         seen.add(str(current))
         parent = store.fetch("data_products", str(current), "product")
@@ -213,7 +203,7 @@ def product_access(store: Store, code: str, *, on_date: str) -> dict[str, object
     on = v.parse_date(on_date, "on_date")
     product = get_product(store, code)
     if product["status"] == "withdrawn":
-        raise StateError(f"product {code} is withdrawn", code="product_withdrawn")
+        raise state("product_withdrawn", f"product {code} is withdrawn")
     embargo = product["proprietary_until"]
     public = embargo is None or on.isoformat() > str(embargo)
     return {

@@ -10,18 +10,18 @@ from astrovault.panel_recommendations import (
     update_recommendation,
 )
 from astrovault.proposals import decide_proposal
-from astrovault.reviews import add_review
 from astrovault.store import Store
 from tests.conftest import ACTOR, raises_code
+from tests.test_proposals import file_review
 from tests.test_tac_panels import seed_panel, seed_tac
 
 
-def recommend(store: Store, minutes: int = 1800, rank: int = 1) -> dict:
+def recommend(store: Store, minutes: int = 1800, rank: int = 1, proposal: str = "prop-1") -> dict:
     return create_recommendation(
         store,
         actor=ACTOR,
-        panel_code="panel-exo",
-        proposal_code="prop-1",
+        code="panel-exo",
+        proposal_code=proposal,
         recommended_minutes=minutes,
         rank=rank,
         rationale="Strong science, feasible cadence.",
@@ -29,14 +29,7 @@ def recommend(store: Store, minutes: int = 1800, rank: int = 1) -> dict:
 
 
 def review(store: Store, reviewer: str) -> None:
-    add_review(
-        store,
-        actor=ACTOR,
-        proposal_code="prop-1",
-        reviewer_code=reviewer,
-        score=8.0,
-        recommendation="accept",
-    )
+    file_review(store, reviewer)
 
 
 def test_quorum_arithmetic() -> None:

@@ -16,7 +16,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.allocations import fetch_allocation
 from astrovault.declarations import RUN_TARGET_PRIORITIES
-from astrovault.errors import ConflictError, ValidationError
+from astrovault.errors import conflict, refuse
 from astrovault.store import Row, Store
 from astrovault.visibility import ObservingConstraints
 
@@ -36,15 +36,13 @@ def parse_candidate_spec(spec: str) -> tuple[str, int, str]:
     """``CODE:MINUTES[:PRIORITY]``; anything else is refused, not guessed."""
     parts = spec.split(":")
     if len(parts) not in (2, 3):
-        raise ValidationError(
-            f"candidate must be CODE:MINUTES[:PRIORITY]: {spec!r}", code="invalid_candidate"
-        )
+        raise refuse("invalid_candidate", f"candidate must be CODE:MINUTES[:PRIORITY]: {spec!r}")
     code = v.require_code(parts[0], "candidate target_code")
     try:
         minutes = int(parts[1], 10)
     except ValueError:
-        raise ValidationError(
-            f"candidate minutes must be an integer: {spec!r}", code="invalid_candidate"
+        raise refuse(
+            "invalid_candidate", f"candidate minutes must be an integer: {spec!r}"
         ) from None
     minutes = v.require_int(minutes, "candidate planned_minutes", minimum=1, maximum=1440)
     priority = v.require_choice(
@@ -72,11 +70,11 @@ def explicit_candidates(
     for spec in specs:
         code, minutes, priority = parse_candidate_spec(spec)
         if code in seen:
-            raise ValidationError(f"candidate {code} given twice", code="duplicate_candidate")
+            raise refuse("duplicate_candidate", f"candidate {code} given twice")
         seen.add(code)
         target = store.fetch("targets", code, "target")
         if target["status"] != "active":
-            raise ConflictError(f"target {code} is {target['status']}", code="target_retired")
+            raise conflict("target_retired", f"target {code} is {target['status']}")
         candidates.append(
             Candidate(
                 code,

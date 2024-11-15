@@ -10,14 +10,7 @@ failure instead of a cheerful ``ok`` over a corrupt file.
 from __future__ import annotations
 
 from astrovault import __version__
-from astrovault.metrics import (
-    ENTITIES,
-    billing_counts,
-    pipeline_counts,
-    staffing_counts,
-    tac_counts,
-)
-from astrovault.safety_common import safety_counts
+from astrovault.metrics import ENTITIES, summary_counts
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
 
@@ -68,9 +61,5 @@ def health(store: Store) -> dict[str, object]:
         "checks": checks,
         "counts": counts or {},
         # Informational only: engaged interlocks do not degrade DB health.
-        "safety": safety_counts(store),
-        "billing": billing_counts(store),
-        "staffing": staffing_counts(store),
-        "pipeline": pipeline_counts(store),
-        "tac": tac_counts(store),
+        **summary_counts(store),
     }

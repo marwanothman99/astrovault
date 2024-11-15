@@ -315,9 +315,14 @@ other constraint codes). Applying composes `create_run` and
 `add_run_target` inside one transaction, so overlap, maintenance, and
 allocation accounting are rechecked by the domain rules themselves.
 Registry entities declare their getter/status-setter/lister shapes and
-creator tail once in `registry_shapes.py`; the CLI likewise declares
-read commands through `cli_common.read_command` and the shared `CODE`
-positional.
+creator tail once in `registry_shapes.py`: `lister` for code-keyed
+entities, `child_lister` for id-keyed child tables, and `query_lister`
+for joined/computed lists (declared filter vocabularies, parent checks,
+substring/range/derived-status extras, enrichment). Audit detail is
+stated as keyword fields (or one mapping for reserved keys); the CLI
+likewise declares commands through `cli_common`, where `fields` states
+only renames over the identity argument mapping and `omit` drops
+arguments a handler does not take.
 
 
 ## Staff operations rules

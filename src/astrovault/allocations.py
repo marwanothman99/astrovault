@@ -25,8 +25,9 @@ from astrovault import credits
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import ALLOCATION_STATUSES, ALLOCATION_TRANSITIONS
-from astrovault.errors import ConflictError, NotFoundError, StateError
+from astrovault.errors import conflict, missing, state
 from astrovault.notification_events import notification_detail, notify_allocation_awarded
+from astrovault.registry_shapes import query_lister
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 
@@ -66,10 +67,10 @@ def award_allocation(
     with store.transaction():
         proposal = store.fetch("proposals", proposal_code, "proposal")
         if proposal["status"] != "accepted":
-            raise StateError(
+            raise state(
+                "proposal_not_accepted",
                 f"proposal {proposal_code} is {proposal['status']}; "
                 "only accepted proposals receive time",
-                code="proposal_not_accepted",
             )
         require_live_telescope(store, telescope_code)
         awarded = store.query_one(
@@ -80,11 +81,11 @@ def award_allocation(
         already = int(awarded["total"]) if awarded else 0
         requested = int(proposal["requested_minutes"])
         if already + allocated_minutes > requested:
-            raise ConflictError(
+            raise conflict(
+                "allocation_exceeds_requested",
                 f"awarding {allocated_minutes} minutes would bring {proposal_code} to "
                 f"{already + allocated_minutes} minutes, over its requested "
                 f"{requested} minutes ({already} already awarded)",
-                code="allocation_exceeds_requested",
             )
         allocation_id = rc.insert_row(
             store,
@@ -157,31 +158,18 @@ def _charge_award(
     }
 
 
-def list_allocations(
-    store: Store,
-    *,
-    proposal_code: str | None = None,
-    telescope_code: str | None = None,
-    status: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    if proposal_code is not None:
-        store.fetch("proposals", v.require_code(proposal_code, "proposal_code"), "proposal")
-    rows, total = rc.paged_rows(
-        store,
-        select="a.*, t.hourly_rate_cents",
-        from_sql="FROM allocations a JOIN telescopes t ON t.code = a.telescope_code",
-        equals={
-            "a.proposal_code": v.optional_code(proposal_code, "proposal_code"),
-            "a.telescope_code": v.optional_code(telescope_code, "telescope_code"),
-            "a.status": v.optional_choice(status, ALLOCATION_STATUSES, "status"),
-        },
-        order_by="a.id",
-        limit=limit,
-        offset=offset,
-    )
-    return [with_cost(row) for row in rows], total
+list_allocations = query_lister(
+    "a.*, t.hourly_rate_cents",
+    "FROM allocations a JOIN telescopes t ON t.code = a.telescope_code",
+    "a.id",
+    {
+        "proposal_code": ("a.proposal_code", None),
+        "telescope_code": ("a.telescope_code", None),
+        "status": ("a.status", ALLOCATION_STATUSES),
+    },
+    parent=("proposal_code", "proposals", "proposal"),
+    enrich=with_cost,
+)
 
 
 def decline_allocation(store: Store, *, actor: str, allocation_id: int) -> Row:
@@ -215,11 +203,9 @@ def _set_allocation_status(store: Store, *, actor: str, allocation_id: int, stat
             f"allocation.{status}",
             "proposal",
             str(allocation["proposal_code"]),
-            {
-                "allocation": allocation_id,
-                "minutes": allocation["allocated_minutes"],
-                "credit_refunded_minutes": int(allocation["charged_minutes"]) if refunded else 0,
-            },
+            allocation=allocation_id,
+            minutes=allocation["allocated_minutes"],
+            credit_refunded_minutes=int(allocation["charged_minutes"]) if refunded else 0,
         )
         return fetch_allocation(store, allocation_id)
 
@@ -247,15 +233,15 @@ def fetch_allocation(store: Store, allocation_id: int) -> Row:
         (allocation_id,),
     )
     if row is None:
-        raise NotFoundError(f"allocation not found: {allocation_id}", code="allocation_not_found")
+        raise missing("allocation_not_found", f"allocation not found: {allocation_id}")
     return with_cost(row)
 
 
 def require_allocation_telescope(allocation: Row, telescope_code: str) -> None:
     """Refuse booking/scheduling an allocation against another telescope."""
     if allocation["telescope_code"] != telescope_code:
-        raise ConflictError(
+        raise conflict(
+            "allocation_telescope_mismatch",
             f"allocation {allocation['id']} is for telescope "
             f"{allocation['telescope_code']}, not {telescope_code}",
-            code="allocation_telescope_mismatch",
         )

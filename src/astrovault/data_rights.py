@@ -26,7 +26,8 @@ from datetime import date, timedelta
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import EXTENSION_STATUSES, EXTENSION_TRANSITIONS
-from astrovault.errors import ConflictError, PermissionDeniedError, StateError
+from astrovault.errors import conflict, denied, state
+from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 
 MAX_PROPRIETARY_MONTHS = 120
@@ -63,7 +64,8 @@ def set_cycle_proprietary_months(
             "cycle.set_proprietary_months",
             "cycle",
             cycle_code,
-            {"from": cycle["proprietary_months"], "to": months},
+            **{"from": cycle["proprietary_months"]},
+            to=months,
         )
         return store.fetch("observing_cycles", cycle_code, "cycle")
 
@@ -109,11 +111,11 @@ def request_extension(
     with store.transaction():
         product = store.fetch("data_products", product_code, "product")
         if product["status"] == "withdrawn":
-            raise StateError(f"product {product_code} is withdrawn", code="product_withdrawn")
+            raise state("product_withdrawn", f"product {product_code} is withdrawn")
         if product["proprietary_until"] is None:
-            raise ConflictError(
+            raise conflict(
+                "no_embargo_to_extend",
                 f"product {product_code} has no proprietary period to extend",
-                code="no_embargo_to_extend",
             )
         extension_id = rc.insert_row(
             store,
@@ -132,7 +134,8 @@ def request_extension(
             "rights.request_extension",
             "product",
             product_code,
-            {"extension": extension_id, "months": months},
+            extension=extension_id,
+            months=months,
         )
         return rc.fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
 
@@ -149,10 +152,10 @@ def _decide_extension(
         row = rc.fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
         rc.check_transition(str(row["status"]), decision, EXTENSION_TRANSITIONS, "extension")
         if actor == row["requested_by"]:
-            raise PermissionDeniedError(
+            raise denied(
+                "extension_segregation",
                 f"actor {actor} requested extension {extension_id} and cannot "
                 "decide it; approval is segregated",
-                code="extension_segregation",
             )
         values: dict[str, object] = {
             "status": decision,
@@ -164,16 +167,14 @@ def _decide_extension(
         if decision == "approved":
             product = store.fetch("data_products", str(row["product_code"]), "product")
             if product["status"] == "withdrawn":
-                raise StateError(
-                    f"product {row['product_code']} is withdrawn", code="product_withdrawn"
-                )
+                raise state("product_withdrawn", f"product {row['product_code']} is withdrawn")
             if product["proprietary_until"] != row["previous_proprietary_until"]:
-                raise ConflictError(
+                raise conflict(
+                    "extension_stale",
                     f"product {row['product_code']} embargo moved to "
                     f"{product['proprietary_until']} since extension "
                     f"{extension_id} was requested against "
                     f"{row['previous_proprietary_until']}; request a fresh extension",
-                    code="extension_stale",
                 )
             new_until = add_months(
                 v.parse_date(str(row["previous_proprietary_until"]), "proprietary_until"),
@@ -209,25 +210,11 @@ def get_extension(store: Store, extension_id: int) -> Row:
     return rc.fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
 
 
-def list_extensions(
-    store: Store,
-    *,
-    product_code: str | None = None,
-    status: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    return rc.paged_table(
-        store,
-        "data_rights_extensions",
-        equals={
-            "product_code": v.optional_code(product_code, "product_code"),
-            "status": v.optional_choice(status, EXTENSION_STATUSES, "status"),
-        },
-        order_by="id",
-        limit=limit,
-        offset=offset,
-    )
+list_extensions = child_lister(
+    "data_rights_extensions",
+    "id",
+    (("product_code", None), ("status", EXTENSION_STATUSES)),
+)
 
 
 def public_release_report(
@@ -253,8 +240,7 @@ def public_release_report(
         "AND proprietary_until >= :as_of AND proprietary_until <= :until",
         params={"as_of": on.isoformat(), "until": until.isoformat()},
         order_by="proprietary_until, code",
-        limit=limit,
-        offset=offset,
+        page=(limit, offset),
     )
     for row in rows:
         release = v.parse_date(str(row["proprietary_until"]), "proprietary_until")

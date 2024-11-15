@@ -15,7 +15,8 @@ from datetime import timedelta
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import SHIFT_KINDS, SHIFT_LIVE_STATUSES
-from astrovault.errors import ValidationError
+from astrovault.errors import refuse
+from astrovault.registry_shapes import query_lister
 from astrovault.store import Row, Store
 
 _LIVE_SQL = ", ".join(f"'{status}'" for status in SHIFT_LIVE_STATUSES)
@@ -44,7 +45,8 @@ def set_staffing_requirement(
             "staffing_requirement.set",
             "site",
             site_code,
-            {"shift_kind": shift_kind, "min_staff": min_staff},
+            shift_kind=shift_kind,
+            min_staff=min_staff,
         )
         row = store.query_one(
             "SELECT * FROM site_staffing_requirements WHERE site_code = ? AND shift_kind = ?",
@@ -54,18 +56,12 @@ def set_staffing_requirement(
         return row
 
 
-def list_staffing_requirements(
-    store: Store, *, site_code: str | None = None, limit: int = 100, offset: int = 0
-) -> tuple[list[Row], int]:
-    return rc.paged_rows(
-        store,
-        select="*",
-        from_sql="FROM site_staffing_requirements",
-        equals={"site_code": v.optional_code(site_code, "site_code")},
-        order_by="site_code, shift_kind",
-        limit=limit,
-        offset=offset,
-    )
+list_staffing_requirements = query_lister(
+    "*",
+    "FROM site_staffing_requirements",
+    "site_code, shift_kind",
+    {"site_code": ("site_code", None)},
+)
 
 
 def coverage_report(
@@ -135,9 +131,9 @@ def coverage_range_report(
     assert span.from_date is not None and span.to_date is not None  # noqa: S101
     days = (span.to_date - span.from_date).days + 1
     if days > 62:
-        raise ValidationError(
+        raise refuse(
+            "coverage_range_too_long",
             f"coverage range spans {days} days; at most 62 are reported at once",
-            code="coverage_range_too_long",
         )
     kind_filter = v.optional_choice(shift_kind, SHIFT_KINDS, "shift_kind")
     kinds_sql = ", ".join(f"('{kind}')" for kind in SHIFT_KINDS)

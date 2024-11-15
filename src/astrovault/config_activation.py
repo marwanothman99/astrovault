@@ -12,7 +12,7 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import CONFIG_KINDS, CONFIG_TRANSITIONS
-from astrovault.errors import ConflictError, NotFoundError, StateError
+from astrovault.errors import conflict, missing, state
 from astrovault.instrument_configs import enrich_config
 from astrovault.store import Row, Store
 
@@ -76,9 +76,8 @@ def active_config(store: Store, *, instrument_code: str, kind: str) -> Row:
         (instrument_code, kind),
     )
     if row is None:
-        raise NotFoundError(
-            f"no active {kind} config for instrument {instrument_code}",
-            code="active_config_not_found",
+        raise missing(
+            "active_config_not_found", f"no active {kind} config for instrument {instrument_code}"
         )
     return enrich_config(row)
 
@@ -87,15 +86,15 @@ def require_usable_config(store: Store, config_code: str, instrument_code: str) 
     """Validate an exposure's config: exists, matches, and is active."""
     config = store.fetch("instrument_configs", config_code, "config")
     if config["instrument_code"] != instrument_code:
-        raise ConflictError(
+        raise conflict(
+            "config_instrument_mismatch",
             f"config {config_code} belongs to instrument "
             f"{config['instrument_code']}, not {instrument_code}",
-            code="config_instrument_mismatch",
         )
     if config["status"] != "active":
-        raise StateError(
+        raise state(
+            "config_not_active",
             f"config {config_code} is {config['status']}; exposures need an " "active config",
-            code="config_not_active",
         )
     return config
 

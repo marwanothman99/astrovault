@@ -34,7 +34,8 @@ from astrovault.declarations import (
     EXPOSURE_TRANSITIONS,
     READOUT_MODES,
 )
-from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
+from astrovault.errors import conflict, missing, refuse, state
+from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 
 MAX_DURATION_SECONDS = 24 * 60 * 60
@@ -58,9 +59,7 @@ def _seeing(value: str | int | None) -> int | None:
         return None
     milli = v.parse_decimal_milli(value, "seeing_arcsec")
     if not 1 <= milli <= MAX_SEEING_MILLI_ARCSEC:
-        raise ValidationError(
-            f"seeing_arcsec must be above 0 and at most 60: {value!r}", code="out_of_range"
-        )
+        raise refuse("out_of_range", f"seeing_arcsec must be above 0 and at most 60: {value!r}")
     return milli
 
 
@@ -69,7 +68,7 @@ def _airmass(value: str | int | None) -> int | None:
         return None
     milli = v.parse_decimal_milli(value, "airmass")
     if not MIN_AIRMASS_MILLI <= milli <= MAX_AIRMASS_MILLI:
-        raise ValidationError(f"airmass must be between 1 and 10: {value!r}", code="out_of_range")
+        raise refuse("out_of_range", f"airmass must be between 1 and 10: {value!r}")
     return milli
 
 
@@ -87,11 +86,11 @@ def resolve_exposure_run(
         return None, run_code
     exposure = store.query_one("SELECT * FROM exposures WHERE id = ?", (exposure_id,))
     if exposure is None:
-        raise NotFoundError(f"exposure not found: {exposure_id}", code="exposure_not_found")
+        raise missing("exposure_not_found", f"exposure not found: {exposure_id}")
     if run_code is not None and exposure["run_code"] != run_code:
-        raise ConflictError(
+        raise conflict(
+            mismatch_code,
             f"exposure {exposure_id} belongs to run {exposure['run_code']}, " f"not {run_code}",
-            code=mismatch_code,
         )
     return exposure, str(exposure["run_code"])
 
@@ -120,13 +119,11 @@ def _apply_config_defaults(
         if readout_mode is None:
             readout_mode = str(config["readout_mode"])
     if duration_seconds is None:
-        raise ValidationError(
-            "duration_seconds is required (or give a config with a default)", code="blank_field"
+        raise refuse(
+            "blank_field", "duration_seconds is required (or give a config with a default)"
         )
     if filter_name is None:
-        raise ValidationError(
-            "filter is required (or give a config with a filter)", code="blank_field"
-        )
+        raise refuse("blank_field", "filter is required (or give a config with a filter)")
     return int(duration_seconds), str(filter_name), readout_mode or "slow"
 
 
@@ -166,8 +163,8 @@ def create_exposure(
     with store.transaction():
         run = store.fetch("observing_runs", run_code, "run")
         if run["status"] in ("cancelled", "weather_lost"):
-            raise StateError(
-                f"run {run_code} is {run['status']}; it takes no exposures", code="run_not_active"
+            raise state(
+                "run_not_active", f"run {run_code} is {run['status']}; it takes no exposures"
             )
         store.fetch("targets", target_code, "target")
         store.fetch("instruments", instrument_code, "instrument")
@@ -181,28 +178,27 @@ def create_exposure(
         )
         ends = started + dt.timedelta(seconds=duration_seconds)
         if run["instrument_code"] is not None and run["instrument_code"] != instrument_code:
-            raise ConflictError(
+            raise conflict(
+                "exposure_instrument_mismatch",
                 f"run {run_code} booked instrument {run['instrument_code']}, "
                 f"not {instrument_code}",
-                code="exposure_instrument_mismatch",
             )
         planned = store.query_one(
             "SELECT target_code FROM run_targets WHERE run_code = ? AND target_code = ?",
             (run_code, target_code),
         )
         if planned is None:
-            raise ConflictError(
-                f"target {target_code} is not on run {run_code}'s target plan",
-                code="target_not_planned",
+            raise conflict(
+                "target_not_planned", f"target {target_code} is not on run {run_code}'s target plan"
             )
         run_start = v.parse_datetime(str(run["starts_at"]), "starts_at")
         run_end = v.parse_datetime(str(run["ends_at"]), "ends_at")
         if started < run_start or ends > run_end:
-            raise ConflictError(
+            raise conflict(
+                "exposure_outside_run_window",
                 f"exposure {v.format_datetime(started)}..{v.format_datetime(ends)} "
                 f"lies outside run {run_code} window "
                 f"{run['starts_at']}..{run['ends_at']}",
-                code="exposure_outside_run_window",
             )
         clash = store.query_one(
             "SELECT id FROM exposures WHERE instrument_code = ? AND status != 'failed' "
@@ -212,10 +208,10 @@ def create_exposure(
             (instrument_code, v.format_datetime(ends), v.format_datetime(started)),
         )
         if clash is not None:
-            raise ConflictError(
+            raise conflict(
+                "exposure_overlap",
                 f"instrument {instrument_code} already has exposure {clash['id']} "
                 "overlapping this window",
-                code="exposure_overlap",
             )
         exposure_id = rc.insert_row(
             store,
@@ -240,7 +236,10 @@ def create_exposure(
             "exposure.create",
             "exposure",
             str(exposure_id),
-            {"run": run_code, "target": target_code, "filter": filter_name, "config": config_code},
+            run=run_code,
+            target=target_code,
+            filter=filter_name,
+            config=config_code,
         )
         return enrich_exposure(rc.fetch_by_id(store, "exposures", exposure_id, "exposure"))
 
@@ -250,32 +249,18 @@ def get_exposure(store: Store, exposure_id: int) -> Row:
     return enrich_exposure(rc.fetch_by_id(store, "exposures", exposure_id, "exposure"))
 
 
-def list_exposures(
-    store: Store,
-    *,
-    run_code: str | None = None,
-    target_code: str | None = None,
-    instrument_code: str | None = None,
-    status: str | None = None,
-    config_code: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    rows, total = rc.paged_table(
-        store,
-        "exposures",
-        equals={
-            "run_code": v.optional_code(run_code, "run_code"),
-            "target_code": v.optional_code(target_code, "target_code"),
-            "instrument_code": v.optional_code(instrument_code, "instrument_code"),
-            "status": v.optional_choice(status, EXPOSURE_STATUSES, "status"),
-            "config_code": v.optional_code(config_code, "config_code"),
-        },
-        order_by="started_at, id",
-        limit=limit,
-        offset=offset,
-    )
-    return [enrich_exposure(row) for row in rows], total
+list_exposures = child_lister(
+    "exposures",
+    "started_at, id",
+    (
+        ("run_code", None),
+        ("target_code", None),
+        ("instrument_code", None),
+        ("status", EXPOSURE_STATUSES),
+        ("config_code", None),
+    ),
+    enrich=enrich_exposure,
+)
 
 
 def _decide_exposure(
@@ -298,10 +283,10 @@ def _decide_exposure(
         rc.check_transition(str(exposure["status"]), status, EXPOSURE_TRANSITIONS, "exposure")
         run = store.fetch("observing_runs", str(exposure["run_code"]), "run")
         if run["status"] not in ("in_progress", "completed"):
-            raise StateError(
+            raise state(
+                "run_not_in_progress",
                 f"run {run['code']} is {run['status']}; exposures are marked "
                 "captured/failed only while it is in progress or completed",
-                code="run_not_in_progress",
             )
         store.conn.execute(
             "UPDATE exposures SET status = ?, "
@@ -315,7 +300,8 @@ def _decide_exposure(
             f"exposure.{status}",
             "exposure",
             str(exposure_id),
-            {"from": exposure["status"], "run": run["code"]},
+            **{"from": exposure["status"]},
+            run=run["code"],
         )
         return enrich_exposure(rc.fetch_by_id(store, "exposures", exposure_id, "exposure"))
 

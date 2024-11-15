@@ -17,7 +17,7 @@ from astrovault import astro, astro_bodies, visibility
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import TWILIGHT_LEVELS
-from astrovault.errors import ConflictError, StateError, ValidationError
+from astrovault.errors import conflict, refuse, state
 from astrovault.store import Row, Store
 from astrovault.visibility import ObservingConstraints
 
@@ -159,14 +159,14 @@ def set_proposal_constraints(
         with_defaults=False,
     )
     if not columns:
-        raise ValidationError("give at least one constraint to revise", code="no_constraints_given")
+        raise refuse("no_constraints_given", "give at least one constraint to revise")
     with store.transaction():
         proposal = store.fetch("proposals", proposal_code, "proposal")
         if proposal["status"] in ("rejected", "withdrawn"):
-            raise StateError(
+            raise state(
+                "proposal_closed",
                 f"proposal {proposal_code} is {proposal['status']}; "
                 "its constraints are part of the closed record",
-                code="proposal_closed",
             )
         rc.update_row(store, "proposals", proposal_code, columns)
         store.audit(actor, "proposal.set_constraints", "proposal", proposal_code, dict(columns))
@@ -245,10 +245,10 @@ def enforce_allocation_window(
                 }
             )
     if violations:
-        raise ConflictError(
+        raise conflict(
+            "visibility_violation",
             f"run window violates {proposal['code']} constraints: "
             + _violation_summary(violations),
-            code="visibility_violation",
         )
 
 
@@ -274,8 +274,8 @@ def enforce_target_on_run(store: Store, *, run: Row, target: Row) -> None:
         for violation in found:
             violations.append({**violation, "at": evaluation["at"]})
     if violations:
-        raise ConflictError(
+        raise conflict(
+            "visibility_violation",
             f"target {target['code']} violates {proposal['code']} constraints "
             f"on run {run['code']}: " + _violation_summary(violations),
-            code="visibility_violation",
         )

@@ -98,7 +98,7 @@ def register_astro(subparsers: Any) -> None:
             ),
             exit_code=cc.exit_if("unscheduled"),
         ),
-        cc.mutate(
+        cc.mutate_report(
             "apply",
             "book the suggested plan as a run with its target plan",
             queue_schedule.apply_schedule,
@@ -111,7 +111,6 @@ def register_astro(subparsers: Any) -> None:
                 cc.instrument_arg(required=False),
                 _CANDIDATE_ARG,
             ),
-            kind="report",
             permission="scheduling",
         ),
     )

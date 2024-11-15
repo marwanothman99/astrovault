@@ -49,7 +49,7 @@ def _report(name: str, help_text: str, func: Any, args: tuple[cc.Arg, ...]) -> c
         help_text,
         func,
         args,
-        fields={arg.dest: arg.dest for arg in args if arg.dest not in _WINDOW_DESTS},
+        omit=_WINDOW_DESTS,
         derived={"window": _window},
     )
 
@@ -109,6 +109,5 @@ def register_reports(subparsers: Any) -> None:
             "catalogue",
             "list the available reports and their filters",
             reports_catalogue.report_catalogue,
-            fields={},
         ),
     )

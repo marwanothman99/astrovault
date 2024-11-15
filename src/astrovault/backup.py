@@ -132,7 +132,8 @@ def create_backup(
             "backup.create",
             "backup",
             target.name,
-            {"size_bytes": metadata["size_bytes"], "sha256": metadata["sha256"]},
+            size_bytes=metadata["size_bytes"],
+            sha256=metadata["sha256"],
         )
     return {"backup": str(target), "sidecar": str(sidecar), **metadata}
 
@@ -268,7 +269,8 @@ def restore_backup(
                 "backup.restore",
                 "backup",
                 source.name,
-                {"target": str(destination), "schema_version": version},
+                target=str(destination),
+                schema_version=version,
             )
         restored_version = restored.schema_version()
     return {

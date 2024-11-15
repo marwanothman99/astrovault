@@ -4,12 +4,39 @@ from datetime import date
 
 import pytest
 
-from astrovault.data_rights import add_months, set_cycle_proprietary_months
-from astrovault.errors import ValidationError
+from astrovault.data_rights import (
+    add_months,
+    approve_extension,
+    list_extensions,
+    public_release_report,
+    reject_extension,
+    request_extension,
+    set_cycle_proprietary_months,
+)
+from astrovault.errors import ConflictError, PermissionDeniedError, StateError, ValidationError
 from astrovault.products import create_product
 from astrovault.store import Store
 from tests.conftest import ACTOR, raises_code
 from tests.test_products import product
+
+
+def extension(store: Store, months: int = 6, **overrides: object) -> dict:
+    kwargs: dict[str, object] = {
+        "actor": "pi-actor",
+        "product_code": "raw-1",
+        "extension_months": months,
+        "reason": "thesis",
+    }
+    kwargs.update(overrides)
+    return request_extension(store, **kwargs)  # type: ignore[arg-type]
+
+
+def set_policy(store: Store, months: int) -> dict:
+    cycle = store.query_one("SELECT cycle_code FROM proposals WHERE code = 'prop-1'")
+    assert cycle is not None
+    return set_cycle_proprietary_months(
+        store, actor=ACTOR, cycle_code=str(cycle["cycle_code"]), proprietary_months=months
+    )
 
 
 @pytest.mark.parametrize(
@@ -40,28 +67,18 @@ def test_explicit_embargo_wins_over_policy(store: Store, run_with_target: Store)
 
 
 def test_zero_policy_means_no_embargo(store: Store, run_with_target: Store) -> None:
-    cycle = store.query_one("SELECT cycle_code FROM proposals WHERE code = 'prop-1'")
-    assert cycle is not None
-    set_cycle_proprietary_months(
-        store, actor=ACTOR, cycle_code=str(cycle["cycle_code"]), proprietary_months=0
-    )
+    set_policy(store, 0)
     assert product(store)["proprietary_until"] is None
 
 
 def test_policy_change_affects_future_products_only(store: Store, run_with_target: Store) -> None:
     first = product(store)
-    cycle = store.query_one("SELECT cycle_code FROM proposals WHERE code = 'prop-1'")
-    assert cycle is not None
-    set_cycle_proprietary_months(
-        store, actor=ACTOR, cycle_code=str(cycle["cycle_code"]), proprietary_months=6
-    )
+    set_policy(store, 6)
     second = product(store, "raw-2")
     assert first["proprietary_until"] == "2028-03-01"
     assert second["proprietary_until"] == "2027-09-01"
     with raises_code(ValidationError, "out_of_range"):
-        set_cycle_proprietary_months(
-            store, actor=ACTOR, cycle_code=str(cycle["cycle_code"]), proprietary_months=121
-        )
+        set_policy(store, 121)
 
 
 def test_create_product_direct(store: Store, run_with_target: Store) -> None:
@@ -81,14 +98,10 @@ def test_create_product_direct(store: Store, run_with_target: Store) -> None:
 
 
 def test_extension_segregation_and_atomic_move(store: Store, run_with_target: Store) -> None:
-    from astrovault.data_rights import approve_extension, request_extension
-    from astrovault.errors import PermissionDeniedError
     from astrovault.products import get_product
 
     product(store, proprietary_until="2027-01-31")
-    row = request_extension(
-        store, actor="pi-actor", product_code="raw-1", extension_months=1, reason="thesis"
-    )
+    row = extension(store, months=1)
     assert row["previous_proprietary_until"] == "2027-01-31"
     with raises_code(PermissionDeniedError, "extension_segregation"):
         approve_extension(store, actor="pi-actor", extension_id=int(row["id"]))
@@ -99,21 +112,9 @@ def test_extension_segregation_and_atomic_move(store: Store, run_with_target: St
 
 
 def test_extension_reject_stale_and_no_embargo(store: Store, run_with_target: Store) -> None:
-    from astrovault.data_rights import (
-        approve_extension,
-        list_extensions,
-        reject_extension,
-        request_extension,
-    )
-    from astrovault.errors import ConflictError, StateError
-
     product(store, proprietary_until="2027-12-31")
-    first = request_extension(
-        store, actor="pi-actor", product_code="raw-1", extension_months=6, reason="a"
-    )
-    second = request_extension(
-        store, actor="pi-actor", product_code="raw-1", extension_months=6, reason="b"
-    )
+    first = extension(store, reason="a")
+    second = extension(store, reason="b")
     approve_extension(store, actor="tac-chair", extension_id=int(first["id"]))
     with raises_code(ConflictError, "extension_stale"):
         approve_extension(store, actor="tac-chair", extension_id=int(second["id"]))
@@ -126,21 +127,13 @@ def test_extension_reject_stale_and_no_embargo(store: Store, run_with_target: St
     rows, total = list_extensions(store, product_code="raw-1", status="approved")
     assert total == 1 and rows[0]["id"] == first["id"]
     # No embargo: zero policy product cannot be extended.
-    cycle = store.query_one("SELECT cycle_code FROM proposals WHERE code = 'prop-1'")
-    assert cycle is not None
-    set_cycle_proprietary_months(
-        store, actor=ACTOR, cycle_code=str(cycle["cycle_code"]), proprietary_months=0
-    )
+    set_policy(store, 0)
     product(store, "open-1")
     with raises_code(ConflictError, "no_embargo_to_extend"):
-        request_extension(
-            store, actor="pi-actor", product_code="open-1", extension_months=1, reason="x"
-        )
+        extension(store, months=1, product_code="open-1", reason="x")
 
 
 def test_public_release_report(store: Store, run_with_target: Store) -> None:
-    from astrovault.data_rights import public_release_report
-
     product(store, "soon-1", proprietary_until="2027-04-15")
     product(store, "later-1", proprietary_until="2028-01-01")
     product(store, "past-1", proprietary_until="2027-01-01")

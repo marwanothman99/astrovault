@@ -14,7 +14,8 @@ import sqlite3
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import REVIEW_RECOMMENDATIONS
-from astrovault.errors import ConflictError, PermissionDeniedError, StateError
+from astrovault.errors import conflict, denied, state
+from astrovault.people import require_active_investigator
 from astrovault.store import Row, Store
 from astrovault.tac_panels import segregation_blockers
 
@@ -38,27 +39,23 @@ def add_review(
     with store.transaction():
         proposal = store.fetch("proposals", proposal_code, "proposal")
         if proposal["status"] not in ("submitted", "under_review"):
-            raise StateError(
+            raise state(
+                "proposal_not_submitted",
                 f"proposal {proposal_code} is {proposal['status']}; "
                 "only submitted proposals can be reviewed",
-                code="proposal_not_submitted",
             )
         cycle = store.fetch("observing_cycles", str(proposal["cycle_code"]), "cycle")
         if cycle["status"] != "review":
-            raise StateError(
+            raise state(
+                "cycle_not_in_review",
                 f"cycle {cycle['code']} is {cycle['status']}; reviews happen in review",
-                code="cycle_not_in_review",
             )
-        reviewer = store.fetch("investigators", reviewer_code, "investigator")
-        if reviewer["status"] != "active":
-            raise ConflictError(
-                f"reviewer {reviewer_code} is {reviewer['status']}", code="reviewer_not_active"
-            )
+        require_active_investigator(store, reviewer_code, "reviewer")
         if segregation_blockers(store, proposal=proposal, reviewer_code=reviewer_code):
-            raise PermissionDeniedError(
+            raise denied(
+                "reviewer_conflict_of_interest",
                 f"investigator {reviewer_code} is the principal investigator or a "
                 f"co-investigator on {proposal_code} and cannot review it",
-                code="reviewer_conflict_of_interest",
             )
         try:
             review_id = rc.insert_row(
@@ -74,9 +71,9 @@ def add_review(
                 stamp_updated=False,
             )
         except sqlite3.IntegrityError as exc:
-            raise ConflictError(
+            raise conflict(
+                "review_exists",
                 f"investigator {reviewer_code} has already reviewed {proposal_code}",
-                code="review_exists",
             ) from exc
         if proposal["status"] == "submitted":
             rc.update_row(store, "proposals", proposal_code, {"status": "under_review"})
@@ -85,7 +82,9 @@ def add_review(
             "review.add",
             "proposal",
             proposal_code,
-            {"reviewer": reviewer_code, "score": score, "recommendation": recommendation},
+            reviewer=reviewer_code,
+            score=score,
+            recommendation=recommendation,
         )
         row = store.query_one("SELECT * FROM reviews WHERE id = ?", (review_id,))
         assert row is not None  # noqa: S101 - just inserted in this transaction
@@ -95,4 +94,4 @@ def add_review(
 def list_reviews(
     store: Store, proposal_code: str, *, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
-    return rc.list_child_rows(store, "reviews", proposal_code, limit=limit, offset=offset)
+    return rc.list_child_rows(store, "reviews", proposal_code, page=(limit, offset))

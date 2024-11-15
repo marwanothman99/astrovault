@@ -13,7 +13,7 @@ from datetime import datetime
 from astrovault import astro, astro_bodies, visibility
 from astrovault import validation as v
 from astrovault.coordinates import format_ra_sexagesimal
-from astrovault.errors import ValidationError
+from astrovault.errors import refuse
 from astrovault.store import Row, Store
 
 
@@ -38,9 +38,7 @@ def lst_report(
 ) -> dict[str, object]:
     """GMST/LST at an instant for a site or an explicit longitude."""
     if (site_code is None) == (longitude_deg is None):
-        raise ValidationError(
-            "give exactly one of site_code or longitude_deg", code="ambiguous_longitude"
-        )
+        raise refuse("ambiguous_longitude", "give exactly one of site_code or longitude_deg")
     if site_code is not None:
         longitude = float(_site(store, site_code)["longitude_deg"])
     else:
@@ -72,15 +70,13 @@ def altaz_report(
     site = _site(store, site_code)
     if target_code is not None:
         if ra_deg is not None or dec_deg is not None:
-            raise ValidationError(
-                "give a target or raw coordinates, not both", code="ambiguous_coordinate"
-            )
+            raise refuse("ambiguous_coordinate", "give a target or raw coordinates, not both")
         target = _target(store, target_code)
         ra, dec = float(target["ra_deg"]), float(target["dec_deg"])
     else:
         ra = v.require_float(ra_deg, "ra_deg", minimum=0.0, maximum=360.0)
         if ra >= 360.0:
-            raise ValidationError(f"ra_deg must be below 360: {ra}", code="out_of_range")
+            raise refuse("out_of_range", f"ra_deg must be below 360: {ra}")
         dec = v.require_float(dec_deg, "dec_deg", minimum=-90.0, maximum=90.0)
     moment = _moment(at)
     latitude, longitude = float(site["latitude_deg"]), float(site["longitude_deg"])

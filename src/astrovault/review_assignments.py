@@ -17,13 +17,16 @@ it; declining requires a reason. Every mutation is audited.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Mapping
 from datetime import date
 
 from astrovault import registry_common as rc
 from astrovault import tac_panels
 from astrovault import validation as v
 from astrovault.declarations import ASSIGNMENT_STATUSES, ASSIGNMENT_TRANSITIONS
-from astrovault.errors import ConflictError, PermissionDeniedError, StateError
+from astrovault.errors import conflict, denied, state
+from astrovault.people import require_active_investigator
+from astrovault.registry_shapes import query_lister
 from astrovault.store import Row, Store
 
 
@@ -41,16 +44,16 @@ def _fetch_assignment(store: Store, assignment_id: int, as_of: date) -> Row:
 def _check_assignable(store: Store, *, panel: Row, proposal: Row, reviewer_code: str) -> None:
     """Scope, membership, segregation/conflicts, and duplicates."""
     if not tac_panels.proposal_in_panel_scope(panel, proposal):
-        raise ConflictError(
+        raise conflict(
+            "proposal_outside_panel_scope",
             f"proposal {proposal['code']} is outside panel {panel['code']} scope "
             f"(cycle {panel['cycle_code']}, category {panel['science_category'] or 'all'})",
-            code="proposal_outside_panel_scope",
         )
     if proposal["status"] not in ("submitted", "under_review"):
-        raise StateError(
+        raise state(
+            "proposal_not_submitted",
             f"proposal {proposal['code']} is {proposal['status']}; "
             "only submitted proposals are assigned for review",
-            code="proposal_not_submitted",
         )
     member = store.query_one(
         "SELECT investigator_code FROM panel_members "
@@ -58,32 +61,26 @@ def _check_assignable(store: Store, *, panel: Row, proposal: Row, reviewer_code:
         (panel["code"], reviewer_code),
     )
     if member is None:
-        raise ConflictError(
-            f"investigator {reviewer_code} is not on panel {panel['code']}",
-            code="panel_member_missing",
+        raise conflict(
+            "panel_member_missing", f"investigator {reviewer_code} is not on panel {panel['code']}"
         )
-    reviewer = store.fetch("investigators", reviewer_code, "investigator")
-    if reviewer["status"] != "active":
-        raise ConflictError(
-            f"reviewer {reviewer_code} is {reviewer['status']}", code="reviewer_not_active"
-        )
+    require_active_investigator(store, reviewer_code, "reviewer")
     blockers = tac_panels.reviewer_blockers(
         store, panel_code=str(panel["code"]), proposal=proposal, reviewer_code=reviewer_code
     )
     if blockers:
-        raise PermissionDeniedError(
+        raise denied(
+            "reviewer_conflict_of_interest",
             f"investigator {reviewer_code} cannot review {proposal['code']}: "
             + ", ".join(blockers),
-            code="reviewer_conflict_of_interest",
         )
     reviewed = store.query_one(
         "SELECT id FROM reviews WHERE proposal_code = ? AND reviewer_code = ?",
         (proposal["code"], reviewer_code),
     )
     if reviewed is not None:
-        raise ConflictError(
-            f"investigator {reviewer_code} has already reviewed {proposal['code']}",
-            code="review_exists",
+        raise conflict(
+            "review_exists", f"investigator {reviewer_code} has already reviewed {proposal['code']}"
         )
     live = store.query_one(
         "SELECT id, panel_code FROM review_assignments WHERE proposal_code = ? "
@@ -91,21 +88,15 @@ def _check_assignable(store: Store, *, panel: Row, proposal: Row, reviewer_code:
         (proposal["code"], reviewer_code),
     )
     if live is not None:
-        raise ConflictError(
+        raise conflict(
+            "assignment_exists",
             f"investigator {reviewer_code} already holds assignment {live['id']} "
             f"for {proposal['code']} on panel {live['panel_code']}",
-            code="assignment_exists",
         )
 
 
 def _insert_assignment(
-    store: Store,
-    *,
-    actor: str,
-    panel_code: str,
-    proposal_code: str,
-    reviewer_code: str,
-    due_on: str,
+    store: Store, actor: str, panel_code: str, proposal_code: str, reviewer_code: str, due_on: str
 ) -> int:
     try:
         return rc.insert_row(
@@ -121,9 +112,9 @@ def _insert_assignment(
             },
         )
     except sqlite3.IntegrityError as exc:
-        raise ConflictError(
+        raise conflict(
+            "assignment_exists",
             f"investigator {reviewer_code} already holds a live assignment " f"for {proposal_code}",
-            code="assignment_exists",
         ) from exc
 
 
@@ -146,19 +137,16 @@ def assign_review(
         proposal = store.fetch("proposals", proposal_code, "proposal")
         _check_assignable(store, panel=panel, proposal=proposal, reviewer_code=reviewer_code)
         assignment_id = _insert_assignment(
-            store,
-            actor=actor,
-            panel_code=panel_code,
-            proposal_code=proposal_code,
-            reviewer_code=reviewer_code,
-            due_on=due.isoformat(),
+            store, actor, panel_code, proposal_code, reviewer_code, due.isoformat()
         )
         store.audit(
             actor,
             "assignment.assign",
             "panel",
             panel_code,
-            {"assignment": assignment_id, "proposal": proposal_code, "reviewer": reviewer_code},
+            assignment=assignment_id,
+            proposal=proposal_code,
+            reviewer=reviewer_code,
         )
         return _fetch_assignment(store, assignment_id, v.utc_now().date())
 
@@ -169,41 +157,43 @@ def get_assignment(store: Store, assignment_id: int, *, as_of: str | None = None
     return _fetch_assignment(store, assignment_id, on)
 
 
-def list_assignments(
-    store: Store,
-    *,
-    panel_code: str | None = None,
-    proposal_code: str | None = None,
-    reviewer_code: str | None = None,
-    status: str | None = None,
-    as_of: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    status = v.optional_choice(status, ASSIGNMENT_STATUSES, "status")
-    on = v.parse_date(as_of, "as_of") if as_of else v.utc_now().date()
-    where = ""
-    params: dict[str, object] = {}
-    if status == "overdue":
-        where = "status = 'assigned' AND due_on < :as_of"
-        params["as_of"] = on.isoformat()
-        status = None
-    rows, total = rc.paged_table(
-        store,
-        "review_assignments",
-        where=where,
-        params=params,
-        equals={
-            "panel_code": v.optional_code(panel_code, "panel_code"),
-            "proposal_code": v.optional_code(proposal_code, "proposal_code"),
-            "reviewer_code": v.optional_code(reviewer_code, "reviewer_code"),
-            "status": status,
-        },
-        order_by="due_on, id",
-        limit=limit,
-        offset=offset,
+def _overdue_extra(
+    given: Mapping[str, object],
+) -> tuple[str, dict[str, object], frozenset[str], dict[str, object]]:
+    """Derived-overdue clause; ``--status overdue`` overrides stored status."""
+    on = _as_of(given)
+    if given.get("status") != "overdue":
+        return "", {}, frozenset({"as_of"}), {}
+    return (
+        "status = 'assigned' AND due_on < :as_of",
+        {"as_of": on.isoformat()},
+        frozenset({"as_of"}),
+        {"status": None},
     )
-    return [_enrich(row, on) for row in rows], total
+
+
+def _as_of(given: Mapping[str, object]) -> date:
+    as_of = given.get("as_of")
+    return v.parse_date(as_of, "as_of") if as_of else v.utc_now().date()  # type: ignore[arg-type]
+
+
+def _enrich_given(row: Row, given: Mapping[str, object]) -> Row:
+    return _enrich(row, _as_of(given))
+
+
+list_assignments = query_lister(
+    "*",
+    "FROM review_assignments",
+    "due_on, id",
+    {
+        "panel_code": ("panel_code", None),
+        "proposal_code": ("proposal_code", None),
+        "reviewer_code": ("reviewer_code", None),
+        "status": ("status", ASSIGNMENT_STATUSES),
+    },
+    extra=_overdue_extra,
+    enrich_given=_enrich_given,
+)
 
 
 def _assigned_or_refuse(store: Store, assignment_id: int, target: str) -> Row:
@@ -222,11 +212,11 @@ def complete_assignment(store: Store, *, actor: str, assignment_id: int) -> Row:
             (assignment["proposal_code"], assignment["reviewer_code"]),
         )
         if review is None:
-            raise ConflictError(
+            raise conflict(
+                "assignment_review_required",
                 f"assignment {assignment_id} cannot complete: reviewer "
                 f"{assignment['reviewer_code']} has no review of "
                 f"{assignment['proposal_code']} on record",
-                code="assignment_review_required",
             )
         rc.update_row(
             store,
@@ -243,7 +233,8 @@ def complete_assignment(store: Store, *, actor: str, assignment_id: int) -> Row:
             "assignment.complete",
             "panel",
             str(assignment["panel_code"]),
-            {"assignment": assignment_id, "review": int(review["id"])},
+            assignment=assignment_id,
+            review=int(review["id"]),
         )
         return _fetch_assignment(store, assignment_id, v.utc_now().date())
 
@@ -265,7 +256,8 @@ def decline_assignment(store: Store, *, actor: str, assignment_id: int, reason: 
             "assignment.decline",
             "panel",
             str(assignment["panel_code"]),
-            {"assignment": assignment_id, "reason": reason},
+            assignment=assignment_id,
+            reason=reason,
         )
         return _fetch_assignment(store, assignment_id, v.utc_now().date())
 
@@ -357,12 +349,7 @@ def auto_assign_reviews(
                     break
                 chosen = min(candidates, key=lambda code: (loads[code], code))
                 assignment_id = _insert_assignment(
-                    store,
-                    actor=actor,
-                    panel_code=panel_code,
-                    proposal_code=str(proposal["code"]),
-                    reviewer_code=chosen,
-                    due_on=due.isoformat(),
+                    store, actor, panel_code, str(proposal["code"]), chosen, due.isoformat()
                 )
                 loads[chosen] += 1
                 covering.add(chosen)
@@ -389,12 +376,10 @@ def auto_assign_reviews(
             "assignment.auto_assign",
             "panel",
             panel_code,
-            {
-                "target": target,
-                "buffer": buffer,
-                "assigned": len(assigned),
-                "unassignable": len(unassignable),
-            },
+            target=target,
+            buffer=buffer,
+            assigned=len(assigned),
+            unassignable=len(unassignable),
         )
         return {
             "panel_code": panel_code,

@@ -17,7 +17,7 @@ from astrovault.declarations import (
 
 
 def register_people(subparsers: Any) -> None:
-    cc.add_group(
+    cc.registry_group(
         subparsers,
         "institution",
         "institutions",
@@ -35,9 +35,8 @@ def register_people(subparsers: Any) -> None:
         cc.show_command("institution", people.get_institution),
         cc.list_command("institutions", people.list_institutions),
         cc.status_command("institution", INSTITUTION_STATUSES, people.set_institution_status),
-        permission="registry-write",
     )
-    cc.add_group(
+    cc.registry_group(
         subparsers,
         "investigator",
         "investigators",
@@ -60,9 +59,8 @@ def register_people(subparsers: Any) -> None:
             extra_args=(cc.opt("--institution", "institution_code"),),
         ),
         cc.status_command("investigator", INVESTIGATOR_STATUSES, people.set_investigator_status),
-        permission="registry-write",
     )
-    cc.add_group(
+    cc.admin_group(
         subparsers,
         "actor",
         "registered actors and roles (strict-mode permissions)",
@@ -83,7 +81,6 @@ def register_people(subparsers: Any) -> None:
             actors.set_actor_role,
             (cc.CODE, cc.arg("role", choices=ACTOR_ROLES)),
         ),
-        permission="admin",
     )
     cc.add_group(
         subparsers,
@@ -100,12 +97,6 @@ def register_people(subparsers: Any) -> None:
                 cc.arg("--since", default=None, help="only entries at/after this ISO datetime"),
                 cc.arg("--until", default=None, help="only entries at/before this ISO datetime"),
             ),
-            fields={
-                "actor": "actor_filter",
-                "entity": "entity",
-                "entity_id": "entity_id",
-                "since": "since",
-                "until": "until",
-            },
+            fields={"actor": "actor_filter"},
         ),
     )

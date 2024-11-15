@@ -16,8 +16,9 @@ from pathlib import Path
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.errors import ConflictError, EnvironmentProblemError, NotFoundError
+from astrovault.errors import conflict, missing, unusable
 from astrovault.notifications import normalize_email
+from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 
 MAX_DISPATCH = 500
@@ -38,7 +39,7 @@ def suppress_email(store: Store, *, actor: str, email: str, reason: str = "") ->
             existing["duplicate"] = True
             return existing
         rc.insert_row(store, "suppressed_emails", {"email": email, "reason": reason})
-        store.audit(actor, "notification.suppress", "suppressed_email", email, {"reason": reason})
+        store.audit(actor, "notification.suppress", "suppressed_email", email, reason=reason)
         row = _suppression_row(store, email)
         assert row is not None  # noqa: S101 - just inserted
         row["duplicate"] = False
@@ -52,17 +53,14 @@ def unsuppress_email(store: Store, *, actor: str, email: str) -> Row:
     with store.transaction():
         existing = _suppression_row(store, email)
         if existing is None:
-            raise NotFoundError(
-                f"email is not suppressed: {email}", code="suppressed_email_not_found"
-            )
+            raise missing("suppressed_email_not_found", f"email is not suppressed: {email}")
         store.conn.execute("DELETE FROM suppressed_emails WHERE email = ?", (email,))
-        store.audit(actor, "notification.unsuppress", "suppressed_email", email, {})
+        store.audit(actor, "notification.unsuppress", "suppressed_email", email)
         existing["duplicate"] = False
         return existing
 
 
-def list_suppressed(store: Store, *, limit: int = 100, offset: int = 0) -> tuple[list[Row], int]:
-    return rc.paged_table(store, "suppressed_emails", order_by="email", limit=limit, offset=offset)
+list_suppressed = child_lister("suppressed_emails", "email", ())
 
 
 def _render_block(row: Row) -> str:
@@ -81,26 +79,18 @@ def _write_handoff(path: Path, text: str) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
-        raise EnvironmentProblemError(
-            f"cannot write handoff file {path}: {exc}", code="handoff_unwritable"
-        ) from exc
+        raise unusable("handoff_unwritable", f"cannot write handoff file {path}: {exc}") from exc
     try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError as exc:
-        raise ConflictError(
-            f"handoff file already exists: {path}", code="handoff_file_exists"
-        ) from exc
+        raise conflict("handoff_file_exists", f"handoff file already exists: {path}") from exc
     except OSError as exc:
-        raise EnvironmentProblemError(
-            f"cannot write handoff file {path}: {exc}", code="handoff_unwritable"
-        ) from exc
+        raise unusable("handoff_unwritable", f"cannot write handoff file {path}: {exc}") from exc
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
     except OSError as exc:
-        raise EnvironmentProblemError(
-            f"cannot write handoff file {path}: {exc}", code="handoff_unwritable"
-        ) from exc
+        raise unusable("handoff_unwritable", f"cannot write handoff file {path}: {exc}") from exc
 
 
 def dispatch_notifications(
@@ -142,11 +132,9 @@ def dispatch_notifications(
                 "notification.dispatch",
                 "notification",
                 "dispatch",
-                {
-                    "count": len(rows),
-                    "ids": [int(row["id"]) for row in rows],
-                    "output_path": output_path or "",
-                },
+                count=len(rows),
+                ids=[int(row["id"]) for row in rows],
+                output_path=output_path or "",
             )
     return {
         "dry_run": not mark_sent,

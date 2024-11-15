@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import ASSET_SCOPES, INTERLOCK_STATUSES, INTERLOCK_TYPES
-from astrovault.errors import ConflictError, PermissionDeniedError, StateError
+from astrovault.errors import conflict, denied, state
 from astrovault.registry_shapes import getter, lister
 from astrovault.safety_common import (
     AssetScope,
@@ -49,10 +49,10 @@ def insert_interlock(store: Store, *, actor: str, spec: InterlockSpec) -> Row:
     existing = store.query_one("SELECT * FROM safety_interlocks WHERE code = ?", (spec.code,))
     stamp = rc.now_text()
     if existing is not None and existing["status"] == "engaged":
-        raise ConflictError(
+        raise conflict(
+            "interlock_already_engaged",
             f"interlock {spec.code} is already engaged on "
             f"{existing['scope_type']} {existing['scope_code']} by {existing['engaged_by']}",
-            code="interlock_already_engaged",
         )
     values: dict[str, object] = {
         "scope_type": spec.scope.scope_type,
@@ -76,7 +76,8 @@ def insert_interlock(store: Store, *, actor: str, spec: InterlockSpec) -> Row:
         "interlock.engage",
         "safety_interlock",
         spec.code,
-        {"scope": spec.scope.key, "type": spec.interlock_type},
+        scope=spec.scope.key,
+        type=spec.interlock_type,
     )
     return store.fetch("safety_interlocks", spec.code, "safety_interlock")
 
@@ -107,11 +108,11 @@ def release_interlock(store: Store, *, actor: str, code: str, reason: str = "") 
     with store.transaction():
         interlock = store.fetch("safety_interlocks", code, "safety_interlock")
         if interlock["status"] != "engaged":
-            raise StateError(f"interlock {code} is not engaged", code="interlock_not_engaged")
+            raise state("interlock_not_engaged", f"interlock {code} is not engaged")
         if actor == interlock["engaged_by"]:
-            raise PermissionDeniedError(
+            raise denied(
+                "interlock_release_segregation",
                 f"{actor} engaged interlock {code}; a different actor must release it",
-                code="interlock_release_segregation",
             )
         stamp = rc.now_text()
         rc.update_row(
@@ -131,7 +132,7 @@ def release_interlock(store: Store, *, actor: str, code: str, reason: str = "") 
             "interlock.release",
             "safety_interlock",
             code,
-            {"engaged_by": interlock["engaged_by"]},
+            engaged_by=interlock["engaged_by"],
         )
         return store.fetch("safety_interlocks", code, "safety_interlock")
 
@@ -166,9 +167,9 @@ def ensure_no_engaged_interlock(store: Store, assets: RunAssets) -> None:
     engaged = engaged_interlocks_for_run(store, assets)
     if engaged:
         first = engaged[0]
-        raise ConflictError(
+        raise conflict(
+            "safety_interlock_engaged",
             f"safety interlock {first['code']} ({first['interlock_type']}, "
             f"{first['scope_type']} {first['scope_code']}) is engaged: "
             f"{first['reason']}" + (f" (+{len(engaged) - 1} more)" if len(engaged) > 1 else ""),
-            code="safety_interlock_engaged",
         )

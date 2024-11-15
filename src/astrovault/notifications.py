@@ -25,8 +25,9 @@ from collections.abc import Mapping
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import NOTIFICATION_KINDS, NOTIFICATION_STATUSES, NOTIFICATION_TRANSITIONS
-from astrovault.errors import ConflictError
+from astrovault.errors import conflict
 from astrovault.notification_templates import render_notification
+from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 
 
@@ -121,12 +122,10 @@ def enqueue_notification(
                 "notification.enqueue",
                 "notification",
                 str(row["id"]),
-                {
-                    "kind": row["kind"],
-                    "recipient": row["recipient_email"],
-                    "status": row["status"],
-                    "dedupe_key": row["dedupe_key"],
-                },
+                kind=row["kind"],
+                recipient=row["recipient_email"],
+                status=row["status"],
+                dedupe_key=row["dedupe_key"],
             )
         return row
 
@@ -136,27 +135,11 @@ def get_notification(store: Store, notification_id: int) -> Row:
     return _fetch(store, notification_id)
 
 
-def list_notifications(
-    store: Store,
-    *,
-    status: str | None = None,
-    kind: str | None = None,
-    recipient_email: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    return rc.paged_table(
-        store,
-        "notifications",
-        equals={
-            "status": v.optional_choice(status, NOTIFICATION_STATUSES, "status"),
-            "kind": v.optional_choice(kind, NOTIFICATION_KINDS, "kind"),
-            "recipient_email": normalize_email(recipient_email) if recipient_email else None,
-        },
-        order_by="id",
-        limit=limit,
-        offset=offset,
-    )
+list_notifications = child_lister(
+    "notifications",
+    "id",
+    (("status", NOTIFICATION_STATUSES), ("kind", NOTIFICATION_KINDS), ("recipient_email", "email")),
+)
 
 
 def mark_notification_failed(store: Store, *, actor: str, notification_id: int, reason: str) -> Row:
@@ -186,9 +169,8 @@ def requeue_notification(store: Store, *, actor: str, notification_id: int) -> R
         row = _fetch(store, notification_id)
         rc.check_transition(str(row["status"]), "pending", NOTIFICATION_TRANSITIONS, "notification")
         if is_suppressed(store, str(row["recipient_email"])):
-            raise ConflictError(
-                f"recipient {row['recipient_email']} is still suppressed",
-                code="recipient_suppressed",
+            raise conflict(
+                "recipient_suppressed", f"recipient {row['recipient_email']} is still suppressed"
             )
         return _transition(
             store,

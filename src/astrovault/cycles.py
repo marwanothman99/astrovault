@@ -15,7 +15,7 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import CYCLE_STATUSES, CYCLE_TRANSITIONS
-from astrovault.errors import ValidationError
+from astrovault.errors import refuse
 from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
@@ -40,20 +40,18 @@ def create_cycle(
     starts = v.parse_date(starts_on, "starts_on")
     ends = v.parse_date(ends_on, "ends_on")
     if ends < starts:
-        raise ValidationError(
+        raise refuse(
+            "invalid_date_range",
             f"ends_on {ends.isoformat()} is before starts_on {starts.isoformat()}",
-            code="invalid_date_range",
         )
-    values: dict[str, object] = {
-        "code": code,
-        "name": v.require_text(name, "name"),
-        "starts_on": starts.isoformat(),
-        "ends_on": ends.isoformat(),
-        "status": "draft",
-        "min_reviews": v.require_int(
-            min_reviews, "min_reviews", minimum=1, maximum=MAX_MIN_REVIEWS
-        ),
-        "max_requested_minutes": v.require_int(
+    values = rc.coded_values(
+        code,
+        "draft",
+        name=v.require_text(name, "name"),
+        starts_on=starts.isoformat(),
+        ends_on=ends.isoformat(),
+        min_reviews=v.require_int(min_reviews, "min_reviews", minimum=1, maximum=MAX_MIN_REVIEWS),
+        max_requested_minutes=v.require_int(
             v.resolve_exact_unit(
                 max_requested_hours,
                 max_requested_minutes,
@@ -64,14 +62,14 @@ def create_cycle(
             minimum=1,
             maximum=MAX_CYCLE_MINUTES,
         ),
-        "proprietary_months": v.require_int(
+        proprietary_months=v.require_int(
             proprietary_months, "proprietary_months", minimum=0, maximum=120
         ),
-    }
+    )
     with store.transaction():
         rc.ensure_absent(store, "observing_cycles", code, "cycle")
         return insert_audited(
-            store, "observing_cycles", "cycle", values, actor=actor, detail={"name": values["name"]}
+            store, "observing_cycles", "cycle", values, actor, name=values["name"]
         )
 
 

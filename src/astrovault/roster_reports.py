@@ -134,8 +134,7 @@ def certification_expiry_report(
         ),
         params={"horizon": horizon},
         order_by="c.expires_on, c.staff_code, c.certification",
-        limit=limit,
-        offset=offset,
+        page=(limit, offset),
     )
     for row in rows:
         staff_domain.enrich_certification(row, on)

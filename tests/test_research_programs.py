@@ -3,7 +3,7 @@
 from astrovault.allocations import award_allocation
 from astrovault.cycles import create_cycle, set_cycle_status
 from astrovault.errors import ConflictError, StateError, ValidationError
-from astrovault.proposals import create_proposal, decide_proposal, submit_proposal
+from astrovault.proposals import decide_proposal, submit_proposal
 from astrovault.research_programs import (
     create_research_program,
     get_research_program,
@@ -12,24 +12,43 @@ from astrovault.research_programs import (
     program_progress,
     set_research_program_status,
 )
-from astrovault.reviews import add_review
 from astrovault.run_lifecycle import complete_run, start_run
 from astrovault.runs import create_run
 from astrovault.store import Store
-from tests.conftest import ACTOR, make_site, make_telescope, raises_code
+from tests.conftest import ACTOR, make_proposal, make_site, make_telescope, raises_code
+from tests.test_proposals import file_review
 from tests.test_tac_panels import seed_tac
 
 
+def make_program(store: Store, code: str = "ltp-transits", **overrides: object) -> dict:
+    kwargs: dict[str, object] = {
+        "actor": ACTOR,
+        "code": code,
+        "pi_code": "pi-1",
+        "title": "Five-cycle transit survey",
+        "cycles_span": 5,
+        "total_requested_hours": "200",
+    }
+    kwargs.update(overrides)
+    return create_research_program(store, **kwargs)  # type: ignore[arg-type]
+
+
 def seed_program(store: Store) -> None:
-    create_research_program(
+    make_program(store)
+
+
+def seed_second_cycle(store: Store) -> None:
+    create_cycle(
         store,
         actor=ACTOR,
-        code="ltp-transits",
-        pi_code="pi-1",
-        title="Five-cycle transit survey",
-        cycles_span=5,
-        total_requested_hours="200",
+        code="cycle-2027b",
+        name="2027B",
+        starts_on="2027-08-01",
+        ends_on="2028-01-31",
+        min_reviews=1,
+        max_requested_hours="100",
     )
+    set_cycle_status(store, actor=ACTOR, code="cycle-2027b", status="open")
 
 
 def test_program_creation_rules(store: Store) -> None:
@@ -38,24 +57,17 @@ def test_program_creation_rules(store: Store) -> None:
     program = get_research_program(store, "ltp-transits")
     assert program["total_requested_minutes"] == 200 * 60 and program["status"] == "active"
     with raises_code(ConflictError, "pi_role_required"):
-        create_research_program(
+        make_program(
             store,
-            actor=ACTOR,
-            code="ltp-bad",
+            "ltp-bad",
             pi_code="rev-1",
             title="Bad",
             cycles_span=2,
             total_requested_hours="10",
         )
     with raises_code(ValidationError, "out_of_range"):
-        create_research_program(
-            store,
-            actor=ACTOR,
-            code="ltp-bad",
-            pi_code="pi-1",
-            title="Bad",
-            cycles_span=0,
-            total_requested_hours="10",
+        make_program(
+            store, "ltp-bad", pi_code="pi-1", title="Bad", cycles_span=0, total_requested_hours="10"
         )
     _rows, total = list_research_programs(store, pi_code="pi-1")
     assert total == 1
@@ -66,15 +78,11 @@ def test_proposal_link_at_creation_and_later(store: Store) -> None:
     seed_program(store)
     linked = link_proposal(store, actor=ACTOR, proposal_code="prop-1", program_code="ltp-transits")
     assert linked["program_code"] == "ltp-transits"
-    created = create_proposal(
+    created = make_proposal(
         store,
-        actor=ACTOR,
-        code="prop-2",
+        "prop-2",
         cycle_code="cycle-2027a",
-        pi_code="pi-1",
         title="More transits",
-        abstract="We observe.",
-        science_category="exoplanets",
         requested_hours="10",
         program_code="ltp-transits",
     )
@@ -90,15 +98,11 @@ def test_terminated_program_blocks_new_links(store: Store) -> None:
     with raises_code(StateError, "program_not_active"):
         link_proposal(store, actor=ACTOR, proposal_code="prop-1", program_code="ltp-transits")
     with raises_code(StateError, "program_not_active"):
-        create_proposal(
+        make_proposal(
             store,
-            actor=ACTOR,
-            code="prop-2",
+            "prop-2",
             cycle_code="cycle-2027a",
-            pi_code="pi-1",
             title="Late",
-            abstract="We observe.",
-            science_category="exoplanets",
             requested_hours="10",
             program_code="ltp-transits",
         )
@@ -110,27 +114,12 @@ def test_program_progress_across_cycles(store: Store) -> None:
     seed_tac(store)
     seed_program(store)
     link_proposal(store, actor=ACTOR, proposal_code="prop-1", program_code="ltp-transits")
-    # Second cycle with a second linked proposal.
-    create_cycle(
+    seed_second_cycle(store)
+    make_proposal(
         store,
-        actor=ACTOR,
-        code="cycle-2027b",
-        name="2027B",
-        starts_on="2027-08-01",
-        ends_on="2028-01-31",
-        min_reviews=1,
-        max_requested_hours="100",
-    )
-    set_cycle_status(store, actor=ACTOR, code="cycle-2027b", status="open")
-    create_proposal(
-        store,
-        actor=ACTOR,
-        code="prop-2",
+        "prop-2",
         cycle_code="cycle-2027b",
-        pi_code="pi-1",
         title="Transits II",
-        abstract="We observe.",
-        science_category="exoplanets",
         requested_hours="20",
         program_code="ltp-transits",
     )
@@ -140,21 +129,10 @@ def test_program_progress_across_cycles(store: Store) -> None:
     make_telescope(store)
     set_cycle_status(store, actor=ACTOR, code="cycle-2027a", status="review")
     for reviewer in ("rev-1", "rev-2"):
-        add_review(
-            store,
-            actor=ACTOR,
-            proposal_code="prop-1",
-            reviewer_code=reviewer,
-            score=9.0,
-            recommendation="accept",
-        )
+        file_review(store, reviewer, score=9.0)
     decide_proposal(store, actor=ACTOR, code="prop-1", decision="accepted")
     allocation = award_allocation(
-        store,
-        actor=ACTOR,
-        proposal_code="prop-1",
-        telescope_code="tel-1",
-        allocated_hours="10",
+        store, actor=ACTOR, proposal_code="prop-1", telescope_code="tel-1", allocated_hours="10"
     )
     create_run(
         store,
