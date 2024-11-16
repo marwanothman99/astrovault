@@ -237,7 +237,7 @@ def test_migration_10_upgrades_schema_9_database(tmp_path, monkeypatch) -> None:
         assert store.schema_version() == 9
         assert "pipeline_jobs" not in table_names(store)
     with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == 11
+        assert store.schema_version() == 12
         assert {
             "instrument_configs",
             "pipeline_jobs",

@@ -51,6 +51,9 @@ _ID_TABLES = frozenset(
         "review_assignments",
         "panel_recommendations",
         "data_rights_extensions",
+        "telemetry_readings",
+        "pointing_observations",
+        "focus_records",
     }
 )
 
@@ -89,6 +92,9 @@ _INSERT_TABLES = (
         "job_dependencies",
         "suppressed_emails",
         "panel_members",
+        "telemetry_readings",
+        "pointing_observations",
+        "focus_records",
     }
 )
 
@@ -135,6 +141,9 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "review_assignments": "id",
     "panel_recommendations": "id",
     "data_rights_extensions": "id",
+    "telemetry_readings": "id",
+    "pointing_observations": "id",
+    "focus_records": "id",
 }
 
 
@@ -449,6 +458,8 @@ _SEARCH_COLUMNS = frozenset(
         "subject",
         "recipient_email",
         "dedupe_key",
+        "unit",
+        "resolution",
     }
 )
 _EQUALITY_COLUMNS = frozenset(
@@ -492,5 +503,12 @@ _EQUALITY_COLUMNS = frozenset(
         "chair_code",
         "product_code",
         "investigator_code",
+        "channel_code",
+        "unit",
+        "quality",
+        "breach_level",
+        "model_code",
+        "filter_name",
+        "target_code",
     }
 )

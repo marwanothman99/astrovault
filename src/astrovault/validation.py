@@ -315,6 +315,33 @@ def parse_decimal_tenths(value: str | int | None, field: str) -> int:
     )
 
 
+def parse_decimal_micro(value: str | int | None, field: str) -> int:
+    """Parse a decimal quantity exactly into integer millionths.
+
+    Pointing angles/coefficients (degrees) and detector dark current
+    (electrons per second) are stored as micro-units so comparisons
+    never involve binary floats: ``0.001`` degrees is 1000 and a
+    seventh decimal place is refused, never rounded.
+    """
+    return _scaled(
+        value,
+        field,
+        1_000_000,
+        "invalid_decimal",
+        "fractional_micro",
+        "is not a whole number of millionths",
+    )
+
+
+def format_micro(value: int) -> str:
+    """Format integer millionths as trimmed decimal text (1500 -> '0.0015')."""
+    sign = "-" if value < 0 else ""
+    whole, remainder = divmod(abs(value), 1_000_000)
+    if remainder == 0:
+        return f"{sign}{whole}"
+    return f"{sign}{whole}.{remainder:06d}".rstrip("0")
+
+
 def format_tenths(value: int) -> str:
     """Format integer tenths as trimmed decimal text (125 -> '12.5', -30 -> '-3')."""
     sign = "-" if value < 0 else ""
