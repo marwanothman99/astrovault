@@ -28,7 +28,13 @@ Astrovault is layered so each rule has exactly one home:
    `staff.py`, `shifts.py`, `staffing.py`, `shift_swaps.py`,
    `oncall.py`, `handovers.py`, `handover_items.py`, `nightlog.py`,
    `roster_reports.py`, `roster_planner.py`, `operations_brief.py`,
-   `registry_shapes.py`) —
+   `registry_shapes.py`, `instrument_configs.py`, `config_activation.py`,
+   `pipeline_jobs.py`, `job_dependencies.py`, `job_lifecycle.py`,
+   `notifications.py`, `notification_templates.py`,
+   `notification_events.py`, `notification_dispatch.py`,
+   `tac_panels.py`, `review_assignments.py`,
+   `panel_recommendations.py`, `research_programs.py`,
+   `data_rights.py`) —
    validation, cross-entity rules, conflict detection, and state
    transitions. Domain functions take the store and a required actor for
    mutations, and return plain row dictionaries. Status changes all flow
@@ -309,9 +315,14 @@ other constraint codes). Applying composes `create_run` and
 `add_run_target` inside one transaction, so overlap, maintenance, and
 allocation accounting are rechecked by the domain rules themselves.
 Registry entities declare their getter/status-setter/lister shapes and
-creator tail once in `registry_shapes.py`; the CLI likewise declares
-read commands through `cli_common.read_command` and the shared `CODE`
-positional.
+creator tail once in `registry_shapes.py`: `lister` for code-keyed
+entities, `child_lister` for id-keyed child tables, and `query_lister`
+for joined/computed lists (declared filter vocabularies, parent checks,
+substring/range/derived-status extras, enrichment). Audit detail is
+stated as keyword fields (or one mapping for reserved keys); the CLI
+likewise declares commands through `cli_common`, where `fields` states
+only renames over the identity argument mapping and `omit` drops
+arguments a handler does not take.
 
 
 ## Staff operations rules
@@ -391,3 +402,41 @@ created exclusively at 0600 and never overwritten. There is no SMTP
 client and no mail credential anywhere: delivery is the external
 mailer's job, at-least-once, deduplicated on the rendered keys.
 Metrics and health share one `pipeline_counts` query.
+
+
+## TAC panels, long-term programs, and data rights
+
+Migration 11 adds `tac_panels`, `panel_members` (one chair per panel,
+partial unique index), `member_conflicts` (exactly one of institution
+or proposal, partial unique indexes per target kind),
+`review_assignments`, `panel_recommendations` (unique
+`(panel, proposal)` and `(panel, rank)`), `research_programs`,
+`data_rights_extensions`, plus `proposals.program_code` and
+`observing_cycles.proprietary_months` (default 12). Eligibility has
+one definition: `tac_panels.reviewer_blockers` combines the shared
+PI/co-investigator segregation (`segregation_blockers`, also used by
+`reviews.add_review`) with declared conflicts matching the proposal
+or the institution of the PI or any co-investigator. A partial unique
+index keeps at most one live (assigned/completed) assignment per
+proposal/reviewer across panels; declined rows remain as history and
+free the pair. Auto-assignment is a deterministic greedy inside one
+transaction: proposals in code order, each topped up to
+`min_reviews + buffer` distinct covering reviewers (reviews plus live
+assignments), every slot to the least-loaded eligible member with a
+code tie-break; shortfalls are reported, not hidden, and the CLI
+exits 1. Recommendation finalisation counts distinct current members
+with a review of the proposal against a quorum of half the panel
+rounded up. Long-term program progress is set-based exact minutes
+(awarded allocations; completed runs' actual minutes) with basis-point
+completion capped at 10000. Data-rights embargoes are computed at
+product creation (explicit date, then cycle policy from the
+observation date, then none for a zero policy) with calendar month
+addition clamping to the target month's last day; extension approval
+re-reads the product embargo inside the transaction, refuses a stale
+request whose recorded embargo has moved, and updates product and
+extension atomically under segregated actors (also a CHECK
+constraint). Panels, assignments, recommendations, programs, and
+extensions are operational history and do not travel in
+import/export bundles (the cycle proprietary policy does);
+backup/restore is the full-fidelity path. Metrics and health share
+one `tac_counts` query.

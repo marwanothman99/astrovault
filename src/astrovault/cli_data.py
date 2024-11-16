@@ -36,7 +36,7 @@ def register_data(subparsers: Any) -> None:
 
 
 def _exposures(subparsers: Any) -> None:
-    cc.add_group(
+    cc.registry_group(
         subparsers,
         "exposure",
         "exposures taken during observing runs",
@@ -58,13 +58,12 @@ def _exposures(subparsers: Any) -> None:
                 cc.NOTES,
             ),
         ),
-        cc.read_command(
+        cc.row_command(
             "show",
             "show one exposure",
             exposures.get_exposure,
             (cc.ID,),
             fields={"exposure_id": "id"},
-            kind="row",
         ),
         cc.paged_command(
             "list",
@@ -77,39 +76,26 @@ def _exposures(subparsers: Any) -> None:
                 cc.choice("--status", EXPOSURE_STATUSES),
                 cc.opt("--config", "config_code"),
             ),
-            fields={
-                "run_code": "run_code",
-                "target_code": "target_code",
-                "instrument_code": "instrument_code",
-                "status": "status",
-                "config_code": "config_code",
-            },
         ),
         cc.mutate(
             "capture",
             "mark an exposure captured",
             exposures.capture_exposure,
             (cc.ID, cc.opt("--seeing-arcsec", "seeing_arcsec"), cc.opt("--airmass"), cc.NOTES),
-            fields={
-                "exposure_id": "id",
-                "seeing_arcsec": "seeing_arcsec",
-                "airmass": "airmass",
-                "notes": "notes",
-            },
+            fields={"exposure_id": "id"},
         ),
         cc.mutate(
             "fail",
             "mark an exposure failed",
             exposures.fail_exposure,
             (cc.ID, cc.REASON),
-            fields={"exposure_id": "id", "reason": "reason"},
+            fields={"exposure_id": "id"},
         ),
-        permission="registry-write",
     )
 
 
 def _products(subparsers: Any) -> None:
-    cc.add_group(
+    cc.registry_group(
         subparsers,
         "product",
         "data products and lineage",
@@ -156,16 +142,14 @@ def _products(subparsers: Any) -> None:
             "public or embargoed on a date (exit 1 while embargoed/withdrawn)",
             products.product_access,
             (cc.CODE, cc.opt("--on", "on_date")),
-            fields={"code": "code"},
             derived={"on_date": _on_date},
             exit_code=cc.exit_unless("public"),
         ),
-        permission="registry-write",
     )
 
 
 def _archive(subparsers: Any) -> None:
-    cc.add_group(
+    cc.registry_group(
         subparsers,
         "archive",
         "archive locations, archiving, search, embargo, verification",
@@ -181,12 +165,11 @@ def _archive(subparsers: Any) -> None:
                 cc.NOTES,
             ),
         ),
-        cc.read_command(
+        cc.row_command(
             "location-show",
             "show one archive location",
             archive.get_archive_location,
             (cc.CODE,),
-            kind="row",
         ),
         cc.list_command(
             "archive locations",
@@ -205,7 +188,6 @@ def _archive(subparsers: Any) -> None:
             "archive a validated product at a location",
             archive.archive_product,
             (cc.CODE, cc.req("--location", "location_code")),
-            fields={"code": "code", "location_code": "location_code"},
         ),
         cc.paged_command(
             "search",
@@ -220,22 +202,12 @@ def _archive(subparsers: Any) -> None:
                 cc.opt("--from", "from_date"),
                 cc.opt("--to", "to_date"),
             ),
-            fields={
-                "target_code": "target_code",
-                "run_code": "run_code",
-                "product_type": "product_type",
-                "status": "status",
-                "location_code": "location_code",
-                "from_date": "from_date",
-                "to_date": "to_date",
-            },
         ),
         cc.read_command(
             "embargo",
             "public vs embargoed product counts and bytes",
             archive_reports.embargo_report,
             (cc.opt("--on", "on_date"),),
-            fields={},
             derived={"on_date": _on_date},
         ),
         cc.read_command(
@@ -244,5 +216,4 @@ def _archive(subparsers: Any) -> None:
             archive_reports.archive_verify,
             exit_code=cc.exit_unless("ok"),
         ),
-        permission="registry-write",
     )

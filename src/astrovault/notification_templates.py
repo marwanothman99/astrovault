@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from astrovault.declarations import NOTIFICATION_KINDS
-from astrovault.errors import ValidationError
+from astrovault.errors import refuse
 from astrovault.validation import require_choice
 
 
@@ -99,14 +99,12 @@ def template_placeholders(template: str) -> tuple[str, ...]:
     try:
         parsed = list(_FORMATTER.parse(template))
     except ValueError as exc:
-        raise ValidationError(f"template is malformed: {exc}", code="invalid_template") from exc
+        raise refuse("invalid_template", f"template is malformed: {exc}") from exc
     for _literal, field, spec, conversion in parsed:
         if field is None:
             continue
         if spec or conversion or not field.isidentifier():
-            raise ValidationError(
-                f"placeholder {{{field}}} is not a plain name", code="unknown_placeholder"
-            )
+            raise refuse("unknown_placeholder", f"placeholder {{{field}}} is not a plain name")
         if field not in names:
             names.append(field)
     return tuple(names)
@@ -125,15 +123,12 @@ def render_template(
     permitted = allowed if allowed is not None else tuple(values)
     for name in placeholders:
         if name not in permitted:
-            raise ValidationError(
-                f"unknown placeholder {{{name}}} in notification template",
-                code="unknown_placeholder",
+            raise refuse(
+                "unknown_placeholder", f"unknown placeholder {{{name}}} in notification template"
             )
     for name in placeholders:
         if name not in values or values[name] is None or str(values[name]).strip() == "":
-            raise ValidationError(
-                f"no value supplied for placeholder {{{name}}}", code="missing_template_value"
-            )
+            raise refuse("missing_template_value", f"no value supplied for placeholder {{{name}}}")
     # Single pass over the parsed template: a value that itself contains
     # braces is data, never re-scanned for placeholders.
     parts: list[str] = []
@@ -150,9 +145,9 @@ def render_notification(kind: str, values: Mapping[str, object]) -> tuple[str, s
     template = TEMPLATES[kind]
     for name in values:
         if name not in template.placeholders:
-            raise ValidationError(
+            raise refuse(
+                "unknown_placeholder",
                 f"value {name!r} is not a placeholder of {kind} notifications",
-                code="unknown_placeholder",
             )
     subject = render_template(template.subject, values, allowed=template.placeholders)
     body = render_template(template.body, values, allowed=template.placeholders)

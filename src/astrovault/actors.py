@@ -34,12 +34,12 @@ from astrovault.store import Row, Store
 
 def create_actor(store: Store, *, actor: str, code: str, name: str, role: str = "operator") -> Row:
     actor, code = v.require_actor_code(actor, code)
-    values: dict[str, object] = {
-        "code": code,
-        "name": v.require_text(name, "name", max_length=200),
-        "role": v.require_choice(role, ACTOR_ROLES, "role"),
-        "status": "active",
-    }
+    values = rc.coded_values(
+        code,
+        "active",
+        name=v.require_text(name, "name", max_length=200),
+        role=v.require_choice(role, ACTOR_ROLES, "role"),
+    )
     with store.transaction():
         rc.ensure_absent(store, "actors", code, "actor")
         clash = store.query_one("SELECT code FROM actors WHERE name = ?", (values["name"],))
@@ -54,8 +54,10 @@ def create_actor(store: Store, *, actor: str, code: str, name: str, role: str = 
             "actors",
             "actor",
             values,
-            actor=actor,
-            detail={"name": values["name"], "role": values["role"], "bootstrap": bootstrap},
+            actor,
+            name=values["name"],
+            role=values["role"],
+            bootstrap=bootstrap,
         )
 
 
@@ -76,7 +78,7 @@ def set_actor_role(store: Store, *, actor: str, code: str, role: str) -> Row:
         if current["role"] == role:
             raise conflict("actor_role_same", f"actor {code} already has role {role}")
         rc.update_row(store, "actors", code, {"role": role})
-        store.audit(actor, "actor.role", "actor", code, {"from": current["role"], "to": role})
+        store.audit(actor, "actor.role", "actor", code, **{"from": current["role"]}, to=role)
         return store.fetch("actors", code, "actor")
 
 

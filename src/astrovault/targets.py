@@ -20,7 +20,7 @@ from astrovault.coordinates import (
     parse_ra_sexagesimal,
 )
 from astrovault.declarations import TARGET_OBJECT_TYPES, TARGET_STATUSES, TARGET_TRANSITIONS
-from astrovault.errors import ConflictError, ValidationError
+from astrovault.errors import conflict, refuse
 from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
@@ -36,16 +36,14 @@ def _coordinate(
     maximum_exclusive: bool = False,
 ) -> float:
     if (degrees is None) == (sexagesimal is None):
-        raise ValidationError(
+        raise refuse(
+            "ambiguous_coordinate" if degrees is not None else "coordinate_required",
             f"give exactly one of {field}_deg or {field} sexagesimal",
-            code="ambiguous_coordinate" if degrees is not None else "coordinate_required",
         )
     value = parser(sexagesimal, field) if sexagesimal is not None else degrees
     checked = v.require_float(value, f"{field}_deg", minimum=minimum, maximum=maximum)
     if maximum_exclusive and checked >= maximum:
-        raise ValidationError(
-            f"{field}_deg must be below {maximum}: {checked}", code="out_of_range"
-        )
+        raise refuse("out_of_range", f"{field}_deg must be below {maximum}: {checked}")
     return checked
 
 
@@ -71,10 +69,11 @@ def create_target(
     notes: str = "",
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
-    values: dict[str, object] = {
-        "code": code,
-        "name": v.require_text(name, "name"),
-        "ra_deg": _coordinate(
+    values = rc.coded_values(
+        code,
+        "active",
+        name=v.require_text(name, "name"),
+        ra_deg=_coordinate(
             ra_deg,
             ra_sexagesimal,
             field="ra",
@@ -83,7 +82,7 @@ def create_target(
             maximum=360.0,
             maximum_exclusive=True,
         ),
-        "dec_deg": _coordinate(
+        dec_deg=_coordinate(
             dec_deg,
             dec_sexagesimal,
             field="dec",
@@ -91,16 +90,13 @@ def create_target(
             minimum=-90.0,
             maximum=90.0,
         ),
-        "magnitude": (
-            v.require_float(magnitude, "magnitude", minimum=-30.0, maximum=40.0)
-            if magnitude is not None
-            else None
-        ),
-        "object_type": v.require_choice(object_type, TARGET_OBJECT_TYPES, "object_type"),
-        "catalogue": v.optional_text(catalogue, "catalogue", max_length=200),
-        "status": "active",
-        "notes": v.optional_text(notes, "notes"),
-    }
+        magnitude=v.require_float(magnitude, "magnitude", minimum=-30.0, maximum=40.0)
+        if magnitude is not None
+        else None,
+        object_type=v.require_choice(object_type, TARGET_OBJECT_TYPES, "object_type"),
+        catalogue=v.optional_text(catalogue, "catalogue", max_length=200),
+        notes=v.optional_text(notes, "notes"),
+    )
     with store.transaction():
         rc.ensure_absent(store, "targets", code, "target")
         return insert_audited(
@@ -108,8 +104,8 @@ def create_target(
             "targets",
             "target",
             values,
-            actor=actor,
-            detail={"object_type": values["object_type"]},
+            actor,
+            object_type=values["object_type"],
             enrich=_enrich,
         )
 
@@ -137,9 +133,8 @@ def _guard_target_retire(store: Store, target: Row, status: str) -> None:
         (target["code"],),
     )
     if planned and int(planned["n"]) > 0:
-        raise ConflictError(
-            f"target {target['code']} is planned on {planned['n']} upcoming run(s)",
-            code="target_in_use",
+        raise conflict(
+            "target_in_use", f"target {target['code']} is planned on {planned['n']} upcoming run(s)"
         )
 
 

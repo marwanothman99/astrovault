@@ -24,7 +24,7 @@ from astrovault.declarations import (
     MAINTENANCE_STATUSES,
     MAINTENANCE_TRANSITIONS,
 )
-from astrovault.errors import ConflictError
+from astrovault.errors import conflict
 from astrovault.notification_events import notification_ids, notify_maintenance_scheduled
 from astrovault.registry_shapes import getter, lister
 from astrovault.store import Row, Store
@@ -76,11 +76,11 @@ def insert_maintenance_window(store: Store, *, actor: str, spec: WindowSpec) -> 
         ),
     )
     if clash is not None:
-        raise ConflictError(
+        raise conflict(
+            "maintenance_window_overlap",
             f"maintenance window {clash['code']} ({clash['starts_at']} to "
             f"{clash['ends_at']}) already covers {spec.scope.label} "
             "in that period",
-            code="maintenance_window_overlap",
         )
     rc.insert_row(
         store,
@@ -103,7 +103,9 @@ def insert_maintenance_window(store: Store, *, actor: str, spec: WindowSpec) -> 
         "maintenance.create",
         "maintenance_window",
         spec.code,
-        {"scope": spec.scope.key, "kind": spec.kind, "status": spec.status},
+        scope=spec.scope.key,
+        kind=spec.kind,
+        status=spec.status,
     )
     return _enrich(store.fetch("maintenance_windows", spec.code, "maintenance_window"))
 
@@ -199,7 +201,8 @@ def set_maintenance_status(store: Store, *, actor: str, code: str, status: str) 
             "maintenance.status",
             "maintenance_window",
             code,
-            {"from": window["status"], "to": status},
+            **{"from": window["status"]},
+            to=status,
         )
         return get_maintenance_window(store, code)
 
@@ -229,9 +232,9 @@ def ensure_no_blocking_window(
     """Refuse run creation/start inside a blocking maintenance window."""
     window = blocking_window_for_run(store, assets, starts_text=starts_text, ends_text=ends_text)
     if window is not None:
-        raise ConflictError(
+        raise conflict(
+            "maintenance_blocks_scheduling",
             f"maintenance window {window['code']} ({window['kind']}, "
             f"{window['scope_type']} {window['scope_code']}, "
             f"{window['starts_at']} to {window['ends_at']}) blocks scheduling then",
-            code="maintenance_blocks_scheduling",
         )

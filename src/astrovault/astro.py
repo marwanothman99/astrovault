@@ -15,7 +15,7 @@ from __future__ import annotations
 import math
 from datetime import datetime, timezone
 
-from astrovault.errors import ValidationError
+from astrovault.errors import refuse
 
 # Julian date of 2000-01-01 12:00 UTC (J2000.0) and the Unix epoch.
 J2000_JD = 2451545.0
@@ -119,9 +119,9 @@ def airmass(altitude_deg: float) -> float:
     and should be read as "very high", not as a precise value.
     """
     if altitude_deg <= 0.0:
-        raise ValidationError(
+        raise refuse(
+            "below_horizon",
             f"airmass is undefined at or below the horizon: altitude {altitude_deg} deg",
-            code="below_horizon",
         )
     return min(1.0 / math.cos(math.radians(90.0 - altitude_deg)), AIRMASS_CAP)
 

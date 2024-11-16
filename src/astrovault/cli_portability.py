@@ -53,7 +53,7 @@ def register_portability(subparsers: Any) -> None:
             cc.arg("--dry-run", action="store_true", dest="dry_run"),
         ),
     )
-    cc.add_group(
+    cc.backup_group(
         subparsers,
         "backup",
         "full-database backup and restore",
@@ -67,13 +67,11 @@ def register_portability(subparsers: Any) -> None:
             ),
             kind="data",
         ),
-        cc.read_command(
+        cc.rows_command(
             "list",
             "list backups in a directory by their sidecars",
             backup.list_backups,
             (cc.arg("directory"),),
-            fields={"directory": "directory"},
-            kind="rows",
             raw_result=True,
         ),
         cc.read_command(
@@ -81,7 +79,6 @@ def register_portability(subparsers: Any) -> None:
             "show backup metadata and verify size/checksum",
             backup.backup_info,
             (cc.arg("path"),),
-            fields={"path": "path"},
             kind="data",
             raw_result=True,
         ),
@@ -97,5 +94,4 @@ def register_portability(subparsers: Any) -> None:
             ),
             kind="data",
         ),
-        permission="backup",
     )

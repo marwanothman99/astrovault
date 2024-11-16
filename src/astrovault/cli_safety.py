@@ -71,7 +71,7 @@ def register_safety(subparsers: Any) -> None:
 
 
 def _maintenance(subparsers: Any) -> None:
-    cc.add_group(
+    cc.safety_group(
         subparsers,
         "maintenance",
         "maintenance windows",
@@ -119,12 +119,11 @@ def _maintenance(subparsers: Any) -> None:
             cc.int_arg("--days", required=True, dest="interval_days"),
             code=False,
         ),
-        permission="safety",
     )
 
 
 def _interlocks(subparsers: Any) -> None:
-    cc.add_group(
+    cc.safety_group(
         subparsers,
         "interlock",
         "safety interlocks",
@@ -150,12 +149,11 @@ def _interlocks(subparsers: Any) -> None:
                 *SCOPE_FILTER_ARGS,
             ),
         ),
-        permission="safety",
     )
 
 
 def _incidents(subparsers: Any) -> None:
-    cc.add_group(
+    cc.safety_group(
         subparsers,
         "incident",
         "incidents",
@@ -193,7 +191,7 @@ def _incidents(subparsers: Any) -> None:
             incidents.set_incident_status,
             (cc.CODE, cc.arg("status", choices=INCIDENT_STATUSES), cc.text_arg("--resolution")),
         ),
-        cc.mutate(
+        cc.mutate_report(
             "escalate",
             "engage a manual hold and open emergency maintenance atomically",
             incidents.escalate_incident,
@@ -205,14 +203,12 @@ def _incidents(subparsers: Any) -> None:
                 cc.req("--window-ends-at", "window_ends_at"),
                 cc.REASON,
             ),
-            kind="report",
         ),
-        permission="safety",
     )
 
 
 def _conditions(subparsers: Any) -> None:
-    cc.add_group(
+    cc.safety_group(
         subparsers,
         "conditions",
         "environmental conditions",
@@ -238,12 +234,10 @@ def _conditions(subparsers: Any) -> None:
             conditions.list_readings,
             (cc.site_arg(required=False),),
         ),
-        cc.read_command(
+        cc.rows_command(
             "latest",
             "latest reading per site",
             conditions.latest_readings_per_site,
-            fields={},
-            kind="rows",
         ),
         cc.read_command(
             "thresholds",
@@ -276,5 +270,4 @@ def _conditions(subparsers: Any) -> None:
             (SITE_ARG, cc.opt("--at")),
             exit_code=cc.exit_unless("safe"),
         ),
-        permission="safety",
     )

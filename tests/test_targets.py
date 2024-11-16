@@ -3,13 +3,8 @@ from pathlib import Path
 
 import pytest
 
+from astrovault import coordinates
 from astrovault.cli import main
-from astrovault.coordinates import (
-    format_dec_sexagesimal,
-    format_ra_sexagesimal,
-    parse_dec_sexagesimal,
-    parse_ra_sexagesimal,
-)
 from astrovault.errors import ConflictError, NotFoundError, ValidationError
 from astrovault.registry_common import Page
 from astrovault.store import Store
@@ -22,30 +17,30 @@ def seed_target(store: Store, code: str = "m31", **overrides: object) -> dict:
 
 
 def test_sexagesimal_parsing_exact() -> None:
-    assert parse_ra_sexagesimal("12:00:00") == 180.0
-    assert parse_ra_sexagesimal("00:42:44.3") == pytest.approx(10.6845833333)
-    assert parse_dec_sexagesimal("-00:30:00") == -0.5  # sign covers whole angle
-    assert parse_dec_sexagesimal("+41:16:09") == pytest.approx(41.2691666667)
-    assert parse_dec_sexagesimal("-90:00:00") == -90.0
-    assert parse_ra_sexagesimal("23:59:59.99") < 360.0
+    assert coordinates.parse_ra_sexagesimal("12:00:00") == 180.0
+    assert coordinates.parse_ra_sexagesimal("00:42:44.3") == pytest.approx(10.6845833333)
+    assert coordinates.parse_dec_sexagesimal("-00:30:00") == -0.5  # sign covers whole angle
+    assert coordinates.parse_dec_sexagesimal("+41:16:09") == pytest.approx(41.2691666667)
+    assert coordinates.parse_dec_sexagesimal("-90:00:00") == -90.0
+    assert coordinates.parse_ra_sexagesimal("23:59:59.99") < 360.0
     for bad in ("24:00:00", "12:60:00", "12:00:60", "12:00", "abc", "-01:00:00"):
         with raises_code(ValidationError, "invalid_sexagesimal"):
-            parse_ra_sexagesimal(bad)
+            coordinates.parse_ra_sexagesimal(bad)
     for bad in ("91:00:00", "90:00:01", "12:99:00", "12:00"):
         with pytest.raises(ValidationError):
-            parse_dec_sexagesimal(bad)
+            coordinates.parse_dec_sexagesimal(bad)
 
 
 def test_sexagesimal_formatting_roundtrip() -> None:
-    assert format_ra_sexagesimal(180.0) == "12:00:00.00"
-    assert format_ra_sexagesimal(0.0) == "00:00:00.00"
-    assert format_dec_sexagesimal(-0.5) == "-00:30:00.0"
-    assert format_dec_sexagesimal(41.2691666667) == "+41:16:09.0"
-    assert format_dec_sexagesimal(-90.0) == "-90:00:00.0"
+    assert coordinates.format_ra_sexagesimal(180.0) == "12:00:00.00"
+    assert coordinates.format_ra_sexagesimal(0.0) == "00:00:00.00"
+    assert coordinates.format_dec_sexagesimal(-0.5) == "-00:30:00.0"
+    assert coordinates.format_dec_sexagesimal(41.2691666667) == "+41:16:09.0"
+    assert coordinates.format_dec_sexagesimal(-90.0) == "-90:00:00.0"
     for ra in ("00:42:44.30", "23:59:59.99", "06:45:08.92"):
-        assert format_ra_sexagesimal(parse_ra_sexagesimal(ra)) == ra
+        assert coordinates.format_ra_sexagesimal(coordinates.parse_ra_sexagesimal(ra)) == ra
     for dec in ("+41:16:09.0", "-16:42:58.0", "+00:00:00.0"):
-        assert format_dec_sexagesimal(parse_dec_sexagesimal(dec)) == dec
+        assert coordinates.format_dec_sexagesimal(coordinates.parse_dec_sexagesimal(dec)) == dec
 
 
 def test_target_creation_and_validation(store: Store) -> None:

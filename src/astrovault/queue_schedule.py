@@ -22,7 +22,7 @@ from astrovault import astro, astro_bodies, visibility
 from astrovault import constraints as constraint_profiles
 from astrovault import validation as v
 from astrovault.allocations import fetch_allocation, require_allocation_telescope
-from astrovault.errors import ConflictError
+from astrovault.errors import conflict
 from astrovault.queue_candidates import Candidate, derived_candidates, explicit_candidates
 from astrovault.run_targets import add_run_target
 from astrovault.runs import create_run
@@ -245,8 +245,8 @@ def apply_schedule(
         blocks = plan["blocks"]
         assert isinstance(blocks, list)  # noqa: S101 - built above
         if not blocks:
-            raise ConflictError(
-                "no candidate block fits this night; nothing to apply", code="no_schedulable_blocks"
+            raise conflict(
+                "no_schedulable_blocks", "no candidate block fits this night; nothing to apply"
             )
         run = create_run(
             store,
@@ -275,7 +275,9 @@ def apply_schedule(
             "schedule.apply",
             "run",
             run_code,
-            {"date": plan["date"], "blocks": len(blocks), "telescope": telescope_code},
+            date=plan["date"],
+            blocks=len(blocks),
+            telescope=telescope_code,
         )
         plan["applied"] = True
         plan["run"] = run

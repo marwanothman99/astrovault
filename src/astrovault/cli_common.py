@@ -8,13 +8,13 @@ tagging the result kind) is generated here. Per-entity modules therefore
 contain declarations only: no repeated lambda blocks restating every field.
 
 Field mapping: by default each argument's ``dest`` is passed to the domain
-function under the same name. ``fields`` overrides that mapping
-(``{"proposal_code": "code"}`` reads ``args.code``), ``omit`` drops dests
-consumed by a ``derived`` value instead (scope_type/scope_code feeding an
+function under the same name. ``fields`` states only renames over that
+identity mapping (``{"proposal_code": "code"}`` reads ``args.code`` and
+drops the identity ``code`` keyword), ``omit`` drops dests consumed by a
+``derived`` value instead (scope_type/scope_code feeding an
 ``AssetScope``), and ``derived`` computes a keyword from the whole
-namespace (for example the paging ``Page``). List commands pass their
-extra filter dests through by default, so identity mappings are not
-restated at every call site.
+namespace (for example the paging ``Page``). Identity mappings are never
+restated at call sites.
 """
 
 from __future__ import annotations
@@ -119,9 +119,13 @@ class Command:
 
     def handler(self) -> Callable[[Store, argparse.Namespace], tuple[Any, ...]]:
         def handle(store: Store, namespace: argparse.Namespace) -> tuple[Any, ...]:
-            mapping = self.fields
-            if mapping is None:
-                mapping = {item.dest: item.dest for item in self.args if item.dest not in self.omit}
+            renamed = {attr for kw, attr in (self.fields or {}).items() if kw != attr}
+            mapping = {
+                item.dest: item.dest
+                for item in self.args
+                if item.dest not in self.omit and item.dest not in renamed
+            }
+            mapping.update(self.fields or {})
             kwargs: dict[str, Any] = {
                 keyword: getattr(namespace, attribute) for keyword, attribute in mapping.items()
             }
@@ -199,13 +203,39 @@ def read_command(
     return Command(name, help_text, func, args, mutating=False, permission="read", **kwargs)
 
 
+def row_command(
+    name: str, help_text: str, func: Callable[..., Any], args: tuple[Arg, ...] = (), **kwargs: Any
+) -> Command:
+    """A read command returning one row."""
+    return read_command(name, help_text, func, args, kind="row", **kwargs)
+
+
+def rows_command(
+    name: str, help_text: str, func: Callable[..., Any], args: tuple[Arg, ...] = (), **kwargs: Any
+) -> Command:
+    """A read command returning rows (unpaged)."""
+    return read_command(name, help_text, func, args, kind="rows", **kwargs)
+
+
+def mutate_report(
+    name: str, help_text: str, func: Callable[..., Any], args: tuple[Arg, ...] = (), **kwargs: Any
+) -> Command:
+    """A mutating command returning a structured report."""
+    return mutate(name, help_text, func, args, kind="report", **kwargs)
+
+
+def mutate_rows(
+    name: str, help_text: str, func: Callable[..., Any], args: tuple[Arg, ...] = (), **kwargs: Any
+) -> Command:
+    """A mutating command returning rows."""
+    return mutate(name, help_text, func, args, kind="rows", **kwargs)
+
+
 def report_command(
     name: str, help_text: str, func: Callable[..., Any], args: tuple[Arg, ...] = (), **kwargs: Any
 ) -> Command:
     """A paged report: --limit/--offset derived, fields from the arg dests."""
-    kwargs.setdefault(
-        "fields", {item.dest: item.dest for item in args if item.dest not in ("limit", "offset")}
-    )
+    kwargs.setdefault("omit", ("limit", "offset"))
     return read_command(
         name, help_text, func, (*args, *LIMIT_OFFSET_ARGS), derived=_LIMIT_OFFSET_DERIVED, **kwargs
     )
@@ -241,6 +271,31 @@ def add_group(
         add_command(group, command)
 
 
+def scheduling_group(subparsers: Any, name: str, help_text: str, *commands: Command) -> None:
+    """A group whose mutations need the scheduling permission."""
+    add_group(subparsers, name, help_text, *commands, permission="scheduling")
+
+
+def registry_group(subparsers: Any, name: str, help_text: str, *commands: Command) -> None:
+    """A group whose mutations need the registry-write permission."""
+    add_group(subparsers, name, help_text, *commands, permission="registry-write")
+
+
+def safety_group(subparsers: Any, name: str, help_text: str, *commands: Command) -> None:
+    """A group whose mutations need the safety permission."""
+    add_group(subparsers, name, help_text, *commands, permission="safety")
+
+
+def admin_group(subparsers: Any, name: str, help_text: str, *commands: Command) -> None:
+    """A group whose mutations need the admin permission."""
+    add_group(subparsers, name, help_text, *commands, permission="admin")
+
+
+def backup_group(subparsers: Any, name: str, help_text: str, *commands: Command) -> None:
+    """A group whose mutations need the backup permission."""
+    add_group(subparsers, name, help_text, *commands, permission="backup")
+
+
 def page_from_args(args: argparse.Namespace) -> Page:
     return Page(status=args.status, search=args.search, limit=args.limit, offset=args.offset)
 
@@ -254,7 +309,7 @@ _LIMIT_OFFSET_DERIVED: dict[str, Callable[[argparse.Namespace], Any]] = {
 
 
 def show_command(noun: str, getter: Callable[..., Any]) -> Command:
-    return read_command("show", f"show one {noun}", getter, (CODE,), kind="row")
+    return row_command("show", f"show one {noun}", getter, (CODE,))
 
 
 def status_command(
@@ -284,7 +339,8 @@ def list_command(
         f"list {noun}",
         func,
         (*PAGE_ARGS, *extra_args),
-        fields=fields if fields is not None else {item.dest: item.dest for item in extra_args},
+        fields=fields,
+        omit=("limit", "offset", "search", "status"),
         derived={"page": page_from_args},
         kind="rows",
     )
@@ -304,7 +360,8 @@ def paged_command(
         help_text,
         func,
         (*args, *LIMIT_OFFSET_ARGS),
-        fields=fields if fields is not None else {item.dest: item.dest for item in args},
+        fields=fields,
+        omit=("limit", "offset"),
         derived=_LIMIT_OFFSET_DERIVED,
         kind="rows",
     )

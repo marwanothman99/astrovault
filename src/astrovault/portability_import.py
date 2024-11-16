@@ -95,10 +95,10 @@ def parse_bundle(text: str) -> dict[str, list[object]]:
             f"not a {BUNDLE_FORMAT} bundle: format={bundle.get('format')!r}",
         )
     if bundle.get("format_version") != BUNDLE_FORMAT_VERSION:
-        raise ValidationError(
+        raise refuse(
+            "format_version_mismatch",
             f"unsupported format_version {bundle.get('format_version')!r}; "
             f"this build reads version {BUNDLE_FORMAT_VERSION}",
-            code="format_version_mismatch",
         )
     schema = bundle.get("schema_version")
     if isinstance(schema, int) and schema > LATEST_VERSION:
@@ -111,10 +111,10 @@ def parse_bundle(text: str) -> dict[str, list[object]]:
         raise refuse("bundle_entities_missing", "bundle has no entities object")
     unknown = sorted(set(entities) - set(ENTITY_MAP))
     if unknown:
-        raise ValidationError(
+        raise refuse(
+            "unknown_entity",
             f"unknown entit{'y' if len(unknown) == 1 else 'ies'} in bundle: "
             f"{', '.join(unknown)}",
-            code="unknown_entity",
         )
     sections: dict[str, list[object]] = {}
     for name, rows in entities.items():
@@ -169,7 +169,8 @@ def _update_row(store: Store, actor: str, spec: EntitySpec, values: Row) -> None
             "import.update",
             spec.label,
             str(values["code"]),
-            {"entity": spec.name, "fields": sorted(mutable)},
+            entity=spec.name,
+            fields=sorted(mutable),
         )
 
 
@@ -221,7 +222,7 @@ def import_sections(
                     try:
                         if isinstance(raw, dict) and "__error__" in raw:
                             code_text, message = raw["__error__"]
-                            raise ValidationError(str(message), code=str(code_text))
+                            raise refuse(str(code_text), str(message))
                         if isinstance(raw, dict) and "__arity__" in raw:
                             raise refuse(
                                 "csv_row_arity",
@@ -231,10 +232,10 @@ def import_sections(
                         with store.savepoint():
                             exists = store.exists(spec.table, str(values["code"]))
                             if exists and not update_existing:
-                                raise ValidationError(
+                                raise refuse(
+                                    "duplicate_code",
                                     f"{spec.label} already exists: {values['code']} "
                                     "(use --update-existing to update)",
-                                    code="duplicate_code",
                                 )
                             if exists:
                                 _update_row(store, actor, spec, values)
@@ -277,7 +278,9 @@ def import_sections(
                 "import.summary",
                 "import",
                 source,
-                {"counts": counts, "failures": len(failures), "warnings": warnings},
+                counts=counts,
+                failures=len(failures),
+                warnings=warnings,
             )
             return report
     except _Rollback as rollback:

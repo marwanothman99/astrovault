@@ -23,7 +23,7 @@ from astrovault.declarations import (
     INCIDENT_STATUSES,
     INCIDENT_TRANSITIONS,
 )
-from astrovault.errors import ConflictError, StateError, ValidationError
+from astrovault.errors import conflict, refuse, state
 from astrovault.interlocks import InterlockSpec, insert_interlock
 from astrovault.maintenance import MAX_WINDOW_MINUTES, WindowSpec, insert_maintenance_window
 from astrovault.notification_events import notification_ids, notify_incident_critical
@@ -49,17 +49,17 @@ def _check_links(
     if window_code is not None:
         window = store.fetch("maintenance_windows", window_code, "maintenance_window")
         if (window["scope_type"], window["scope_code"]) != (scope.scope_type, scope.scope_code):
-            raise ConflictError(
+            raise conflict(
+                "incident_link_scope_mismatch",
                 f"maintenance window {window_code} covers "
                 f"{window['scope_type']} {window['scope_code']}, not {scope.label}",
-                code="incident_link_scope_mismatch",
             )
     if run_code is not None:
         run = store.fetch("observing_runs", run_code, "run")
         telescope = store.fetch("telescopes", str(run["telescope_code"]), "telescope")
         if not run_matches_scope(run, str(telescope["site_code"]), scope):
-            raise ConflictError(
-                f"run {run_code} does not cover {scope.label}", code="incident_link_scope_mismatch"
+            raise conflict(
+                "incident_link_scope_mismatch", f"run {run_code} does not cover {scope.label}"
             )
 
 
@@ -83,22 +83,20 @@ def create_incident(
         if occurred_at
         else v.utc_now().replace(second=0, microsecond=0)
     )
-    values: dict[str, object] = {
-        "code": code,
-        "scope_type": scope.scope_type,
-        "scope_code": scope.scope_code,
-        "severity": v.require_choice(severity, INCIDENT_SEVERITIES, "severity"),
-        "status": "open",
-        "title": v.require_text(title, "title"),
-        "description": v.optional_text(description, "description"),
-        "reported_by": actor,
-        "occurred_at": v.format_datetime(occurred),
-        "maintenance_window_code": v.optional_code(
-            maintenance_window_code, "maintenance_window_code"
-        ),
-        "run_code": v.optional_code(run_code, "run_code"),
-        "assigned_staff_code": v.optional_code(assigned_staff_code, "assigned_staff_code"),
-    }
+    values = rc.coded_values(
+        code,
+        "open",
+        scope_type=scope.scope_type,
+        scope_code=scope.scope_code,
+        severity=v.require_choice(severity, INCIDENT_SEVERITIES, "severity"),
+        title=v.require_text(title, "title"),
+        description=v.optional_text(description, "description"),
+        reported_by=actor,
+        occurred_at=v.format_datetime(occurred),
+        maintenance_window_code=v.optional_code(maintenance_window_code, "maintenance_window_code"),
+        run_code=v.optional_code(run_code, "run_code"),
+        assigned_staff_code=v.optional_code(assigned_staff_code, "assigned_staff_code"),
+    )
     with store.transaction():
         rc.ensure_absent(store, "incidents", code, "incident")
         require_scope_asset(store, scope)
@@ -115,12 +113,10 @@ def create_incident(
             "incidents",
             "incident",
             values,
-            actor=actor,
-            detail={
-                "scope": scope.key,
-                "severity": values["severity"],
-                "assigned_staff": values["assigned_staff_code"],
-            },
+            actor,
+            scope=scope.key,
+            severity=values["severity"],
+            assigned_staff=values["assigned_staff_code"],
             enrich=_enrich,
         )
         if values["severity"] == "critical":
@@ -154,18 +150,16 @@ def assign_incident(
     """Assign an open incident to active staff, or clear the assignment."""
     actor, code = v.require_actor_code(actor, code)
     if clear and staff_code is not None:
-        raise ValidationError("give a staff code or --clear, not both", code="ambiguous_assignment")
+        raise refuse("ambiguous_assignment", "give a staff code or --clear, not both")
     if not clear and staff_code is None:
-        raise ValidationError(
-            "give a staff code to assign, or --clear to unassign", code="assignment_required"
-        )
+        raise refuse("assignment_required", "give a staff code to assign, or --clear to unassign")
     staff_code = v.optional_code(staff_code, "staff_code")
     with store.transaction():
         incident = store.fetch("incidents", code, "incident")
         if incident["status"] not in ("open", "investigating"):
-            raise StateError(
+            raise state(
+                "incident_not_assignable",
                 f"incident {code} is {incident['status']}; only open incidents take assignment",
-                code="incident_not_assignable",
             )
         if staff_code is not None:
             staff_domain.require_active_staff(store, staff_code)
@@ -175,7 +169,8 @@ def assign_incident(
             "incident.assign",
             "incident",
             code,
-            {"from": incident["assigned_staff_code"], "to": staff_code},
+            **{"from": incident["assigned_staff_code"]},
+            to=staff_code,
         )
         return get_incident(store, code)
 
@@ -188,9 +183,7 @@ def set_incident_status(
     status = v.require_choice(status, INCIDENT_STATUSES, "status")
     resolution = v.optional_text(resolution, "resolution")
     if status == "resolved" and not resolution:
-        raise ValidationError(
-            "resolving an incident requires a resolution", code="resolution_required"
-        )
+        raise refuse("resolution_required", "resolving an incident requires a resolution")
     with store.transaction():
         incident = store.fetch("incidents", code, "incident")
         rc.check_transition(str(incident["status"]), status, INCIDENT_TRANSITIONS, "incident")
@@ -201,7 +194,7 @@ def set_incident_status(
             values.update(resolution="", resolved_at=None)
         rc.update_row(store, "incidents", code, values)
         store.audit(
-            actor, "incident.status", "incident", code, {"from": incident["status"], "to": status}
+            actor, "incident.status", "incident", code, **{"from": incident["status"]}, to=status
         )
         return get_incident(store, code)
 
@@ -232,9 +225,9 @@ def escalate_incident(
     with store.transaction():
         incident = store.fetch("incidents", code, "incident")
         if incident["status"] in ("resolved", "closed"):
-            raise StateError(
+            raise state(
+                "incident_not_escalatable",
                 f"incident {code} is {incident['status']} and cannot be escalated",
-                code="incident_not_escalatable",
             )
         scope = AssetScope(str(incident["scope_type"]), str(incident["scope_code"]))
         hold_reason = reason or f"Escalated from incident {code}: {incident['title']}"
@@ -280,11 +273,9 @@ def escalate_incident(
             "incident.escalate",
             "incident",
             code,
-            {
-                "interlock": interlock_code,
-                "maintenance_window": window_code,
-                "notification_ids": sent_ids,
-            },
+            interlock=interlock_code,
+            maintenance_window=window_code,
+            notification_ids=sent_ids,
         )
         return {
             "incident": get_incident(store, code),

@@ -88,7 +88,7 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 
 | Command | Arguments | Description |
 | --- | --- | --- |
-| `astrovault cycle create` | `code` — required; `--name` NAME — required; `--starts-on` STARTS_ON — required; `--ends-on` ENDS_ON — required; `--min-reviews` MIN_REVIEWS — default `2`; `--max-requested-hours` MAX_REQUESTED_HOURS — required | Register an observing cycle. |
+| `astrovault cycle create` | `code` — required; `--name` NAME — required; `--starts-on` STARTS_ON — required; `--ends-on` ENDS_ON — required; `--min-reviews` MIN_REVIEWS — default `2`; `--max-requested-hours` MAX_REQUESTED_HOURS — required; `--proprietary-months` PROPRIETARY_MONTHS — default `12` | Register an observing cycle. |
 | `astrovault cycle show` | `code` — required | Show one cycle. |
 | `astrovault cycle list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS | List cycles. |
 | `astrovault cycle status` | `code` — required; `status` — required; one of: `draft`, `open`, `review`, `closed` | Change a cycle status. |
@@ -96,12 +96,13 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 
 | Command | Arguments | Description |
 | --- | --- | --- |
-| `astrovault proposal create` | `code` — required; `--cycle` CYCLE_CODE — required; `--pi` PI_CODE — required; `--title` TITLE — required; `--abstract` ABSTRACT; `--science-category` SCIENCE_CATEGORY — required; one of: `exoplanets`, `stellar`, `galactic`, `extragalactic`, `cosmology`, `solar-system`, `transients`, `gravitational-waves`; `--requested-hours` REQUESTED_HOURS — required; `--min-altitude-deg` MIN_ALTITUDE_DEG; `--max-airmass` MAX_AIRMASS; `--max-moon-illumination-percent` MAX_MOON_ILLUMINATION_PERCENT; `--min-moon-separation-deg` MIN_MOON_SEPARATION_DEG; `--twilight-level` TWILIGHT_LEVEL — one of: `civil`, `nautical`, `astronomical` | Draft a proposal. |
+| `astrovault proposal create` | `code` — required; `--cycle` CYCLE_CODE — required; `--pi` PI_CODE — required; `--title` TITLE — required; `--abstract` ABSTRACT; `--science-category` SCIENCE_CATEGORY — required; one of: `exoplanets`, `stellar`, `galactic`, `extragalactic`, `cosmology`, `solar-system`, `transients`, `gravitational-waves`; `--requested-hours` REQUESTED_HOURS — required; `--program` PROGRAM_CODE; `--min-altitude-deg` MIN_ALTITUDE_DEG; `--max-airmass` MAX_AIRMASS; `--max-moon-illumination-percent` MAX_MOON_ILLUMINATION_PERCENT; `--min-moon-separation-deg` MIN_MOON_SEPARATION_DEG; `--twilight-level` TWILIGHT_LEVEL — one of: `civil`, `nautical`, `astronomical` | Draft a proposal. |
 | `astrovault proposal show` | `code` — required | Show one proposal. |
 | `astrovault proposal list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--cycle` CYCLE_CODE; `--pi` PI_CODE | List proposals. |
 | `astrovault proposal submit` | `code` — required | Submit a draft proposal. |
 | `astrovault proposal withdraw` | `code` — required | Withdraw a proposal. |
-| `astrovault proposal decide` | `code` — required; `decision` — required; one of: `accepted`, `rejected` | Accept or reject a reviewed proposal. |
+| `astrovault proposal decide` | `code` — required; `decision` — required; one of: `accepted`, `rejected`; `--panel` PANEL_CODE | Accept or reject a reviewed proposal. |
+| `astrovault proposal link-program` | `code` — required; `--program` PROGRAM_CODE | Link a live proposal to a long-term program (or --clear). |
 | `astrovault proposal add-co-investigator` | `code` — required; `--investigator` INVESTIGATOR_CODE — required | Add a co-investigator to a draft. |
 | `astrovault proposal constraints` | `code` — required | Show a proposal's observing constraint profile. |
 | `astrovault proposal set-constraints` | `code` — required; `--min-altitude-deg` MIN_ALTITUDE_DEG; `--max-airmass` MAX_AIRMASS; `--max-moon-illumination-percent` MAX_MOON_ILLUMINATION_PERCENT; `--min-moon-separation-deg` MIN_MOON_SEPARATION_DEG; `--twilight-level` TWILIGHT_LEVEL — one of: `civil`, `nautical`, `astronomical` | Revise part of a live proposal's constraint profile. |
@@ -438,3 +439,52 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault notify templates` | — | List notification kinds, placeholders, and templates. |
 | `astrovault notify scan-overdue` | `--as-of` AS_OF | Enqueue overdue-invoice notices (idempotent). |
 | `astrovault notify scan-run-reminders` | `--as-of` AS_OF; `--within-hours` WITHIN_HOURS — default `24` | Enqueue reminders for runs starting soon (idempotent). |
+## panel
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault panel create` | `code` — required; `--cycle` CYCLE_CODE — required; `--name` NAME — required; `--chair` CHAIR_CODE — required; `--science-category` SCIENCE_CATEGORY — one of: `exoplanets`, `stellar`, `galactic`, `extragalactic`, `cosmology`, `solar-system`, `transients`, `gravitational-waves`; `--notes` NOTES | Form a TAC panel for a cycle (chair becomes chair member). |
+| `astrovault panel show` | `code` — required | Show one panel. |
+| `astrovault panel list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--cycle` CYCLE_CODE; `--science-category` SCIENCE_CATEGORY — one of: `exoplanets`, `stellar`, `galactic`, `extragalactic`, `cosmology`, `solar-system`, `transients`, `gravitational-waves`; `--chair` CHAIR_CODE | List panels. |
+| `astrovault panel status` | `code` — required; `status` — required; one of: `forming`, `active`, `dissolved` | Change a panel status. |
+| `astrovault panel add-member` | `code` — required; `--investigator` INVESTIGATOR_CODE — required | Add an investigator to a panel. |
+| `astrovault panel remove-member` | `code` — required; `--investigator` INVESTIGATOR_CODE — required | Remove a member (not the chair, not with live assignments). |
+| `astrovault panel members` | `code` — required | List panel members. |
+| `astrovault panel declare-conflict` | `code` — required; `--investigator` INVESTIGATOR_CODE — required; `--institution` INSTITUTION_CODE; `--proposal` PROPOSAL_CODE; `--reason` REASON — required | Declare a member conflict with an institution or proposal. |
+| `astrovault panel conflicts` | `code` — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | List declared panel conflicts. |
+| `astrovault panel remove-conflict` | `conflict_id` — required | Remove a declared conflict by id. |
+| `astrovault panel recommend` | `code` — required; `--proposal` PROPOSAL_CODE — required; `--recommended-minutes` RECOMMENDED_MINUTES — required; `--rank` RANK — required; `--rationale` RATIONALE — required | Record a draft ranked recommendation for a proposal. |
+| `astrovault panel update-recommendation` | `recommendation_id` — required; `--recommended-minutes` RECOMMENDED_MINUTES; `--rank` RANK; `--rationale` RATIONALE | Revise a draft recommendation. |
+| `astrovault panel finalise-recommendation` | `recommendation_id` — required | Finalise a recommendation (needs a reviewing quorum). |
+| `astrovault panel recommendation` | `recommendation_id` — required | Show one recommendation. |
+| `astrovault panel recommendations` | `--panel` PANEL_CODE; `--proposal` PROPOSAL_CODE; `--status` STATUS — one of: `draft`, `final`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List recommendations by panel, proposal, or status. |
+## assignment
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault assignment assign` | `--panel` PANEL_CODE — required; `--proposal` PROPOSAL_CODE — required; `--reviewer` REVIEWER_CODE — required; `--due-on` DUE_ON — required | Assign a panel member to review a proposal. |
+| `astrovault assignment auto-assign` | `--panel` PANEL_CODE — required; `--due-on` DUE_ON — required; `--buffer` BUFFER | Balance assignments across a panel (exit 1 if any proposal is short). Partial answer: exits 1 while any proposal cannot reach its target. |
+| `astrovault assignment show` | `assignment_id` — required; `--as-of` AS_OF | Show one assignment (overdue is derived). |
+| `astrovault assignment list` | `--panel` PANEL_CODE; `--proposal` PROPOSAL_CODE; `--reviewer` REVIEWER_CODE; `--status` STATUS — one of: `assigned`, `completed`, `declined`, `overdue`; `--as-of` AS_OF; `--limit` LIMIT — default `100`; `--offset` OFFSET | List assignments by panel, proposal, reviewer, or status. |
+| `astrovault assignment complete` | `assignment_id` — required | Complete an assignment (requires the review on record). |
+| `astrovault assignment decline` | `assignment_id` — required; `--reason` REASON — required | Decline an assignment with a reason, freeing reassignment. |
+## ltp
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault ltp create` | `code` — required; `--pi` PI_CODE — required; `--title` TITLE — required; `--cycles-span` CYCLES_SPAN — required; `--total-requested-hours` TOTAL_REQUESTED_HOURS — required; `--notes` NOTES | Create a long-term research program. |
+| `astrovault ltp show` | `code` — required | Show one long-term program. |
+| `astrovault ltp list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--pi` PI_CODE | List long-term programs. |
+| `astrovault ltp status` | `code` — required; `status` — required; one of: `active`, `completed`, `terminated` | Change a long-term program status. |
+| `astrovault ltp progress` | `code` — required | Allocated/used minutes and completion across cycles. |
+## rights
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault rights set-policy` | `--cycle` CYCLE_CODE — required; `--proprietary-months` PROPRIETARY_MONTHS — required | Set a cycle's default proprietary period in months. |
+| `astrovault rights request-extension` | `--product` PRODUCT_CODE — required; `--months` EXTENSION_MONTHS — required; `--reason` REASON — required | Request a proprietary-period extension for a product. |
+| `astrovault rights approve-extension` | `extension_id` — required; `--reason` REASON | Approve an extension (segregated from the requester). |
+| `astrovault rights reject-extension` | `extension_id` — required; `--reason` REASON — required | Reject an extension with a reason (segregated). |
+| `astrovault rights extension` | `extension_id` — required | Show one extension request. |
+| `astrovault rights extensions` | `--product` PRODUCT_CODE; `--status` STATUS — one of: `pending`, `approved`, `rejected`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List extension requests by product or status. |
+| `astrovault rights releases` | `--as-of` AS_OF — required; `--within-days` WITHIN_DAYS — default `90`; `--limit` LIMIT — default `100`; `--offset` OFFSET | Upcoming embargo expiries and public-release dates. |

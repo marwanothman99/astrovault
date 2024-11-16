@@ -21,7 +21,7 @@ import json
 from pathlib import Path as _Path
 
 from astrovault import validation as v
-from astrovault.errors import ValidationError, refuse, unusable
+from astrovault.errors import refuse, unusable
 from astrovault.portability_specs import ENTITIES, ENTITY_MAP, EntitySpec
 from astrovault.store import Row, Store
 
@@ -37,10 +37,10 @@ def select_entities(names: str | None) -> tuple[EntitySpec, ...]:
     wanted = [part.strip() for part in names.split(",") if part.strip()]
     unknown = [name for name in wanted if name not in ENTITY_MAP]
     if unknown or not wanted:
-        raise ValidationError(
+        raise refuse(
+            "unknown_entity",
             f"unknown entit{'y' if len(unknown) == 1 else 'ies'}: {', '.join(unknown)}; "
             f"known: {', '.join(ENTITY_MAP)}",
-            code="unknown_entity",
         )
     return tuple(spec for spec in ENTITIES if spec.name in wanted)
 
@@ -149,7 +149,9 @@ def export_data(
             "export.create",
             "export",
             output_format,
-            {"entities": [spec.name for spec in specs], "counts": counts, "output": output},
+            entities=[spec.name for spec in specs],
+            counts=counts,
+            output=output,
         )
     if output is None:
         return text, "text"

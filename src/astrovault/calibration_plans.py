@@ -19,7 +19,7 @@ from astrovault.declarations import (
     CALIBRATION_PLAN_STATUSES,
     CALIBRATION_PLAN_TRANSITIONS,
 )
-from astrovault.errors import ConflictError, ValidationError
+from astrovault.errors import conflict, refuse
 from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
@@ -37,9 +37,7 @@ def _validity(valid_from: str | None, valid_until: str | None) -> tuple[str | No
     start = v.optional_date(valid_from, "valid_from")
     end = v.optional_date(valid_until, "valid_until")
     if start is not None and end is not None and end < start:
-        raise ValidationError(
-            f"valid_until {end} is before valid_from {start}", code="invalid_date_range"
-        )
+        raise refuse("invalid_date_range", f"valid_until {end} is before valid_from {start}")
     return start, end
 
 
@@ -79,9 +77,9 @@ def create_calibration_plan(
         rc.ensure_absent(store, "calibration_plans", code, "calibration_plan")
         instrument = store.fetch("instruments", instrument_code, "instrument")
         if instrument["status"] == "retired":
-            raise ConflictError(
+            raise conflict(
+                "instrument_retired",
                 f"instrument {instrument_code} is retired; it takes no new calibration plans",
-                code="instrument_retired",
             )
         return insert_audited(
             store,
@@ -99,8 +97,10 @@ def create_calibration_plan(
                 "valid_until": end,
                 "notes": notes,
             },
-            actor=actor,
-            detail={"instrument": instrument_code, "kind": kind, "required_count": required_count},
+            actor,
+            instrument=instrument_code,
+            kind=kind,
+            required_count=required_count,
             enrich=enrich_plan,
         )
 

@@ -19,7 +19,7 @@ def register_roster(subparsers: Any) -> None:
 
 
 def _swaps(subparsers: Any) -> None:
-    cc.add_group(
+    cc.scheduling_group(
         subparsers,
         "swap",
         "shift swap requests",
@@ -60,7 +60,6 @@ def _swaps(subparsers: Any) -> None:
                 cc.opt("--replacement", "replacement_staff_code"),
             ),
         ),
-        permission="scheduling",
     )
 
 

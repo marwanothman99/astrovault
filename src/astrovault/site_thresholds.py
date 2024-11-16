@@ -12,7 +12,7 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.conditions import enrich_reading
-from astrovault.errors import ConflictError, ValidationError
+from astrovault.errors import conflict, refuse
 from astrovault.store import Row, Store
 
 DEFAULT_MAX_WIND_TENTHS = 150  # 15.0 m/s
@@ -90,9 +90,7 @@ def set_site_thresholds(
         ),
     }
     if values["min_temperature_tenths"] >= values["max_temperature_tenths"]:
-        raise ValidationError(
-            "min_temperature_c must be below max_temperature_c", code="invalid_threshold_range"
-        )
+        raise refuse("invalid_threshold_range", "min_temperature_c must be below max_temperature_c")
     with store.transaction():
         store.fetch("sites", site_code, "site")
         stamp = rc.now_text()
@@ -209,10 +207,10 @@ def ensure_conditions_allow_start(
             f"{breach['threshold']} {breach['observed']} over limit {breach['limit']}"
             for breach in breaches
         )
-        raise ConflictError(
+        raise conflict(
+            "conditions_unsafe",
             f"conditions at {site_code} are unsafe ({named}); "
             "pass --override-conditions with a reason to start anyway",
-            code="conditions_unsafe",
         )
     evaluation["override_reason"] = override
     return evaluation

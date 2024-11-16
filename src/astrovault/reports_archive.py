@@ -86,8 +86,7 @@ def _grouped(
         f"FROM data_products p {_WHERE} GROUP BY {expression}",
         params,
         order_by=key,
-        limit=limit,
-        offset=offset,
+        page=(limit, offset),
     )
     records = [{key: row[key], **rp.int_fields(row, _FIELDS)} for row in rows]
     return rp.section(records, total, limit, offset)
@@ -113,7 +112,7 @@ def _by_location(store: Store, params: dict[str, object], limit: int, offset: in
         "l.capacity_bytes, l.used_bytes"
     )
     rows, total = rp.paged_section(
-        store, sql, params, order_by="location_code", limit=limit, offset=offset
+        store, sql, params, order_by="location_code", page=(limit, offset)
     )
     records: list[dict[str, Any]] = []
     for row in rows:
@@ -141,8 +140,7 @@ def _growth(store: Store, params: dict[str, object], limit: int, offset: int) ->
         "GROUP BY month)",
         params,
         order_by="month",
-        limit=limit,
-        offset=offset,
+        page=(limit, offset),
     )
     records = [
         {

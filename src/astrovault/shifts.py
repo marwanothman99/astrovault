@@ -30,7 +30,7 @@ from astrovault.declarations import (
     SHIFT_STATUSES,
     SHIFT_TRANSITIONS,
 )
-from astrovault.errors import ConflictError
+from astrovault.errors import conflict
 from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
@@ -68,10 +68,10 @@ def check_staff_availability(
         (staff_code, ends_text, starts_text, exclude_shift_code, exclude_shift_code),
     )
     if clash is not None:
-        raise ConflictError(
+        raise conflict(
+            "shift_overlap",
             f"staff member {staff_code} already has shift {clash['code']} "
             f"({clash['starts_at']} to {clash['ends_at']}) overlapping this window",
-            code="shift_overlap",
         )
     min_rest = int(member["min_rest_minutes"])
     if min_rest == 0:
@@ -98,10 +98,10 @@ def check_staff_availability(
             continue
         gap_minutes = int(gap.total_seconds()) // 60
         if gap_minutes < min_rest:
-            raise ConflictError(
+            raise conflict(
+                "shift_rest_violation",
                 f"shift would leave {staff_code} only {gap_minutes} minutes of rest "
                 f"beside shift {neighbour['code']}; minimum is {min_rest} minutes",
-                code="shift_rest_violation",
             )
 
 
@@ -120,10 +120,10 @@ def check_shift_eligibility(
 ) -> None:
     """Length, certification, overlap, and rest for one assignment."""
     if minutes > int(member["max_shift_minutes"]):
-        raise ConflictError(
+        raise conflict(
+            "shift_exceeds_max_minutes",
             f"shift of {minutes} minutes exceeds {member['code']}'s maximum "
             f"shift length of {member['max_shift_minutes']} minutes",
-            code="shift_exceeds_max_minutes",
         )
     if required_certification is not None:
         staff_domain.require_certification(
@@ -136,9 +136,9 @@ def require_live_site(store: Store, site_code: str) -> Row:
     """Fetch a site that may still roster shifts (not decommissioned)."""
     site = store.fetch("sites", site_code, "site")
     if site["status"] == "decommissioned":
-        raise ConflictError(
+        raise conflict(
+            "site_decommissioned",
             f"site {site_code} is decommissioned; no shifts are rostered there",
-            code="site_decommissioned",
         )
     return site
 
@@ -176,19 +176,19 @@ def create_shift(
     site_code = v.require_code(site_code, "site_code")
     staff_code = v.require_code(staff_code, "staff_code")
     starts, ends, minutes = v.parse_time_window(starts_at, ends_at, noun="shift")
-    values: dict[str, object] = {
-        "code": code,
-        "site_code": site_code,
-        "staff_code": staff_code,
-        "shift_kind": v.require_choice(shift_kind, SHIFT_KINDS, "shift_kind"),
-        "starts_at": v.format_datetime(starts),
-        "ends_at": v.format_datetime(ends),
-        "status": "scheduled",
-        "required_certification": v.optional_choice(
+    values = rc.coded_values(
+        code,
+        "scheduled",
+        site_code=site_code,
+        staff_code=staff_code,
+        shift_kind=v.require_choice(shift_kind, SHIFT_KINDS, "shift_kind"),
+        starts_at=v.format_datetime(starts),
+        ends_at=v.format_datetime(ends),
+        required_certification=v.optional_choice(
             required_certification, CERTIFICATIONS, "required_certification"
         ),
-        "notes": v.optional_text(notes, "notes"),
-    }
+        notes=v.optional_text(notes, "notes"),
+    )
     with store.transaction():
         rc.ensure_absent(store, "shifts", code, "shift")
         require_rosterable(
@@ -205,13 +205,11 @@ def create_shift(
             "shifts",
             "shift",
             values,
-            actor=actor,
-            detail={
-                "site": site_code,
-                "staff": staff_code,
-                "kind": values["shift_kind"],
-                "minutes": minutes,
-            },
+            actor,
+            site=site_code,
+            staff=staff_code,
+            kind=values["shift_kind"],
+            minutes=minutes,
             enrich=_enrich,
         )
 
@@ -248,9 +246,9 @@ def require_duty_operator(
         (staff_code, site_code, v.format_datetime(starts), v.format_datetime(ends)),
     )
     if covering is None:
-        raise ConflictError(
+        raise conflict(
+            "duty_operator_not_on_shift",
             f"duty operator {staff_code} holds no night shift at {site_code} covering "
             f"{v.format_datetime(starts)} to {v.format_datetime(ends)}",
-            code="duty_operator_not_on_shift",
         )
     return member

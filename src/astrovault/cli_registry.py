@@ -16,7 +16,7 @@ from astrovault.declarations import (
 
 
 def register_registry(subparsers: Any) -> None:
-    cc.add_group(
+    cc.registry_group(
         subparsers,
         "site",
         "observatory sites",
@@ -41,14 +41,13 @@ def register_registry(subparsers: Any) -> None:
             "one site's operating picture (exit 1 if it needs attention)",
             operations_brief.site_brief,
             (cc.CODE, cc.opt("--date", "on_date")),
-            fields={"site_code": "code", "on_date": "on_date"},
+            fields={"site_code": "code"},
             exit_code=cc.exit_if("needs_attention"),
         ),
         cc.list_command("sites", sites.list_sites),
         cc.status_command("site", SITE_STATUSES, sites.set_site_status),
-        permission="registry-write",
     )
-    cc.add_group(
+    cc.registry_group(
         subparsers,
         "telescope",
         "telescopes",
@@ -73,9 +72,8 @@ def register_registry(subparsers: Any) -> None:
             "telescopes", telescopes.list_telescopes, extra_args=(cc.site_arg(required=False),)
         ),
         cc.status_command("telescope", TELESCOPE_STATUSES, telescopes.set_telescope_status),
-        permission="registry-write",
     )
-    cc.add_group(
+    cc.registry_group(
         subparsers,
         "instrument",
         "instruments",
@@ -112,5 +110,4 @@ def register_registry(subparsers: Any) -> None:
             instruments.set_instrument_maintenance,
             (cc.CODE, cc.arg("--on", action="store_true", dest="in_maintenance")),
         ),
-        permission="registry-write",
     )

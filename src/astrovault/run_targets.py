@@ -16,7 +16,7 @@ from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import RUN_TARGET_PRIORITIES, RUN_TARGET_STATUSES, RUN_TARGET_TRANSITIONS
-from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
+from astrovault.errors import conflict, missing, refuse, state
 from astrovault.runs import fetch_run
 from astrovault.store import Row, Store
 
@@ -33,8 +33,8 @@ def _fetch_plan_entry(store: Store, run_code: str, target_code: str) -> Row:
         _SELECT + "WHERE rt.run_code = ? AND rt.target_code = ?", (run_code, target_code)
     )
     if row is None:
-        raise NotFoundError(
-            f"target {target_code} is not planned on run {run_code}", code="run_target_not_found"
+        raise missing(
+            "run_target_not_found", f"target {target_code} is not planned on run {run_code}"
         )
     return row
 
@@ -42,9 +42,9 @@ def _fetch_plan_entry(store: Store, run_code: str, target_code: str) -> Row:
 def _require_scheduled(store: Store, run_code: str) -> Row:
     run = fetch_run(store, run_code)
     if run["status"] != "scheduled":
-        raise StateError(
+        raise state(
+            "run_not_scheduled",
             f"run {run_code} is {run['status']}; its target plan changes only " "while scheduled",
-            code="run_not_scheduled",
         )
     return run
 
@@ -72,24 +72,21 @@ def add_run_target(
         run = _require_scheduled(store, run_code)
         target = store.fetch("targets", target_code, "target")
         if target["status"] != "active":
-            raise ConflictError(
-                f"target {target_code} is {target['status']}", code="target_retired"
-            )
+            raise conflict("target_retired", f"target {target_code} is {target['status']}")
         clash = store.query_one(
             "SELECT target_code, sequence FROM run_targets WHERE run_code = ? "
             "AND (target_code = ? OR sequence = ?)",
             (run_code, target_code, sequence),
         )
         if clash is not None and clash["target_code"] == target_code:
-            raise ConflictError(
-                f"target {target_code} is already planned on run {run_code}",
-                code="run_target_exists",
+            raise conflict(
+                "run_target_exists", f"target {target_code} is already planned on run {run_code}"
             )
         if clash is not None:
-            raise ConflictError(
+            raise conflict(
+                "sequence_taken",
                 f"sequence {sequence} on run {run_code} is taken by "
                 f"{clash['target_code']}; reorder the plan instead",
-                code="sequence_taken",
             )
         if enforce_visibility:
             constraint_profiles.enforce_target_on_run(store, run=run, target=target)
@@ -100,11 +97,11 @@ def add_run_target(
         )
         already = int(planned["total"]) if planned else 0
         if already + planned_minutes > int(run["duration_minutes"]):
-            raise ConflictError(
+            raise conflict(
+                "planned_exceeds_run_duration",
                 f"planning {planned_minutes} more minutes would bring run "
                 f"{run_code} to {already + planned_minutes} planned minutes, over "
                 f"its {run['duration_minutes']}-minute window",
-                code="planned_exceeds_run_duration",
             )
         rc.insert_row(
             store,
@@ -123,7 +120,9 @@ def add_run_target(
             "run.add_target",
             "run",
             run_code,
-            {"target": target_code, "sequence": sequence, "minutes": planned_minutes},
+            target=target_code,
+            sequence=sequence,
+            minutes=planned_minutes,
         )
         return _fetch_plan_entry(store, run_code, target_code)
 
@@ -139,7 +138,7 @@ def remove_run_target(store: Store, *, actor: str, run_code: str, target_code: s
             "DELETE FROM run_targets WHERE run_code = ? AND target_code = ?",
             (run_code, target_code),
         )
-        store.audit(actor, "run.remove_target", "run", run_code, {"target": target_code})
+        store.audit(actor, "run.remove_target", "run", run_code, target=target_code)
         return entry
 
 
@@ -165,9 +164,7 @@ def reorder_run_targets(
         v.require_code(part.strip(), "target_code") for part in order.split(",") if part.strip()
     ]
     if not wanted or len(set(wanted)) != len(wanted):
-        raise ValidationError(
-            "order must list each planned target exactly once", code="invalid_reorder"
-        )
+        raise refuse("invalid_reorder", "order must list each planned target exactly once")
     with store.transaction():
         _require_scheduled(store, run_code)
         current = [
@@ -177,10 +174,10 @@ def reorder_run_targets(
             )
         ]
         if sorted(current) != sorted(wanted):
-            raise ValidationError(
+            raise refuse(
+                "invalid_reorder",
                 f"order {wanted} does not match the targets planned on {run_code}: "
                 f"{sorted(current)}",
-                code="invalid_reorder",
             )
         # Park sequences far above the plan first so the unique constraint never sees
         # two entries claiming the same slot mid-reorder.
@@ -194,7 +191,7 @@ def reorder_run_targets(
                 "UPDATE run_targets SET sequence = ? WHERE run_code = ? " "AND target_code = ?",
                 (sequence, run_code, target_code),
             )
-        store.audit(actor, "run.reorder_targets", "run", run_code, {"order": wanted})
+        store.audit(actor, "run.reorder_targets", "run", run_code, order=wanted)
         return list_run_targets(store, run_code)
 
 
@@ -208,10 +205,10 @@ def mark_run_target(
     with store.transaction():
         run = fetch_run(store, run_code)
         if run["status"] != "in_progress":
-            raise StateError(
+            raise state(
+                "run_not_in_progress",
                 f"run {run_code} is {run['status']}; target outcomes are marked "
                 "while it is in progress",
-                code="run_not_in_progress",
             )
         entry = _fetch_plan_entry(store, run_code, target_code)
         rc.check_transition(str(entry["status"]), status, RUN_TARGET_TRANSITIONS, "run target")
@@ -225,6 +222,8 @@ def mark_run_target(
             "run.mark_target",
             "run",
             run_code,
-            {"target": target_code, "from": entry["status"], "to": status},
+            target=target_code,
+            **{"from": entry["status"]},
+            to=status,
         )
         return _fetch_plan_entry(store, run_code, target_code)

@@ -132,7 +132,7 @@ def _query(
         "rev.review_score_min, rev.review_score_max "
         f"FROM population p {join}{_review_join(group)} GROUP BY {group}"
     )
-    rows, total = rp.paged_section(store, sql, params, order_by=key, limit=limit, offset=offset)
+    rows, total = rp.paged_section(store, sql, params, order_by=key, page=(limit, offset))
     return [_decorate(row, key) for row in rows], total
 
 
@@ -157,8 +157,7 @@ def proposals_report(
         "GROUP BY r.recommendation",
         params,
         order_by="recommendation",
-        limit=limit,
-        offset=offset,
+        page=(limit, offset),
     )
     sections["reviews_by_recommendation"] = rp.section(
         [dict(row) for row in recommendations], rec_total, limit, offset

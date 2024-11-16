@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import CONFIG_KINDS, CONFIG_STATUSES, EXPOSURE_FILTERS, READOUT_MODES
-from astrovault.errors import ConflictError, StateError, ValidationError
+from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import getter, insert_audited, lister
 from astrovault.store import Row, Store
 
@@ -136,12 +136,12 @@ def create_config(
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
     instrument_code = v.require_code(instrument_code, "instrument_code")
-    values: dict[str, object] = {
-        "code": code,
-        "instrument_code": instrument_code,
-        "name": v.require_text(name, "name", max_length=200),
-        "kind": v.require_choice(kind, CONFIG_KINDS, "kind"),
-        "status": "draft",
+    values = rc.coded_values(
+        code,
+        "draft",
+        instrument_code=instrument_code,
+        name=v.require_text(name, "name", max_length=200),
+        kind=v.require_choice(kind, CONFIG_KINDS, "kind"),
         **_resolve(
             ConfigChanges(
                 filter_name=filter_name,
@@ -156,7 +156,7 @@ def create_config(
             ),
             {"filter_name": None, "default_exposure_seconds": None},
         ),
-    }
+    )
     explicit = v.optional_int(version, "version", minimum=1, maximum=MAX_VERSION)
     with store.transaction():
         return _insert_config(store, actor=actor, values=values, explicit_version=explicit)
@@ -176,16 +176,16 @@ def _insert_config(
     rc.ensure_absent(store, "instrument_configs", code, "config")
     instrument = store.fetch("instruments", instrument_code, "instrument")
     if instrument["status"] == "retired":
-        raise StateError(
+        raise state(
+            "instrument_retired",
             f"instrument {instrument_code} is retired; it takes no new configs",
-            code="instrument_retired",
         )
     next_version = _next_version(store, instrument_code, str(values["name"]))
     if explicit_version is not None and explicit_version < next_version:
-        raise ConflictError(
+        raise conflict(
+            "config_version_not_increasing",
             f"version {explicit_version} does not exceed existing versions of "
             f"{values['name']!r} on {instrument_code} (next is {next_version})",
-            code="config_version_not_increasing",
         )
     values["version"] = explicit_version if explicit_version is not None else next_version
     return insert_audited(
@@ -193,13 +193,11 @@ def _insert_config(
         "instrument_configs",
         "config",
         values,
-        actor=actor,
-        detail={
-            "instrument": instrument_code,
-            "kind": values["kind"],
-            "name": values["name"],
-            "version": values["version"],
-        },
+        actor,
+        instrument=instrument_code,
+        kind=values["kind"],
+        name=values["name"],
+        version=values["version"],
         enrich=enrich_config,
     )
 
@@ -220,17 +218,17 @@ def update_config(store: Store, *, actor: str, code: str, changes: ConfigChanges
     actor, code = v.require_actor_code(actor, code)
     values = _resolve(changes, None)
     if not values:
-        raise ValidationError("nothing to update", code="no_changes")
+        raise refuse("no_changes", "nothing to update")
     with store.transaction():
         config = store.fetch("instrument_configs", code, "config")
         if config["status"] != "draft":
-            raise StateError(
+            raise state(
+                "config_not_draft",
                 f"config {code} is {config['status']}; only drafts can be edited, "
                 "create a new version instead",
-                code="config_not_draft",
             )
         rc.update_row(store, "instrument_configs", code, values)
-        store.audit(actor, "config.update", "config", code, {"fields": sorted(values)})
+        store.audit(actor, "config.update", "config", code, fields=sorted(values))
         return enrich_config(store.fetch("instrument_configs", code, "config"))
 
 
@@ -242,20 +240,21 @@ def new_config_version(
     new_code = v.require_code(new_code, "new_code")
     with store.transaction():
         source = store.fetch("instrument_configs", code, "config")
-        values: dict[str, object] = {
-            "code": new_code,
-            "instrument_code": source["instrument_code"],
-            "name": source["name"],
-            "kind": source["kind"],
-            "status": "draft",
+        values = rc.coded_values(
+            new_code,
+            "draft",
+            instrument_code=source["instrument_code"],
+            name=source["name"],
+            kind=source["kind"],
             **_resolve(changes or ConfigChanges(), source),
-        }
+        )
         created = _insert_config(store, actor=actor, values=values)
         store.audit(
             actor,
             "config.new_version",
             "config",
             new_code,
-            {"from": code, "version": created["version"]},
+            **{"from": code},
+            version=created["version"],
         )
         return created

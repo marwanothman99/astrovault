@@ -31,7 +31,7 @@ def register_staff(subparsers: Any) -> None:
 
 
 def _staff(subparsers: Any) -> None:
-    cc.add_group(
+    cc.registry_group(
         subparsers,
         "staff",
         "staff members and certifications",
@@ -92,7 +92,6 @@ def _staff(subparsers: Any) -> None:
             staff.list_certifications,
             (cc.staff_arg(), cc.opt("--as-of", "as_of")),
         ),
-        permission="registry-write",
     )
 
 
@@ -120,7 +119,7 @@ _SHIFT_ARGS = (
 
 
 def _shifts(subparsers: Any) -> None:
-    cc.add_group(
+    cc.scheduling_group(
         subparsers,
         "shift",
         "rostered shifts and site coverage",
@@ -229,5 +228,4 @@ def _shifts(subparsers: Any) -> None:
                 cc.choice("--kind", SHIFT_KINDS, dest="shift_kind"),
             ),
         ),
-        permission="scheduling",
     )

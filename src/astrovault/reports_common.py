@@ -123,14 +123,14 @@ def section(records: list[dict[str, Any]], total: int, limit: int, offset: int) 
 
 
 def paged_section(
-    store: Store, sql: str, params: dict[str, object], *, order_by: str, limit: int, offset: int
+    store: Store, sql: str, params: dict[str, object], *, order_by: str, page: tuple[int, int]
 ) -> tuple[list[Row], int]:
     """One page of a grouped aggregate query plus its full group count.
 
     ``sql``/``order_by`` are static fragments written by report code;
     every value travels in the bound ``params``.
     """
-    limit, offset = rc.page_bounds(limit, offset)
+    limit, offset = rc.page_bounds(*page)
     count = store.query_one(f"SELECT COUNT(*) AS n FROM ({sql})", params)  # noqa: S608
     rows = store.query(
         f"{sql} ORDER BY {order_by} LIMIT :page_limit OFFSET :page_offset",

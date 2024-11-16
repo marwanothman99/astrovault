@@ -150,7 +150,7 @@ def test_metrics_and_health_staffing_counts(store: Store) -> None:
     assert report["counts"]["staff_members"] == 2  # type: ignore[index]
     assert report["counts"]["handovers"] == 1  # type: ignore[index]
     assert report["counts"]["night_log_entries"] == 0  # type: ignore[index]
-    assert report["schema_version"] == 10
+    assert report["schema_version"] == 11
 
 
 def test_migration_9_upgrades_schema_8_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -170,7 +170,7 @@ def test_migration_9_upgrades_schema_8_database(tmp_path, monkeypatch) -> None: 
         )
         assert store.schema_version() == 8
     with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == 10
+        assert store.schema_version() == 11
         assert {
             "staff_members",
             "staff_certifications",

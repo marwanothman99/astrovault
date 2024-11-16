@@ -24,7 +24,7 @@ import datetime as dt
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import BOOKING_STATUSES, BOOKING_TRANSITIONS, PROGRAM_BOOKABLE_STATUSES
-from astrovault.errors import ConflictError, StateError
+from astrovault.errors import conflict, state
 from astrovault.notification_events import notification_detail, notify_booking_confirmed
 from astrovault.registry_shapes import getter, lister
 from astrovault.store import Row, Store
@@ -66,17 +66,17 @@ def create_booking(
         rc.ensure_absent(store, "bookings", code, "booking")
         program = store.fetch("visitor_programs", program_code, "program")
         if program["status"] not in PROGRAM_BOOKABLE_STATUSES:
-            raise StateError(
+            raise state(
+                "program_not_open",
                 f"program {program_code} is {program['status']}; "
                 "bookings are taken only while it is open",
-                code="program_not_open",
             )
         capacity = int(program["capacity"])
         if party_size > capacity:
-            raise ConflictError(
+            raise conflict(
+                "party_exceeds_capacity",
                 f"a party of {party_size} can never fit program {program_code} "
                 f"(capacity {capacity})",
-                code="party_exceeds_capacity",
             )
         seats = seated_seats(store, program_code)
         if seats + party_size <= capacity:
@@ -84,11 +84,11 @@ def create_booking(
         elif waitlist:
             status = "waitlisted"
         else:
-            raise ConflictError(
+            raise conflict(
+                "program_capacity_exceeded",
                 f"program {program_code} has {capacity - seats} seat(s) left; "
                 f"a party of {party_size} does not fit "
                 "(pass --waitlist to join the waitlist)",
-                code="program_capacity_exceeded",
             )
         values["status"] = status
         values["amount_cents"] = party_size * int(program["ticket_price_cents"])
@@ -105,14 +105,12 @@ def create_booking(
             "booking.create",
             "booking",
             code,
-            {
-                "program": program_code,
-                "party_size": party_size,
-                "status": status,
-                "amount_cents": values["amount_cents"],
-                "program_status": program_status,
-                "notification_id": notification_detail(notification)["notification_id"],
-            },
+            program=program_code,
+            party_size=party_size,
+            status=status,
+            amount_cents=values["amount_cents"],
+            program_status=program_status,
+            notification_id=notification_detail(notification)["notification_id"],
         )
         return get_booking(store, code)
 
@@ -144,7 +142,7 @@ def cancel_booking(store: Store, *, actor: str, code: str) -> Row:
         program = store.fetch("visitor_programs", str(booking["program_code"]), "program")
         sync_program_fullness(store, program)
         store.audit(
-            actor, "booking.cancel", "booking", code, {"refund_cents": refund, "promoted": promoted}
+            actor, "booking.cancel", "booking", code, refund_cents=refund, promoted=promoted
         )
         result = get_booking(store, code)
         result["promoted_booking_codes"] = promoted
@@ -176,7 +174,8 @@ def _promote_waitlist(store: Store, actor: str, program_code: str) -> list[str]:
             "booking.promote",
             "booking",
             str(candidate["code"]),
-            {"program": program_code, "party_size": party},
+            program=program_code,
+            party_size=party,
         )
         promoted.append(str(candidate["code"]))
         free -= party
@@ -197,11 +196,11 @@ def check_in_booking(store: Store, *, actor: str, code: str, at: str | None = No
         ends = v.parse_datetime(str(program["ends_at"]), "ends_at")
         opens = starts - dt.timedelta(minutes=CHECK_IN_EARLY_MINUTES)
         if not opens <= moment <= ends:
-            raise StateError(
+            raise state(
+                "outside_check_in_window",
                 f"check-in for program {program['code']} runs "
                 f"{v.format_datetime(opens)} to {program['ends_at']}; "
                 f"{v.format_datetime(moment)} is outside that window",
-                code="outside_check_in_window",
             )
         rc.update_row(
             store,
@@ -209,7 +208,7 @@ def check_in_booking(store: Store, *, actor: str, code: str, at: str | None = No
             code,
             {"status": "checked-in", "checked_in_at": v.format_datetime(moment)},
         )
-        store.audit(actor, "booking.check_in", "booking", code, {"program": program["code"]})
+        store.audit(actor, "booking.check_in", "booking", code, program=program["code"])
         return get_booking(store, code)
 
 
@@ -223,12 +222,12 @@ def mark_no_show(store: Store, *, actor: str, code: str, at: str | None = None) 
         program = store.fetch("visitor_programs", str(booking["program_code"]), "program")
         ends = v.parse_datetime(str(program["ends_at"]), "ends_at")
         if moment <= ends:
-            raise StateError(
+            raise state(
+                "program_not_ended",
                 f"program {program['code']} ends at {program['ends_at']}; "
                 "a no-show can only be marked after it ends",
-                code="program_not_ended",
             )
         rc.update_row(store, "bookings", code, {"status": "no-show"})
         sync_program_fullness(store, program)
-        store.audit(actor, "booking.no_show", "booking", code, {"program": program["code"]})
+        store.audit(actor, "booking.no_show", "booking", code, program=program["code"])
         return get_booking(store, code)

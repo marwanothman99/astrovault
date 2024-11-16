@@ -14,7 +14,7 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import INVOICE_LINE_KINDS
-from astrovault.errors import NotFoundError, StateError, ValidationError
+from astrovault.errors import missing, refuse, state
 from astrovault.invoices import recompute_totals
 from astrovault.store import Row, Store
 
@@ -62,10 +62,10 @@ def add_invoice_line(
     with store.transaction():
         invoice = store.fetch("invoices", invoice_code, "invoice")
         if invoice["status"] != "draft":
-            raise StateError(
+            raise state(
+                "invoice_not_draft",
                 f"invoice {invoice_code} is {invoice['status']}; "
                 "lines are added only while it is a draft",
-                code="invoice_not_draft",
             )
         _require_source(store, source_type, source_code)
         line_id = rc.insert_row(store, "invoice_lines", values, stamp_updated=False)
@@ -75,7 +75,9 @@ def add_invoice_line(
             "invoice.add_line",
             "invoice",
             invoice_code,
-            {"line": line_id, "amount_cents": amount_cents, "total_cents": totals[2]},
+            line=line_id,
+            amount_cents=amount_cents,
+            total_cents=totals[2],
         )
         line = rc.fetch_by_id(store, "invoice_lines", line_id, "invoice_line")
         line["amount"] = v.format_money(amount_cents)
@@ -89,15 +91,14 @@ def _line_amount(
 ) -> tuple[int, int | None, int | None]:
     if line_kind == "quantity":
         if minutes is not None:
-            raise ValidationError(
-                "a quantity line takes --quantity, not --quantity-minutes",
-                code="line_kind_mismatch",
+            raise refuse(
+                "line_kind_mismatch", "a quantity line takes --quantity, not --quantity-minutes"
             )
         units = v.require_int(quantity, "quantity", minimum=1, maximum=MAX_LINE_QUANTITY)
         return units * unit_price_cents, units, None
     if quantity is not None:
-        raise ValidationError(
-            "a minutes line takes --quantity-minutes, not --quantity", code="line_kind_mismatch"
+        raise refuse(
+            "line_kind_mismatch", "a minutes line takes --quantity-minutes, not --quantity"
         )
     mins = v.require_int(minutes, "quantity_minutes", minimum=1, maximum=MAX_LINE_MINUTES)
     return v.estimated_cost_cents(mins, unit_price_cents), None, mins
@@ -113,9 +114,8 @@ def _line_source(
     ]
     chosen = [(kind, code) for kind, code in given if code is not None]
     if len(chosen) > 1:
-        raise ValidationError(
-            "a line cites at most one source (allocation, run, or program)",
-            code="line_source_ambiguous",
+        raise refuse(
+            "line_source_ambiguous", "a line cites at most one source (allocation, run, or program)"
         )
     if allocation_id is not None:
         v.require_int(allocation_id, "source_allocation_id", minimum=1, maximum=10**12)
@@ -126,7 +126,7 @@ def _require_source(store: Store, source_type: str | None, source_code: str | No
     if source_type == "allocation":
         row = store.query_one("SELECT id FROM allocations WHERE id = ?", (int(source_code or 0),))
         if row is None:
-            raise NotFoundError(f"allocation not found: {source_code}", code="allocation_not_found")
+            raise missing("allocation_not_found", f"allocation not found: {source_code}")
     elif source_type == "run":
         store.fetch("observing_runs", str(source_code), "run")
     elif source_type == "program":
@@ -136,9 +136,7 @@ def _require_source(store: Store, source_type: str | None, source_code: str | No
 def list_invoice_lines(
     store: Store, invoice_code: str, *, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
-    rows, total = rc.list_child_rows(
-        store, "invoice_lines", invoice_code, limit=limit, offset=offset
-    )
+    rows, total = rc.list_child_rows(store, "invoice_lines", invoice_code, page=(limit, offset))
     for row in rows:
         row["amount"] = v.format_money(int(row["amount_cents"]))
         row["unit_price"] = v.format_money(int(row["unit_price_cents"]))

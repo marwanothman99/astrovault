@@ -17,7 +17,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.allocations import fetch_allocation
 from astrovault.declarations import RUN_TRANSITIONS
-from astrovault.errors import ConflictError
+from astrovault.errors import conflict
 from astrovault.interlocks import ensure_no_engaged_interlock
 from astrovault.maintenance import ensure_no_blocking_window
 from astrovault.runs import consumed_minutes, fetch_run
@@ -70,11 +70,11 @@ def _transition(
             allocation = fetch_allocation(store, int(run["allocation_id"]))
             others = consumed_minutes(store, int(run["allocation_id"]), exclude_code=code)
             if others + actual > int(allocation["allocated_minutes"]):
-                raise ConflictError(
+                raise conflict(
+                    "allocation_time_exceeded",
                     f"actual {actual} minutes would bring allocation "
                     f"{run['allocation_id']} to {others + actual} of "
                     f"{allocation['allocated_minutes']} allocated minutes",
-                    code="allocation_time_exceeded",
                 )
             detail["actual_minutes"] = actual
             values: dict[str, object] = {"status": target, "actual_minutes": actual}

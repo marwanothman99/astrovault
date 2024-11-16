@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 
-from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.store import Row, Store
+from astrovault.registry_shapes import query_lister
+from astrovault.store import Row
 
 
 def _bound(value: str | None, field: str) -> str | None:
@@ -14,34 +15,34 @@ def _bound(value: str | None, field: str) -> str | None:
     return v.format_datetime(v.parse_datetime(value, field)) if value else None
 
 
-def list_audit(
-    store: Store,
-    *,
-    actor: str | None = None,
-    entity: str | None = None,
-    entity_id: str | None = None,
-    since: str | None = None,
-    until: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    rows, total = rc.paged_table(
-        store,
-        "audit_log",
-        equals={
-            "actor": v.optional_text(actor, "actor", max_length=200) or None,
-            "entity": v.optional_text(entity, "entity", max_length=100) or None,
-            "entity_id": v.optional_text(entity_id, "entity_id", max_length=200) or None,
+def _bounds_extra(
+    given: Mapping[str, object],
+) -> tuple[str, dict[str, object], frozenset[str], dict[str, object]]:
+    return (
+        "(:since IS NULL OR created_at >= :since) " "AND (:until IS NULL OR created_at <= :until)",
+        {
+            "since": _bound(given.get("since"), "since"),  # type: ignore[arg-type]
+            "until": _bound(given.get("until"), "until"),  # type: ignore[arg-type]
         },
-        where=(
-            "(:since IS NULL OR created_at >= :since) "
-            "AND (:until IS NULL OR created_at <= :until)"
-        ),
-        params={"since": _bound(since, "since"), "until": _bound(until, "until")},
-        order_by="id DESC",
-        limit=limit,
-        offset=offset,
+        frozenset({"since", "until"}),
+        {},
     )
-    for row in rows:
-        row["detail"] = json.loads(str(row["detail"]))
-    return rows, total
+
+
+def _enrich(row: Row) -> Row:
+    row["detail"] = json.loads(str(row["detail"]))
+    return row
+
+
+list_audit = query_lister(
+    "*",
+    "FROM audit_log",
+    "id DESC",
+    {
+        "actor": ("actor", "text200"),
+        "entity": ("entity", "text100"),
+        "entity_id": ("entity_id", "text200"),
+    },
+    enrich=_enrich,
+    extra=_bounds_extra,
+)

@@ -20,7 +20,7 @@ from datetime import date
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import CERTIFICATIONS, STAFF_ROLES, STAFF_STATUSES, STAFF_TRANSITIONS
-from astrovault.errors import ConflictError, ValidationError
+from astrovault.errors import conflict, refuse
 from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
@@ -44,39 +44,40 @@ def create_staff_member(
     min_rest_minutes: int = DEFAULT_MIN_REST_MINUTES,
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
-    values: dict[str, object] = {
-        "code": code,
-        "full_name": v.require_text(full_name, "full_name", max_length=200),
-        "email": v.require_email(email),
-        "staff_role": v.require_choice(staff_role, STAFF_ROLES, "staff_role"),
-        "home_site_code": v.optional_code(home_site_code, "home_site_code"),
-        "status": "active",
-        "max_shift_minutes": v.require_int(
+    values = rc.coded_values(
+        code,
+        "active",
+        full_name=v.require_text(full_name, "full_name", max_length=200),
+        email=v.require_email(email),
+        staff_role=v.require_choice(staff_role, STAFF_ROLES, "staff_role"),
+        home_site_code=v.optional_code(home_site_code, "home_site_code"),
+        max_shift_minutes=v.require_int(
             max_shift_minutes,
             "max_shift_minutes",
             minimum=MIN_SHIFT_MINUTES,
             maximum=MAX_SHIFT_MINUTES,
         ),
-        "min_rest_minutes": v.require_int(
+        min_rest_minutes=v.require_int(
             min_rest_minutes, "min_rest_minutes", minimum=0, maximum=MAX_REST_MINUTES
         ),
-    }
+    )
     with store.transaction():
         rc.ensure_absent(store, "staff_members", code, "staff_member")
         if values["home_site_code"] is not None:
             site = store.fetch("sites", str(values["home_site_code"]), "site")
             if site["status"] == "decommissioned":
-                raise ConflictError(
+                raise conflict(
+                    "home_site_decommissioned",
                     f"site {site['code']} is decommissioned and cannot be a home site",
-                    code="home_site_decommissioned",
                 )
         return insert_audited(
             store,
             "staff_members",
             "staff_member",
             values,
-            actor=actor,
-            detail={"staff_role": values["staff_role"], "home_site": values["home_site_code"]},
+            actor,
+            staff_role=values["staff_role"],
+            home_site=values["home_site_code"],
             unique_email=True,
         )
 
@@ -101,10 +102,10 @@ def _guard_no_live_shifts(store: Store, member: Row, status: str) -> None:
         (member["code"],),
     )
     if clash is not None:
-        raise ConflictError(
+        raise conflict(
+            "staff_has_live_shifts",
             f"staff member {member['code']} still holds shift {clash['code']}; "
             f"reassign or cancel it before moving to {status}",
-            code="staff_has_live_shifts",
         )
 
 
@@ -117,9 +118,9 @@ def require_active_staff(store: Store, staff_code: str) -> Row:
     """Fetch a staff member who may take work, or refuse with the reason."""
     member = store.fetch("staff_members", staff_code, "staff_member")
     if member["status"] != "active":
-        raise ConflictError(
+        raise conflict(
+            "staff_not_active",
             f"staff member {staff_code} is {member['status']}; only active staff take assignments",
-            code="staff_not_active",
         )
     return member
 
@@ -154,16 +155,15 @@ def add_certification(
     issued = v.parse_date(issued_on, "issued_on")
     expires = v.parse_date(expires_on, "expires_on")
     if expires <= issued:
-        raise ValidationError(
-            f"expires_on {expires} must be after issued_on {issued}",
-            code="certification_window_invalid",
+        raise refuse(
+            "certification_window_invalid", f"expires_on {expires} must be after issued_on {issued}"
         )
     with store.transaction():
         member = store.fetch("staff_members", staff_code, "staff_member")
         if member["status"] == "departed":
-            raise ConflictError(
+            raise conflict(
+                "staff_not_active",
                 f"staff member {staff_code} has departed; certifications are not renewed",
-                code="staff_not_active",
             )
         duplicate = store.query_one(
             "SELECT id FROM staff_certifications WHERE staff_code = ? "
@@ -171,10 +171,10 @@ def add_certification(
             (staff_code, certification, issued.isoformat()),
         )
         if duplicate is not None:
-            raise ConflictError(
+            raise conflict(
+                "certification_exists",
                 f"{staff_code} already holds a {certification} certification "
                 f"issued {issued} (id {duplicate['id']})",
-                code="certification_exists",
             )
         row_id = rc.insert_row(
             store,
@@ -191,7 +191,8 @@ def add_certification(
             "staff_certification.create",
             "staff_member",
             staff_code,
-            {"certification": certification, "expires_on": expires.isoformat()},
+            certification=certification,
+            expires_on=expires.isoformat(),
         )
         row = rc.fetch_by_id(store, "staff_certifications", row_id, "staff_certification")
         return enrich_certification(row, v.utc_now().date())
@@ -210,8 +211,7 @@ def list_certifications(
         where="WHERE staff_code = :staff",
         params={"staff": staff_code},
         order_by="certification, issued_on, id",
-        limit=limit,
-        offset=offset,
+        page=(limit, offset),
     )
     return [enrich_certification(row, on) for row in rows], total
 
@@ -230,9 +230,9 @@ def require_certification(
         (staff_code, certification),
     )
     if not rows:
-        raise ConflictError(
+        raise conflict(
+            "certification_missing",
             f"staff member {staff_code} holds no {certification} certification",
-            code="certification_missing",
         )
     for row in rows:
         issued = v.parse_date(str(row["issued_on"]), "issued_on")
@@ -242,18 +242,18 @@ def require_certification(
     latest_expiry = max(str(row["expires_on"]) for row in rows)
     earliest_issue = min(str(row["issued_on"]) for row in rows)
     if all(on.isoformat() > latest_expiry for on in on_dates):
-        raise ConflictError(
+        raise conflict(
+            "certification_expired",
             f"{staff_code}'s {certification} certification expired on {latest_expiry}; "
             f"it does not cover {min(on_dates)}",
-            code="certification_expired",
         )
     if all(on.isoformat() < earliest_issue for on in on_dates):
-        raise ConflictError(
+        raise conflict(
+            "certification_not_yet_valid",
             f"{staff_code}'s {certification} certification is not valid until {earliest_issue}",
-            code="certification_not_yet_valid",
         )
-    raise ConflictError(
+    raise conflict(
+        "certification_expired",
         f"no single {certification} certification held by {staff_code} covers "
         f"{min(on_dates)} to {max(on_dates)}",
-        code="certification_expired",
     )

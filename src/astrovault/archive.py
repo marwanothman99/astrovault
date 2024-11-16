@@ -20,7 +20,7 @@ from astrovault.declarations import (
     ARCHIVE_MEDIA,
     PRODUCT_TRANSITIONS,
 )
-from astrovault.errors import ConflictError
+from astrovault.errors import conflict
 from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
 from astrovault.store import Row, Store
 
@@ -64,8 +64,9 @@ def create_archive_location(
                 "status": "active",
                 "notes": notes,
             },
-            actor=actor,
-            detail={"medium": medium, "capacity_bytes": capacity_bytes},
+            actor,
+            medium=medium,
+            capacity_bytes=capacity_bytes,
             enrich=enrich_location,
         )
 
@@ -91,10 +92,10 @@ def _guard_location_retire(store: Store, location: Row, status: str) -> None:
         (location["code"],),
     )
     if held and int(held["n"]) > 0:
-        raise ConflictError(
+        raise conflict(
+            "archive_location_in_use",
             f"archive location {location['code']} still holds {held['n']} archived "
             f"product(s) ({held['bytes']} bytes); withdraw or move them first",
-            code="archive_location_in_use",
         )
 
 
@@ -117,19 +118,19 @@ def archive_product(store: Store, *, actor: str, code: str, location_code: str) 
         rc.check_transition(str(product["status"]), "archived", PRODUCT_TRANSITIONS, "product")
         location = store.fetch("archive_locations", location_code, "archive_location")
         if location["status"] != "active":
-            raise ConflictError(
+            raise conflict(
+                "archive_location_not_active",
                 f"archive location {location_code} is {location['status']}; "
                 "products archive only to active locations",
-                code="archive_location_not_active",
             )
         size = int(product["size_bytes"])
         used = int(location["used_bytes"])
         capacity = int(location["capacity_bytes"])
         if used + size > capacity:
-            raise ConflictError(
+            raise conflict(
+                "archive_capacity_exceeded",
                 f"archiving {code} ({size} bytes) would bring {location_code} to "
                 f"{used + size} of {capacity} bytes ({capacity - used} free)",
-                code="archive_capacity_exceeded",
             )
         stamp = rc.now_text()
         new_used = used + size
@@ -155,7 +156,9 @@ def archive_product(store: Store, *, actor: str, code: str, location_code: str) 
             "product.archive",
             "product",
             code,
-            {"location": location_code, "size_bytes": size, "used_bytes": new_used},
+            location=location_code,
+            size_bytes=size,
+            used_bytes=new_used,
         )
         return store.fetch("data_products", code, "product")
 
@@ -174,10 +177,10 @@ def withdraw_product(store: Store, *, actor: str, code: str, reason: str = "") -
             freed = int(product["size_bytes"])
             used = int(location["used_bytes"])
             if used < freed:
-                raise ConflictError(
+                raise conflict(
+                    "archive_accounting_mismatch",
                     f"archive location {location_code} records {used} used bytes but "
                     f"product {code} alone is {freed}; run archive verify",
-                    code="archive_accounting_mismatch",
                 )
             store.conn.execute(
                 "UPDATE archive_locations SET used_bytes = ?, "
@@ -191,6 +194,8 @@ def withdraw_product(store: Store, *, actor: str, code: str, reason: str = "") -
             "product.withdraw",
             "product",
             code,
-            {"from": product["status"], "freed_bytes": freed, "reason": reason},
+            **{"from": product["status"]},
+            freed_bytes=freed,
+            reason=reason,
         )
         return store.fetch("data_products", code, "product")

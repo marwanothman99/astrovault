@@ -16,7 +16,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from astrovault import shifts as shifts_domain
 from astrovault import validation as v
 from astrovault.declarations import CERTIFICATIONS, SHIFT_KINDS, STAFF_ROLES
-from astrovault.errors import ConflictError, ValidationError
+from astrovault.errors import ConflictError, refuse
 from astrovault.store import Row, Store
 
 # Default UTC window per kind, as (start hour, duration minutes). A
@@ -49,12 +49,12 @@ def plan_roster(
     shifts_domain.require_live_site(store, site_code)
     span = v.parse_range(from_date, to_date)
     if span.from_date is None or span.to_date is None:
-        raise ValidationError("plan range needs both dates", code="invalid_date_range")
+        raise refuse("invalid_date_range", "plan range needs both dates")
     days = (span.to_date - span.from_date).days + 1
     if days > MAX_PLAN_DAYS:
-        raise ValidationError(
+        raise refuse(
+            "plan_range_too_long",
             f"plan spans {days} days; at most {MAX_PLAN_DAYS} are planned at once",
-            code="plan_range_too_long",
         )
     shift_kind = v.require_choice(shift_kind, SHIFT_KINDS, "shift_kind")
     certification = v.optional_choice(

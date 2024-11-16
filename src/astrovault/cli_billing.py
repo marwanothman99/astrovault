@@ -24,6 +24,7 @@ from astrovault.cli_common import (
     paged_command,
     read_command,
     req,
+    row_command,
     show_command,
     text_arg,
 )
@@ -37,7 +38,7 @@ from astrovault.declarations import (
 
 def _verify(help_text: str, func: Any) -> Command:
     """A reconciliation report command: full payload, exit 1 when not ok."""
-    return read_command("verify", help_text, func, fields={}, exit_code=exit_unless("ok"))
+    return read_command("verify", help_text, func, exit_code=exit_unless("ok"))
 
 
 def register_billing(subparsers: Any) -> None:
@@ -57,12 +58,11 @@ def _credits(subparsers: Any) -> None:
             credits.open_credit_account,
             args=(institution,),
         ),
-        read_command(
+        row_command(
             "show",
             "show one institution's credit balance",
             credits.get_credit_account,
             args=(institution,),
-            kind="row",
         ),
         paged_command("list", "list credit accounts", credits.list_credit_accounts),
         Command(

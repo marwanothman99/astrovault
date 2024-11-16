@@ -6,6 +6,65 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-23
+
+### Added
+
+- Time Allocation Committee panels (schema migration 11): panels scoped
+  to a cycle and optionally one science category, chaired by an active
+  investigator who is seated as chair member at creation; membership
+  with activation requiring at least two members, and declared member
+  conflicts against an institution or a proposal. Reviewer eligibility
+  combines PI/co-investigator segregation with declared conflicts
+  (institution conflicts match the PI's or any co-investigator's
+  institution). CLI: `panel create|show|list|status|add-member|
+  remove-member|members|declare-conflict|conflicts|remove-conflict`.
+- Review assignment: manual assignment to eligible panel members and a
+  deterministic balanced auto-assign (least-loaded eligible member,
+  tie-break by investigator code, target = cycle `min_reviews` + buffer,
+  existing reviews/assignments respected, unassignable proposals
+  reported with reasons and exit 1). Assignments carry a due date;
+  `overdue` is derived, completing requires and links the reviewer's
+  actual review, and declining requires a reason and frees the pair for
+  reassignment. CLI: `assignment assign|auto-assign|show|list|complete|
+  decline`.
+- Panel recommendations: ranked draft/final recommendations with
+  recommended minutes capped at the request, ranks unique per panel,
+  and finalisation requiring a quorum (at least half the panel, rounded
+  up) of members with completed reviews. `proposal decide --panel`
+  consumes a final recommendation and surfaces its minutes as the
+  allocation suggestion on acceptance. CLI: `panel recommend|
+  update-recommendation|finalise-recommendation|recommendation|
+  recommendations`.
+- Long-term research programs: PI-owned programs spanning cycles with
+  exact total requested minutes; proposals optionally link at creation
+  (`--program`) or later (`proposal link-program`), only while the
+  program is active and the PI matches. Progress reports allocated and
+  used minutes across cycles with completion basis points. CLI:
+  `ltp create|show|list|status|progress`.
+- Data rights: per-cycle proprietary-period policy (default 12 months,
+  `cycle create --proprietary-months`, `rights set-policy`); a product
+  created without an explicit `proprietary_until` is embargoed from its
+  observation date plus the cycle policy (explicit dates win; month
+  arithmetic clamps to the target month's last day, so Jan 31 + 1 month
+  is Feb 28/29). Extension requests are approved or rejected by a
+  different actor than the requester, stale requests are refused, and
+  approval atomically extends the product embargo by the exact months.
+  `rights releases` reports upcoming public releases. CLI:
+  `rights set-policy|request-extension|approve-extension|
+  reject-extension|extension|extensions|releases`.
+- Metrics and health gain a `tac` summary (active panels, assigned and
+  overdue reviews, draft recommendations, active long-term programs,
+  pending extensions, embargoed products).
+
+### Changed
+
+- Shared list/CLI/audit shapes (`child_lister`, `query_lister`,
+  rename-only CLI field mapping, keyword audit detail, error helpers)
+  replace repeated per-domain implementations; behaviour is unchanged
+  except that listing children of a ghost parent and unknown list
+  filters are now uniformly refused.
+
 ## [0.11.0] - 2026-12-22
 
 ### Added

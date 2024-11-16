@@ -135,7 +135,7 @@ def _by_institution(store: Store, params: dict[str, object], limit: int, offset:
         "WHERE " + rp.optional_equals("inst.code", "institution")
     )
     rows, total = rp.paged_section(
-        store, sql, params, order_by="institution_code", limit=limit, offset=offset
+        store, sql, params, order_by="institution_code", page=(limit, offset)
     )
     records = [
         {"institution_code": row["institution_code"], **rp.int_fields(row, _INVOICE_FIELDS)}
@@ -158,7 +158,7 @@ def _by_month(store: Store, params: dict[str, object], limit: int, offset: int) 
         f"SUM(paid_cents) AS paid_cents FROM ({_PAYMENTS}) GROUP BY month) pay "
         "ON pay.month = keys.month"
     )
-    rows, total = rp.paged_section(store, sql, params, order_by="month", limit=limit, offset=offset)
+    rows, total = rp.paged_section(store, sql, params, order_by="month", page=(limit, offset))
     fields = tuple(f for f in _INVOICE_FIELDS if f not in ("draft_invoices", "void_invoices"))
     records = [{"month": row["month"], **rp.int_fields(row, fields)} for row in rows]
     return rp.section(records, total, limit, offset)
@@ -184,7 +184,7 @@ def _credits(store: Store, params: dict[str, object], limit: int, offset: int) -
         "GROUP BY inst.code, a.balance_minutes"
     )
     rows, total = rp.paged_section(
-        store, sql, params, order_by="institution_code", limit=limit, offset=offset
+        store, sql, params, order_by="institution_code", page=(limit, offset)
     )
     fields = (
         *(f"{kind.replace('-', '_')}_minutes" for kind in CREDIT_KINDS),
@@ -227,8 +227,7 @@ def _visitor(store: Store, params: dict[str, object], limit: int, offset: int) -
         f"{_VISITOR_FROM} GROUP BY p.site_code, p.kind",
         params,
         order_by="site_code, kind",
-        limit=limit,
-        offset=offset,
+        page=(limit, offset),
     )
     records = [
         {"site_code": row["site_code"], "kind": row["kind"], **rp.int_fields(row, _VISITOR_FIELDS)}

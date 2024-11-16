@@ -16,7 +16,8 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import CREDIT_KINDS, CREDIT_MANUAL_KINDS
-from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
+from astrovault.errors import conflict, missing, refuse, state
+from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 
 MAX_CREDIT_MINUTES = 100_000 * 60
@@ -31,14 +32,14 @@ def open_credit_account(store: Store, *, actor: str, institution_code: str) -> R
         store.fetch("institutions", institution_code, "institution")
         existing = _account_row(store, institution_code)
         if existing is not None:
-            raise ConflictError(
+            raise conflict(
+                "credit_account_exists",
                 f"institution {institution_code} already has a credit account",
-                code="credit_account_exists",
             )
         rc.insert_row(
             store, "credit_accounts", {"institution_code": institution_code, "balance_minutes": 0}
         )
-        store.audit(actor, "credits.open", "institution", institution_code, {})
+        store.audit(actor, "credits.open", "institution", institution_code)
         return get_credit_account(store, institution_code)
 
 
@@ -53,18 +54,13 @@ def get_credit_account(store: Store, institution_code: str) -> Row:
     store.fetch("institutions", institution_code, "institution")
     row = _account_row(store, institution_code)
     if row is None:
-        raise NotFoundError(
-            f"institution {institution_code} has no credit account", code="credit_account_not_found"
+        raise missing(
+            "credit_account_not_found", f"institution {institution_code} has no credit account"
         )
     return row
 
 
-def list_credit_accounts(
-    store: Store, *, limit: int = 100, offset: int = 0
-) -> tuple[list[Row], int]:
-    return rc.paged_table(
-        store, "credit_accounts", order_by="institution_code", limit=limit, offset=offset
-    )
+list_credit_accounts = child_lister("credit_accounts", "institution_code", ())
 
 
 def post_credit_transaction(
@@ -84,7 +80,7 @@ def post_credit_transaction(
     delta = _require_delta(delta_minutes, kind)
     reason = v.optional_text(reason, "reason", max_length=500)
     if kind == "adjustment" and not reason:
-        raise ValidationError("an adjustment requires a reason", code="adjustment_reason_required")
+        raise refuse("adjustment_reason_required", "an adjustment requires a reason")
     with store.transaction():
         account = get_credit_account(store, institution_code)
         entry_id = _apply_entry(
@@ -105,11 +101,11 @@ def _require_delta(delta_minutes: int, kind: str) -> int:
         delta_minutes, "delta_minutes", minimum=-MAX_CREDIT_MINUTES, maximum=MAX_CREDIT_MINUTES
     )
     if delta == 0:
-        raise ValidationError("delta_minutes must not be zero", code="zero_credit_delta")
+        raise refuse("zero_credit_delta", "delta_minutes must not be zero")
     if kind in _POSITIVE_KINDS and delta < 0:
-        raise ValidationError(f"a {kind} must add minutes", code="credit_delta_sign")
+        raise refuse("credit_delta_sign", f"a {kind} must add minutes")
     if kind in _NEGATIVE_KINDS and delta > 0:
-        raise ValidationError(f"an {kind} must remove minutes", code="credit_delta_sign")
+        raise refuse("credit_delta_sign", f"an {kind} must remove minutes")
     return delta
 
 
@@ -127,10 +123,10 @@ def _apply_entry(
     """Append one ledger entry and update the balance; caller holds the txn."""
     new_balance = balance + delta
     if new_balance < 0:
-        raise ConflictError(
+        raise conflict(
+            "insufficient_credit_minutes",
             f"institution {institution_code} has {balance} credit minute(s); "
             f"a debit of {-delta} would overdraw the account",
-            code="insufficient_credit_minutes",
         )
     entry_id = rc.insert_row(
         store,
@@ -151,7 +147,9 @@ def _apply_entry(
         f"credits.{kind}",
         "institution",
         institution_code,
-        {"delta_minutes": delta, "balance_minutes": new_balance, "reference": reference},
+        delta_minutes=delta,
+        balance_minutes=new_balance,
+        reference=reference,
     )
     return entry_id
 
@@ -163,29 +161,12 @@ def _entry_row(store: Store, entry_id: int) -> Row:
     return row
 
 
-def list_credit_transactions(
-    store: Store,
-    *,
-    institution_code: str | None = None,
-    kind: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    if institution_code is not None:
-        store.fetch(
-            "institutions", v.require_code(institution_code, "institution_code"), "institution"
-        )
-    return rc.paged_table(
-        store,
-        "credit_transactions",
-        equals={
-            "institution_code": v.optional_code(institution_code, "institution_code"),
-            "kind": v.optional_choice(kind, CREDIT_KINDS, "kind"),
-        },
-        order_by="id DESC",
-        limit=limit,
-        offset=offset,
-    )
+list_credit_transactions = child_lister(
+    "credit_transactions",
+    "id DESC",
+    (("institution_code", None), ("kind", CREDIT_KINDS)),
+    parent=("institution_code", "institutions", "institution"),
+)
 
 
 def charge_allocation(
@@ -208,11 +189,11 @@ def charge_allocation(
     balance = int(account["balance_minutes"]) if account else 0
     if account is None or balance < minutes:
         if not allow_unfunded:
-            raise ConflictError(
+            raise conflict(
+                "insufficient_credit_minutes",
                 f"institution {institution_code} has {balance} credit minute(s); "
                 f"charging this allocation needs {minutes} "
                 "(pass --allow-unfunded to award without charging)",
-                code="insufficient_credit_minutes",
             )
         return 0, True
     _apply_entry(
@@ -233,9 +214,9 @@ def refund_allocation(
     """Credit back a charged award being declined or expired (same txn)."""
     account = _account_row(store, institution_code)
     if account is None:  # charged once, so the account existed; never delete it
-        raise StateError(
+        raise state(
+            "credit_account_missing",
             f"institution {institution_code} has no credit account to refund",
-            code="credit_account_missing",
         )
     _apply_entry(
         store,

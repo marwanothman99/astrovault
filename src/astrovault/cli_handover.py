@@ -21,7 +21,7 @@ def register_handover(subparsers: Any) -> None:
 
 
 def _handovers(subparsers: Any) -> None:
-    cc.add_group(
+    cc.scheduling_group(
         subparsers,
         "handover",
         "shift handovers and their items",
@@ -66,12 +66,7 @@ def _handovers(subparsers: Any) -> None:
                 cc.arg("--severity", default="minor", choices=HANDOVER_SEVERITIES),
                 cc.opt("--incident", "incident_code"),
             ),
-            fields={
-                "handover_code": "code",
-                "text": "text",
-                "severity": "severity",
-                "incident_code": "incident_code",
-            },
+            fields={"handover_code": "code"},
         ),
         cc.paged_command(
             "items",
@@ -98,12 +93,11 @@ def _handovers(subparsers: Any) -> None:
             handovers.close_handover,
             (cc.CODE,),
         ),
-        permission="scheduling",
     )
 
 
 def _nightlog(subparsers: Any) -> None:
-    cc.add_group(
+    cc.scheduling_group(
         subparsers,
         "nightlog",
         "append-only night log",
@@ -120,12 +114,11 @@ def _nightlog(subparsers: Any) -> None:
                 cc.int_arg("--corrects", dest="corrects_entry_id"),
             ),
         ),
-        cc.read_command(
+        cc.row_command(
             "show",
             "show one night log entry",
             nightlog.get_entry,
             (cc.arg("entry_id", type=int),),
-            kind="row",
         ),
         cc.paged_command(
             "list",
@@ -141,5 +134,4 @@ def _nightlog(subparsers: Any) -> None:
                 cc.opt("--text-query", "text_query"),
             ),
         ),
-        permission="scheduling",
     )

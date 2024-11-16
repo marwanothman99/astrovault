@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from astrovault.errors import EnvironmentProblemError, NotFoundError
+from astrovault.errors import missing, unusable
 from astrovault.schema import CODE_TABLES, LATEST_VERSION, MIGRATIONS
 from astrovault.validation import format_datetime, require_actor, utc_now
 
@@ -46,9 +46,7 @@ class Store:
             else:
                 conn = sqlite3.connect(":memory:", isolation_level=None)
         except (OSError, sqlite3.Error) as exc:
-            raise EnvironmentProblemError(
-                f"cannot open database {self.path}: {exc}", code="database_unusable"
-            ) from exc
+            raise unusable("database_unusable", f"cannot open database {self.path}: {exc}") from exc
         conn.row_factory = sqlite3.Row
         self._conn = conn
         try:
@@ -107,9 +105,9 @@ class Store:
         applied = {int(r["version"]) for r in conn.execute("SELECT version FROM schema_migrations")}
         expected = list(range(1, LATEST_VERSION + 1))
         if sorted(applied) != expected[: len(applied)]:
-            raise EnvironmentProblemError(
+            raise unusable(
+                "schema_not_contiguous",
                 f"schema migrations are not contiguous: applied {sorted(applied)}",
-                code="schema_not_contiguous",
             )
         for version, statements in MIGRATIONS:
             if version in applied:
@@ -126,10 +124,10 @@ class Store:
                         conn.execute(statement)
                     violations = conn.execute("PRAGMA foreign_key_check").fetchall()
                     if violations:
-                        raise EnvironmentProblemError(
+                        raise unusable(
+                            "migration_fk_violation",
                             f"migration {version} left {len(violations)} "
                             "foreign key violation(s)",
-                            code="migration_fk_violation",
                         )
                     conn.execute(
                         "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
@@ -141,9 +139,7 @@ class Store:
                         conn.execute("ROLLBACK")
                     raise
             except sqlite3.Error as exc:
-                raise EnvironmentProblemError(
-                    f"migration {version} failed: {exc}", code="migration_failed"
-                ) from exc
+                raise unusable("migration_failed", f"migration {version} failed: {exc}") from exc
             finally:
                 conn.execute("PRAGMA foreign_keys = ON")
 
@@ -179,8 +175,8 @@ class Store:
         generated here from a counter, never from caller input.
         """
         if self._depth == 0:
-            raise EnvironmentProblemError(
-                "savepoint requires an open transaction", code="savepoint_without_transaction"
+            raise unusable(
+                "savepoint_without_transaction", "savepoint requires an open transaction"
             )
         self._savepoints += 1
         name = f"astrovault_sp_{self._savepoints}"
@@ -207,15 +203,15 @@ class Store:
     def fetch(self, table: str, code: str, label: str) -> Row:
         """Fetch one row by code from an allowlisted table or raise NotFound."""
         if table not in CODE_TABLES:
-            raise EnvironmentProblemError(f"unknown table {table!r}", code="unknown_table")
+            raise unusable("unknown_table", f"unknown table {table!r}")
         row = self.query_one(f"SELECT * FROM {table} WHERE code = ?", (code,))  # noqa: S608
         if row is None:
-            raise NotFoundError(f"{label} not found: {code}", code=f"{label}_not_found")
+            raise missing(f"{label}_not_found", f"{label} not found: {code}")
         return row
 
     def exists(self, table: str, code: str) -> bool:
         if table not in CODE_TABLES:
-            raise EnvironmentProblemError(f"unknown table {table!r}", code="unknown_table")
+            raise unusable("unknown_table", f"unknown table {table!r}")
         row = self.query_one(f"SELECT 1 AS ok FROM {table} WHERE code = ?", (code,))  # noqa: S608
         return row is not None
 
@@ -226,8 +222,14 @@ class Store:
         entity: str,
         entity_id: str,
         detail: Mapping[str, Any] | None = None,
+        /,
+        **extra: Any,
     ) -> None:
-        """Record one mutation. Must run inside the mutation's transaction."""
+        """Record one mutation. Must run inside the mutation's transaction.
+
+        Detail may be a mapping, keyword fields, or both (keywords win),
+        so call sites state audit fields without dict punctuation.
+        """
         self.conn.execute(
             "INSERT INTO audit_log(actor, action, entity, entity_id, detail, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?)",
@@ -236,7 +238,7 @@ class Store:
                 action,
                 entity,
                 entity_id,
-                json.dumps(dict(detail or {}), sort_keys=True),
+                json.dumps({**(detail or {}), **extra}, sort_keys=True),
                 format_datetime(utc_now()),
             ),
         )

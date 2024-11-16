@@ -20,8 +20,8 @@ from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault import validation as v
 from astrovault.declarations import HANDOVER_STATUSES
-from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
-from astrovault.registry_shapes import insert_audited
+from astrovault.errors import conflict, missing, refuse, state
+from astrovault.registry_shapes import insert_audited, like_extra, query_lister
 from astrovault.store import Row, Store
 
 _COUNTS_SQL = (
@@ -44,7 +44,7 @@ def _fetch(store: Store, code: str) -> Row:
         (code,),
     )
     if row is None:
-        raise NotFoundError(f"handover not found: {code}", code="handover_not_found")
+        raise missing("handover_not_found", f"handover not found: {code}")
     return row
 
 
@@ -55,10 +55,10 @@ def _check_shift_link(
         return
     shift = store.fetch("shifts", shift_code, "shift")
     if shift["staff_code"] != staff_code or shift["site_code"] != site_code:
-        raise ConflictError(
+        raise conflict(
+            "handover_shift_mismatch",
             f"{side} shift {shift_code} belongs to {shift['staff_code']} at "
             f"{shift['site_code']}, not {staff_code} at {site_code}",
-            code="handover_shift_mismatch",
         )
 
 
@@ -79,17 +79,17 @@ def create_handover(
     outgoing_staff_code = v.require_code(outgoing_staff_code, "outgoing_staff_code")
     incoming_staff_code = v.require_code(incoming_staff_code, "incoming_staff_code")
     if outgoing_staff_code == incoming_staff_code:
-        raise ValidationError("outgoing and incoming staff must differ", code="handover_same_staff")
-    values: dict[str, object] = {
-        "code": code,
-        "site_code": site_code,
-        "outgoing_staff_code": outgoing_staff_code,
-        "incoming_staff_code": incoming_staff_code,
-        "outgoing_shift_code": v.optional_code(outgoing_shift_code, "outgoing_shift_code"),
-        "incoming_shift_code": v.optional_code(incoming_shift_code, "incoming_shift_code"),
-        "status": "open",
-        "summary": v.require_text(summary, "summary", max_length=2000),
-    }
+        raise refuse("handover_same_staff", "outgoing and incoming staff must differ")
+    values = rc.coded_values(
+        code,
+        "open",
+        site_code=site_code,
+        outgoing_staff_code=outgoing_staff_code,
+        incoming_staff_code=incoming_staff_code,
+        outgoing_shift_code=v.optional_code(outgoing_shift_code, "outgoing_shift_code"),
+        incoming_shift_code=v.optional_code(incoming_shift_code, "incoming_shift_code"),
+        summary=v.require_text(summary, "summary", max_length=2000),
+    )
     with store.transaction():
         rc.ensure_absent(store, "handovers", code, "handover")
         store.fetch("sites", site_code, "site")
@@ -114,12 +114,10 @@ def create_handover(
             "handovers",
             "handover",
             values,
-            actor=actor,
-            detail={
-                "site": site_code,
-                "outgoing": outgoing_staff_code,
-                "incoming": incoming_staff_code,
-            },
+            actor,
+            site=site_code,
+            outgoing=outgoing_staff_code,
+            incoming=incoming_staff_code,
         )
         return _fetch(store, code)
 
@@ -128,44 +126,25 @@ def get_handover(store: Store, code: str) -> Row:
     return _fetch(store, v.require_code(code))
 
 
-def list_handovers(
-    store: Store,
-    *,
-    site_code: str | None = None,
-    outgoing_staff_code: str | None = None,
-    incoming_staff_code: str | None = None,
-    page: rc.Page | None = None,
-) -> tuple[list[Row], int]:
-    page = page or rc.Page()
-    status = v.optional_choice(page.status, HANDOVER_STATUSES, "status")
-    pattern = f"%{v.escape_like(page.search)}%" if page.search else None
-    return rc.paged_rows(
-        store,
-        select=f"h.*, {_COUNTS_SQL}",
-        from_sql="FROM handovers h",
-        equals={
-            "h.status": status,
-            "h.site_code": v.optional_code(site_code, "site_code"),
-            "h.outgoing_staff_code": v.optional_code(outgoing_staff_code, "outgoing_staff_code"),
-            "h.incoming_staff_code": v.optional_code(incoming_staff_code, "incoming_staff_code"),
-        },
-        where=(
-            "(:pattern IS NULL OR h.code LIKE :pattern ESCAPE '\\' "
-            "OR h.summary LIKE :pattern ESCAPE '\\')"
-        ),
-        params={"pattern": pattern},
-        order_by="h.created_at, h.code",
-        limit=page.limit,
-        offset=page.offset,
-    )
+list_handovers = query_lister(
+    f"h.*, {_COUNTS_SQL}",
+    "FROM handovers h",
+    "h.created_at, h.code",
+    {
+        "status": ("h.status", HANDOVER_STATUSES),
+        "site_code": ("h.site_code", None),
+        "outgoing_staff_code": ("h.outgoing_staff_code", None),
+        "incoming_staff_code": ("h.incoming_staff_code", None),
+    },
+    extra=like_extra("h.code", "h.summary"),
+)
 
 
 def open_handover(store: Store, code: str) -> Row:
     handover = store.fetch("handovers", code, "handover")
     if handover["status"] != "open":
-        raise StateError(
-            f"handover {code} is {handover['status']}; its items are frozen",
-            code="handover_not_open",
+        raise state(
+            "handover_not_open", f"handover {code} is {handover['status']}; its items are frozen"
         )
     return handover
 
@@ -181,10 +160,10 @@ def close_handover(store: Store, *, actor: str, code: str) -> Row:
         )
         if blockers:
             ids = ", ".join(str(row["id"]) for row in blockers)
-            raise ConflictError(
+            raise conflict(
+                "handover_critical_unacknowledged",
                 f"handover {code} cannot close with {len(blockers)} unacknowledged "
                 f"critical item(s): {ids}",
-                code="handover_critical_unacknowledged",
             )
         rc.update_row(
             store,
@@ -192,7 +171,7 @@ def close_handover(store: Store, *, actor: str, code: str) -> Row:
             code,
             {"status": "closed", "closed_by": actor, "closed_at": rc.now_text()},
         )
-        store.audit(actor, "handover.close", "handover", code, {})
+        store.audit(actor, "handover.close", "handover", code)
         return _fetch(store, code)
 
 

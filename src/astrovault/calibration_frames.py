@@ -24,7 +24,8 @@ from astrovault.declarations import (
     CALIBRATION_FRAME_TRANSITIONS,
     CALIBRATION_KINDS,
 )
-from astrovault.errors import ConflictError, ValidationError
+from astrovault.errors import conflict, refuse
+from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 
 MAX_COVERAGE_DAYS = 3660
@@ -51,40 +52,40 @@ def record_calibration_frame(
     with store.transaction():
         plan = store.fetch("calibration_plans", plan_code, "calibration_plan")
         if plan["status"] != "active":
-            raise ConflictError(
+            raise conflict(
+                "calibration_plan_not_active",
                 f"calibration plan {plan_code} is {plan['status']}; "
                 "frames record against active plans",
-                code="calibration_plan_not_active",
             )
         captured_date = captured.date().isoformat()
         if plan["valid_from"] and captured_date < str(plan["valid_from"]):
-            raise ConflictError(
+            raise conflict(
+                "frame_outside_plan_validity",
                 f"frame captured {captured_date} before plan validity "
                 f"from {plan['valid_from']}",
-                code="frame_outside_plan_validity",
             )
         if plan["valid_until"] and captured_date > str(plan["valid_until"]):
-            raise ConflictError(
+            raise conflict(
+                "frame_outside_plan_validity",
                 f"frame captured {captured_date} after plan validity "
                 f"until {plan['valid_until']}",
-                code="frame_outside_plan_validity",
             )
         if run_code is not None:
             run = store.fetch("observing_runs", run_code, "run")
             if run["instrument_code"] != plan["instrument_code"]:
-                raise ConflictError(
+                raise conflict(
+                    "frame_instrument_mismatch",
                     f"run {run_code} used instrument {run['instrument_code'] or 'none'}, "
                     f"plan {plan_code} is for {plan['instrument_code']}",
-                    code="frame_instrument_mismatch",
                 )
         duplicate = store.query_one(
             "SELECT id FROM calibration_frames WHERE plan_code = ? AND checksum_sha256 = ?",
             (plan_code, checksum),
         )
         if duplicate is not None:
-            raise ConflictError(
+            raise conflict(
+                "calibration_frame_exists",
                 f"checksum already recorded under plan {plan_code} as frame {duplicate['id']}",
-                code="calibration_frame_exists",
             )
         frame_id = rc.insert_row(
             store,
@@ -104,7 +105,8 @@ def record_calibration_frame(
             "calibration_frame.record",
             "calibration_frame",
             str(frame_id),
-            {"plan": plan_code, "run": run_code},
+            plan=plan_code,
+            run=run_code,
         )
         return rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
 
@@ -114,27 +116,11 @@ def get_calibration_frame(store: Store, frame_id: int) -> Row:
     return rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
 
 
-def list_calibration_frames(
-    store: Store,
-    *,
-    plan_code: str | None = None,
-    run_code: str | None = None,
-    status: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    return rc.paged_table(
-        store,
-        "calibration_frames",
-        equals={
-            "plan_code": v.optional_code(plan_code, "plan_code"),
-            "run_code": v.optional_code(run_code, "run_code"),
-            "status": v.optional_choice(status, CALIBRATION_FRAME_STATUSES, "status"),
-        },
-        order_by="captured_at, id",
-        limit=limit,
-        offset=offset,
-    )
+list_calibration_frames = child_lister(
+    "calibration_frames",
+    "captured_at, id",
+    (("plan_code", None), ("run_code", None), ("status", CALIBRATION_FRAME_STATUSES)),
+)
 
 
 def _decide_frame(
@@ -161,7 +147,8 @@ def _decide_frame(
             f"calibration_frame.{status}",
             "calibration_frame",
             str(frame_id),
-            {"from": frame["status"], "reason": reason},
+            **{"from": frame["status"]},
+            reason=reason,
         )
         return rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
 
@@ -200,10 +187,10 @@ def calibration_coverage(
     end = v.parse_date(to_date, "to_date")
     span = v.parse_range(start.isoformat(), end.isoformat())
     if (end - start).days > MAX_COVERAGE_DAYS:
-        raise ValidationError(
+        raise refuse(
+            "date_range_too_wide",
             f"coverage range {start.isoformat()}..{end.isoformat()} "
             f"exceeds {MAX_COVERAGE_DAYS} days",
-            code="date_range_too_wide",
         )
     fragment, params = rc.equals_clauses(
         {

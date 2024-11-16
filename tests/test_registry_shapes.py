@@ -35,11 +35,11 @@ def test_equals_clauses_bind_optional_filters(store: Store) -> None:
     make_site(store, "puna", name="Puna Station")
     make_telescope(store)
     rows, total = rc.paged_table(
-        store, "sites", equals={"code": "puna"}, order_by="code", limit=10, offset=0
+        store, "sites", equals={"code": "puna"}, order_by="code", page=(10, 0)
     )
     assert total == 1 and rows[0]["name"] == "Puna Station"
     rows, total = rc.paged_table(
-        store, "sites", equals={"code": None}, order_by="code", limit=10, offset=0
+        store, "sites", equals={"code": None}, order_by="code", page=(10, 0)
     )
     assert total == 2 and [row["code"] for row in rows] == ["cerro-alto", "puna"]
     rows, total = rc.paged_rows(
@@ -50,8 +50,7 @@ def test_equals_clauses_bind_optional_filters(store: Store) -> None:
         where="t.aperture_m > :min_aperture",
         params={"min_aperture": 1.0},
         order_by="t.code",
-        limit=10,
-        offset=0,
+        page=(10, 0),
     )
     assert total == 1
     assert rows[0]["telescope_code"] == "tel-1" and rows[0]["site_code"] == "cerro-alto"
@@ -61,11 +60,8 @@ def test_equals_clauses_bind_optional_filters(store: Store) -> None:
         from_sql="FROM telescopes t",
         equals={"t.site_code": "puna"},
         order_by="t.code",
-        limit=10,
-        offset=0,
+        page=(10, 0),
     )
     assert (rows, total) == ([], 0)
     with raises_code(ValidationError, "unknown_column", 2):
-        rc.paged_table(
-            store, "sites", equals={"code OR 1=1": "x"}, order_by="code", limit=10, offset=0
-        )
+        rc.paged_table(store, "sites", equals={"code OR 1=1": "x"}, order_by="code", page=(10, 0))

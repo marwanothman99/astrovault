@@ -124,8 +124,9 @@ def test_product_validate_and_access_embargo(store: Store, run_with_target: Stor
     assert embargoed["access"] == "embargoed" and embargoed["public"] is False
     public = product_access(store, "raw-1", on_date="2028-01-01")
     assert public["access"] == "public" and public["public"] is True
-    product(store, "open-1")
-    assert product_access(store, "open-1", on_date="2027-03-01")["public"] is True
+    product(store, "open-1")  # cycle policy embargo: 2027-03-01 + 12 months
+    assert product_access(store, "open-1", on_date="2027-03-01")["public"] is False
+    assert product_access(store, "open-1", on_date="2028-03-02")["public"] is True
 
 
 def test_lineage_depth_bound(store: Store, monkeypatch: pytest.MonkeyPatch) -> None:

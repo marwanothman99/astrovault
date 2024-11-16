@@ -41,7 +41,11 @@ audited. Shift-swap segregation follows the same model: the approving or
 rejecting audit actor is mapped directly to a staff code and must
 differ from the requesting staff member, so one claimed identity cannot
 both request and decide a swap — and, as above, that is only as strong
-as actor attribution. The night log is append-only in depth: no CLI or
+as actor attribution. Data-rights extension decisions follow it too:
+the approving or rejecting actor must differ from the requesting actor
+(enforced in the domain and by a CHECK constraint), and review
+assignment segregation (PI/co-investigator plus declared panel
+conflicts) is re-read inside the assignment transaction. The night log is append-only in depth: no CLI or
 domain mutation path exists and database triggers refuse UPDATE/DELETE,
 so even direct SQL against the file cannot quietly rewrite an entry
 without dropping the triggers first (which the audit of schema changes

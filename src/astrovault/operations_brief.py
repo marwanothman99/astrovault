@@ -17,7 +17,7 @@ from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault import validation as v
 from astrovault.declarations import CERTIFICATIONS, SHIFT_KINDS, STAFF_ROLES
-from astrovault.errors import ValidationError
+from astrovault.errors import refuse
 from astrovault.store import Row, Store
 
 
@@ -124,11 +124,9 @@ def roster_calendar(
     """
     span = v.parse_range(from_date, to_date)
     if span.from_date is None or span.to_date is None:
-        raise ValidationError("calendar range needs both dates", code="invalid_date_range")
+        raise refuse("invalid_date_range", "calendar range needs both dates")
     if (span.to_date - span.from_date).days > 366:
-        raise ValidationError(
-            "calendar range spans more than a year", code="calendar_range_too_long"
-        )
+        raise refuse("calendar_range_too_long", "calendar range spans more than a year")
     site = v.optional_code(site_code, "site_code")
     if site is not None:
         store.fetch("sites", site, "site")

@@ -63,7 +63,7 @@ def _changes_command(name: str, help_text: str, fn: Any, extra: tuple[Any, ...] 
 
 
 def _config(subparsers: Any) -> None:
-    cc.add_group(
+    cc.registry_group(
         subparsers,
         "config",
         "versioned instrument configurations",
@@ -107,12 +107,11 @@ def _config(subparsers: Any) -> None:
             (cc.CODE,),
         ),
         cc.mutate("retire", "retire a configuration", config_activation.retire_config, (cc.CODE,)),
-        cc.read_command(
+        cc.row_command(
             "active",
             "show the active config for an instrument and kind",
             config_activation.active_config,
             (cc.instrument_arg(), cc.choice("--kind", CONFIG_KINDS, required=True)),
-            kind="row",
         ),
         cc.read_command(
             "check",
@@ -121,7 +120,6 @@ def _config(subparsers: Any) -> None:
             (cc.CODE, cc.req("--run", "run_code")),
             exit_code=cc.exit_unless("compatible"),
         ),
-        permission="registry-write",
     )
 
 
@@ -137,7 +135,7 @@ def _job_command(
 
 
 def _job(subparsers: Any) -> None:
-    cc.add_group(
+    cc.scheduling_group(
         subparsers,
         "job",
         "data pipeline jobs and dependencies",
@@ -250,7 +248,6 @@ def _job(subparsers: Any) -> None:
             ),
             exit_code=cc.exit_if("stale_count"),
         ),
-        permission="scheduling",
     )
 
 

@@ -492,3 +492,53 @@ NOTIFICATION_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "failed": ("pending",),
     "suppressed": ("pending",),
 }
+
+
+# --- Time Allocation Committee, long-term programs, and data rights ---
+#
+# A panel is scoped to one cycle and optionally one science category
+# (None in storage means every category). ``overdue`` for a review
+# assignment is derived (assigned and past its due date), never stored,
+# like invoice overdue; it is in the vocabulary so filters can name it.
+# Finalising a panel recommendation needs a quorum: at least half the
+# current panel members (rounded up) have a review on record for the
+# proposal. A terminated long-term program accepts no new proposal
+# links; completing one likewise ends linking. Data-rights extension
+# approval is segregated: the deciding actor must differ from the
+# requesting actor.
+
+PANEL_STATUSES = ("forming", "active", "dissolved")
+PANEL_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "forming": ("active", "dissolved"),
+    "active": ("dissolved",),
+    "dissolved": (),
+}
+PANEL_MEMBER_ROLES = ("chair", "member")
+
+ASSIGNMENT_STATUSES = ("assigned", "completed", "declined", "overdue")
+ASSIGNMENT_STORED_STATUSES = ("assigned", "completed", "declined")
+ASSIGNMENT_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "assigned": ("completed", "declined"),
+    "completed": (),
+    "declined": (),
+}
+
+RECOMMENDATION_STATUSES = ("draft", "final")
+RECOMMENDATION_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "draft": ("final",),
+    "final": (),
+}
+
+RESEARCH_PROGRAM_STATUSES = ("active", "completed", "terminated")
+RESEARCH_PROGRAM_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("completed", "terminated"),
+    "completed": (),
+    "terminated": (),
+}
+
+EXTENSION_STATUSES = ("pending", "approved", "rejected")
+EXTENSION_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "pending": ("approved", "rejected"),
+    "approved": (),
+    "rejected": (),
+}

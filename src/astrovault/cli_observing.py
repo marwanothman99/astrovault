@@ -16,7 +16,7 @@ from astrovault.declarations import (
 
 
 def register_observing(subparsers: Any) -> None:
-    cc.add_group(
+    cc.registry_group(
         subparsers,
         "target",
         "observing targets",
@@ -54,13 +54,12 @@ def register_observing(subparsers: Any) -> None:
             ),
         ),
         cc.status_command("target", TARGET_STATUSES, targets.set_target_status),
-        permission="registry-write",
     )
     _runs(subparsers)
 
 
 def _runs(subparsers: Any) -> None:
-    cc.add_group(
+    cc.scheduling_group(
         subparsers,
         "run",
         "observing runs",
@@ -142,44 +141,36 @@ def _runs(subparsers: Any) -> None:
                     help="refuse targets violating the constraint profile",
                 ),
             ),
-            fields={
-                "run_code": "code",
-                "target_code": "target_code",
-                "sequence": "sequence",
-                "planned_minutes": "planned_minutes",
-                "priority": "priority",
-                "enforce_visibility": "enforce_visibility",
-            },
+            fields={"run_code": "code"},
+            omit=("duty_operator_code",),
         ),
         cc.mutate(
             "remove-target",
             "remove a target from a scheduled run's plan",
             run_targets.remove_run_target,
             (cc.CODE, cc.target_arg()),
-            fields={"run_code": "code", "target_code": "target_code"},
+            fields={"run_code": "code"},
         ),
-        cc.read_command(
+        cc.rows_command(
             "list-targets",
             "list a run's target plan in sequence order",
             run_targets.list_run_targets,
             (cc.CODE,),
             fields={"run_code": "code"},
-            kind="rows",
         ),
-        cc.mutate(
+        cc.mutate_rows(
             "reorder-targets",
             "reorder a scheduled run's target plan",
             run_targets.reorder_run_targets,
             (cc.CODE, cc.arg("--order", required=True, help="comma-separated target codes")),
-            fields={"run_code": "code", "order": "order"},
-            kind="rows",
+            fields={"run_code": "code"},
         ),
         cc.mutate(
             "mark-target",
             "mark a planned target observed or skipped",
             run_targets.mark_run_target,
             (cc.CODE, cc.target_arg(), cc.arg("status", choices=RUN_TARGET_STATUSES)),
-            fields={"run_code": "code", "target_code": "target_code", "status": "status"},
+            fields={"run_code": "code"},
         ),
         cc.read_command(
             "check-visibility",
@@ -194,7 +185,5 @@ def _runs(subparsers: Any) -> None:
             "night schedule for a site on a UTC date",
             schedule.night_schedule,
             (cc.site_arg(), cc.date_arg()),
-            fields={"site_code": "site_code", "on_date": "on_date"},
         ),
-        permission="scheduling",
     )

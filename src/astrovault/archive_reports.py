@@ -57,8 +57,7 @@ def archive_search(
         ),
         params={"from_ts": span.from_ts, "to_ts": span.to_ts_exclusive},
         order_by="p.created_at, p.code",
-        limit=limit,
-        offset=offset,
+        page=(limit, offset),
     )
 
 

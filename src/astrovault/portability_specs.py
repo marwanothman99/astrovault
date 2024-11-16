@@ -216,6 +216,7 @@ ENTITIES: tuple[EntitySpec, ...] = (
             _f("ends_on", "date"),
             _f("min_reviews", "int", required=False, minimum=1, maximum=20),
             _f("max_requested_minutes", "int", minimum=1, maximum=100_000 * 60),
+            _f("proprietary_months", "int", required=False, minimum=0, maximum=120, default=12),
         ),
         cycles.create_cycle,
         d.CYCLE_TRANSITIONS,
