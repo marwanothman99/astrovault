@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from astrovault.safety_common import safety_counts
 from astrovault.store import Store
+from astrovault.telemetry_reports import stale_channels
 
 # (entity label, table, health count label) — static identifiers only,
 # never user input. Health imports this registry instead of restating it.
@@ -47,6 +48,10 @@ ENTITIES = (
     ("review_assignment", "review_assignments", "review_assignments"),
     ("panel_recommendation", "panel_recommendations", "panel_recommendations"),
     ("data_rights_extension", "data_rights_extensions", "data_rights_extensions"),
+    ("telemetry_channel", "telemetry_channels", "telemetry_channels"),
+    ("alert", "alerts", "alerts"),
+    ("pointing_model", "pointing_models", "pointing_models"),
+    ("detector_characterisation", "detector_characterisations", "detector_characterisations"),
 )
 
 
@@ -175,6 +180,34 @@ def tac_counts(store: Store) -> dict[str, int]:
     )
 
 
+def engineering_counts(store: Store) -> dict[str, int]:
+    """Headline engineering figures, one set-based query plus staleness.
+
+    Shared by metrics and health: unresolved alerts (open, acknowledged,
+    and critical among them), telemetry channels stale right now (no
+    reading within three sampling periods), active pointing models,
+    and accepted detector characterisations.
+    """
+    counts = _counts(
+        store,
+        "SELECT "
+        "(SELECT COUNT(*) FROM alerts WHERE status = 'open') AS open_alerts, "
+        "(SELECT COUNT(*) FROM alerts WHERE status = 'acknowledged') "
+        "AS acknowledged_alerts, "
+        "(SELECT COUNT(*) FROM alerts WHERE severity = 'crit' "
+        "AND status IN ('open', 'acknowledged')) AS unresolved_critical_alerts, "
+        "(SELECT COUNT(*) FROM pointing_models WHERE status = 'active') "
+        "AS active_pointing_models, "
+        "(SELECT COUNT(*) FROM detector_characterisations "
+        "WHERE status = 'accepted') AS accepted_detector_characterisations, "
+        "(SELECT COUNT(*) FROM telemetry_readings) AS telemetry_readings",
+    )
+    stale = stale_channels(store, limit=1)["stale_count"]
+    assert isinstance(stale, int)  # noqa: S101 - report contract
+    counts["stale_telemetry_channels"] = stale
+    return counts
+
+
 def summary_counts(store: Store) -> dict[str, object]:
     """The headline summaries metrics and health both report."""
     return {
@@ -183,6 +216,7 @@ def summary_counts(store: Store) -> dict[str, object]:
         "staffing": staffing_counts(store),
         "pipeline": pipeline_counts(store),
         "tac": tac_counts(store),
+        "engineering": engineering_counts(store),
     }
 
 
