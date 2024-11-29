@@ -38,8 +38,14 @@ def _milli(text: str | int | None, exact: int | None, field: str) -> int | None:
     """One optional milli quantity as decimal text or exact milli-units."""
     if text is None and exact is None:
         return None
-    value = v.resolve_exact_unit(text, exact, v.parse_decimal_milli, field)
-    return v.require_int(value, f"{field}_milli", minimum=-MAX_VALUE_MILLI, maximum=MAX_VALUE_MILLI)
+    return v.parse_exact_bounded(
+        text,
+        exact,
+        v.parse_decimal_milli,
+        field,
+        minimum=-MAX_VALUE_MILLI,
+        maximum=MAX_VALUE_MILLI,
+    )
 
 
 def enrich_channel(row: Row) -> Row:

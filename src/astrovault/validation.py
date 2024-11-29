@@ -250,6 +250,26 @@ def resolve_exact_unit(
     raise refuse("blank_field", f"{field} is required")
 
 
+def parse_exact_bounded(
+    text: str | int | None,
+    exact: int | None,
+    parser: Callable[[str | int | None, str], int],
+    field: str,
+    *,
+    minimum: int,
+    maximum: int,
+    default: int | None = None,
+) -> int:
+    """One exact quantity (decimal text or integer units), range-checked.
+
+    The shared shape behind telemetry milli-values, pointing
+    micro-degrees, and detector milli/micro figures: both spellings
+    given is ambiguous, neither falls back to ``default`` or refuses.
+    """
+    value = resolve_exact_unit(text, exact, parser, field, default=default)
+    return require_int(value, field, minimum=minimum, maximum=maximum)
+
+
 def parse_money_cents(value: str | int | None, field: str = "amount") -> int:
     """Parse a USD amount exactly into integer cents; refuse fractions of a cent."""
     cents = _decimal(value, field, "invalid_amount") * 100

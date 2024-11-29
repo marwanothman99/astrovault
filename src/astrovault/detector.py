@@ -13,6 +13,7 @@ basis points, exact round-half-even integer arithmetic.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from astrovault import registry_common as rc
@@ -72,13 +73,19 @@ def enrich_detector(row: Row) -> Row:
 def _exact(
     text: str | int | None,
     exact: int | None,
-    parser: object,
+    parser: Callable[[str | int | None, str], int],
     field: str,
     minimum: int,
     maximum: int,
 ) -> int:
-    value = v.resolve_exact_unit(text, exact, parser, field)  # type: ignore[arg-type]
-    return v.require_int(value, field, minimum=minimum, maximum=maximum)
+    return v.parse_exact_bounded(
+        text,
+        exact,
+        parser,
+        field,
+        minimum=minimum,
+        maximum=maximum,
+    )
 
 
 def create_characterisation(

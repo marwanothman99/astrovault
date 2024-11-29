@@ -35,8 +35,15 @@ _TERMS = (
 
 
 def microdeg_value(text: str | int | None, exact: int | None, field: str, maximum: int) -> int:
-    value = v.resolve_exact_unit(text, exact, v.parse_decimal_micro, field, default=0)
-    return v.require_int(value, f"{field}_microdeg", minimum=-maximum, maximum=maximum)
+    return v.parse_exact_bounded(
+        text,
+        exact,
+        v.parse_decimal_micro,
+        field,
+        minimum=-maximum,
+        maximum=maximum,
+        default=0,
+    )
 
 
 def enrich_model(row: Row) -> Row:
