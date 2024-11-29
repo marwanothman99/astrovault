@@ -33,7 +33,10 @@ notification outbox drained by an external mailer (Astrovault sends no
 mail itself), Time Allocation Committee panels with conflict-aware
 review assignment and ranked recommendations, long-term research
 programs spanning cycles, data-rights proprietary periods with
-segregated extensions, and opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
+segregated extensions, engineering telemetry channels with deduped
+threshold alerts, versioned pointing models with RMS acceptance,
+focus-temperature regression, detector characterisation with
+exposure SNR estimates, and opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
 capacities as integer bytes, telescope charging is integer cents, and
@@ -146,6 +149,27 @@ uv run astrovault invoice issue inv-1 --issued-on 2027-05-01 --due-on 2027-05-31
 uv run astrovault invoice pay inv-1 --amount 1299.00 --paid-on 2027-05-10 \
   --method bank-transfer
 uv run astrovault invoice overdue --as-of 2027-06-15
+uv run astrovault telemetry create dome-temp --scope-type telescope --scope-code tel-1 \
+  --name "Dome temperature" --unit celsius --min-value -20 --max-value 40 \
+  --warn-high 25 --crit-high 30 --sampling-seconds 60
+uv run astrovault telemetry record --channel dome-temp \
+  --recorded-at 2027-03-01T20:00:00Z --value 12.5
+uv run astrovault telemetry aggregate --channel dome-temp
+uv run astrovault pointing create pm-1 --telescope tel-1 --azimuth-offset 0.001
+uv run astrovault pointing observe --model pm-1 --recorded-at 2027-03-01T20:00:00Z \
+  --commanded-alt 45 --commanded-az 180 --measured-alt 45.001 --measured-az 180
+uv run astrovault pointing report --model pm-1
+uv run astrovault pointing activate pm-1
+uv run astrovault focus record --telescope tel-1 --instrument cam-1 \
+  --recorded-at 2027-03-01T20:00:00Z --temperature-c 8.5 \
+  --focus-position 12340 --fwhm-arcsec 1.25 --filter V
+uv run astrovault detector create det-1 --instrument cam-1 --measured-on 2027-01-15 \
+  --gain 1.25 --read-noise 4.5 --dark-current 0.02 \
+  --full-well-electrons 100000 --linearity-deviation-bps 40 \
+  --bad-pixel-count 1000 --total-pixel-count 16000000
+uv run astrovault detector evaluate det-1
+uv run astrovault detector accept det-1
+uv run astrovault detector snr det-1 --magnitude 15 --exposure-seconds 600
 uv run astrovault actor create root --name "Root Operator" --role admin
 uv run astrovault export --output bundle.json
 uv run astrovault backup create backups/nightly.db
@@ -578,6 +602,40 @@ never the actor, database path, or record contents.
   notices idempotently. Configs, jobs, and notifications are
   operational history: they do not travel in import/export bundles —
   backup/restore is the full-fidelity path.
+- **Engineering telemetry and alerts**: channels scope to a site,
+  telescope, or instrument with a declared unit, valid range, warn/crit
+  thresholds, and sampling period — exact integer milli-units
+  throughout. A reading outside the valid range is refused, never
+  stored; strictly beyond a threshold breaches (exactly at one does
+  not), is stored `suspect` if it arrived `good`, and opens or updates
+  the one unresolved alert for its channel and severity (`bad`
+  readings never alert). Alerts are acknowledged and resolved with a
+  stated resolution; a critical alert engages an interlock only when
+  an operator says so (`alert engage-interlock`). Bulk ingest from
+  CSV/JSON-lines mirrors import semantics (one transaction, savepoint
+  per row, `--skip-invalid`, `--dry-run`, exit 1 on row failures).
+  Latest/aggregate (exact sum/count, half-even mean) and stale-channel
+  reports (no reading within three sampling periods, exit 1) are
+  set-based.
+- **Pointing models** are versioned per telescope: azimuth/altitude
+  offsets, collimation, and flexure coefficients in exact
+  micro-degrees. Activating one supersedes the incumbent atomically.
+  Test observations store the great-circle residual in
+  milli-arcseconds; the RMS report (half-even, deterministic) checks
+  acceptance against a threshold (default 5 arcsec, exit 1 unless
+  accepted).
+- **Focus records** pair exact temperature tenths with integer focus
+  steps and milli-arcsec FWHM. The focus-temperature regression is
+  exact-rational least squares (slope/intercept/R-squared as
+  fractions), with k-sigma outlier flags and predicted focus at a
+  temperature; too little data is a typed refusal.
+- **Detector characterisation** records gain/read-noise (milli),
+  dark current (micro), full well, linearity and bad-pixel basis
+  points per instrument. Acceptance evaluates declared criteria
+  (overridable per call); drift compares against the previous
+  accepted record in basis points; `detector snr` estimates exposure
+  SNR from the measured noise figures under a documented
+  planning-grade formula, flagging full-well saturation.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -591,7 +649,10 @@ never the actor, database path, or record contents.
   maintenance windows), a `billing` summary (open programs,
   outstanding invoice cents, overdue invoices, total credit minutes),
   and a `pipeline` summary (queued/running/failed/blocked jobs,
-  pending/failed/suppressed notifications, active configs),
+  pending/failed/suppressed notifications, active configs), a `tac`
+  summary, and an `engineering` summary (open/acknowledged/critical
+  alerts, stale telemetry channels, active pointing models, accepted
+  detector characterisations),
   informational in health — neither degrades database health.
 
 ## Commands
@@ -638,6 +699,11 @@ never the actor, database path, or record contents.
 | `assignment` | `assign`, `auto-assign` (exit 1 if any proposal short), `show`, `list`, `complete`, `decline` |
 | `ltp` | `create`, `show`, `list`, `status`, `progress` |
 | `rights` | `set-policy`, `request-extension`, `approve-extension`/`reject-extension` (segregated), `extension`, `extensions`, `releases` |
+| `telemetry` | `create`, `show`, `list`, `status`, `record`, `ingest` (exit 1 on row failures), `readings`, `latest`, `aggregate`, `stale` (exit 1 if any) |
+| `alert` | `show`, `list`, `acknowledge`, `resolve`, `engage-interlock` (crit only, explicit) |
+| `pointing` | `create`, `show`, `list`, `activate` (supersedes incumbent), `supersede`, `active`, `observe`, `observations`, `report` (exit 1 unless RMS accepted) |
+| `focus` | `record`, `list`, `regression` (exact-rational, outliers, prediction) |
+| `detector` | `create`, `show`, `list`, `evaluate` (exit 1 unless passing), `accept`, `drift`, `snr` |
 | `notify` | `enqueue`, `show`, `list`, `dispatch` (dry run unless `--mark-sent`), `fail`, `requeue`, `suppress`, `unsuppress`, `suppressed`, `templates`, `scan-overdue`, `scan-run-reminders` |
 | (top level) | `health`, `metrics`, `export`, `import` |
 

@@ -421,3 +421,40 @@ targets already stand. A product's embargo is fixed at creation from
 the cycle policy unless `--proprietary-until` was explicit; changing
 the policy never moves existing embargoes, only an approved extension
 does, and the approver must differ from the requester.
+
+## Engineering: telemetry, pointing, focus, detectors
+
+```bash
+astrovault telemetry create dome-temp --scope-type telescope --scope-code tel-1 \
+  --name "Dome temperature" --unit celsius --min-value -20 --max-value 40 \
+  --warn-high 25 --crit-high 30 --sampling-seconds 60
+astrovault telemetry record --channel dome-temp \
+  --recorded-at 2027-03-01T20:00:00Z --value 31   # crit breach: alert opens
+astrovault alert list --status open
+astrovault alert acknowledge alert-1-crit
+astrovault alert engage-interlock alert-1-crit --interlock dome-hold  # explicit
+astrovault telemetry ingest readings.csv --skip-invalid  # exit 1 on bad rows
+astrovault telemetry stale --as-of 2027-03-01T21:00:00Z  # exit 1 if any stale
+astrovault pointing create pm-2 --telescope tel-1 --azimuth-offset 0.001
+astrovault pointing observe --model pm-2 --recorded-at 2027-03-01T20:00:00Z \
+  --commanded-alt 45 --commanded-az 180 --measured-alt 45.001 --measured-az 180
+astrovault pointing report --model pm-2   # exit 1 unless RMS within threshold
+astrovault pointing activate pm-2         # supersedes the incumbent atomically
+astrovault focus regression --telescope tel-1 --predict-temperature-c 8.5
+astrovault detector evaluate det-1        # exit 1 unless criteria pass
+astrovault detector accept det-1
+astrovault detector drift det-1           # bps vs previous accepted record
+astrovault detector snr det-1 --magnitude 15 --exposure-seconds 600
+```
+
+A reading outside a channel's valid range is refused and never
+stored; a threshold breach is stored `suspect` and dedupes onto the
+one unresolved alert per channel and severity, so a flapping sensor
+raises its breach count instead of flooding the alert list. Critical
+alerts never engage interlocks by themselves — that is always an
+explicit operator command. Schedule `telemetry stale` and
+`alert list --status open` in monitoring; both are safe to poll, and
+`metrics`/`health` carry the same counts in their `engineering`
+summary. Pointing drafts are tested with observations before
+activation; superseded models take no new observations but can be
+re-activated to roll back.

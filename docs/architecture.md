@@ -34,7 +34,10 @@ Astrovault is layered so each rule has exactly one home:
    `notification_events.py`, `notification_dispatch.py`,
    `tac_panels.py`, `review_assignments.py`,
    `panel_recommendations.py`, `research_programs.py`,
-   `data_rights.py`) —
+   `data_rights.py`, `telemetry.py`, `telemetry_reports.py`,
+   `telemetry_ingest.py`, `alerts.py`, `pointing.py`,
+   `pointing_observations.py`, `pointing_reports.py`, `focus.py`,
+   `detector.py`, `detector_reports.py`, `detector_snr.py`) —
    validation, cross-entity rules, conflict detection, and state
    transitions. Domain functions take the store and a required actor for
    mutations, and return plain row dictionaries. Status changes all flow
