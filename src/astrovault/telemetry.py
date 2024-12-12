@@ -171,90 +171,6 @@ def breach_level(channel: Row, value_milli: int) -> str:
     return "none"
 
 
-def record_reading_in_txn(
-    store: Store,
-    *,
-    actor: str,
-    channel_code: str,
-    recorded_at: str,
-    value: str | int | None = None,
-    value_milli: int | None = None,
-    quality: str = "good",
-) -> Row:
-    """Record one reading inside the caller's transaction (bulk ingest)."""
-    channel_code = v.require_code(channel_code, "channel_code")
-    recorded = v.format_datetime(v.parse_datetime(recorded_at, "recorded_at"))
-    milli = _milli(value, value_milli, "value")
-    if milli is None:
-        raise refuse("blank_field", "value is required")
-    quality = v.require_choice(quality, TELEMETRY_QUALITIES, "quality")
-    channel = store.fetch("telemetry_channels", channel_code, "telemetry_channel")
-    if channel["status"] != "active":
-        raise state(
-            "telemetry_channel_retired",
-            f"telemetry channel {channel_code} is retired; it takes no readings",
-        )
-    if milli < int(channel["min_value_milli"]) or milli > int(channel["max_value_milli"]):
-        raise refuse(
-            "telemetry_value_out_of_range",
-            f"value {v.format_milli(milli)} is outside channel {channel_code} valid range "
-            f"{v.format_milli(int(channel['min_value_milli']))}.."
-            f"{v.format_milli(int(channel['max_value_milli']))} {channel['unit']}",
-        )
-    duplicate = store.query_one(
-        "SELECT id FROM telemetry_readings WHERE channel_code = ? AND recorded_at = ?",
-        (channel_code, recorded),
-    )
-    if duplicate is not None:
-        raise conflict(
-            "telemetry_reading_exists",
-            f"channel {channel_code} already has a reading at {recorded}",
-        )
-    level = breach_level(channel, milli)
-    stored_quality = "suspect" if level != "none" and quality == "good" else quality
-    reading_id = rc.insert_row(
-        store,
-        "telemetry_readings",
-        {
-            "channel_code": channel_code,
-            "recorded_at": recorded,
-            "value_milli": milli,
-            "quality": stored_quality,
-            "breach_level": level,
-        },
-        stamp_updated=False,
-    )
-    store.audit(
-        actor,
-        "telemetry.record",
-        "telemetry_reading",
-        str(reading_id),
-        channel=channel_code,
-        recorded_at=recorded,
-        value_milli=milli,
-        quality=stored_quality,
-        breach_level=level,
-    )
-    row = store.query_one("SELECT * FROM telemetry_readings WHERE id = ?", (reading_id,))
-    assert row is not None  # noqa: S101 - just inserted in this transaction
-    result = enrich_reading(row)
-    result["alert_code"] = None
-    result["alert_created"] = False
-    if level != "none" and stored_quality != "bad":
-        alert, created = alert_domain.record_breach(
-            store,
-            actor=actor,
-            channel=channel,
-            severity=level,
-            recorded_at=recorded,
-            value_milli=milli,
-            reading_id=reading_id,
-        )
-        result["alert_code"] = alert["code"]
-        result["alert_created"] = created
-    return result
-
-
 def record_reading(
     store: Store,
     *,
@@ -265,18 +181,80 @@ def record_reading(
     value_milli: int | None = None,
     quality: str = "good",
 ) -> Row:
-    """Record one reading and any alert it raises, atomically."""
+    """Record one reading inside the caller's transaction (bulk ingest)."""
     actor = v.require_actor(actor)
     with store.transaction():
-        return record_reading_in_txn(
-            store,
-            actor=actor,
-            channel_code=channel_code,
-            recorded_at=recorded_at,
-            value=value,
-            value_milli=value_milli,
-            quality=quality,
+        channel_code = v.require_code(channel_code, "channel_code")
+        recorded = v.format_datetime(v.parse_datetime(recorded_at, "recorded_at"))
+        milli = _milli(value, value_milli, "value")
+        if milli is None:
+            raise refuse("blank_field", "value is required")
+        quality = v.require_choice(quality, TELEMETRY_QUALITIES, "quality")
+        channel = store.fetch("telemetry_channels", channel_code, "telemetry_channel")
+        if channel["status"] != "active":
+            raise state(
+                "telemetry_channel_retired",
+                f"telemetry channel {channel_code} is retired; it takes no readings",
+            )
+        if milli < int(channel["min_value_milli"]) or milli > int(channel["max_value_milli"]):
+            raise refuse(
+                "telemetry_value_out_of_range",
+                f"value {v.format_milli(milli)} is outside channel {channel_code} valid range "
+                f"{v.format_milli(int(channel['min_value_milli']))}.."
+                f"{v.format_milli(int(channel['max_value_milli']))} {channel['unit']}",
+            )
+        duplicate = store.query_one(
+            "SELECT id FROM telemetry_readings WHERE channel_code = ? AND recorded_at = ?",
+            (channel_code, recorded),
         )
+        if duplicate is not None:
+            raise conflict(
+                "telemetry_reading_exists",
+                f"channel {channel_code} already has a reading at {recorded}",
+            )
+        level = breach_level(channel, milli)
+        stored_quality = "suspect" if level != "none" and quality == "good" else quality
+        reading_id = rc.insert_row(
+            store,
+            "telemetry_readings",
+            {
+                "channel_code": channel_code,
+                "recorded_at": recorded,
+                "value_milli": milli,
+                "quality": stored_quality,
+                "breach_level": level,
+            },
+            stamp_updated=False,
+        )
+        store.audit(
+            actor,
+            "telemetry.record",
+            "telemetry_reading",
+            str(reading_id),
+            channel=channel_code,
+            recorded_at=recorded,
+            value_milli=milli,
+            quality=stored_quality,
+            breach_level=level,
+        )
+        row = store.query_one("SELECT * FROM telemetry_readings WHERE id = ?", (reading_id,))
+        assert row is not None  # noqa: S101 - just inserted in this transaction
+        result = enrich_reading(row)
+        result["alert_code"] = None
+        result["alert_created"] = False
+        if level != "none" and stored_quality != "bad":
+            alert, created = alert_domain.record_breach(
+                store,
+                actor=actor,
+                channel=channel,
+                severity=level,
+                recorded_at=recorded,
+                value_milli=milli,
+                reading_id=reading_id,
+            )
+            result["alert_code"] = alert["code"]
+            result["alert_created"] = created
+        return result
 
 
 list_readings = child_lister(

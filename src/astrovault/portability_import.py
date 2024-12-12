@@ -23,14 +23,12 @@ Semantics, honestly stated:
 
 from __future__ import annotations
 
-import csv
-import io
 import json
-from pathlib import Path
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.errors import AstrovaultError, ValidationError, refuse, unusable
+from astrovault.csv_input import parse_csv_rows, read_input_text
+from astrovault.errors import AstrovaultError, ValidationError, refuse
 from astrovault.portability_export import (
     BUNDLE_FORMAT,
     BUNDLE_FORMAT_VERSION,
@@ -70,16 +68,7 @@ class _Rollback(Exception):
 
 
 def read_input(path: str) -> str:
-    if path == "-":
-        import sys
-
-        return sys.stdin.read()
-    try:
-        return Path(path).read_text(encoding="utf-8")
-    except OSError as exc:
-        raise unusable("import_unreadable", f"cannot read import file {path}: {exc}") from exc
-    except UnicodeDecodeError as exc:
-        raise refuse("import_not_text", f"import file is not UTF-8 text: {path}") from exc
+    return read_input_text(path, "import")
 
 
 def parse_bundle(text: str) -> dict[str, list[object]]:
@@ -125,12 +114,7 @@ def parse_bundle(text: str) -> dict[str, list[object]]:
 
 
 def parse_csv(spec: EntitySpec, text: str) -> list[object]:
-    try:
-        rows = list(csv.reader(io.StringIO(text, newline="")))
-    except csv.Error as exc:
-        raise refuse("malformed_csv", f"malformed CSV: {exc}") from exc
-    if not rows:
-        raise refuse("csv_empty", "CSV file is empty (no header row)")
+    rows = parse_csv_rows(text)
     header = rows[0]
     if header != list(spec.columns):
         raise refuse("csv_header_mismatch", f"CSV header must be exactly: {','.join(spec.columns)}")

@@ -20,15 +20,12 @@ dedupe apply identically.
 
 from __future__ import annotations
 
-import csv
-import io
 import json
-import sys
-from pathlib import Path
 
 from astrovault import telemetry
 from astrovault import validation as v
-from astrovault.errors import AstrovaultError, refuse, unusable
+from astrovault.csv_input import parse_csv_rows, read_input_text
+from astrovault.errors import AstrovaultError, refuse
 from astrovault.store import Store
 
 CSV_HEADER = ("channel", "recorded_at", "value", "quality")
@@ -42,24 +39,8 @@ class _Rollback(Exception):
         self.report = report
 
 
-def _read_input(path: str) -> str:
-    if path == "-":
-        return sys.stdin.read()
-    try:
-        return Path(path).read_text(encoding="utf-8")
-    except OSError as exc:
-        raise unusable("ingest_unreadable", f"cannot read ingest file {path}: {exc}") from exc
-    except UnicodeDecodeError as exc:
-        raise refuse("ingest_not_text", f"ingest file is not UTF-8 text: {path}") from exc
-
-
 def _parse_csv(text: str) -> list[object]:
-    try:
-        rows = list(csv.reader(io.StringIO(text, newline="")))
-    except csv.Error as exc:
-        raise refuse("malformed_csv", f"malformed CSV: {exc}") from exc
-    if not rows:
-        raise refuse("csv_empty", "CSV file is empty (no header row)")
+    rows = parse_csv_rows(text)
     if tuple(rows[0]) != CSV_HEADER:
         raise refuse("csv_header_mismatch", f"CSV header must be exactly: {','.join(CSV_HEADER)}")
     parsed: list[object] = []
@@ -152,7 +133,7 @@ def ingest_readings(
             "invalid_format",
             f"format must be csv or jsonl (pass --format or use a .csv/.jsonl path): {path!r}",
         )
-    text = _read_input(path)
+    text = read_input_text(path, "ingest")
     rows = _parse_csv(text) if fmt == "csv" else _parse_jsonl(text)
     failures: list[dict[str, object]] = []
     applied = alerts_opened = 0
@@ -162,7 +143,7 @@ def ingest_readings(
                 try:
                     kwargs = _row_kwargs(raw)
                     with store.savepoint():
-                        result = telemetry.record_reading_in_txn(
+                        result = telemetry.record_reading(
                             store,
                             actor=actor,
                             **kwargs,  # type: ignore[arg-type]

@@ -134,15 +134,11 @@ def test_pointing_focus_detector_cli(db: Path, capsys: pytest.CaptureFixture[str
 def test_metrics_and_health_include_engineering(
     db: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert (
-        run_cmd(
-            db,
-            "telemetry create dome-temp --scope-type site --scope-code cerro-alto "
-            "--name Dome --unit celsius --min-value -20 --max-value 40 --crit-high 30",
-            capsys=capsys,
-        )
-        == 0
+    create = (
+        "telemetry create dome-temp --scope-type site --scope-code cerro-alto "
+        "--name Dome --unit celsius --min-value -20 --max-value 40 --crit-high 30"
     )
+    assert run_cmd(db, create, capsys=capsys) == 0
     assert (
         run_cmd(
             db,
