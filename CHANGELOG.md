@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-23
+
 ### Added
 
 - Engineering telemetry and alerts (schema migration 12): channels
