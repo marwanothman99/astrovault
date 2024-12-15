@@ -250,6 +250,26 @@ def resolve_exact_unit(
     raise refuse("blank_field", f"{field} is required")
 
 
+def parse_exact_bounded(
+    text: str | int | None,
+    exact: int | None,
+    parser: Callable[[str | int | None, str], int],
+    field: str,
+    *,
+    minimum: int,
+    maximum: int,
+    default: int | None = None,
+) -> int:
+    """One exact quantity (decimal text or integer units), range-checked.
+
+    The shared shape behind telemetry milli-values, pointing
+    micro-degrees, and detector milli/micro figures: both spellings
+    given is ambiguous, neither falls back to ``default`` or refuses.
+    """
+    value = resolve_exact_unit(text, exact, parser, field, default=default)
+    return require_int(value, field, minimum=minimum, maximum=maximum)
+
+
 def parse_money_cents(value: str | int | None, field: str = "amount") -> int:
     """Parse a USD amount exactly into integer cents; refuse fractions of a cent."""
     cents = _decimal(value, field, "invalid_amount") * 100
@@ -313,6 +333,33 @@ def parse_decimal_tenths(value: str | int | None, field: str) -> int:
     return _scaled(
         value, field, 10, "invalid_decimal", "fractional_tenths", "is not a whole number of tenths"
     )
+
+
+def parse_decimal_micro(value: str | int | None, field: str) -> int:
+    """Parse a decimal quantity exactly into integer millionths.
+
+    Pointing angles/coefficients (degrees) and detector dark current
+    (electrons per second) are stored as micro-units so comparisons
+    never involve binary floats: ``0.001`` degrees is 1000 and a
+    seventh decimal place is refused, never rounded.
+    """
+    return _scaled(
+        value,
+        field,
+        1_000_000,
+        "invalid_decimal",
+        "fractional_micro",
+        "is not a whole number of millionths",
+    )
+
+
+def format_micro(value: int) -> str:
+    """Format integer millionths as trimmed decimal text (1500 -> '0.0015')."""
+    sign = "-" if value < 0 else ""
+    whole, remainder = divmod(abs(value), 1_000_000)
+    if remainder == 0:
+        return f"{sign}{whole}"
+    return f"{sign}{whole}.{remainder:06d}".rstrip("0")
 
 
 def format_tenths(value: int) -> str:

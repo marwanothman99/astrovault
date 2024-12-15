@@ -69,6 +69,10 @@ PARTIAL_EXIT = {
     "job graph": "exits 1 when the graph is truncated",
     "job stale": "exits 1 while any running job has gone quiet",
     "assignment auto-assign": "exits 1 while any proposal cannot reach its target",
+    "telemetry ingest": "exits 1 when any row fails",
+    "telemetry stale": "exits 1 while any channel is stale",
+    "pointing report": "exits 1 unless the model RMS is accepted",
+    "detector evaluate": "exits 1 unless acceptance criteria pass",
 }
 
 

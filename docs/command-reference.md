@@ -488,3 +488,57 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault rights extension` | `extension_id` — required | Show one extension request. |
 | `astrovault rights extensions` | `--product` PRODUCT_CODE; `--status` STATUS — one of: `pending`, `approved`, `rejected`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List extension requests by product or status. |
 | `astrovault rights releases` | `--as-of` AS_OF — required; `--within-days` WITHIN_DAYS — default `90`; `--limit` LIMIT — default `100`; `--offset` OFFSET | Upcoming embargo expiries and public-release dates. |
+## telemetry
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault telemetry create` | `code` — required; `--scope-type` SCOPE_TYPE — required; one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE — required; `--name` NAME — required; `--unit` UNIT — required; one of: `celsius`, `kelvin`, `percent`, `volts`, `amps`, `watts`, `pascals`, `hectopascals`, `metres-per-second`, `arcseconds`, `millimetres`, `counts`, `dimensionless`; `--min-value` MIN_VALUE — required; `--max-value` MAX_VALUE — required; `--warn-low` WARN_LOW; `--warn-high` WARN_HIGH; `--crit-low` CRIT_LOW; `--crit-high` CRIT_HIGH; `--sampling-seconds` SAMPLING_SECONDS — default `60`; `--notes` NOTES | Create a telemetry channel on a site, telescope, or instrument. |
+| `astrovault telemetry show` | `code` — required | Show one telemetry channel. |
+| `astrovault telemetry list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--scope-type` SCOPE_TYPE — one of: `site`, `telescope`, `instrument`; `--scope-code` SCOPE_CODE; `--unit` UNIT — one of: `celsius`, `kelvin`, `percent`, `volts`, `amps`, `watts`, `pascals`, `hectopascals`, `metres-per-second`, `arcseconds`, `millimetres`, `counts`, `dimensionless` | List telemetry channels. |
+| `astrovault telemetry status` | `code` — required; `status` — required; one of: `active`, `retired` | Change a telemetry channel status. |
+| `astrovault telemetry record` | `--channel` CHANNEL_CODE — required; `--recorded-at` RECORDED_AT — required; `--value` VALUE; `--quality` QUALITY — one of: `good`, `suspect`, `bad`; `--value-milli` VALUE_MILLI | Record one reading (breaches open/update an alert). |
+| `astrovault telemetry ingest` | `path` — required; `--format` INPUT_FORMAT — one of: `csv`, `jsonl`; `--skip-invalid`; `--dry-run` | Bulk-ingest readings from a CSV/JSON-lines file (exit 1 on row failures). Partial answer: exits 1 when any row fails. |
+| `astrovault telemetry readings` | `--channel` CHANNEL_CODE; `--quality` QUALITY — one of: `good`, `suspect`, `bad`; `--breach-level` BREACH_LEVEL — one of: `none`, `warn`, `crit`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List readings, newest first. |
+| `astrovault telemetry latest` | `--channel` CHANNEL_CODE | Latest reading per channel. |
+| `astrovault telemetry aggregate` | `--channel` CHANNEL_CODE — required; `--from` FROM_DATE; `--to` TO_DATE | Count/min/max/mean and breach counts for a channel. |
+| `astrovault telemetry stale` | `--as-of` AS_OF; `--limit` LIMIT — default `100`; `--offset` OFFSET | Active channels with no reading within 3 sampling periods (exit 1 if any). Partial answer: exits 1 while any channel is stale. |
+## alert
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault alert show` | `code` — required | Show one alert. |
+| `astrovault alert list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--channel` CHANNEL_CODE; `--severity` SEVERITY — one of: `warn`, `crit` | List alerts. |
+| `astrovault alert acknowledge` | `code` — required | Acknowledge an open alert. |
+| `astrovault alert resolve` | `code` — required; `--resolution` RESOLUTION — required | Resolve an alert with a stated resolution. |
+| `astrovault alert engage-interlock` | `code` — required; `--interlock` INTERLOCK_CODE — required; `--type` INTERLOCK_TYPE — one of: `wind-limit`, `humidity-limit`, `dome-fault`, `drive-fault`, `power`, `cooling`, `fire`, `manual-hold`; `--reason` REASON | Explicitly engage an interlock for a critical alert. |
+## pointing
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault pointing create` | `code` — required; `--telescope` TELESCOPE_CODE — required; `--version` VERSION; `--azimuth-offset` AZIMUTH_OFFSET; `--altitude-offset` ALTITUDE_OFFSET; `--collimation` COLLIMATION; `--flexure-sin` FLEXURE_SIN; `--flexure-cos` FLEXURE_COS; `--notes` NOTES | Create a draft pointing model version for a telescope. |
+| `astrovault pointing show` | `code` — required | Show one pointing model. |
+| `astrovault pointing list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--telescope` TELESCOPE_CODE | List pointing models. |
+| `astrovault pointing activate` | `code` — required | Activate a model, superseding the telescope's incumbent. |
+| `astrovault pointing supersede` | `code` — required | Retire a draft/active model without a replacement. |
+| `astrovault pointing active` | `--telescope` TELESCOPE_CODE — required | Show a telescope's active pointing model. |
+| `astrovault pointing observe` | `--model` MODEL_CODE — required; `--recorded-at` RECORDED_AT — required; `--commanded-alt` COMMANDED_ALT — required; `--commanded-az` COMMANDED_AZ — required; `--measured-alt` MEASURED_ALT — required; `--measured-az` MEASURED_AZ — required; `--target` TARGET_CODE | Record a commanded vs measured pointing observation. |
+| `astrovault pointing observations` | `--model` MODEL_CODE; `--target` TARGET_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | List pointing observations. |
+| `astrovault pointing report` | `--model` MODEL_CODE — required; `--acceptance-rms-milli-arcsec` ACCEPTANCE_RMS_MILLI_ARCSEC — default `5000` | RMS residual vs acceptance threshold (exit 1 unless accepted). Partial answer: exits 1 unless the model RMS is accepted. |
+## focus
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault focus record` | `--telescope` TELESCOPE_CODE — required; `--instrument` INSTRUMENT_CODE; `--recorded-at` RECORDED_AT — required; `--temperature-c` TEMPERATURE_C — required; `--focus-position` FOCUS_POSITION — required; `--fwhm-arcsec` FWHM_ARCSEC — required; `--filter` FILTER_NAME — one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII` | Record one focus measurement. |
+| `astrovault focus list` | `--telescope` TELESCOPE_CODE; `--instrument` INSTRUMENT_CODE; `--filter` FILTER_NAME — one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List focus records, newest first. |
+| `astrovault focus regression` | `--telescope` TELESCOPE_CODE — required; `--instrument` INSTRUMENT_CODE; `--filter` FILTER_NAME — one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--from` FROM_DATE; `--to` TO_DATE; `--predict-temperature-c` PREDICT_TEMPERATURE_C; `--sigma-k` SIGMA_K — default `3` | Focus-temperature regression, outliers, and prediction. |
+## detector
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault detector create` | `code` — required; `--instrument` INSTRUMENT_CODE — required; `--measured-on` MEASURED_ON — required; `--gain` GAIN — required; `--read-noise` READ_NOISE — required; `--dark-current` DARK_CURRENT — required; `--full-well-electrons` FULL_WELL_ELECTRONS — required; `--linearity-deviation-bps` LINEARITY_DEVIATION_BPS — required; `--bad-pixel-count` BAD_PIXEL_COUNT — required; `--total-pixel-count` TOTAL_PIXEL_COUNT; `--notes` NOTES | Record a draft detector characterisation. |
+| `astrovault detector show` | `code` — required | Show one detector characterisation. |
+| `astrovault detector list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--instrument` INSTRUMENT_CODE | List detector characterisations. |
+| `astrovault detector evaluate` | `code` — required; `--max-read-noise-milli` MAX_READ_NOISE_MILLI; `--max-dark-current-micro` MAX_DARK_CURRENT_MICRO; `--max-linearity-bps` MAX_LINEARITY_BPS; `--max-bad-pixel-bps` MAX_BAD_PIXEL_BPS; `--min-full-well-electrons` MIN_FULL_WELL_ELECTRONS | Evaluate acceptance criteria (exit 1 unless passing). Partial answer: exits 1 unless acceptance criteria pass. |
+| `astrovault detector accept` | `code` — required; `--max-read-noise-milli` MAX_READ_NOISE_MILLI; `--max-dark-current-micro` MAX_DARK_CURRENT_MICRO; `--max-linearity-bps` MAX_LINEARITY_BPS; `--max-bad-pixel-bps` MAX_BAD_PIXEL_BPS; `--min-full-well-electrons` MIN_FULL_WELL_ELECTRONS | Accept a draft that passes the acceptance criteria. |
+| `astrovault detector drift` | `code` — required | Drift vs the previous accepted characterisation (bps). |
+| `astrovault detector snr` | `code` — required; `--magnitude` MAGNITUDE — required; `--exposure-seconds` EXPOSURE_SECONDS — required; `--throughput-bps` THROUGHPUT_BPS — default `5000`; `--reference-flux-e-per-s` REFERENCE_FLUX_E_PER_S; `--sky-e-per-s-per-pixel` SKY_E_PER_S_PER_PIXEL — default `0`; `--aperture-pixels` APERTURE_PIXELS — default `1` | Exposure SNR from this detector's noise figures. |

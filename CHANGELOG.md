@@ -6,6 +6,38 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-23
+
+### Added
+
+- Engineering telemetry and alerts (schema migration 12): channels
+  scoped to a site/telescope/instrument with declared unit, valid
+  range, warn/crit thresholds, and sampling period in exact
+  milli-units. Out-of-range readings are refused; threshold breaches
+  are stored suspect and dedupe onto one unresolved alert per channel
+  and severity, with acknowledge/resolve lifecycle and explicit
+  critical-alert interlock engagement. Bulk CSV/JSON-lines ingest
+  mirrors import semantics (savepoint per row, skip-invalid, dry-run,
+  partial exit 1). Latest/aggregate/stale reports are set-based.
+  CLI: `telemetry create|show|list|status|record|ingest|readings|
+  latest|aggregate|stale`, `alert show|list|acknowledge|resolve|
+  engage-interlock`.
+- Pointing models: versioned per telescope with exact micro-degree
+  terms, atomic activation superseding the incumbent, test
+  observations with great-circle residuals, and a deterministic RMS
+  acceptance report. CLI: `pointing create|show|list|activate|
+  supersede|active|observe|observations|report`.
+- Focus records with exact-rational focus-temperature regression,
+  k-sigma outliers, and prediction. CLI: `focus record|list|
+  regression`.
+- Detector characterisation with acceptance criteria, drift in basis
+  points against the previous accepted record, and a documented
+  exposure SNR calculator using measured noise figures.
+  CLI: `detector create|show|list|evaluate|accept|drift|snr`.
+- Metrics and health gain an `engineering` summary (open/acknowledged/
+  critical alerts, stale telemetry channels, active pointing models,
+  accepted detector characterisations).
+
 ## [0.12.0] - 2026-12-23
 
 ### Added

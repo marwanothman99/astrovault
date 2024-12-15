@@ -542,3 +542,75 @@ EXTENSION_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "approved": (),
     "rejected": (),
 }
+
+
+# --- Engineering: telemetry, alerts, pointing, focus, detectors ---
+#
+# Telemetry values and thresholds are exact integer milli-units of the
+# channel's unit; a reading strictly beyond a warn/crit threshold (below
+# a low threshold or above a high one) breaches, a reading exactly at a
+# threshold does not. Outside the channel's valid min/max a reading is
+# refused outright, never stored. A breaching reading whose quality is
+# ``good`` is stored ``suspect`` (the sensor may be right, but the value
+# is by definition abnormal); ``bad`` readings are stored for the record
+# and never raise alerts. At most one unresolved (open or acknowledged)
+# alert exists per channel and severity: a re-breach updates its
+# last-seen stamp and count instead of opening a duplicate.
+# Pointing coefficients and commanded/measured angles are exact integer
+# micro-degrees; residuals are milli-arcseconds. Focus temperatures are
+# integer tenths of a degree and FWHM integer milli-arcseconds.
+# Detector gain/read-noise are milli-units, dark current micro-units.
+
+TELEMETRY_UNITS = (
+    "celsius",
+    "kelvin",
+    "percent",
+    "volts",
+    "amps",
+    "watts",
+    "pascals",
+    "hectopascals",
+    "metres-per-second",
+    "arcseconds",
+    "millimetres",
+    "counts",
+    "dimensionless",
+)
+TELEMETRY_CHANNEL_STATUSES = ("active", "retired")
+TELEMETRY_CHANNEL_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("retired",),
+    "retired": ("active",),
+}
+TELEMETRY_QUALITIES = ("good", "suspect", "bad")
+BREACH_LEVELS = ("none", "warn", "crit")
+
+ALERT_SEVERITIES = ("warn", "crit")
+ALERT_STATUSES = ("open", "acknowledged", "resolved")
+ALERT_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "open": ("acknowledged", "resolved"),
+    "acknowledged": ("resolved",),
+    "resolved": (),
+}
+# Alerts still needing operator attention, for dedupe/metrics/health.
+ALERT_UNRESOLVED_STATUSES = ("open", "acknowledged")
+
+POINTING_MODEL_STATUSES = ("draft", "active", "superseded")
+POINTING_MODEL_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "draft": ("active", "superseded"),
+    "active": ("superseded",),
+    "superseded": ("active",),
+}
+# Default pointing acceptance: RMS residual at most 5 arcseconds.
+POINTING_ACCEPTANCE_RMS_MILLI_ARCSEC = 5000
+
+DETECTOR_STATUSES = ("draft", "accepted")
+DETECTOR_TRANSITIONS: dict[str, tuple[str, ...]] = {"draft": ("accepted",), "accepted": ()}
+# Default detector acceptance criteria (overridable per evaluation):
+# read noise at most 10 e-, dark current at most 0.1 e-/s, linearity
+# deviation at most 100 bps (1%), bad pixels at most 100 bps of the
+# array when the array size is known, full well at least 10,000 e-.
+DETECTOR_MAX_READ_NOISE_MILLI = 10_000
+DETECTOR_MAX_DARK_CURRENT_MICRO = 100_000
+DETECTOR_MAX_LINEARITY_BPS = 100
+DETECTOR_MAX_BAD_PIXEL_BPS = 100
+DETECTOR_MIN_FULL_WELL_ELECTRONS = 10_000

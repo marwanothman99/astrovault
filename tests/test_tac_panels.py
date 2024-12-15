@@ -199,7 +199,7 @@ def test_migration_11_upgrades_schema_10_database(tmp_path, monkeypatch) -> None
             "'exoplanets', 2400, 'submitted', 't', 't')"
         )
     with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == 11
+        assert store.schema_version() == 12
         assert {
             "tac_panels",
             "panel_members",
