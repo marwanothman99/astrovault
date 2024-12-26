@@ -59,6 +59,15 @@ VALUES = {
         "program_code": "pub-night",
         "starts_at": "2027-04-10T20:00:00Z",
     },
+    "run-interrupted": {
+        "run_code": "run-1",
+        "followup_code": "fu-1",
+        "telescope_code": "tel-1",
+        "interrupted_at": "2027-03-01T21:00:00Z",
+        "event_code": "evt-1",
+        "reason": "gamma-ray burst",
+        "actual_minutes": 60,
+    },
     "maintenance-scheduled": {
         "window_code": "maint-1",
         "kind": "preventive",

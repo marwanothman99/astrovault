@@ -33,7 +33,7 @@ def test_migration_11_to_12_upgrade_preserves_data(
         make_instrument(store)
         assert "telemetry_channels" not in table_names(store)
     with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == 12
+        assert store.schema_version() == 13
         assert {
             "telemetry_channels",
             "telemetry_readings",

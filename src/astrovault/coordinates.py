@@ -74,3 +74,167 @@ def format_dec_sexagesimal(dec_deg: float) -> str:
     seconds, tenths = divmod(remainder, 10)
     sign = "-" if dec_deg < 0 else "+"
     return f"{sign}{degrees:02d}:{minutes:02d}:{seconds:02d}.{tenths}"
+
+
+# --- Exact integer micro-arcseconds (survey fields, transients) ---
+#
+# One degree is 3,600,000,000 micro-arcseconds, so decimal-degree text
+# with up to eight fractional digits and sexagesimal text (RA
+# centiseconds of time = 150,000 micro-arcseconds, Dec deciseconds =
+# 100,000) both convert exactly into integers. Storage and comparison
+# therefore never involve binary floats, unlike the legacy float-degree
+# target catalogue above. Display degrees are rounded half-even to six
+# places; the stored integer is the truth.
+
+MICROARCSEC_PER_DEGREE = 3_600_000_000
+RA_MICROARCSEC_MAX = 360 * MICROARCSEC_PER_DEGREE - 1
+DEC_MICROARCSEC_MAX = 90 * MICROARCSEC_PER_DEGREE
+
+
+def _sexagesimal_parts(
+    value: str, field: str, pattern: re.Pattern[str], shape: str
+) -> re.Match[str]:
+    text = value.strip() if isinstance(value, str) else ""
+    match = pattern.match(text)
+    if match is None:
+        raise _invalid(field, text, shape)
+    return match
+
+
+def parse_ra_microarcsec(value: str, field: str = "ra") -> int:
+    """Parse ``HH:MM:SS.ss`` RA into exact integer micro-arcseconds."""
+    match = _sexagesimal_parts(value, field, _RA_RE, "HH:MM:SS.ss")
+    hours, minutes, seconds = int(match[1]), int(match[2]), Decimal(match[3])
+    if hours > 23:
+        raise _invalid(field, value.strip(), "HH:MM:SS.ss with HH in 00-23")
+    microarcsec = (Decimal(hours * 3600 + minutes * 60) + seconds) * 15_000_000
+    if microarcsec != microarcsec.to_integral_value():
+        raise _invalid(field, value.strip(), "HH:MM:SS.ss to centiseconds")
+    return int(microarcsec)
+
+
+def parse_dec_microarcsec(value: str, field: str = "dec") -> int:
+    """Parse ``[+-]DD:MM:SS.s`` Dec into exact integer micro-arcseconds."""
+    match = _sexagesimal_parts(value, field, _DEC_RE, "[+-]DD:MM:SS.s")
+    sign = -1 if match[1] == "-" else 1
+    degrees, minutes, seconds = int(match[2]), int(match[3]), Decimal(match[4])
+    if degrees > 90 or (degrees == 90 and (minutes or seconds)):
+        raise _invalid(field, value.strip(), "[+-]DD:MM:SS.s within the poles")
+    microarcsec = (Decimal(degrees * 3600 + minutes * 60) + seconds) * 1_000_000
+    if microarcsec != microarcsec.to_integral_value():
+        raise _invalid(field, value.strip(), "[+-]DD:MM:SS.s to microseconds of arc")
+    return sign * int(microarcsec)
+
+
+def parse_degrees_microarcsec(value: str | int | None, field: str) -> int:
+    """Parse decimal-degree text exactly into integer micro-arcseconds.
+
+    Binary floats are refused (they cannot spell most decimals);
+    anything finer than one micro-arcsecond is refused, not rounded.
+    """
+    if isinstance(value, bool) or value is None or isinstance(value, float):
+        raise ValidationError(
+            f"{field} must be given as decimal text, not {type(value).__name__}",
+            code="invalid_decimal",
+        )
+    try:
+        degrees = Decimal(value) if isinstance(value, int) else Decimal(value.strip())
+    except Exception:
+        raise ValidationError(
+            f"{field} is not a valid decimal number: {value!r}", code="invalid_decimal"
+        ) from None
+    if not degrees.is_finite():
+        raise ValidationError(f"{field} must be finite: {value!r}", code="invalid_decimal")
+    microarcsec = degrees * MICROARCSEC_PER_DEGREE
+    if microarcsec != microarcsec.to_integral_value():
+        raise ValidationError(
+            f"{field} is not a whole number of micro-arcseconds: {value!r}",
+            code="fractional_microarcsec",
+        )
+    return int(microarcsec)
+
+
+def _round_half_even_div(numerator: int, denominator: int) -> int:
+    quotient, remainder = divmod(abs(numerator), denominator)
+    if 2 * remainder > denominator or (2 * remainder == denominator and quotient % 2 == 1):
+        quotient += 1
+    return -quotient if numerator < 0 else quotient
+
+
+def format_ra_microarcsec(microarcsec: int) -> str:
+    """Format RA micro-arcseconds as ``HH:MM:SS.ss`` (half-even centiseconds)."""
+    centiseconds = _round_half_even_div(microarcsec, 150_000) % (24 * 360_000)
+    hours, remainder = divmod(centiseconds, 360_000)
+    minutes, remainder = divmod(remainder, 6_000)
+    seconds, hundredths = divmod(remainder, 100)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}.{hundredths:02d}"
+
+
+def format_dec_microarcsec(microarcsec: int) -> str:
+    """Format Dec micro-arcseconds as ``[+-]DD:MM:SS.s`` (half-even deciseconds)."""
+    deciseconds = min(_round_half_even_div(abs(microarcsec), 100_000), 90 * 36_000)
+    degrees, remainder = divmod(deciseconds, 36_000)
+    minutes, remainder = divmod(remainder, 600)
+    seconds, tenths = divmod(remainder, 10)
+    sign = "-" if microarcsec < 0 else "+"
+    return f"{sign}{degrees:02d}:{minutes:02d}:{seconds:02d}.{tenths}"
+
+
+def format_degrees_microarcsec(microarcsec: int) -> str:
+    """Display degrees for a micro-arcsecond value, half-even to 6 places."""
+    microdegrees = _round_half_even_div(microarcsec, 3_600)
+    sign = "-" if microdegrees < 0 else ""
+    whole, remainder = divmod(abs(microdegrees), 1_000_000)
+    if remainder == 0:
+        return f"{sign}{whole}"
+    return f"{sign}{whole}.{remainder:06d}".rstrip("0")
+
+
+def resolve_axis_microarcsec(
+    degrees: str | int | None,
+    sexagesimal: str | None,
+    microarcsec: int | None,
+    *,
+    field: str,
+    sexagesimal_parser: object,
+    minimum: int,
+    maximum: int,
+) -> int:
+    """One sky axis from exactly one spelling, range-checked exactly.
+
+    Decimal-degree text, sexagesimal text, or integer micro-arcseconds:
+    giving two spellings is ambiguous and giving none is incomplete;
+    both are refused rather than guessed. Shared by survey fields and
+    transient events so the two exact-coordinate domains cannot drift.
+    """
+    given = [value is not None for value in (degrees, sexagesimal, microarcsec)]
+    if sum(given) != 1:
+        raise ValidationError(
+            f"give exactly one of {field}_deg, {field} sexagesimal, or {field}_microarcsec",
+            code="ambiguous_coordinate" if any(given) else "coordinate_required",
+        )
+    if microarcsec is not None:
+        if isinstance(microarcsec, bool) or not isinstance(microarcsec, int):
+            raise ValidationError(f"{field}_microarcsec must be an integer", code="invalid_integer")
+        value = microarcsec
+    elif sexagesimal is not None:
+        value = sexagesimal_parser(sexagesimal, field)  # type: ignore[operator]
+    else:
+        value = parse_degrees_microarcsec(degrees, f"{field}_deg")
+    if value < minimum or value > maximum:
+        raise ValidationError(
+            f"{field} must be between {minimum} and {maximum} micro-arcseconds: {value}",
+            code="out_of_range",
+        )
+    return value
+
+
+def enrich_sky_position(row: dict[str, object]) -> dict[str, object]:
+    """Attach display RA/Dec (degrees text + sexagesimal) to a stored row."""
+    ra = int(row["ra_microarcsec"])  # type: ignore[arg-type]
+    dec = int(row["dec_microarcsec"])  # type: ignore[arg-type]
+    row["ra_deg"] = format_degrees_microarcsec(ra)
+    row["dec_deg"] = format_degrees_microarcsec(dec)
+    row["ra_sexagesimal"] = format_ra_microarcsec(ra)
+    row["dec_sexagesimal"] = format_dec_microarcsec(dec)
+    return row

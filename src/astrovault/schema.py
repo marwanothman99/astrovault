@@ -12,7 +12,8 @@ release; new structure arrives as a new entry in the newest data module
 ``schema_migrations_staff`` for version 9, and
 ``schema_migrations_pipeline`` for version 10, and
 ``schema_migrations_tac`` for version 11, and
-``schema_migrations_engineering`` for version 12, a new module per era so
+``schema_migrations_engineering`` for version 12, and
+``schema_migrations_surveys`` for version 13, a new module per era so
 no file grows without bound). The store checks contiguity and applies
 each migration atomically.
 """
@@ -28,6 +29,7 @@ from astrovault.schema_migrations_pipeline import PIPELINE_MIGRATIONS
 from astrovault.schema_migrations_portability import PORTABILITY_MIGRATIONS
 from astrovault.schema_migrations_safety import SAFETY_MIGRATIONS
 from astrovault.schema_migrations_staff import STAFF_MIGRATIONS
+from astrovault.schema_migrations_surveys import SURVEY_MIGRATIONS
 from astrovault.schema_migrations_tac import TAC_MIGRATIONS
 
 __all__ = ["CODE_TABLES", "LATEST_VERSION", "MIGRATIONS", "Migration"]
@@ -43,6 +45,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     *PIPELINE_MIGRATIONS,
     *TAC_MIGRATIONS,
     *ENGINEERING_MIGRATIONS,
+    *SURVEY_MIGRATIONS,
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]
@@ -82,5 +85,9 @@ CODE_TABLES = frozenset(
         "alerts",
         "pointing_models",
         "detector_characterisations",
+        "survey_fields",
+        "survey_programs",
+        "transient_events",
+        "followup_requests",
     }
 )

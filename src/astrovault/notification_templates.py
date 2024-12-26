@@ -79,6 +79,14 @@ _TEMPLATE_TEXT: tuple[tuple[str, str, str], ...] = (
         "is confirmed for program {program_code} starting {starts_at}.",
     ),
     (
+        "run-interrupted",
+        "Run {run_code} interrupted for transient follow-up {followup_code}",
+        "Observing run {run_code} on telescope {telescope_code} was "
+        "interrupted at {interrupted_at} for target-of-opportunity "
+        "follow-up {followup_code} of transient {event_code}. "
+        "Reason: {reason}. Actual minutes recorded: {actual_minutes}.",
+    ),
+    (
         "maintenance-scheduled",
         "Maintenance {window_code} scheduled on {scope}",
         "Maintenance window {window_code} ({kind}) on {scope} runs "

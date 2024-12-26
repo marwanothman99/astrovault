@@ -54,6 +54,7 @@ _ID_TABLES = frozenset(
         "telemetry_readings",
         "pointing_observations",
         "focus_records",
+        "survey_visits",
     }
 )
 
@@ -144,6 +145,7 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "telemetry_readings": "id",
     "pointing_observations": "id",
     "focus_records": "id",
+    "survey_visits": "id",
 }
 
 
@@ -510,5 +512,11 @@ _EQUALITY_COLUMNS = frozenset(
         "model_code",
         "filter_name",
         "target_code",
+        "field_code",
+        "event_code",
+        "source",
+        "classification",
+        "config_code",
+        "requested_by",
     }
 )
