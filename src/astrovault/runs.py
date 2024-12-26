@@ -12,9 +12,12 @@ Conflict rules, all re-read inside the write transaction:
 - The run's telescope must be the allocation's telescope, and the
   allocation must be awarded.
 - Allocation accounting: scheduled and in-progress runs consume their
-  planned duration, completed runs consume their actual minutes, cancelled
-  and weather-lost runs consume nothing. The total may never exceed the
-  allocated minutes.
+  planned duration, completed and interrupted runs consume their actual
+  minutes, cancelled and weather-lost runs consume nothing. The total
+  may never exceed the allocated minutes. An interrupted run (cut short
+  by a target-of-opportunity follow-up) also frees the rest of its
+  window: unlike a weather-lost run it does not block overlap, so the
+  follow-up can book into the freed slot.
 - With ``enforce_visibility``, the window itself must satisfy the
   proposal's twilight and Moon-illumination constraints at its start,
   midpoint, and end (targets are enforced when planned).
@@ -35,7 +38,7 @@ from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.allocations import fetch_allocation, require_allocation_telescope, with_cost
-from astrovault.declarations import RUN_STATUSES
+from astrovault.declarations import RUN_BLOCKING_STATUSES, RUN_STATUSES
 from astrovault.errors import conflict, missing, state
 from astrovault.interlocks import engaged_interlocks_for_run
 from astrovault.maintenance import ensure_no_blocking_window
@@ -82,10 +85,10 @@ def fetch_run(store: Store, code: str) -> Row:
 def consumed_minutes(store: Store, allocation_id: int, *, exclude_code: str | None = None) -> int:
     """Minutes an allocation has committed, per the accounting rules above."""
     row = store.query_one(
-        "SELECT COALESCE(SUM(CASE WHEN r.status = 'completed' "  # noqa: S608
+        "SELECT COALESCE(SUM(CASE WHEN r.status IN ('completed', 'interrupted') "  # noqa: S608
         f"THEN COALESCE(r.actual_minutes, {DURATION_SQL}) ELSE {DURATION_SQL} END), 0) "
         "AS total FROM observing_runs r WHERE r.allocation_id = ? "
-        "AND r.status IN ('scheduled', 'in_progress', 'completed') "
+        "AND r.status IN ('scheduled', 'in_progress', 'completed', 'interrupted') "
         "AND (? IS NULL OR r.code != ?)",
         (allocation_id, exclude_code, exclude_code),
     )
@@ -96,11 +99,12 @@ def _check_overlap(
     store: Store, *, column: str, value: str, label: str, starts_text: str, ends_text: str
 ) -> None:
     # ``column`` comes only from the static tuple in create_run.
+    blocking = ", ".join("?" for _ in RUN_BLOCKING_STATUSES)
     clash = store.query_one(
         f"SELECT code FROM observing_runs WHERE {column} = ? "  # noqa: S608
-        "AND status != 'cancelled' AND starts_at < ? AND ends_at > ? "
+        f"AND status IN ({blocking}) AND starts_at < ? AND ends_at > ? "
         "ORDER BY starts_at LIMIT 1",
-        (value, ends_text, starts_text),
+        (value, *RUN_BLOCKING_STATUSES, ends_text, starts_text),
     )
     if clash is not None:
         raise conflict(

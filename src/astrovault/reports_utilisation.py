@@ -10,9 +10,11 @@ duration, except completed runs, which count their actual minutes
 (falling back to the window when no actual figure was recorded) — the
 same accounting the allocation cap uses.
 
-Rates (basis points, round-half-even, zero denominator = 0):
-``completion_rate_bps`` and ``weather_loss_rate_bps`` share the terminal
-denominator (completed + weather-lost + cancelled runs);
+Interrupted runs (target-of-opportunity overrides) count their actual
+minutes, like completed runs. Rates (basis points, round-half-even,
+zero denominator = 0): ``completion_rate_bps`` and
+``weather_loss_rate_bps`` share the terminal denominator (completed +
+weather-lost + cancelled + interrupted runs);
 ``actual_vs_allocated_bps`` is completed minutes over allocated minutes.
 """
 
@@ -36,6 +38,8 @@ _RUN_FIELDS = (
     "weather_lost_minutes",
     "cancelled_runs",
     "cancelled_minutes",
+    "interrupted_runs",
+    "interrupted_minutes",
 )
 
 # Grouping dimensions: (key columns, allocation key exprs, run key exprs).
@@ -79,19 +83,25 @@ def _run_aggregates() -> str:
             f"COALESCE(SUM(CASE WHEN r.status = '{status}' THEN {DURATION_SQL} "
             f"ELSE 0 END), 0) AS {label}_minutes"
         )
-    parts.append("COALESCE(SUM(r.status = 'completed'), 0) AS completed_runs")
-    parts.append(
-        "COALESCE(SUM(CASE WHEN r.status = 'completed' "
-        f"THEN COALESCE(r.actual_minutes, {DURATION_SQL}) ELSE 0 END), 0) "
-        "AS completed_minutes"
-    )
+    for status in ("completed", "interrupted"):
+        parts.append(f"COALESCE(SUM(r.status = '{status}'), 0) AS {status}_runs")
+        parts.append(
+            f"COALESCE(SUM(CASE WHEN r.status = '{status}' "
+            f"THEN COALESCE(r.actual_minutes, {DURATION_SQL}) ELSE 0 END), 0) "
+            f"AS {status}_minutes"
+        )
     return ", ".join(parts)
 
 
 def _decorate(row: Row, keys: tuple[str, ...]) -> dict[str, Any]:
     record: dict[str, Any] = {key: row[key] for key in keys}
     record.update(rp.int_fields(row, ("allocated_minutes", *_RUN_FIELDS)))
-    terminal = record["completed_runs"] + record["weather_lost_runs"] + record["cancelled_runs"]
+    terminal = (
+        record["completed_runs"]
+        + record["weather_lost_runs"]
+        + record["cancelled_runs"]
+        + record["interrupted_runs"]
+    )
     record["terminal_runs"] = terminal
     record["completion_rate_bps"] = rp.basis_points(record["completed_runs"], terminal)
     record["weather_loss_rate_bps"] = rp.basis_points(record["weather_lost_runs"], terminal)

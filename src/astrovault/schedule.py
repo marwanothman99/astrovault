@@ -43,7 +43,8 @@ def night_schedule(store: Store, *, site_code: str, on_date: str) -> dict[str, o
         f"{DURATION_SQL}) "
         "ELSE 0 END), 0) AS completed_minutes, "
         "COALESCE(SUM(r.status = 'weather_lost'), 0) AS weather_lost_runs, "
-        "COALESCE(SUM(r.status = 'cancelled'), 0) AS cancelled_runs " + _DAY_JOIN + _DAY_WHERE,
+        "COALESCE(SUM(r.status = 'cancelled'), 0) AS cancelled_runs, "
+        "COALESCE(SUM(r.status = 'interrupted'), 0) AS interrupted_runs " + _DAY_JOIN + _DAY_WHERE,
         (site_code, day),
     )
     target_row = store.query_one(

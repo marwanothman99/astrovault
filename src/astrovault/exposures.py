@@ -162,7 +162,7 @@ def create_exposure(
     notes = v.optional_text(notes, "notes")
     with store.transaction():
         run = store.fetch("observing_runs", run_code, "run")
-        if run["status"] in ("cancelled", "weather_lost"):
+        if run["status"] in ("cancelled", "weather_lost", "interrupted"):
             raise state(
                 "run_not_active", f"run {run_code} is {run['status']}; it takes no exposures"
             )

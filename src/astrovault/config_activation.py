@@ -112,7 +112,7 @@ def check_config_for_run(store: Store, *, code: str, run_code: str) -> dict[str,
         reasons.append("config_instrument_mismatch")
     if config["status"] != "active":
         reasons.append("config_not_active")
-    if run["status"] in ("cancelled", "weather_lost"):
+    if run["status"] in ("cancelled", "weather_lost", "interrupted"):
         reasons.append("run_not_active")
     return {
         "config_code": code,
