@@ -11,6 +11,8 @@ past the pole) are refused rather than normalised.
 from __future__ import annotations
 
 import re
+from collections.abc import MutableMapping
+from typing import Any
 from decimal import ROUND_HALF_EVEN, Decimal
 
 from astrovault.errors import ValidationError
@@ -229,10 +231,10 @@ def resolve_axis_microarcsec(
     return value
 
 
-def enrich_sky_position(row: dict[str, object]) -> dict[str, object]:
+def enrich_sky_position(row: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
     """Attach display RA/Dec (degrees text + sexagesimal) to a stored row."""
-    ra = int(row["ra_microarcsec"])  # type: ignore[arg-type]
-    dec = int(row["dec_microarcsec"])  # type: ignore[arg-type]
+    ra = int(row["ra_microarcsec"])
+    dec = int(row["dec_microarcsec"])
     row["ra_deg"] = format_degrees_microarcsec(ra)
     row["dec_deg"] = format_degrees_microarcsec(dec)
     row["ra_sexagesimal"] = format_ra_microarcsec(ra)
