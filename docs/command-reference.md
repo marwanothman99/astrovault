@@ -135,7 +135,7 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | --- | --- | --- |
 | `astrovault run create` | `code` — required; `--allocation` ALLOCATION_ID — required; `--telescope` TELESCOPE_CODE — required; `--instrument` INSTRUMENT_CODE; `--observer` OBSERVER_CODE — required; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--notes` NOTES; `--duty-operator` DUTY_OPERATOR_CODE; `--enforce-visibility` — refuse windows violating twilight/Moon constraints | Schedule an observing run against an allocation. |
 | `astrovault run show` | `code` — required | Show one run. |
-| `astrovault run list` | `--status` STATUS — one of: `scheduled`, `in_progress`, `completed`, `cancelled`, `weather_lost`; `--telescope` TELESCOPE_CODE; `--observer` OBSERVER_CODE; `--allocation` ALLOCATION_ID; `--duty-operator` DUTY_OPERATOR_CODE; `--search` SEARCH; `--limit` LIMIT — default `100`; `--offset` OFFSET | List observing runs. |
+| `astrovault run list` | `--status` STATUS — one of: `scheduled`, `in_progress`, `completed`, `cancelled`, `weather_lost`, `interrupted`; `--telescope` TELESCOPE_CODE; `--observer` OBSERVER_CODE; `--allocation` ALLOCATION_ID; `--duty-operator` DUTY_OPERATOR_CODE; `--search` SEARCH; `--limit` LIMIT — default `100`; `--offset` OFFSET | List observing runs. |
 | `astrovault run start` | `code` — required; `--override-conditions` OVERRIDE_CONDITIONS — reason to start despite unsafe conditions (audited) | Start a scheduled run (safety-gated). |
 | `astrovault run complete` | `code` — required; `--actual-minutes` ACTUAL_MINUTES | Complete an in-progress run. |
 | `astrovault run cancel` | `code` — required | Cancel a run. |
@@ -427,9 +427,9 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 
 | Command | Arguments | Description |
 | --- | --- | --- |
-| `astrovault notify enqueue` | `--kind` KIND — required; one of: `proposal-decided`, `allocation-awarded`, `run-reminder`, `incident-critical`, `invoice-issued`, `invoice-overdue`, `booking-confirmed`, `maintenance-scheduled`; `--to` RECIPIENT_EMAIL — required; `--dedupe-key` DEDUPE_KEY — required; `--value` VALUES_LIST — default `[]`; template placeholder key=value (repeatable) | Enqueue a templated notification. |
+| `astrovault notify enqueue` | `--kind` KIND — required; one of: `proposal-decided`, `allocation-awarded`, `run-reminder`, `incident-critical`, `invoice-issued`, `invoice-overdue`, `booking-confirmed`, `maintenance-scheduled`, `run-interrupted`; `--to` RECIPIENT_EMAIL — required; `--dedupe-key` DEDUPE_KEY — required; `--value` VALUES_LIST — default `[]`; template placeholder key=value (repeatable) | Enqueue a templated notification. |
 | `astrovault notify show` | `id` — required | Show one notification. |
-| `astrovault notify list` | `--status` STATUS — one of: `pending`, `sent`, `failed`, `suppressed`; `--kind` KIND — one of: `proposal-decided`, `allocation-awarded`, `run-reminder`, `incident-critical`, `invoice-issued`, `invoice-overdue`, `booking-confirmed`, `maintenance-scheduled`; `--to` RECIPIENT_EMAIL; `--limit` LIMIT — default `100`; `--offset` OFFSET | List notifications. |
+| `astrovault notify list` | `--status` STATUS — one of: `pending`, `sent`, `failed`, `suppressed`; `--kind` KIND — one of: `proposal-decided`, `allocation-awarded`, `run-reminder`, `incident-critical`, `invoice-issued`, `invoice-overdue`, `booking-confirmed`, `maintenance-scheduled`, `run-interrupted`; `--to` RECIPIENT_EMAIL; `--limit` LIMIT — default `100`; `--offset` OFFSET | List notifications. |
 | `astrovault notify dispatch` | `--dry-run`; `--mark-sent`; `--output` OUTPUT_PATH; `--limit` LIMIT — default `500` | Render pending mail for the external mailer (dry run unless --mark-sent). |
 | `astrovault notify fail` | `id` — required; `--reason` REASON — required | Record the mailer's failure report for one notification. |
 | `astrovault notify requeue` | `id` — required | Return a failed or suppressed notification to pending. |
@@ -542,3 +542,48 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault detector accept` | `code` — required; `--max-read-noise-milli` MAX_READ_NOISE_MILLI; `--max-dark-current-micro` MAX_DARK_CURRENT_MICRO; `--max-linearity-bps` MAX_LINEARITY_BPS; `--max-bad-pixel-bps` MAX_BAD_PIXEL_BPS; `--min-full-well-electrons` MIN_FULL_WELL_ELECTRONS | Accept a draft that passes the acceptance criteria. |
 | `astrovault detector drift` | `code` — required | Drift vs the previous accepted characterisation (bps). |
 | `astrovault detector snr` | `code` — required; `--magnitude` MAGNITUDE — required; `--exposure-seconds` EXPOSURE_SECONDS — required; `--throughput-bps` THROUGHPUT_BPS — default `5000`; `--reference-flux-e-per-s` REFERENCE_FLUX_E_PER_S; `--sky-e-per-s-per-pixel` SKY_E_PER_S_PER_PIXEL — default `0`; `--aperture-pixels` APERTURE_PIXELS — default `1` | Exposure SNR from this detector's noise figures. |
+## survey-field
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault survey-field create` | `code` — required; `--name` NAME — required; `--ra-deg` RA_DEG; `--dec-deg` DEC_DEG; `--ra` RA_SEXAGESIMAL; `--dec` DEC_SEXAGESIMAL; `--ra-microarcsec` RA_MICROARCSEC; `--dec-microarcsec` DEC_MICROARCSEC; `--radius-arcmin` RADIUS_ARCMIN; `--radius-arcmin-tenths` RADIUS_ARCMIN_TENTHS; `--priority` PRIORITY — default `3`; `--notes` NOTES | Create a survey field (exact centre, radius, priority). |
+| `astrovault survey-field show` | `code` — required | Show one survey field. |
+| `astrovault survey-field list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS | List survey fields. |
+| `astrovault survey-field status` | `code` — required; `status` — required; one of: `active`, `paused`, `completed` | Change a survey field status. |
+## survey
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault survey create` | `code` — required; `--field` FIELD_CODE — required; `--telescope` TELESCOPE_CODE — required; `--instrument` INSTRUMENT_CODE; `--config` CONFIG_CODE; `--cadence-hours` CADENCE_HOURS — required; `--visits-planned` VISITS_PLANNED — required; `--visit-minutes` VISIT_MINUTES — default `60`; `--starts-on` STARTS_ON — required; `--ends-on` ENDS_ON — required; `--notes` NOTES | Create a survey cadence program. |
+| `astrovault survey show` | `code` — required | Show one survey program. |
+| `astrovault survey list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--field` FIELD_CODE; `--telescope` TELESCOPE_CODE; `--instrument` INSTRUMENT_CODE; `--config` CONFIG_CODE | List survey programs. |
+| `astrovault survey status` | `code` — required; `status` — required; one of: `draft`, `active`, `paused`, `completed`, `cancelled` | Change a survey program status. |
+| `astrovault survey generate-visits` | `code` — required; `--starts-at` STARTS_AT — required; `--count` COUNT | Generate cadence visits from a start instant (exit 1 on conflicts). Partial answer: exits 1 when any slot conflicts. |
+| `astrovault survey visits` | `code` — required; `--status` STATUS — one of: `scheduled`, `completed`, `missed`, `weather-lost`, `cancelled`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List a program's visits. |
+| `astrovault survey visit-show` | `visit_id` — required | Show one survey visit. |
+| `astrovault survey visit-status` | `visit_id` — required; `status` — required; one of: `scheduled`, `completed`, `missed`, `weather-lost`, `cancelled`; `--actual-at` ACTUAL_AT; `--run` RUN_CODE | Change a survey visit status (complete/missed/weather-lost/...). |
+| `astrovault survey compliance` | `code` — required; `--from` FROM_DATE; `--to` TO_DATE | Cadence compliance report (exit 1 while non-compliant). Partial answer: exits 1 while the program is non-compliant. |
+## transient
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault transient create` | `code` — required; `--source` SOURCE — required; one of: `gravitational-wave`, `gamma-ray-burst`, `supernova`, `asteroid`, `neutrino`, `manual`, `other`; `--discovered-at` DISCOVERED_AT — required; `--ra-deg` RA_DEG; `--dec-deg` DEC_DEG; `--ra` RA_SEXAGESIMAL; `--dec` DEC_SEXAGESIMAL; `--ra-microarcsec` RA_MICROARCSEC; `--dec-microarcsec` DEC_MICROARCSEC; `--magnitude` MAGNITUDE; `--magnitude-milli` MAGNITUDE_MILLI; `--uncertainty-arcmin` UNCERTAINTY_ARCMIN; `--uncertainty-arcmin-tenths` UNCERTAINTY_ARCMIN_TENTHS; `--classification` CLASSIFICATION — one of: `unclassified`, `supernova`, `kilonova`, `gamma-ray-burst`, `asteroid`, `comet`, `variable-star`, `other`; default `unclassified`; `--notes` NOTES | Record a transient event. |
+| `astrovault transient show` | `code` — required; `--as-of` AS_OF | Show one transient event with its priority score. |
+| `astrovault transient list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--source` SOURCE — one of: `gravitational-wave`, `gamma-ray-burst`, `supernova`, `asteroid`, `neutrino`, `manual`, `other`; `--classification` CLASSIFICATION — one of: `unclassified`, `supernova`, `kilonova`, `gamma-ray-burst`, `asteroid`, `comet`, `variable-star`, `other`; `--as-of` AS_OF | List transient events. |
+| `astrovault transient status` | `code` — required; `status` — required; one of: `new`, `triaged`, `following`, `closed`, `rejected` | Change a transient event status. |
+| `astrovault transient classify` | `code` — required; `classification` — required; one of: `unclassified`, `supernova`, `kilonova`, `gamma-ray-burst`, `asteroid`, `comet`, `variable-star`, `other`; `--as-of` AS_OF | Classify a transient event. |
+| `astrovault transient score` | `code` — required; `--as-of` AS_OF | Priority score breakdown for one transient event. |
+## followup
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault followup create` | `code` — required; `--event` EVENT_CODE — required; `--telescope` TELESCOPE_CODE — required; `--instrument` INSTRUMENT_CODE; `--proposal` PROPOSAL_CODE; `--allocation` ALLOCATION_ID; `--requested-minutes` REQUESTED_MINUTES — required; `--expires-at` EXPIRES_AT — required; `--notes` NOTES | Request target-of-opportunity follow-up time. |
+| `astrovault followup show` | `code` — required; `--as-of` AS_OF | Show one follow-up request (derived expiry flag). |
+| `astrovault followup list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--event` EVENT_CODE; `--proposal` PROPOSAL_CODE; `--telescope` TELESCOPE_CODE; `--requested-by` REQUESTED_BY; `--as-of` AS_OF; `--expired-only` | List follow-up requests. |
+| `astrovault followup approve` | `code` — required; `--at` AT | Approve a follow-up request (segregated from the requester). |
+| `astrovault followup decline` | `code` — required; `--reason` REASON — required; `--at` AT | Decline a follow-up request with a reason (segregated). |
+| `astrovault followup expire` | `code` — required; `--at` AT | Expire a requested/approved follow-up past its deadline. |
+| `astrovault followup schedule` | `code` — required; `--run` RUN_CODE — required; `--starts-at` STARTS_AT — required; `--observer` OBSERVER_CODE — required; `--allocation` ALLOCATION_ID; `--instrument` INSTRUMENT_CODE | Schedule an approved follow-up as an observing run (atomic). |
+| `astrovault followup complete` | `code` — required; `--completed-at` COMPLETED_AT | Complete a scheduled follow-up. |
+| `astrovault followup interrupt` | `code` — required; `--run` RUN_CODE — required; `--actual-minutes` ACTUAL_MINUTES — required; `--reason` REASON — required; `--at` AT | Interrupt a run for an approved follow-up (safety permission). |
+| `astrovault followup report` | `--as-of` AS_OF; `--limit` LIMIT — default `100`; `--offset` OFFSET | Response-time report (exit 1 while expired requests pend). Partial answer: exits 1 while expired requests pend. |

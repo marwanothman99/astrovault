@@ -37,6 +37,7 @@ from astrovault.cli_registry import register_registry
 from astrovault.cli_reports import register_reports
 from astrovault.cli_safety import register_safety
 from astrovault.cli_staff import register_staff
+from astrovault.cli_surveys import register_surveys
 from astrovault.cli_tac import register_tac
 from astrovault.cli_telemetry import register_telemetry
 from astrovault.cli_visitors import register_visitors
@@ -105,6 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_tac(subparsers)
     register_telemetry(subparsers)
     register_engineering(subparsers)
+    register_surveys(subparsers)
     return parser
 
 

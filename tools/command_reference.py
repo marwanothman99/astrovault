@@ -73,6 +73,9 @@ PARTIAL_EXIT = {
     "telemetry stale": "exits 1 while any channel is stale",
     "pointing report": "exits 1 unless the model RMS is accepted",
     "detector evaluate": "exits 1 unless acceptance criteria pass",
+    "survey generate-visits": "exits 1 when any slot conflicts",
+    "survey compliance": "exits 1 while the program is non-compliant",
+    "followup report": "exits 1 while expired requests pend",
 }
 
 
