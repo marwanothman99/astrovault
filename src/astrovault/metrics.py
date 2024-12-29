@@ -52,6 +52,10 @@ ENTITIES = (
     ("alert", "alerts", "alerts"),
     ("pointing_model", "pointing_models", "pointing_models"),
     ("detector_characterisation", "detector_characterisations", "detector_characterisations"),
+    ("survey_field", "survey_fields", "survey_fields"),
+    ("survey_program", "survey_programs", "survey_programs"),
+    ("transient_event", "transient_events", "transient_events"),
+    ("followup_request", "followup_requests", "followup_requests"),
 )
 
 
@@ -208,6 +212,39 @@ def engineering_counts(store: Store) -> dict[str, int]:
     return counts
 
 
+def survey_counts(store: Store) -> dict[str, int]:
+    """Headline survey/transient figures, one set-based query.
+
+    Shared by metrics and health: active survey fields and programs,
+    scheduled visits still to execute, open transients (new, triaged,
+    or following), follow-ups pending a decision (requested and not
+    yet expired), approved follow-ups awaiting scheduling, and
+    requested/approved follow-ups already past expiry (derived).
+    """
+    return _counts(
+        store,
+        "SELECT "
+        "(SELECT COUNT(*) FROM survey_fields WHERE status = 'active') "
+        "AS active_survey_fields, "
+        "(SELECT COUNT(*) FROM survey_programs WHERE status = 'active') "
+        "AS active_survey_programs, "
+        "(SELECT COUNT(*) FROM survey_visits WHERE status = 'scheduled') "
+        "AS scheduled_survey_visits, "
+        "(SELECT COUNT(*) FROM transient_events "
+        "WHERE status IN ('new', 'triaged', 'following')) AS open_transients, "
+        "(SELECT COUNT(*) FROM followup_requests WHERE status = 'requested' "
+        "AND expires_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) "
+        "AS pending_followups, "
+        "(SELECT COUNT(*) FROM followup_requests WHERE status = 'approved' "
+        "AND expires_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) "
+        "AS approved_followups, "
+        "(SELECT COUNT(*) FROM followup_requests "
+        "WHERE status IN ('requested', 'approved') "
+        "AND expires_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) "
+        "AS expired_followups",
+    )
+
+
 def summary_counts(store: Store) -> dict[str, object]:
     """The headline summaries metrics and health both report."""
     return {
@@ -217,6 +254,7 @@ def summary_counts(store: Store) -> dict[str, object]:
         "pipeline": pipeline_counts(store),
         "tac": tac_counts(store),
         "engineering": engineering_counts(store),
+        "surveys": survey_counts(store),
     }
 
 
