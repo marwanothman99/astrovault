@@ -1,0 +1,259 @@
+"""CLI end-to-end for surveys/transients/follow-up, metrics, migration."""
+
+from pathlib import Path
+
+import pytest
+
+from astrovault.cli import main
+from tests.conftest import (
+    json_cmd,
+    run_cmd,
+    seed_network_cli,
+    store_at_latest,
+    store_at_schema,
+    table_names,
+)
+
+
+def test_survey_transient_followup_cli(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # db fixture: network with allocation 1 and run-1 (Mar 1 20:00-23:00).
+    code, field = json_cmd(
+        db,
+        capsys,
+        "survey-field create field-1 --name Deep --ra 12:00:00 --dec=-30:00:00 "
+        "--radius-arcmin 30.5 --priority 2",
+    )
+    assert code == 0 and field["ra_deg"] == "180" and field["radius_arcmin"] == "30.5"
+    code, program = json_cmd(
+        db,
+        capsys,
+        "survey create survey-1 --field field-1 --telescope tel-1 --instrument cam-1 "
+        "--cadence-hours 24 --visits-planned 3 --starts-on 2027-03-01 --ends-on 2027-03-10",
+    )
+    assert code == 0 and program["status"] == "draft"
+    code, generated = json_cmd(
+        db, capsys, "survey generate-visits survey-1 --starts-at 2027-03-01T20:00:00Z"
+    )
+    assert code == 0 and generated["created_count"] == 3
+    code, again = json_cmd(
+        db, capsys, "survey generate-visits survey-1 --starts-at 2027-03-01T20:00:00Z"
+    )
+    assert code == 0 and again["created_count"] == 0 and again["skipped_count"] == 3
+    assert run_cmd(db, "survey status survey-1 active") == 0
+    capsys.readouterr()
+    code, visits = json_cmd(db, capsys, "survey visits survey-1")
+    assert code == 0 and visits["total"] == 3
+    first_id = visits["records"][0]["id"]
+    code, visit = json_cmd(db, capsys, f"survey visit-status {first_id} completed --run run-1")
+    assert code == 0 and visit["status"] == "completed"
+    # Non-compliant (1 of 3) exits 1 with the full report.
+    code, compliance = json_cmd(db, capsys, "survey compliance survey-1")
+    assert code == 1 and compliance["expected_visits"] == 3
+    assert compliance["completed_visits"] == 1 and compliance["compliant"] is False
+
+    code, event = json_cmd(
+        db,
+        capsys,
+        "transient create evt-1 --source gamma-ray-burst "
+        "--discovered-at 2027-03-01T20:00:00Z --ra 06:00:00 --dec=+10:00:00 "
+        "--magnitude 15 --uncertainty-arcmin 5.0",
+    )
+    assert code == 0 and event["priority_score"] == 650
+    code, score = json_cmd(db, capsys, "transient score evt-1 --as-of 2027-03-02T06:00:00Z")
+    assert code == 0 and score["priority_score"] == 640
+    assert run_cmd(db, "transient status evt-1 triaged") == 0
+    capsys.readouterr()
+    code, classified = json_cmd(db, capsys, "transient classify evt-1 kilonova")
+    assert code == 0 and classified["classification"] == "kilonova"
+
+    code, request = json_cmd(
+        db,
+        capsys,
+        "followup create fu-1 --event evt-1 --telescope tel-1 --instrument cam-1 "
+        "--allocation 1 --requested-minutes 60 --expires-at 2027-03-05T00:00:00Z",
+        actor="requester",
+    )
+    assert code == 0 and request["status"] == "requested"
+    # Segregation: the requester cannot approve (exit 1, typed error).
+    capsys.readouterr()
+    assert (
+        main(
+            [
+                "--db",
+                str(db),
+                "--actor",
+                "requester",
+                "followup",
+                "approve",
+                "fu-1",
+                "--at",
+                "2027-03-01T21:00:00Z",
+            ]
+        )
+        == 1
+    )
+    assert "followup_segregation" in capsys.readouterr().err
+    code, approved = json_cmd(
+        db, capsys, "followup approve fu-1 --at 2027-03-01T21:00:00Z", actor="approver"
+    )
+    assert code == 0 and approved["status"] == "approved"
+    # Interrupt run-1 (scheduled) for the follow-up, then schedule into it.
+    code, interrupted = json_cmd(
+        db,
+        capsys,
+        "followup interrupt fu-1 --run run-1 --actual-minutes 30 "
+        "--reason burst --at 2027-03-01T20:30:00Z",
+        actor="safety-lead",
+    )
+    assert code == 0 and interrupted["interrupted_run"]["status"] == "interrupted"
+    code, scheduled = json_cmd(
+        db,
+        capsys,
+        "followup schedule fu-1 --run run-fu --starts-at 2027-03-01T21:00:00Z " "--observer pi-1",
+    )
+    assert code == 0 and scheduled["status"] == "scheduled"
+    code, completed = json_cmd(
+        db, capsys, "followup complete fu-1 --completed-at 2027-03-01T22:00:00Z"
+    )
+    assert code == 0 and completed["status"] == "completed"
+    code, report = json_cmd(db, capsys, "followup report --as-of 2027-03-02T00:00:00Z")
+    assert code == 0 and report["events"][0]["response_minutes"] == 120
+
+    code, metrics = json_cmd(db, capsys, "metrics")
+    assert code == 0
+    assert metrics["surveys"]["active_survey_programs"] == 1
+    assert metrics["surveys"]["open_transients"] == 1
+    assert metrics["by_status"]["followup_request"] == {"completed": 1}
+    assert metrics["by_status"]["run"]["interrupted"] == 1
+    code, health = json_cmd(db, capsys, "health")
+    assert code == 0 and health["schema_version"] == 13
+    assert health["counts"]["survey_visits"] == 3
+    assert health["surveys"]["scheduled_survey_visits"] == 2
+
+
+def test_generate_visits_conflict_exit_code(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert (
+        run_cmd(
+            db,
+            "survey-field create field-1 --name Deep --ra-deg 180 --dec-deg -30 "
+            "--radius-arcmin 10",
+        )
+        == 0
+    )
+    assert (
+        run_cmd(
+            db,
+            "survey create survey-1 --field field-1 --telescope tel-1 "
+            "--cadence-hours 24 --visits-planned 2 --starts-on 2027-03-01 "
+            "--ends-on 2027-03-10",
+        )
+        == 0
+    )
+    assert (
+        run_cmd(
+            db,
+            "maintenance create maint-1 --scope-type telescope --scope-code tel-1 "
+            "--kind preventive --starts-at 2027-03-02T00:00:00Z "
+            "--ends-at 2027-03-03T00:00:00Z",
+        )
+        == 0
+    )
+    capsys.readouterr()
+    code, generated = json_cmd(
+        db, capsys, "survey generate-visits survey-1 --starts-at 2027-03-01T20:00:00Z"
+    )
+    assert code == 1 and generated["created_count"] == 1
+    assert generated["conflicts"][0]["reason"] == "maintenance_window"
+
+
+def test_interrupt_strict_mode_permission(
+    blank_db: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seed_network_cli(blank_db, capsys)
+    commands = [
+        "transient create evt-1 --source manual --discovered-at 2027-03-01T20:00:00Z "
+        "--ra-deg 90 --dec-deg 10",
+        "followup create fu-1 --event evt-1 --telescope tel-1 --allocation 1 "
+        "--requested-minutes 30 --expires-at 2027-03-05T00:00:00Z",
+    ]
+    for command in commands:
+        assert run_cmd(blank_db, command, actor="requester") == 0, command
+    assert (
+        run_cmd(blank_db, "followup approve fu-1 --at 2027-03-01T21:00:00Z", actor="approver") == 0
+    )
+    # Register an operator and a safety officer, then enforce strict mode.
+    assert run_cmd(blank_db, "actor create op-actor --name Op --role operator") == 0
+    assert run_cmd(blank_db, "actor create safe-actor --name Safe --role safety-officer") == 0
+    capsys.readouterr()
+    interrupt = [
+        "followup",
+        "interrupt",
+        "fu-1",
+        "--run",
+        "run-1",
+        "--actual-minutes",
+        "10",
+        "--reason",
+        "burst",
+        "--at",
+        "2027-03-01T20:30:00Z",
+    ]
+    denied = main(["--db", str(blank_db), "--actor", "op-actor", "--strict-actors", *interrupt])
+    assert denied == 1
+    assert "permission_denied" in capsys.readouterr().err
+    allowed = main(["--db", str(blank_db), "--actor", "safe-actor", "--strict-actors", *interrupt])
+    assert allowed == 0
+    capsys.readouterr()
+
+
+def test_migration_13_upgrade_preserves_runs_and_notifications(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "upgrade.db"
+    with store_at_schema(path, monkeypatch, 12) as store:
+        assert store.schema_version() == 12
+        assert "survey_fields" not in table_names(store)
+        # Minimal pre-13 data: a notification and the registry chain a
+        # run needs is heavy; insert rows directly at the old schema.
+        store.conn.execute(
+            "INSERT INTO notifications(kind, recipient_email, subject, body, "
+            "dedupe_key, created_at, updated_at) VALUES "
+            "('run-reminder', 'pi@example.org', 's', 'b', 'k1', "
+            "'2027-03-01T00:00:00Z', '2027-03-01T00:00:00Z')"
+        )
+    with store_at_latest(path, monkeypatch) as store:
+        assert store.schema_version() == 13
+        names = table_names(store)
+        assert {
+            "survey_fields",
+            "survey_programs",
+            "survey_visits",
+            "transient_events",
+            "followup_requests",
+        } <= names
+        # The rebuilt notifications table kept the old row and accepts
+        # the new kind; observing_runs gained interruption columns and
+        # its status vocabulary now includes interrupted (no CHECK).
+        rows = store.query("SELECT kind, dedupe_key FROM notifications")
+        assert rows == [{"kind": "run-reminder", "dedupe_key": "k1"}]
+        columns = {str(row["name"]) for row in store.query("PRAGMA table_info(observing_runs)")}
+        assert {"interrupted_at", "interruption_reason", "interrupted_by_followup_code"} <= columns
+        from astrovault.notifications import enqueue_notification
+
+        row = enqueue_notification(
+            store,
+            actor="ops",
+            kind="run-interrupted",
+            recipient_email="pi@example.org",
+            dedupe_key="run-interrupted:run-1:fu-1",
+            values={
+                "run_code": "run-1",
+                "followup_code": "fu-1",
+                "telescope_code": "tel-1",
+                "interrupted_at": "2027-03-01T20:30:00Z",
+                "event_code": "evt-1",
+                "reason": "burst",
+                "actual_minutes": 30,
+            },
+        )
+        assert row["kind"] == "run-interrupted" and row["status"] == "pending"
