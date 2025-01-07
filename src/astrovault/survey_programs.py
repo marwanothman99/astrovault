@@ -21,12 +21,14 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
+from astrovault.config_activation import fetch_config_for_instrument
 from astrovault.declarations import (
     SURVEY_PROGRAM_STATUSES,
     SURVEY_PROGRAM_TRANSITIONS,
 )
-from astrovault.errors import conflict, refuse, state
-from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
+from astrovault.errors import refuse, state
+from astrovault.instruments import require_mounted_instrument
+from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 
@@ -43,15 +45,7 @@ def enrich_program(row: Row) -> Row:
     return row
 
 
-def require_mounted_instrument(store: Store, telescope_code: str, instrument_code: str) -> Row:
-    instrument = store.fetch("instruments", instrument_code, "instrument")
-    if instrument["telescope_code"] != telescope_code:
-        raise conflict(
-            "instrument_not_mounted",
-            f"instrument {instrument_code} is not mounted on {telescope_code} "
-            f"(mounted on: {instrument['telescope_code'] or 'nothing'})",
-        )
-    return instrument
+_insert = inserter("survey_programs", "survey_program", enrich=enrich_program)
 
 
 def create_survey_program(
@@ -71,10 +65,14 @@ def create_survey_program(
     notes: str = "",
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
-    field_code = v.require_code(field_code, "field_code")
-    telescope_code = v.require_code(telescope_code, "telescope_code")
-    instrument_code = v.optional_code(instrument_code, "instrument_code")
-    config_code = v.optional_code(config_code, "config_code")
+    field_code, telescope_code = v.require_codes(
+        field_code=field_code,
+        telescope_code=telescope_code,
+    )
+    instrument_code, config_code = v.optional_codes(
+        instrument_code=instrument_code,
+        config_code=config_code,
+    )
     if config_code is not None and instrument_code is None:
         raise refuse(
             "config_without_instrument",
@@ -119,43 +117,17 @@ def create_survey_program(
         if instrument_code is not None:
             require_mounted_instrument(store, telescope_code, instrument_code)
         if config_code is not None:
-            config = store.fetch("instrument_configs", config_code, "config")
-            if config["instrument_code"] != instrument_code:
-                raise conflict(
-                    "config_instrument_mismatch",
-                    f"config {config_code} belongs to instrument "
-                    f"{config['instrument_code']}, not {instrument_code}",
-                )
+            config = fetch_config_for_instrument(store, config_code, str(instrument_code))
             if config["status"] == "retired":
                 raise state("config_retired", f"config {config_code} is retired")
-        return insert_audited(
+        return _insert(
             store,
-            "survey_programs",
-            "survey_program",
             values,
             actor,
             field=field_code,
             telescope=telescope_code,
             cadence_hours=values["cadence_hours"],
-            enrich=enrich_program,
         )
-
-
-get_survey_program = getter("survey_programs", "survey_program", enrich_program)
-
-list_survey_programs = lister(
-    "survey_programs",
-    SURVEY_PROGRAM_STATUSES,
-    ("code", "notes"),
-    filters=(
-        ("field_code", None),
-        ("telescope_code", None),
-        ("instrument_code", None),
-        ("config_code", None),
-    ),
-    parent=("field_code", "survey_fields", "survey_field"),
-    enrich=enrich_program,
-)
 
 
 def _guard_program_activate(store: Store, program: Row, status: str) -> None:
@@ -170,11 +142,19 @@ def _guard_program_activate(store: Store, program: Row, status: str) -> None:
         )
 
 
-set_survey_program_status = status_setter(
+get_survey_program, list_survey_programs, set_survey_program_status = entity_shapes(
     "survey_programs",
     "survey_program",
     SURVEY_PROGRAM_STATUSES,
     SURVEY_PROGRAM_TRANSITIONS,
+    ("code", "notes"),
+    filters=(
+        ("field_code", None),
+        ("telescope_code", None),
+        ("instrument_code", None),
+        ("config_code", None),
+    ),
+    parent=("field_code", "survey_fields", "survey_field"),
     guard=_guard_program_activate,
     enrich=enrich_program,
 )

@@ -65,3 +65,59 @@ def test_equals_clauses_bind_optional_filters(store: Store) -> None:
     assert (rows, total) == ([], 0)
     with raises_code(ValidationError, "unknown_column", 2):
         rc.paged_table(store, "sites", equals={"code OR 1=1": "x"}, order_by="code", page=(10, 0))
+
+
+def test_entity_shapes_share_identity_and_enrichment(store: Store) -> None:
+    from astrovault.registry_shapes import entity_shapes, inserter, read_shapes
+    from tests.conftest import ACTOR, make_site
+
+    make_site(store)
+    make_site(store, "puna", name="Puna Station")
+
+    def enrich(row: dict) -> dict:
+        row["display_name"] = str(row["name"]).upper()
+        return row
+
+    get_site, list_sites_enriched, set_status = entity_shapes(
+        "sites",
+        "site",
+        ("active", "maintenance", "decommissioned"),
+        {
+            "active": ("maintenance", "decommissioned"),
+            "maintenance": ("active", "decommissioned"),
+            "decommissioned": (),
+        },
+        ("code", "name"),
+        enrich=enrich,
+    )
+    assert get_site(store, "puna")["display_name"] == "PUNA STATION"
+    rows, total = list_sites_enriched(store)
+    assert total == 2 and rows[0]["display_name"] == "CERRO ALTO"
+    changed = set_status(store, actor=ACTOR, code="puna", status="maintenance")
+    assert changed["status"] == "maintenance"
+    assert changed["display_name"] == "PUNA STATION"
+    get_only, list_only = read_shapes(
+        "sites", "site", ("active", "maintenance", "decommissioned"), ("code", "name")
+    )
+    assert get_only(store, "cerro-alto")["name"] == "Cerro Alto"
+    assert list_only(store)[1] == 2
+    insert_site = inserter("sites", "site", enrich=enrich)
+    with store.transaction():
+        inserted = insert_site(
+            store,
+            {
+                "code": "atacama",
+                "name": "Atacama",
+                "status": "active",
+                "country": "Chile",
+                "latitude_deg": -23.0,
+                "longitude_deg": -67.0,
+                "elevation_m": 5000.0,
+                "timezone": "UTC",
+                "notes": "",
+            },
+            ACTOR,
+            name="Atacama",
+        )
+    assert inserted["display_name"] == "ATACAMA"
+    assert get_site(store, "atacama")["elevation_m"] == 5000.0

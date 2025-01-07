@@ -79,10 +79,9 @@ def create_invoice(
         rc.ensure_absent(store, "invoices", code, "invoice")
         store.fetch("institutions", institution_code, "institution")
         rc.insert_row(store, "invoices", values)
-        store.audit(
+        store.audit_action(
             actor,
             "invoice.create",
-            "invoice",
             code,
             institution=institution_code,
             tax_bps=values["tax_rate_basis_points"],
@@ -145,7 +144,9 @@ def recompute_totals(store: Store, invoice: Row) -> tuple[int, int, int]:
         store,
         "invoices",
         invoice["code"],
-        {"subtotal_cents": subtotal, "tax_cents": tax, "total_cents": subtotal + tax},
+        subtotal_cents=subtotal,
+        tax_cents=tax,
+        total_cents=subtotal + tax,
     )
     return subtotal, tax, subtotal + tax
 
@@ -174,14 +175,15 @@ def issue_invoice(store: Store, *, actor: str, code: str, issued_on: str, due_on
             store,
             "invoices",
             code,
-            {"status": "issued", "issued_on": issued.isoformat(), "due_on": due.isoformat()},
+            status="issued",
+            issued_on=issued.isoformat(),
+            due_on=due.isoformat(),
         )
         issued_invoice = store.fetch("invoices", code, "invoice")
         notification = notify_invoice_issued(store, issued_invoice)
-        store.audit(
+        store.audit_action(
             actor,
             "invoice.issue",
-            "invoice",
             code,
             notification_detail(notification),
             issued_on=issued.isoformat(),
@@ -208,6 +210,6 @@ def void_invoice(store: Store, *, actor: str, code: str) -> Row:
                 f"invoice {code} has {paid['cents']} cents of payments; "
                 "only an unpaid invoice can be voided",
             )
-        rc.update_row(store, "invoices", code, {"status": "void"})
-        store.audit(actor, "invoice.void", "invoice", code, **{"from": invoice["status"]})
+        rc.update_row(store, "invoices", code, status="void")
+        store.audit_action(actor, "invoice.void", code, **{"from": invoice["status"]})
         return get_invoice(store, code)

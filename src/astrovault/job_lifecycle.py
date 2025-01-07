@@ -35,7 +35,7 @@ def _apply(
 ) -> Row:
     """Update one job, audit the change, and return it enriched."""
     rc.update_row(store, "pipeline_jobs", code, values)
-    store.audit(actor, action, "job", code, detail)
+    store.audit_action(actor, action, code, detail)
     return _enriched(store, code)
 
 
@@ -65,7 +65,7 @@ def _claim_row(store: Store, *, actor: str, job: Row, at: str | None) -> Row:
     )
     if cursor.rowcount != 1:  # pragma: no cover - write lock serialises claims
         raise conflict("job_already_claimed", f"job {code} was claimed first")
-    store.audit(actor, "job.claim", "job", code, worker=actor)
+    store.audit_action(actor, "job.claim", code, worker=actor)
     return _enriched(store, code)
 
 
@@ -122,7 +122,7 @@ def heartbeat_job(store: Store, *, actor: str, code: str, at: str | None = None)
         _require_worker(job, actor)
         moment = _moment(at, "at")
         _check_not_before(moment, job["heartbeat_at"] or job["started_at"], "heartbeat")
-        rc.update_row(store, "pipeline_jobs", code, {"heartbeat_at": v.format_datetime(moment)})
+        rc.update_row(store, "pipeline_jobs", code, heartbeat_at=v.format_datetime(moment))
         return _enriched(store, code)
 
 

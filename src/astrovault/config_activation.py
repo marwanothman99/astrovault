@@ -21,9 +21,9 @@ def _set_status(
     store: Store, actor: str, code: str, status: str, detail: dict[str, object]
 ) -> None:
     """Move one config to ``status`` and audit it under config.<verb>."""
-    rc.update_row(store, "instrument_configs", code, {"status": status})
+    rc.update_row(store, "instrument_configs", code, status=status)
     verb = "activate" if status == "active" else "retire"
-    store.audit(actor, f"config.{verb}", "config", code, detail)
+    store.audit_action(actor, f"config.{verb}", code, detail)
 
 
 def activate_config(store: Store, *, actor: str, code: str) -> Row:
@@ -82,8 +82,8 @@ def active_config(store: Store, *, instrument_code: str, kind: str) -> Row:
     return enrich_config(row)
 
 
-def require_usable_config(store: Store, config_code: str, instrument_code: str) -> Row:
-    """Validate an exposure's config: exists, matches, and is active."""
+def fetch_config_for_instrument(store: Store, config_code: str, instrument_code: str) -> Row:
+    """The config, if it belongs to ``instrument_code`` (shared check)."""
     config = store.fetch("instrument_configs", config_code, "config")
     if config["instrument_code"] != instrument_code:
         raise conflict(
@@ -91,6 +91,12 @@ def require_usable_config(store: Store, config_code: str, instrument_code: str) 
             f"config {config_code} belongs to instrument "
             f"{config['instrument_code']}, not {instrument_code}",
         )
+    return config
+
+
+def require_usable_config(store: Store, config_code: str, instrument_code: str) -> Row:
+    """Validate an exposure's config: exists, matches, and is active."""
+    config = fetch_config_for_instrument(store, config_code, instrument_code)
     if config["status"] != "active":
         raise state(
             "config_not_active",

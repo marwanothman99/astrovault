@@ -31,7 +31,7 @@ from astrovault.store import Row, Store
 
 
 def _fetch_visit(store: Store, visit_id: int) -> Row:
-    visit_id = v.require_int(visit_id, "visit_id", minimum=1, maximum=10**12)
+    visit_id = v.require_id(visit_id, "visit_id")
     return rc.fetch_by_id(store, "survey_visits", visit_id, "survey_visit")
 
 
@@ -89,10 +89,9 @@ def set_visit_status(
         elif actual_text is not None:
             values["actual_at"] = actual_text
         rc.update_row(store, "survey_visits", int(visit["id"]), values)
-        store.audit(
+        store.audit_action(
             actor,
             "survey_visit.status",
-            "survey_visit",
             str(visit["id"]),
             program=visit["program_code"],
             **{"from": visit["status"]},

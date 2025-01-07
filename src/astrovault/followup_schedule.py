@@ -31,7 +31,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import RUN_TRANSITIONS
 from astrovault.errors import conflict, state
-from astrovault.followups import enrich_followup, parse_as_of
+from astrovault.followups import enrich_followup, fetch_request, parse_as_of
 from astrovault.notification_events import notification_detail, notify_run_interrupted
 from astrovault.runs import create_run, fetch_run
 from astrovault.store import Row, Store
@@ -49,13 +49,12 @@ def schedule_followup(
     instrument_code: str | None = None,
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
-    run_code = v.require_code(run_code, "run_code")
-    observer_code = v.require_code(observer_code, "observer_code")
+    run_code, observer_code = v.require_codes(run_code=run_code, observer_code=observer_code)
     instrument_code = v.optional_code(instrument_code, "instrument_code")
-    allocation_id = v.optional_int(allocation_id, "allocation_id", minimum=1, maximum=10**12)
+    allocation_id = v.optional_id(allocation_id, "allocation_id")
     starts = v.require_minute_aligned(v.parse_datetime(starts_at, "starts_at"), "starts_at")
     with store.transaction():
-        request = store.fetch("followup_requests", code, "followup_request")
+        request = fetch_request(store, code)
         if request["status"] != "approved":
             raise state(
                 "followup_not_approved",
@@ -91,15 +90,16 @@ def schedule_followup(
             store,
             "followup_requests",
             code,
-            {"status": "scheduled", "run_code": run_code, "allocation_id": int(allocation)},
+            status="scheduled",
+            run_code=run_code,
+            allocation_id=int(allocation),
         )
         event = store.fetch("transient_events", str(request["event_code"]), "transient_event")
         if event["status"] in ("new", "triaged"):
-            rc.update_row(store, "transient_events", str(event["code"]), {"status": "following"})
-        store.audit(
+            rc.update_row(store, "transient_events", str(event["code"]), status="following")
+        store.audit_action(
             actor,
             "followup_request.scheduled",
-            "followup_request",
             code,
             run=run_code,
             allocation=int(allocation),
@@ -107,7 +107,7 @@ def schedule_followup(
             ends_at=run["ends_at"],
             event=request["event_code"],
         )
-        result = enrich_followup(store.fetch("followup_requests", code, "followup_request"), starts)
+        result = enrich_followup(fetch_request(store, code), starts)
         result["run"] = run
         return result
 
@@ -128,7 +128,7 @@ def interrupt_run(
     reason = v.require_text(reason, "reason")
     moment = parse_as_of(at)
     with store.transaction():
-        request = store.fetch("followup_requests", code, "followup_request")
+        request = fetch_request(store, code)
         if request["status"] != "approved":
             raise state(
                 "followup_not_approved",
@@ -142,10 +142,7 @@ def interrupt_run(
                 f"{request['interrupted_run_code']}; one override per follow-up",
             )
         if moment >= v.parse_datetime(str(request["expires_at"]), "expires_at"):
-            raise state(
-                "followup_expired",
-                f"follow-up {code} expired at {request['expires_at']}",
-            )
+            raise state("followup_expired", f'follow-up {code} expired at {request['expires_at']}')
         run = fetch_run(store, run_code)
         rc.check_transition(str(run["status"]), "interrupted", RUN_TRANSITIONS, "run")
         if run["telescope_code"] != request["telescope_code"]:
@@ -165,15 +162,13 @@ def interrupt_run(
             store,
             "observing_runs",
             run_code,
-            {
-                "status": "interrupted",
-                "actual_minutes": actual,
-                "interrupted_at": interrupted_at,
-                "interruption_reason": reason,
-                "interrupted_by_followup_code": code,
-            },
+            status="interrupted",
+            actual_minutes=actual,
+            interrupted_at=interrupted_at,
+            interruption_reason=reason,
+            interrupted_by_followup_code=code,
         )
-        rc.update_row(store, "followup_requests", code, {"interrupted_run_code": run_code})
+        rc.update_row(store, "followup_requests", code, interrupted_run_code=run_code)
         notification = notify_run_interrupted(
             store,
             run,
@@ -183,10 +178,9 @@ def interrupt_run(
             reason=reason,
             actual_minutes=actual,
         )
-        store.audit(
+        store.audit_action(
             actor,
             "run.interrupted",
-            "run",
             run_code,
             followup=code,
             event=request["event_code"],
@@ -195,7 +189,7 @@ def interrupt_run(
             interrupted_at=interrupted_at,
             **notification_detail(notification),
         )
-        result = enrich_followup(store.fetch("followup_requests", code, "followup_request"), moment)
+        result = enrich_followup(fetch_request(store, code), moment)
         result["interrupted_run"] = fetch_run(store, run_code)
         result["notification_id"] = notification["id"]
         return result

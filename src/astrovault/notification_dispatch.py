@@ -127,10 +127,9 @@ def dispatch_notifications(
                 "ORDER BY id LIMIT ?)",
                 (now, now, limit),
             )
-            store.audit(
+            store.audit_action(
                 actor,
                 "notification.dispatch",
-                "notification",
                 "dispatch",
                 count=len(rows),
                 ids=[int(row["id"]) for row in rows],

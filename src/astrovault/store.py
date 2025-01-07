@@ -242,3 +242,24 @@ class Store:
                 format_datetime(utc_now()),
             ),
         )
+
+    def audit_action(
+        self,
+        actor: str,
+        action: str,
+        entity_id: str,
+        detail: Mapping[str, Any] | None = None,
+        /,
+        **extra: Any,
+    ) -> None:
+        """Audit an action whose entity is its ``<entity>.<verb>`` prefix.
+
+        Most mutations audit as e.g. ``alert.open`` on entity ``alert``;
+        stating the entity again at every call site is pure repetition.
+        Actions whose entity differs from the prefix (``allocation.award``
+        on a proposal) keep using :meth:`audit` explicitly.
+        """
+        entity, separator, _verb = action.partition(".")
+        if not separator or not entity:
+            raise unusable("invalid_audit_action", f"audit action lacks entity prefix: {action!r}")
+        self.audit(actor, action, entity, entity_id, detail, **extra)

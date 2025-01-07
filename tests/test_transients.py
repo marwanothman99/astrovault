@@ -1,6 +1,6 @@
 """Transient events: exact positions, priority score, lifecycle."""
 
-
+from astrovault.coordinates import SkyPosition
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.registry_common import Page
 from astrovault.store import Store
@@ -23,8 +23,7 @@ def make_event(store: Store, code: str = "evt-1", **overrides: object) -> dict:
         "code": code,
         "source": "gamma-ray-burst",
         "discovered_at": DISCOVERED,
-        "ra_sexagesimal": "06:00:00",
-        "dec_sexagesimal": "+10:00:00",
+        "position": SkyPosition(ra_sexagesimal="06:00:00", dec_sexagesimal="+10:00:00"),
         "magnitude": "15",
         "uncertainty_arcmin": "5.0",
     }
@@ -113,7 +112,11 @@ def test_event_unknown_magnitude_and_validation(store: Store) -> None:
 def test_event_lifecycle_and_classification(store: Store) -> None:
     make_event(store)
     classified = classify_transient(
-        store, actor=ACTOR, code="evt-1", classification="gamma-ray-burst", as_of=DISCOVERED
+        store,
+        actor=ACTOR,
+        code="evt-1",
+        classification="gamma-ray-burst",
+        as_of=DISCOVERED,
     )
     assert classified["classification"] == "gamma-ray-burst"
     with raises_code(StateError, "already_in_state"):
@@ -133,3 +136,146 @@ def test_event_lifecycle_and_classification(store: Store) -> None:
     assert total == 1 and rows[0]["priority_score"] == 650
     rows, total = list_transients(store, classification="gamma-ray-burst", as_of=DISCOVERED)
     assert total == 1
+
+
+def test_priority_score_component_boundaries() -> None:
+    cases = [
+        # magnitude_milli, uncertainty_tenths, age_minutes, expected parts
+        (-5_000, 0, 0, (500, 300, 200, 1000)),
+        (0, 1, 59, (500, 299, 200, 999)),
+        (49, 9, 60, (499, 291, 199, 989)),
+        (50, 10, 119, (499, 290, 199, 988)),
+        (999, 25, 180, (480, 275, 197, 952)),
+        (1_000, 33, 240, (480, 267, 196, 943)),
+        (5_250, 47, 720, (395, 253, 188, 836)),
+        (9_999, 64, 1_440, (300, 236, 176, 712)),
+        (12_345, 88, 2_880, (253, 212, 152, 617)),
+        (17_500, 125, 5_760, (150, 175, 104, 429)),
+        (20_000, 200, 8_640, (100, 100, 56, 256)),
+        (24_950, 299, 11_940, (1, 1, 1, 3)),
+        (24_999, 300, 11_999, (0, 0, 1, 1)),
+        (25_000, 301, 12_000, (0, 0, 0, 0)),
+        (40_000, 108_000, 999_999, (0, 0, 0, 0)),
+        (None, 0, 0, (100, 300, 200, 600)),
+        (None, 150, 3_600, (100, 150, 140, 390)),
+        (None, 300, 12_000, (100, 0, 0, 100)),
+        (-30_000, 0, -1, (500, 300, 200, 1000)),
+        (15_025, 51, 601, (199, 249, 190, 638)),
+    ]
+    for magnitude, uncertainty, age, expected in cases:
+        parts = priority_components(
+            magnitude_milli=magnitude,
+            uncertainty_arcmin_tenths=uncertainty,
+            age_minutes=age,
+        )
+        actual = (
+            parts["magnitude_points"],
+            parts["uncertainty_points"],
+            parts["age_points"],
+            parts["priority_score"],
+        )
+        assert actual == expected, (magnitude, uncertainty, age)
+
+
+def test_event_sources_and_classifications_round_trip(store: Store) -> None:
+    sources = [
+        ("evt-gw", "gravitational-wave", "kilonova"),
+        ("evt-grb", "gamma-ray-burst", "gamma-ray-burst"),
+        ("evt-sn", "supernova", "supernova"),
+        ("evt-ast", "asteroid", "asteroid"),
+        ("evt-nu", "neutrino", "other"),
+        ("evt-man", "manual", "variable-star"),
+        ("evt-oth", "other", "comet"),
+    ]
+    for code, source, classification in sources:
+        event = make_event(store, code, source=source, classification=classification)
+        assert event["source"] == source
+        assert event["classification"] == classification
+        assert get_transient(store, code, as_of=DISCOVERED)["code"] == code
+    for source in ("gravitational-wave", "gamma-ray-burst", "supernova", "asteroid"):
+        rows, total = list_transients(store, source=source, as_of=DISCOVERED)
+        assert total == 1 and rows[0]["source"] == source
+    for classification in ("kilonova", "comet", "variable-star", "other"):
+        rows, total = list_transients(store, classification=classification, as_of=DISCOVERED)
+        assert total == 1 and rows[0]["classification"] == classification
+
+
+def test_event_position_spellings_are_exact(store: Store) -> None:
+    positions = [
+        ("evt-p1", SkyPosition(ra_deg="0", dec_deg="0"), 0, 0, "00:00:00.00", "+00:00:00.0"),
+        (
+            "evt-p2",
+            SkyPosition(ra_deg="359.999999", dec_deg="-89.999999"),
+            1_295_999_996_400,
+            -323_999_996_400,
+            "00:00:00.00",  # centisecond display wraps at the RA seam
+            "-90:00:00.0",  # decisecond display rounds to the pole
+        ),
+        (
+            "evt-p3",
+            SkyPosition(ra_sexagesimal="23:59:59.99", dec_sexagesimal="+89:59:59.9"),
+            1_295_999_850_000,
+            323_999_900_000,
+            "23:59:59.99",
+            "+89:59:59.9",
+        ),
+        (
+            "evt-p4",
+            SkyPosition(ra_microarcsec=1, dec_microarcsec=-1),
+            1,
+            -1,
+            "00:00:00.00",
+            "-00:00:00.0",  # sign survives decisecond rounding to zero
+        ),
+        (
+            "evt-p5",
+            SkyPosition(ra_deg=180, dec_deg=-45),
+            648_000_000_000,
+            -162_000_000_000,
+            "12:00:00.00",
+            "-45:00:00.0",
+        ),
+        (
+            "evt-p6",
+            SkyPosition(ra_sexagesimal="00:00:00.01", dec_sexagesimal="-00:00:00.1"),
+            150_000,
+            -100_000,
+            "00:00:00.01",
+            "-00:00:00.1",
+        ),
+    ]
+    for code, position, ra, dec, ra_text, dec_text in positions:
+        event = make_event(store, code, position=position)
+        assert event["ra_microarcsec"] == ra, code
+        assert event["dec_microarcsec"] == dec, code
+        assert event["ra_sexagesimal"] == ra_text, code
+        assert event["dec_sexagesimal"] == dec_text, code
+
+
+def test_event_magnitude_and_uncertainty_spellings(store: Store) -> None:
+    spellings = [
+        ("evt-m1", {"magnitude": "-1.25"}, -1_250, "-1.25"),
+        ("evt-m2", {"magnitude": "0.001"}, 1, "0.001"),
+        ("evt-m3", {"magnitude": 18}, 18_000, "18"),
+        ("evt-m4", {"magnitude": None, "magnitude_milli": -30_000}, -30_000, "-30"),
+        ("evt-m5", {"magnitude": None, "magnitude_milli": 40_000}, 40_000, "40"),
+    ]
+    for code, overrides, milli, text in spellings:
+        event = make_event(store, code, **overrides)
+        assert event["magnitude_milli"] == milli, code
+        assert event["magnitude"] == text, code
+    uncertainties = [
+        ("evt-u1", {"uncertainty_arcmin": "0.1"}, 1, "0.1"),
+        ("evt-u2", {"uncertainty_arcmin": 12}, 120, "12"),
+        (
+            "evt-u3",
+            {"uncertainty_arcmin": None, "uncertainty_arcmin_tenths": 108_000},
+            108_000,
+            "10800",
+        ),
+        ("evt-u4", {"uncertainty_arcmin": "1800.0"}, 18_000, "1800"),
+    ]
+    for code, overrides, tenths, text in uncertainties:
+        event = make_event(store, code, **overrides)
+        assert event["uncertainty_arcmin_tenths"] == tenths, code
+        assert event["uncertainty_arcmin"] == text, code

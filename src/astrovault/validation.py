@@ -61,6 +61,17 @@ def require_code(value: str | None, field: str = "code") -> str:
     return text
 
 
+def require_codes(**values: str | None) -> tuple[str, ...]:
+    """Validate several required codes, naming each field once.
+
+    Keyword names are the field names, so a creator states
+    ``site_code, staff_code = require_codes(site_code=site_code,
+    staff_code=staff_code)`` instead of restating every field name as
+    both variable and validation label. Order is declaration order.
+    """
+    return tuple(require_code(value, field) for field, value in values.items())
+
+
 def require_email(value: str | None, field: str = "email") -> str:
     text = require_text(value, field, max_length=254)
     if not _EMAIL_RE.match(text):
@@ -71,6 +82,11 @@ def require_email(value: str | None, field: str = "email") -> str:
 def optional_code(value: str | None, field: str) -> str | None:
     """Validate an optional code filter/reference; None stays None."""
     return require_code(value, field) if value else None
+
+
+def optional_codes(**values: str | None) -> tuple[str | None, ...]:
+    """Optional-code twin of :func:`require_codes`; ``None`` stays None."""
+    return tuple(optional_code(value, field) for field, value in values.items())
 
 
 def optional_choice(value: str | None, choices: tuple[str, ...], field: str) -> str | None:
@@ -103,6 +119,19 @@ def require_int(value: int | None, field: str, *, minimum: int, maximum: int) ->
     if value < minimum or value > maximum:
         raise refuse("out_of_range", f"{field} must be between {minimum} and {maximum}: {value}")
     return value
+
+
+MAX_ID = 10**12
+
+
+def require_id(value: int | None, field: str) -> int:
+    """Validate a positive row id, bounded so it stays a sane SQLite key."""
+    return require_int(value, field, minimum=1, maximum=MAX_ID)
+
+
+def optional_id(value: int | None, field: str) -> int | None:
+    """Optional-id twin of :func:`require_id`; ``None`` stays None."""
+    return optional_int(value, field, minimum=1, maximum=MAX_ID)
 
 
 def require_float(value: float | None, field: str, *, minimum: float, maximum: float) -> float:

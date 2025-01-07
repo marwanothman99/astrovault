@@ -134,11 +134,10 @@ def generate_visits(
             )
             created.append({"id": visit_id, "scheduled_at": slot_text})
         if not anchor_text:
-            rc.update_row(store, "survey_programs", code, {"schedule_anchor_at": slot_texts[0]})
-        store.audit(
+            rc.update_row(store, "survey_programs", code, schedule_anchor_at=slot_texts[0])
+        store.audit_action(
             actor,
             "survey_program.generate_visits",
-            "survey_program",
             code,
             starts_at=slot_texts[0],
             requested=total,

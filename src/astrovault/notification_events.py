@@ -198,7 +198,7 @@ def _scan(
     detail = {**summary, "enqueued": enqueued, "duplicates": duplicates}
     if skipped:
         detail["skipped_no_contact"] = skipped
-    store.audit(actor, action, "notification", "scan", detail)
+    store.audit_action(actor, action, "scan", detail)
     return {**detail, "enqueued_count": len(enqueued)}
 
 

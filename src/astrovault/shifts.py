@@ -31,7 +31,7 @@ from astrovault.declarations import (
     SHIFT_TRANSITIONS,
 )
 from astrovault.errors import conflict
-from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
+from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 
 _LIVE_SQL = ", ".join(f"'{status}'" for status in SHIFT_LIVE_STATUSES)
@@ -159,6 +159,9 @@ def require_rosterable(
     return member
 
 
+_insert = inserter("shifts", "shift", enrich=_enrich)
+
+
 def create_shift(
     store: Store,
     *,
@@ -173,8 +176,7 @@ def create_shift(
     notes: str = "",
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
-    site_code = v.require_code(site_code, "site_code")
-    staff_code = v.require_code(staff_code, "staff_code")
+    site_code, staff_code = v.require_codes(site_code=site_code, staff_code=staff_code)
     starts, ends, minutes = v.parse_time_window(starts_at, ends_at, noun="shift")
     values = rc.coded_values(
         code,
@@ -200,32 +202,25 @@ def create_shift(
             minutes=minutes,
             required_certification=values["required_certification"],  # type: ignore[arg-type]
         )
-        return insert_audited(
+        return _insert(
             store,
-            "shifts",
-            "shift",
             values,
             actor,
             site=site_code,
             staff=staff_code,
             kind=values["shift_kind"],
             minutes=minutes,
-            enrich=_enrich,
         )
 
 
-get_shift = getter("shifts", "shift", _enrich)
-
-list_shifts = lister(
+get_shift, list_shifts, set_shift_status = entity_shapes(
     "shifts",
+    "shift",
     SHIFT_STATUSES,
+    SHIFT_TRANSITIONS,
     ("code", "notes"),
     filters=(("site_code", None), ("staff_code", None), ("shift_kind", SHIFT_KINDS)),
     enrich=_enrich,
-)
-
-set_shift_status = status_setter(
-    "shifts", "shift", SHIFT_STATUSES, SHIFT_TRANSITIONS, enrich=_enrich
 )
 
 

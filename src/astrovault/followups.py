@@ -21,6 +21,7 @@ background sweeper.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 
 from astrovault import registry_common as rc
@@ -28,9 +29,9 @@ from astrovault import validation as v
 from astrovault.allocations import fetch_allocation, require_allocation_telescope
 from astrovault.declarations import FOLLOWUP_EXPIRABLE_STATUSES, FOLLOWUP_STATUSES
 from astrovault.errors import conflict, denied, state
-from astrovault.registry_shapes import insert_audited, lister
+from astrovault.instruments import require_mounted_instrument
+from astrovault.registry_shapes import inserter, lister
 from astrovault.store import Row, Store
-from astrovault.survey_programs import require_mounted_instrument
 from astrovault.telescopes import require_live_telescope
 
 MAX_REQUESTED_MINUTES = 1440
@@ -42,11 +43,19 @@ def parse_as_of(as_of: str | None) -> datetime:
     return v.parse_datetime(as_of, "as_of")
 
 
+def fetch_request(store: Store, code: str) -> Row:
+    """One follow-up request by code, or the typed not-found error."""
+    return store.fetch("followup_requests", code, "followup_request")
+
+
 def enrich_followup(row: Row, as_of: datetime) -> Row:
     expires = v.parse_datetime(str(row["expires_at"]), "expires_at")
     row["is_expired"] = row["status"] in FOLLOWUP_EXPIRABLE_STATUSES and expires <= as_of
     row["expired_as_of"] = v.format_datetime(as_of)
     return row
+
+
+_insert = inserter("followup_requests", "followup_request")
 
 
 def create_followup(
@@ -64,11 +73,15 @@ def create_followup(
     notes: str = "",
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
-    event_code = v.require_code(event_code, "event_code")
-    telescope_code = v.require_code(telescope_code, "telescope_code")
-    proposal_code = v.optional_code(proposal_code, "proposal_code")
-    instrument_code = v.optional_code(instrument_code, "instrument_code")
-    allocation_id = v.optional_int(allocation_id, "allocation_id", minimum=1, maximum=10**12)
+    event_code, telescope_code = v.require_codes(
+        event_code=event_code,
+        telescope_code=telescope_code,
+    )
+    proposal_code, instrument_code = v.optional_codes(
+        proposal_code=proposal_code,
+        instrument_code=instrument_code,
+    )
+    allocation_id = v.optional_id(allocation_id, "allocation_id")
     expires = v.require_minute_aligned(v.parse_datetime(expires_at, "expires_at"), "expires_at")
     values = rc.coded_values(
         code,
@@ -116,10 +129,8 @@ def create_followup(
                     f"{allocation['proposal_code']}, not {proposal_code}",
                 )
             values["proposal_code"] = allocation["proposal_code"]
-        row = insert_audited(
+        row = _insert(
             store,
-            "followup_requests",
-            "followup_request",
             values,
             actor,
             event=event_code,
@@ -131,7 +142,7 @@ def create_followup(
 
 
 def get_followup(store: Store, code: str, *, as_of: str | None = None) -> Row:
-    row = store.fetch("followup_requests", v.require_code(code), "followup_request")
+    row = fetch_request(store, v.require_code(code))
     return enrich_followup(row, parse_as_of(as_of))
 
 
@@ -179,6 +190,21 @@ def list_followups(
     return [enrich_followup(row, moment) for row in rows], total
 
 
+def _apply(
+    store: Store,
+    actor: str,
+    code: str,
+    moment: datetime,
+    values: Mapping[str, object],
+    action: str,
+    detail: Mapping[str, object],
+) -> Row:
+    """Update, audit, and return enriched: the shared transition tail."""
+    rc.update_row(store, "followup_requests", code, values)
+    store.audit_action(actor, action, code, detail)
+    return enrich_followup(fetch_request(store, code), moment)
+
+
 def _decide(
     store: Store,
     *,
@@ -191,7 +217,7 @@ def _decide(
     actor, code = v.require_actor_code(actor, code)
     moment = parse_as_of(at)
     with store.transaction():
-        request = store.fetch("followup_requests", code, "followup_request")
+        request = fetch_request(store, code)
         if request["status"] != "requested":
             raise state(
                 "invalid_transition",
@@ -218,17 +244,19 @@ def _decide(
             values["approved_by"] = actor
         else:
             values["decline_reason"] = v.require_text(reason, "reason")
-        rc.update_row(store, "followup_requests", code, values)
-        store.audit(
+        return _apply(
+            store,
             actor,
-            f"followup_request.{target}",
-            "followup_request",
             code,
-            requested_by=request["requested_by"],
-            decided_at=values["decided_at"],
-            reason=values.get("decline_reason", ""),
+            moment,
+            values,
+            f"followup_request.{target}",
+            {
+                "requested_by": request["requested_by"],
+                "decided_at": values["decided_at"],
+                "reason": values.get("decline_reason", ""),
+            },
         )
-        return enrich_followup(store.fetch("followup_requests", code, "followup_request"), moment)
 
 
 def approve_followup(store: Store, *, actor: str, code: str, at: str | None = None) -> Row:
@@ -246,7 +274,7 @@ def expire_followup(store: Store, *, actor: str, code: str, at: str | None = Non
     actor, code = v.require_actor_code(actor, code)
     moment = parse_as_of(at)
     with store.transaction():
-        request = store.fetch("followup_requests", code, "followup_request")
+        request = fetch_request(store, code)
         if request["status"] not in FOLLOWUP_EXPIRABLE_STATUSES:
             raise state(
                 "invalid_transition",
@@ -258,16 +286,10 @@ def expire_followup(store: Store, *, actor: str, code: str, at: str | None = Non
                 f"follow-up {code} expires at {request['expires_at']}, "
                 f"after {v.format_datetime(moment)}",
             )
-        rc.update_row(store, "followup_requests", code, {"status": "expired"})
-        store.audit(
-            actor,
-            "followup_request.expired",
-            "followup_request",
-            code,
-            **{"from": request["status"]},
-            expires_at=request["expires_at"],
+        detail = {"from": request["status"], "expires_at": request["expires_at"]}
+        return _apply(
+            store, actor, code, moment, {"status": "expired"}, "followup_request.expired", detail
         )
-        return enrich_followup(store.fetch("followup_requests", code, "followup_request"), moment)
 
 
 def complete_followup(
@@ -277,7 +299,7 @@ def complete_followup(
     actor, code = v.require_actor_code(actor, code)
     moment = parse_as_of(completed_at)
     with store.transaction():
-        request = store.fetch("followup_requests", code, "followup_request")
+        request = fetch_request(store, code)
         if request["status"] != "scheduled":
             raise state(
                 "invalid_transition",
@@ -291,18 +313,7 @@ def complete_followup(
                 f"completed_at {v.format_datetime(moment)} is before run "
                 f"{run['code']} starts at {run['starts_at']}",
             )
-        rc.update_row(
-            store,
-            "followup_requests",
-            code,
-            {"status": "completed", "completed_at": v.format_datetime(moment)},
-        )
-        store.audit(
-            actor,
-            "followup_request.completed",
-            "followup_request",
-            code,
-            run=request["run_code"],
-            completed_at=v.format_datetime(moment),
-        )
-        return enrich_followup(store.fetch("followup_requests", code, "followup_request"), moment)
+        stamp = v.format_datetime(moment)
+        values = {"status": "completed", "completed_at": stamp}
+        detail = {"run": request["run_code"], "completed_at": stamp}
+        return _apply(store, actor, code, moment, values, "followup_request.completed", detail)

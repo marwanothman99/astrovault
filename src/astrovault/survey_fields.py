@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.coordinates import enrich_sky_position, resolve_sky_position
+from astrovault.coordinates import SkyPosition, enrich_sky_position, resolve_sky_position
 from astrovault.declarations import (
     SURVEY_FIELD_PRIORITY_MAX,
     SURVEY_FIELD_PRIORITY_MIN,
@@ -22,7 +22,7 @@ from astrovault.declarations import (
     SURVEY_FIELD_TRANSITIONS,
 )
 from astrovault.errors import conflict
-from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
+from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 
 MAX_RADIUS_ARCMIN_TENTHS = 108_000  # 180 degrees
@@ -34,18 +34,16 @@ def enrich_field(row: Row) -> Row:
     return row
 
 
+_insert = inserter("survey_fields", "survey_field", enrich=enrich_field)
+
+
 def create_survey_field(
     store: Store,
     *,
     actor: str,
     code: str,
     name: str,
-    ra_deg: str | int | None = None,
-    dec_deg: str | int | None = None,
-    ra_sexagesimal: str | None = None,
-    dec_sexagesimal: str | None = None,
-    ra_microarcsec: int | None = None,
-    dec_microarcsec: int | None = None,
+    position: SkyPosition,
     radius_arcmin: str | int | None = None,
     radius_arcmin_tenths: int | None = None,
     priority: int = 3,
@@ -56,14 +54,7 @@ def create_survey_field(
         code,
         "active",
         name=v.require_text(name, "name", max_length=200),
-        **resolve_sky_position(
-            ra_deg=ra_deg,
-            dec_deg=dec_deg,
-            ra_sexagesimal=ra_sexagesimal,
-            dec_sexagesimal=dec_sexagesimal,
-            ra_microarcsec=ra_microarcsec,
-            dec_microarcsec=dec_microarcsec,
-        ),
+        **resolve_sky_position(position),
         radius_arcmin_tenths=v.parse_exact_bounded(
             radius_arcmin,
             radius_arcmin_tenths,
@@ -82,25 +73,7 @@ def create_survey_field(
     )
     with store.transaction():
         rc.ensure_absent(store, "survey_fields", code, "survey_field")
-        return insert_audited(
-            store,
-            "survey_fields",
-            "survey_field",
-            values,
-            actor,
-            priority=values["priority"],
-            enrich=enrich_field,
-        )
-
-
-get_survey_field = getter("survey_fields", "survey_field", enrich_field)
-
-list_survey_fields = lister(
-    "survey_fields",
-    SURVEY_FIELD_STATUSES,
-    ("code", "name"),
-    enrich=enrich_field,
-)
+        return _insert(store, values, actor, priority=values["priority"])
 
 
 def _guard_field_complete(store: Store, field: Row, status: str) -> None:
@@ -118,11 +91,12 @@ def _guard_field_complete(store: Store, field: Row, status: str) -> None:
         )
 
 
-set_survey_field_status = status_setter(
+get_survey_field, list_survey_fields, set_survey_field_status = entity_shapes(
     "survey_fields",
     "survey_field",
     SURVEY_FIELD_STATUSES,
     SURVEY_FIELD_TRANSITIONS,
+    ("code", "name"),
     guard=_guard_field_complete,
     enrich=enrich_field,
 )

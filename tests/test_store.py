@@ -264,3 +264,25 @@ def test_savepoint_rolls_back_one_row_only(store: Store) -> None:
     assert not store.exists("institutions", "drop")
     with pytest.raises(EnvironmentProblemError), store.savepoint():
         pass
+
+
+def test_audit_action_derives_entity_from_prefix(store: Store) -> None:
+    with store.transaction():
+        store.audit_action("ops", "survey_program.generate_visits", "survey-1", created=3)
+        store.audit_action(
+            "ops", "followup_request.approved", "fu-1", {"requested_by": "requester"}, to="approved"
+        )
+        store.audit("ops", "allocation.award", "proposal", "prop-1", minutes=120)
+    rows = store.query("SELECT actor, action, entity, entity_id, detail FROM audit_log ORDER BY id")
+    assert [(row["action"], row["entity"], row["entity_id"]) for row in rows] == [
+        ("survey_program.generate_visits", "survey_program", "survey-1"),
+        ("followup_request.approved", "followup_request", "fu-1"),
+        ("allocation.award", "proposal", "prop-1"),
+    ]
+    assert '"created": 3' in str(rows[0]["detail"])
+    assert '"requested_by": "requester"' in str(rows[1]["detail"])
+    assert '"to": "approved"' in str(rows[1]["detail"])
+    for bad_action in ("", "create", ".create"):
+        with store.transaction(), raises_code(EnvironmentProblemError, "invalid_audit_action", 2):
+            store.audit_action("ops", bad_action, "thing-1")
+    assert store.query_one("SELECT COUNT(*) AS n FROM audit_log") == {"n": 3}

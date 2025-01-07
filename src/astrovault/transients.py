@@ -32,7 +32,7 @@ from datetime import datetime
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.coordinates import enrich_sky_position, resolve_sky_position
+from astrovault.coordinates import SkyPosition, enrich_sky_position, resolve_sky_position
 from astrovault.declarations import (
     TRANSIENT_CLASSIFICATIONS,
     TRANSIENT_SOURCES,
@@ -40,7 +40,7 @@ from astrovault.declarations import (
     TRANSIENT_TRANSITIONS,
 )
 from astrovault.errors import state
-from astrovault.registry_shapes import insert_audited, lister, status_setter
+from astrovault.registry_shapes import inserter, lister, status_setter
 from astrovault.store import Row, Store
 
 MAX_UNCERTAINTY_ARCMIN_TENTHS = 108_000
@@ -96,6 +96,9 @@ def enrich_event(row: Row, as_of: datetime) -> Row:
     return row
 
 
+_insert = inserter("transient_events", "transient_event")
+
+
 def create_transient(
     store: Store,
     *,
@@ -103,12 +106,7 @@ def create_transient(
     code: str,
     source: str,
     discovered_at: str,
-    ra_deg: str | int | None = None,
-    dec_deg: str | int | None = None,
-    ra_sexagesimal: str | None = None,
-    dec_sexagesimal: str | None = None,
-    ra_microarcsec: int | None = None,
-    dec_microarcsec: int | None = None,
+    position: SkyPosition,
     magnitude: str | int | None = None,
     magnitude_milli: int | None = None,
     uncertainty_arcmin: str | int | None = None,
@@ -133,14 +131,7 @@ def create_transient(
         "new",
         source=v.require_choice(source, TRANSIENT_SOURCES, "source"),
         discovered_at=v.format_datetime(discovered),
-        **resolve_sky_position(
-            ra_deg=ra_deg,
-            dec_deg=dec_deg,
-            ra_sexagesimal=ra_sexagesimal,
-            dec_sexagesimal=dec_sexagesimal,
-            ra_microarcsec=ra_microarcsec,
-            dec_microarcsec=dec_microarcsec,
-        ),
+        **resolve_sky_position(position),
         magnitude_milli=magnitude_value,
         uncertainty_arcmin_tenths=v.parse_exact_bounded(
             uncertainty_arcmin,
@@ -158,10 +149,8 @@ def create_transient(
     )
     with store.transaction():
         rc.ensure_absent(store, "transient_events", code, "transient_event")
-        row = insert_audited(
+        row = _insert(
             store,
-            "transient_events",
-            "transient_event",
             values,
             actor,
             source=values["source"],
@@ -222,11 +211,10 @@ def classify_transient(
             )
         if event["classification"] == classification:
             raise state("already_in_state", f"transient event {code} is already {classification}")
-        rc.update_row(store, "transient_events", code, {"classification": classification})
-        store.audit(
+        rc.update_row(store, "transient_events", code, classification=classification)
+        store.audit_action(
             actor,
             "transient_event.classify",
-            "transient_event",
             code,
             **{"from": event["classification"]},
             to=classification,

@@ -144,10 +144,9 @@ def export_data(
         except OSError as exc:
             raise unusable("export_unwritable", f"cannot write export to {path}: {exc}") from exc
     with store.transaction():
-        store.audit(
+        store.audit_action(
             actor,
             "export.create",
-            "export",
             output_format,
             entities=[spec.name for spec in specs],
             counts=counts,

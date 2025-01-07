@@ -11,8 +11,10 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import INSTRUMENT_KINDS, INSTRUMENT_STATUSES, INSTRUMENT_TRANSITIONS
 from astrovault.errors import conflict, state
-from astrovault.registry_shapes import getter, insert_audited, lister
+from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
+
+_insert = inserter("instruments", "instrument")
 
 
 def create_instrument(
@@ -44,16 +46,28 @@ def create_instrument(
     )
     with store.transaction():
         rc.ensure_absent(store, "instruments", code, "instrument")
-        return insert_audited(
-            store, "instruments", "instrument", values, actor, kind=values["kind"]
+        return _insert(store, values, actor, kind=values["kind"])
+
+
+def require_mounted_instrument(store: Store, telescope_code: str, instrument_code: str) -> Row:
+    """The instrument, if it is currently mounted on ``telescope_code``.
+
+    Shared by run booking, survey programs, and follow-up requests so
+    the mounted check and its message exist exactly once.
+    """
+    instrument = store.fetch("instruments", instrument_code, "instrument")
+    if instrument["telescope_code"] != telescope_code:
+        raise conflict(
+            "instrument_not_mounted",
+            f"instrument {instrument_code} is not mounted on {telescope_code} "
+            f"(mounted on: {instrument['telescope_code'] or 'nothing'})",
         )
+    return instrument
 
 
-get_instrument = getter("instruments", "instrument")
-
-
-list_instruments = lister(
+get_instrument, list_instruments = read_shapes(
     "instruments",
+    "instrument",
     INSTRUMENT_STATUSES,
     ("code", "name", "detector"),
     equality_column="telescope_code",
@@ -81,10 +95,8 @@ def mount_instrument(store: Store, *, actor: str, code: str, telescope_code: str
             raise conflict(
                 "telescope_decommissioned", f"telescope {telescope_code} is decommissioned"
             )
-        rc.update_row(
-            store, "instruments", code, {"telescope_code": telescope_code, "status": "mounted"}
-        )
-        store.audit(actor, "instrument.mount", "instrument", code, telescope=telescope_code)
+        rc.update_row(store, "instruments", code, telescope_code=telescope_code, status="mounted")
+        store.audit_action(actor, "instrument.mount", code, telescope=telescope_code)
         return store.fetch("instruments", code, "instrument")
 
 
@@ -98,8 +110,8 @@ def unmount_instrument(store: Store, *, actor: str, code: str) -> Row:
                 f"instrument {code} is not mounted (status {instrument['status']})",
             )
         previous = instrument["telescope_code"]
-        rc.update_row(store, "instruments", code, {"telescope_code": None, "status": "available"})
-        store.audit(actor, "instrument.unmount", "instrument", code, telescope=previous)
+        rc.update_row(store, "instruments", code, telescope_code=None, status="available")
+        store.audit_action(actor, "instrument.unmount", code, telescope=previous)
         return store.fetch("instruments", code, "instrument")
 
 

@@ -30,7 +30,7 @@ from astrovault.declarations import (
     PROGRAM_TRANSITIONS,
 )
 from astrovault.errors import conflict, state
-from astrovault.registry_shapes import getter, insert_audited, lister
+from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
 
 MAX_PROGRAM_MINUTES = 7 * 24 * 60
@@ -41,6 +41,9 @@ def decorate_program(row: Row) -> Row:
     """Attach the formatted ticket price beside its exact cents."""
     row["ticket_price"] = v.format_money(int(row["ticket_price_cents"]))
     return row
+
+
+_insert = inserter("visitor_programs", "program", enrich=decorate_program)
 
 
 def create_program(
@@ -101,24 +104,14 @@ def create_program(
                     "guide_not_active",
                     f"guide {guide_code} is {guide['status']}; guides must be active",
                 )
-        return insert_audited(
-            store,
-            "visitor_programs",
-            "program",
-            values,
-            actor,
-            site=site_code,
-            kind=values["kind"],
-            capacity=values["capacity"],
-            enrich=decorate_program,
+        return _insert(
+            store, values, actor, site=site_code, kind=values["kind"], capacity=values["capacity"]
         )
 
 
-get_program = getter("visitor_programs", "program", decorate_program)
-
-
-list_programs = lister(
+get_program, list_programs = read_shapes(
     "visitor_programs",
+    "program",
     PROGRAM_STATUSES,
     ("code", "name"),
     filters=(("site_code", None), ("kind", PROGRAM_KINDS), ("guide_code", None)),
@@ -149,7 +142,7 @@ def sync_program_fullness(store: Store, program: Row) -> str:
     full = seated_seats(store, str(program["code"])) >= int(program["capacity"])
     target = "full" if full else "open"
     if target != status:
-        rc.update_row(store, "visitor_programs", program["code"], {"status": target})
+        rc.update_row(store, "visitor_programs", program["code"], status=target)
     return target
 
 
@@ -184,8 +177,8 @@ def set_program_status(
         detail.update(extra)
         if reason:
             detail["override_reason"] = reason
-        rc.update_row(store, "visitor_programs", code, {"status": status})
-        store.audit(actor, "program.status", "program", code, detail)
+        rc.update_row(store, "visitor_programs", code, status=status)
+        store.audit_action(actor, "program.status", code, detail)
         result = get_program(store, code)
         result.update(extra)
         return result

@@ -141,7 +141,7 @@ def _apply_entry(
         },
         stamp_updated=False,
     )
-    rc.update_row(store, "credit_accounts", institution_code, {"balance_minutes": new_balance})
+    rc.update_row(store, "credit_accounts", institution_code, balance_minutes=new_balance)
     store.audit(
         actor,
         f"credits.{kind}",

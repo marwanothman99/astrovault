@@ -70,10 +70,9 @@ def add_invoice_line(
         _require_source(store, source_type, source_code)
         line_id = rc.insert_row(store, "invoice_lines", values, stamp_updated=False)
         totals = recompute_totals(store, invoice)
-        store.audit(
+        store.audit_action(
             actor,
             "invoice.add_line",
-            "invoice",
             invoice_code,
             line=line_id,
             amount_cents=amount_cents,
@@ -118,7 +117,7 @@ def _line_source(
             "line_source_ambiguous", "a line cites at most one source (allocation, run, or program)"
         )
     if allocation_id is not None:
-        v.require_int(allocation_id, "source_allocation_id", minimum=1, maximum=10**12)
+        v.require_id(allocation_id, "source_allocation_id")
     return chosen[0] if chosen else (None, None)
 
 

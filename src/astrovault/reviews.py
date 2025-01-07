@@ -31,8 +31,10 @@ def add_review(
     comment: str = "",
 ) -> Row:
     actor = v.require_actor(actor)
-    proposal_code = v.require_code(proposal_code, "proposal_code")
-    reviewer_code = v.require_code(reviewer_code, "reviewer_code")
+    proposal_code, reviewer_code = v.require_codes(
+        proposal_code=proposal_code,
+        reviewer_code=reviewer_code,
+    )
     score = v.require_float(score, "score", minimum=0.0, maximum=10.0)
     recommendation = v.require_choice(recommendation, REVIEW_RECOMMENDATIONS, "recommendation")
     comment = v.optional_text(comment, "comment", max_length=5000)
@@ -76,7 +78,7 @@ def add_review(
                 f"investigator {reviewer_code} has already reviewed {proposal_code}",
             ) from exc
         if proposal["status"] == "submitted":
-            rc.update_row(store, "proposals", proposal_code, {"status": "under_review"})
+            rc.update_row(store, "proposals", proposal_code, status="under_review")
         store.audit(
             actor,
             "review.add",

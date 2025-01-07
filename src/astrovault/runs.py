@@ -40,6 +40,7 @@ from astrovault import validation as v
 from astrovault.allocations import fetch_allocation, require_allocation_telescope, with_cost
 from astrovault.declarations import RUN_BLOCKING_STATUSES, RUN_STATUSES
 from astrovault.errors import conflict, missing, state
+from astrovault.instruments import require_mounted_instrument
 from astrovault.interlocks import engaged_interlocks_for_run
 from astrovault.maintenance import ensure_no_blocking_window
 from astrovault.registry_shapes import like_extra, query_lister
@@ -129,9 +130,11 @@ def create_run(
     duty_operator_code: str | None = None,
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
-    allocation_id = v.require_int(allocation_id, "allocation_id", minimum=1, maximum=10**12)
-    telescope_code = v.require_code(telescope_code, "telescope_code")
-    observer_code = v.require_code(observer_code, "observer_code")
+    allocation_id = v.require_id(allocation_id, "allocation_id")
+    telescope_code, observer_code = v.require_codes(
+        telescope_code=telescope_code,
+        observer_code=observer_code,
+    )
     instrument_code = (
         v.require_code(instrument_code, "instrument_code") if instrument_code else None
     )
@@ -164,13 +167,7 @@ def create_run(
                 "observer_not_active", f"observer {observer_code} is {observer['status']}"
             )
         if instrument_code is not None:
-            instrument = store.fetch("instruments", instrument_code, "instrument")
-            if instrument["telescope_code"] != telescope_code:
-                raise conflict(
-                    "instrument_not_mounted",
-                    f"instrument {instrument_code} is not mounted on {telescope_code} "
-                    f"(mounted on: {instrument['telescope_code'] or 'nothing'})",
-                )
+            require_mounted_instrument(store, telescope_code, instrument_code)
         checks = (
             [("instrument_code", instrument_code, "instrument")] if instrument_code else []
         ) + [
@@ -220,10 +217,9 @@ def create_run(
                 "duty_operator_code": duty_operator_code,
             },
         )
-        store.audit(
+        store.audit_action(
             actor,
             "run.create",
-            "run",
             code,
             allocation=allocation_id,
             telescope=telescope_code,

@@ -48,9 +48,11 @@ def add_entry(
     corrects_entry_id: int | None = None,
 ) -> Row:
     actor = v.require_actor(actor)
-    site_code = v.require_code(site_code, "site_code")
-    author_staff_code = v.require_code(author_staff_code, "author_staff_code")
-    corrects = v.optional_int(corrects_entry_id, "corrects_entry_id", minimum=1, maximum=10**12)
+    site_code, author_staff_code = v.require_codes(
+        site_code=site_code,
+        author_staff_code=author_staff_code,
+    )
+    corrects = v.optional_id(corrects_entry_id, "corrects_entry_id")
     values: dict[str, object] = {
         "site_code": site_code,
         "log_date": (
@@ -75,10 +77,9 @@ def add_entry(
                     f"a correction at {site_code} cannot reference it",
                 )
         entry_id = rc.insert_row(store, "night_log_entries", values, stamp_updated=False)
-        store.audit(
+        store.audit_action(
             actor,
             "night_log_entry.create",
-            "night_log_entry",
             str(entry_id),
             site=site_code,
             author=author_staff_code,
@@ -89,7 +90,7 @@ def add_entry(
 
 
 def get_entry(store: Store, entry_id: int) -> Row:
-    entry_id = v.require_int(entry_id, "entry_id", minimum=1, maximum=10**12)
+    entry_id = v.require_id(entry_id, "entry_id")
     row = store.query_one(f"{_SELECT} WHERE e.id = ?", (entry_id,))
     if row is None:
         raise missing("night_log_entry_not_found", f"night_log_entry not found: {entry_id}")

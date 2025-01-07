@@ -41,7 +41,7 @@ def _fetch(store: Store, notification_id: int) -> Row:
 
 
 def _require_id(notification_id: int) -> int:
-    return v.require_int(notification_id, "notification_id", minimum=1, maximum=10**12)
+    return v.require_id(notification_id, "notification_id")
 
 
 def is_suppressed(store: Store, email: str) -> bool:
@@ -62,7 +62,7 @@ def _transition(
 ) -> Row:
     """Apply one checked notification transition and audit it."""
     rc.update_row(store, "notifications", notification_id, {"status": status, **values})
-    store.audit(actor, action, "notification", str(notification_id), detail)
+    store.audit_action(actor, action, str(notification_id), detail)
     return _fetch(store, notification_id)
 
 
@@ -117,10 +117,9 @@ def enqueue_notification(
             store, kind=kind, recipient_email=recipient_email, dedupe_key=dedupe_key, values=values
         )
         if not row["duplicate"]:
-            store.audit(
+            store.audit_action(
                 actor,
                 "notification.enqueue",
-                "notification",
                 str(row["id"]),
                 kind=row["kind"],
                 recipient=row["recipient_email"],

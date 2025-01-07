@@ -12,8 +12,11 @@ from astrovault.declarations import (
     INVESTIGATOR_TRANSITIONS,
 )
 from astrovault.errors import conflict
-from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
+from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
+
+_insert_institution = inserter("institutions", "institution")
+_insert_investigator = inserter("investigators", "investigator", unique_email=True)
 
 
 def create_institution(
@@ -30,24 +33,15 @@ def create_institution(
     )
     with store.transaction():
         rc.ensure_absent(store, "institutions", code, "institution")
-        return insert_audited(
-            store,
-            "institutions",
-            "institution",
-            values,
-            actor,
-            name=values["name"],
-        )
+        return _insert_institution(store, values, actor, name=values["name"])
 
 
-get_institution = getter("institutions", "institution")
-
-
-list_institutions = lister("institutions", INSTITUTION_STATUSES, ("code", "name", "country"))
-
-
-set_institution_status = status_setter(
-    "institutions", "institution", INSTITUTION_STATUSES, INSTITUTION_TRANSITIONS
+get_institution, list_institutions, set_institution_status = entity_shapes(
+    "institutions",
+    "institution",
+    INSTITUTION_STATUSES,
+    INSTITUTION_TRANSITIONS,
+    ("code", "name", "country"),
 )
 
 
@@ -80,31 +74,22 @@ def create_investigator(
                 f"institution {institution_code} is {institution['status']}; "
                 "investigators can only join active institutions",
             )
-        return insert_audited(
+        return _insert_investigator(
             store,
-            "investigators",
-            "investigator",
             values,
             actor,
             institution=institution_code,
             role=values["role"],
-            unique_email=True,
         )
 
 
-get_investigator = getter("investigators", "investigator")
-
-
-list_investigators = lister(
+get_investigator, list_investigators, set_investigator_status = entity_shapes(
     "investigators",
+    "investigator",
     INVESTIGATOR_STATUSES,
+    INVESTIGATOR_TRANSITIONS,
     ("code", "full_name", "email"),
     equality_column="institution_code",
-)
-
-
-set_investigator_status = status_setter(
-    "investigators", "investigator", INVESTIGATOR_STATUSES, INVESTIGATOR_TRANSITIONS
 )
 
 

@@ -375,3 +375,27 @@ def exit_if(key: str) -> Callable[[Any], int]:
 def exit_unless(key: str) -> Callable[[Any], int]:
     """Exit 1 when the payload's ``key`` is falsy (a partial answer)."""
     return lambda payload: 0 if payload[key] else 1
+
+
+def entity_commands(
+    noun: str,
+    plural: str,
+    getter: Callable[..., Any],
+    lister: Callable[..., Any],
+    statuses: tuple[str, ...],
+    setter: Callable[..., Any],
+    *,
+    list_extra: tuple[Arg, ...] = (),
+    status_permission: str | None = None,
+) -> tuple[Command, Command, Command]:
+    """The show/list/status trio every code-keyed entity declares.
+
+    Groups spread this into their command tuple and add their own
+    create/action commands around it, so the trio's shape (and its
+    help wording) exists once instead of per entity.
+    """
+    return (
+        show_command(noun, getter),
+        list_command(plural, lister, extra_args=list_extra),
+        status_command(noun, statuses, setter, status_permission),
+    )

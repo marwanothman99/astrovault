@@ -56,8 +56,10 @@ def award_allocation(
     allow_unfunded: bool = False,
 ) -> Row:
     actor = v.require_actor(actor)
-    proposal_code = v.require_code(proposal_code, "proposal_code")
-    telescope_code = v.require_code(telescope_code, "telescope_code")
+    proposal_code, telescope_code = v.require_codes(
+        proposal_code=proposal_code,
+        telescope_code=telescope_code,
+    )
     allocated_minutes = v.require_int(
         v.parse_hours_to_minutes(allocated_hours, "allocated_hours"),
         "allocated_minutes",
@@ -145,11 +147,9 @@ def _charge_award(
         store,
         "allocations",
         allocation_id,
-        {
-            "credit_institution_code": institution_code,
-            "charged_minutes": charged,
-            "charge_unfunded": int(unfunded),
-        },
+        credit_institution_code=institution_code,
+        charged_minutes=charged,
+        charge_unfunded=int(unfunded),
     )
     return {
         "credit_institution": institution_code,
@@ -184,7 +184,7 @@ def expire_allocation(store: Store, *, actor: str, allocation_id: int) -> Row:
 
 def _set_allocation_status(store: Store, *, actor: str, allocation_id: int, status: str) -> Row:
     actor = v.require_actor(actor)
-    allocation_id = v.require_int(allocation_id, "allocation_id", minimum=1, maximum=10**12)
+    allocation_id = v.require_id(allocation_id, "allocation_id")
     with store.transaction():
         allocation = fetch_allocation(store, allocation_id)
         rc.check_transition(str(allocation["status"]), status, ALLOCATION_TRANSITIONS, "allocation")
@@ -193,10 +193,8 @@ def _set_allocation_status(store: Store, *, actor: str, allocation_id: int, stat
             store,
             "allocations",
             allocation_id,
-            {
-                "status": status,
-                "credit_refunded": int(refunded or bool(allocation["credit_refunded"])),
-            },
+            status=status,
+            credit_refunded=int(refunded or bool(allocation["credit_refunded"])),
         )
         store.audit(
             actor,

@@ -149,17 +149,26 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
 }
 
 
-def update_row(store: Store, table: str, key_value: object, values: Mapping[str, object]) -> None:
-    """Update one row by its key from a column mapping, stamping ``updated_at``.
+def update_row(
+    store: Store,
+    table: str,
+    key_value: object,
+    values: Mapping[str, object] | None = None,
+    /,
+    **fields: object,
+) -> None:
+    """Update one row by its key, stamping ``updated_at``.
 
     The write-side twin of :func:`insert_row`: allowlisted table and plain
-    identifier columns written by domain code, every value bound. Callers
-    with conditional SQL (CASE/COALESCE) keep their hand-written UPDATE.
+    identifier columns written by domain code, every value bound. Columns
+    may be stated as keywords (the usual shape) or as one mapping built
+    earlier; keywords win. Callers with conditional SQL (CASE/COALESCE)
+    keep their hand-written UPDATE.
     """
     key_column = _UPDATE_KEYS.get(table)
     if key_column is None:
         raise refuse("unknown_table", f"cannot update {table!r}")
-    row = dict(values)
+    row = {**(values or {}), **fields}
     row.setdefault("updated_at", now_text())
     for column in row:
         if not _COLUMN_RE.match(column):
@@ -213,7 +222,7 @@ def set_status(
         if guard is not None:
             guard(store, row, status)
         update_row(store, table, code, {"status": status})
-        store.audit(actor, audit_action, label, code, **{"from": row["status"]}, to=status)
+        store.audit_action(actor, audit_action, code, **{"from": row["status"]}, to=status)
         return store.fetch(table, code, label)
 
 
@@ -517,6 +526,5 @@ _EQUALITY_COLUMNS = frozenset(
         "source",
         "classification",
         "config_code",
-        "requested_by",
     }
 )

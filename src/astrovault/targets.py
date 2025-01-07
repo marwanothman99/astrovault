@@ -21,7 +21,7 @@ from astrovault.coordinates import (
 )
 from astrovault.declarations import TARGET_OBJECT_TYPES, TARGET_STATUSES, TARGET_TRANSITIONS
 from astrovault.errors import conflict, refuse
-from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
+from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 
 
@@ -51,6 +51,9 @@ def _enrich(row: Row) -> Row:
     row["ra_sexagesimal"] = format_ra_sexagesimal(float(row["ra_deg"]))
     row["dec_sexagesimal"] = format_dec_sexagesimal(float(row["dec_deg"]))
     return row
+
+
+_insert = inserter("targets", "target", enrich=_enrich)
 
 
 def create_target(
@@ -99,27 +102,7 @@ def create_target(
     )
     with store.transaction():
         rc.ensure_absent(store, "targets", code, "target")
-        return insert_audited(
-            store,
-            "targets",
-            "target",
-            values,
-            actor,
-            object_type=values["object_type"],
-            enrich=_enrich,
-        )
-
-
-get_target = getter("targets", "target", _enrich)
-
-
-list_targets = lister(
-    "targets",
-    TARGET_STATUSES,
-    ("code", "name", "catalogue"),
-    filters=(("object_type", TARGET_OBJECT_TYPES),),
-    enrich=_enrich,
-)
+        return _insert(store, values, actor, object_type=values["object_type"])
 
 
 def _guard_target_retire(store: Store, target: Row, status: str) -> None:
@@ -138,11 +121,13 @@ def _guard_target_retire(store: Store, target: Row, status: str) -> None:
         )
 
 
-set_target_status = status_setter(
+get_target, list_targets, set_target_status = entity_shapes(
     "targets",
     "target",
     TARGET_STATUSES,
     TARGET_TRANSITIONS,
+    ("code", "name", "catalogue"),
+    filters=(("object_type", TARGET_OBJECT_TYPES),),
     guard=_guard_target_retire,
     enrich=_enrich,
 )

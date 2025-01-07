@@ -21,6 +21,7 @@ from astrovault import (
     survey_visits,
     transients,
 )
+from astrovault.coordinates import SkyPosition
 from astrovault.declarations import (
     SURVEY_FIELD_STATUSES,
     SURVEY_PROGRAM_STATUSES,
@@ -40,6 +41,13 @@ _POSITION_ARGS = (
     cc.int_arg("--ra-microarcsec", dest="ra_microarcsec"),
     cc.int_arg("--dec-microarcsec", dest="dec_microarcsec"),
 )
+_POSITION_DESTS = tuple(arg.dest for arg in _POSITION_ARGS)
+
+
+def _position(args: Any) -> SkyPosition:
+    return SkyPosition(**{dest: getattr(args, dest) for dest in _POSITION_DESTS})
+
+
 _AS_OF = cc.opt("--as-of", "as_of")
 _AT = cc.opt("--at", "at")
 
@@ -62,11 +70,16 @@ def register_surveys(subparsers: Any) -> None:
                 cc.int_arg("--priority", default=3),
                 cc.NOTES,
             ),
+            omit=_POSITION_DESTS,
+            derived={"position": _position},
         ),
-        cc.show_command("survey field", survey_fields.get_survey_field),
-        cc.list_command("survey fields", survey_fields.list_survey_fields),
-        cc.status_command(
-            "survey field", SURVEY_FIELD_STATUSES, survey_fields.set_survey_field_status
+        *cc.entity_commands(
+            "survey field",
+            "survey fields",
+            survey_fields.get_survey_field,
+            survey_fields.list_survey_fields,
+            SURVEY_FIELD_STATUSES,
+            survey_fields.set_survey_field_status,
         ),
     )
     cc.scheduling_group(
@@ -91,19 +104,19 @@ def register_surveys(subparsers: Any) -> None:
                 cc.NOTES,
             ),
         ),
-        cc.show_command("survey program", survey_programs.get_survey_program),
-        cc.list_command(
+        *cc.entity_commands(
+            "survey program",
             "survey programs",
+            survey_programs.get_survey_program,
             survey_programs.list_survey_programs,
-            extra_args=(
+            SURVEY_PROGRAM_STATUSES,
+            survey_programs.set_survey_program_status,
+            list_extra=(
                 cc.opt("--field", "field_code"),
                 cc.telescope_arg(required=False),
                 cc.instrument_arg(required=False),
                 cc.opt("--config", "config_code"),
             ),
-        ),
-        cc.status_command(
-            "survey program", SURVEY_PROGRAM_STATUSES, survey_programs.set_survey_program_status
         ),
         cc.mutate_report(
             "generate-visits",
@@ -168,6 +181,8 @@ def register_surveys(subparsers: Any) -> None:
                 ),
                 cc.NOTES,
             ),
+            omit=_POSITION_DESTS,
+            derived={"position": _position},
         ),
         cc.row_command(
             "show",

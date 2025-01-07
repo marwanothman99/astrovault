@@ -11,10 +11,13 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import MOUNT_TYPES, TELESCOPE_STATUSES, TELESCOPE_TRANSITIONS
 from astrovault.errors import conflict
-from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
+from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 
 MAX_HOURLY_RATE_CENTS = 10_000_000  # $100,000 per hour
+
+
+_insert = inserter("telescopes", "telescope")
 
 
 def create_telescope(
@@ -64,23 +67,9 @@ def create_telescope(
                 "site_decommissioned",
                 f"site {site_code} is decommissioned and cannot host new telescopes",
             )
-        return insert_audited(
-            store,
-            "telescopes",
-            "telescope",
-            values,
-            actor,
-            site=site_code,
-            hourly_rate_cents=values["hourly_rate_cents"],
+        return _insert(
+            store, values, actor, site=site_code, hourly_rate_cents=values["hourly_rate_cents"]
         )
-
-
-get_telescope = getter("telescopes", "telescope")
-
-
-list_telescopes = lister(
-    "telescopes", TELESCOPE_STATUSES, ("code", "name"), equality_column="site_code"
-)
 
 
 def _guard_telescope_decommission(store: Store, telescope: Row, status: str) -> None:
@@ -96,11 +85,13 @@ def _guard_telescope_decommission(store: Store, telescope: Row, status: str) -> 
         )
 
 
-set_telescope_status = status_setter(
+get_telescope, list_telescopes, set_telescope_status = entity_shapes(
     "telescopes",
     "telescope",
     TELESCOPE_STATUSES,
     TELESCOPE_TRANSITIONS,
+    ("code", "name"),
+    equality_column="site_code",
     guard=_guard_telescope_decommission,
 )
 

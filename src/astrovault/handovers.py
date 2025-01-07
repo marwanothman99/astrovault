@@ -21,7 +21,7 @@ from astrovault import staff as staff_domain
 from astrovault import validation as v
 from astrovault.declarations import HANDOVER_STATUSES
 from astrovault.errors import conflict, missing, refuse, state
-from astrovault.registry_shapes import insert_audited, like_extra, query_lister
+from astrovault.registry_shapes import inserter, like_extra, query_lister
 from astrovault.store import Row, Store
 
 _COUNTS_SQL = (
@@ -62,6 +62,9 @@ def _check_shift_link(
         )
 
 
+_insert = inserter("handovers", "handover")
+
+
 def create_handover(
     store: Store,
     *,
@@ -75,9 +78,11 @@ def create_handover(
     incoming_shift_code: str | None = None,
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
-    site_code = v.require_code(site_code, "site_code")
-    outgoing_staff_code = v.require_code(outgoing_staff_code, "outgoing_staff_code")
-    incoming_staff_code = v.require_code(incoming_staff_code, "incoming_staff_code")
+    site_code, outgoing_staff_code, incoming_staff_code = v.require_codes(
+        site_code=site_code,
+        outgoing_staff_code=outgoing_staff_code,
+        incoming_staff_code=incoming_staff_code,
+    )
     if outgoing_staff_code == incoming_staff_code:
         raise refuse("handover_same_staff", "outgoing and incoming staff must differ")
     values = rc.coded_values(
@@ -109,10 +114,8 @@ def create_handover(
             site_code=site_code,
             side="incoming",
         )
-        insert_audited(
+        _insert(
             store,
-            "handovers",
-            "handover",
             values,
             actor,
             site=site_code,
@@ -166,12 +169,9 @@ def close_handover(store: Store, *, actor: str, code: str) -> Row:
                 f"critical item(s): {ids}",
             )
         rc.update_row(
-            store,
-            "handovers",
-            code,
-            {"status": "closed", "closed_by": actor, "closed_at": rc.now_text()},
+            store, "handovers", code, status="closed", closed_by=actor, closed_at=rc.now_text()
         )
-        store.audit(actor, "handover.close", "handover", code)
+        store.audit_action(actor, "handover.close", code)
         return _fetch(store, code)
 
 

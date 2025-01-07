@@ -21,7 +21,7 @@ from astrovault.declarations import (
     PRODUCT_TRANSITIONS,
 )
 from astrovault.errors import conflict
-from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
+from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 
 MAX_CAPACITY_BYTES = 10**18
@@ -30,6 +30,9 @@ MAX_CAPACITY_BYTES = 10**18
 def enrich_location(row: Row) -> Row:
     row["free_bytes"] = int(row["capacity_bytes"]) - int(row["used_bytes"])
     return row
+
+
+_insert = inserter("archive_locations", "archive_location", enrich=enrich_location)
 
 
 def create_archive_location(
@@ -51,10 +54,8 @@ def create_archive_location(
     notes = v.optional_text(notes, "notes")
     with store.transaction():
         rc.ensure_absent(store, "archive_locations", code, "archive_location")
-        return insert_audited(
+        return _insert(
             store,
-            "archive_locations",
-            "archive_location",
             {
                 "code": code,
                 "name": name,
@@ -67,20 +68,7 @@ def create_archive_location(
             actor,
             medium=medium,
             capacity_bytes=capacity_bytes,
-            enrich=enrich_location,
         )
-
-
-get_archive_location = getter("archive_locations", "archive_location", enrich_location)
-
-
-list_archive_locations = lister(
-    "archive_locations",
-    ARCHIVE_LOCATION_STATUSES,
-    ("code", "name"),
-    filters=(("medium", ARCHIVE_MEDIA),),
-    enrich=enrich_location,
-)
 
 
 def _guard_location_retire(store: Store, location: Row, status: str) -> None:
@@ -99,11 +87,13 @@ def _guard_location_retire(store: Store, location: Row, status: str) -> None:
         )
 
 
-set_archive_location_status = status_setter(
+get_archive_location, list_archive_locations, set_archive_location_status = entity_shapes(
     "archive_locations",
     "archive_location",
     ARCHIVE_LOCATION_STATUSES,
     ARCHIVE_LOCATION_TRANSITIONS,
+    ("code", "name"),
+    filters=(("medium", ARCHIVE_MEDIA),),
     guard=_guard_location_retire,
     enrich=enrich_location,
 )
@@ -138,12 +128,10 @@ def archive_product(store: Store, *, actor: str, code: str, location_code: str) 
             store,
             "data_products",
             code,
-            {
-                "status": "archived",
-                "archive_location_code": location_code,
-                "archived_at": stamp,
-                "updated_at": stamp,
-            },
+            status="archived",
+            archive_location_code=location_code,
+            archived_at=stamp,
+            updated_at=stamp,
         )
         store.conn.execute(
             "UPDATE archive_locations SET used_bytes = ?, "
@@ -151,10 +139,9 @@ def archive_product(store: Store, *, actor: str, code: str, location_code: str) 
             "updated_at = ? WHERE code = ?",
             (new_used, new_used, stamp, location_code),
         )
-        store.audit(
+        store.audit_action(
             actor,
             "product.archive",
-            "product",
             code,
             location=location_code,
             size_bytes=size,
@@ -188,11 +175,10 @@ def withdraw_product(store: Store, *, actor: str, code: str, reason: str = "") -
                 "updated_at = ? WHERE code = ?",
                 (used - freed, rc.now_text(), location_code),
             )
-        rc.update_row(store, "data_products", code, {"status": "withdrawn"})
-        store.audit(
+        rc.update_row(store, "data_products", code, status="withdrawn")
+        store.audit_action(
             actor,
             "product.withdraw",
-            "product",
             code,
             **{"from": product["status"]},
             freed_bytes=freed,

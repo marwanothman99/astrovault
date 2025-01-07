@@ -21,7 +21,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import CERTIFICATIONS, STAFF_ROLES, STAFF_STATUSES, STAFF_TRANSITIONS
 from astrovault.errors import conflict, refuse
-from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
+from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 
 MIN_SHIFT_MINUTES = 30
@@ -29,6 +29,9 @@ MAX_SHIFT_MINUTES = 24 * 60
 MAX_REST_MINUTES = 48 * 60
 DEFAULT_MAX_SHIFT_MINUTES = 12 * 60
 DEFAULT_MIN_REST_MINUTES = 8 * 60
+
+
+_insert = inserter("staff_members", "staff_member", unique_email=True)
 
 
 def create_staff_member(
@@ -70,26 +73,13 @@ def create_staff_member(
                     "home_site_decommissioned",
                     f"site {site['code']} is decommissioned and cannot be a home site",
                 )
-        return insert_audited(
+        return _insert(
             store,
-            "staff_members",
-            "staff_member",
             values,
             actor,
             staff_role=values["staff_role"],
             home_site=values["home_site_code"],
-            unique_email=True,
         )
-
-
-get_staff_member = getter("staff_members", "staff_member")
-
-list_staff_members = lister(
-    "staff_members",
-    STAFF_STATUSES,
-    ("code", "full_name", "email"),
-    filters=(("staff_role", STAFF_ROLES), ("home_site_code", None)),
-)
 
 
 def _guard_no_live_shifts(store: Store, member: Row, status: str) -> None:
@@ -109,8 +99,14 @@ def _guard_no_live_shifts(store: Store, member: Row, status: str) -> None:
         )
 
 
-set_staff_status = status_setter(
-    "staff_members", "staff_member", STAFF_STATUSES, STAFF_TRANSITIONS, guard=_guard_no_live_shifts
+get_staff_member, list_staff_members, set_staff_status = entity_shapes(
+    "staff_members",
+    "staff_member",
+    STAFF_STATUSES,
+    STAFF_TRANSITIONS,
+    ("code", "full_name", "email"),
+    filters=(("staff_role", STAFF_ROLES), ("home_site_code", None)),
+    guard=_guard_no_live_shifts,
 )
 
 

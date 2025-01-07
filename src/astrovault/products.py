@@ -24,7 +24,7 @@ from astrovault import validation as v
 from astrovault.declarations import PRODUCT_STATUSES, PRODUCT_TRANSITIONS, PRODUCT_TYPES
 from astrovault.errors import conflict, refuse, state
 from astrovault.exposures import resolve_exposure_run
-from astrovault.registry_shapes import getter, lister
+from astrovault.registry_shapes import read_shapes
 from astrovault.store import Row, Store
 
 MAX_SIZE_BYTES = 10**15
@@ -78,7 +78,7 @@ def create_product(
     size_bytes = v.require_int(size_bytes, "size_bytes", minimum=0, maximum=MAX_SIZE_BYTES)
     checksum = v.require_sha256(checksum_sha256)
     if exposure_id is not None:
-        exposure_id = v.require_int(exposure_id, "exposure_id", minimum=1, maximum=10**12)
+        exposure_id = v.require_id(exposure_id, "exposure_id")
     run_code = v.optional_code(run_code, "run_code")
     embargo = v.optional_date(proprietary_until, "proprietary_until")
     derived_from_code = v.optional_code(derived_from_code, "derived_from_code")
@@ -133,10 +133,9 @@ def create_product(
                 "notes": notes,
             },
         )
-        store.audit(
+        store.audit_action(
             actor,
             "product.create",
-            "product",
             code,
             type=product_type,
             run=run_code,
@@ -146,11 +145,9 @@ def create_product(
         return store.fetch("data_products", code, "product")
 
 
-get_product = getter("data_products", "product")
-
-
-list_products = lister(
+get_product, list_products = read_shapes(
     "data_products",
+    "product",
     PRODUCT_STATUSES,
     ("code", "pipeline_name", "file_path"),
     filters=(("product_type", PRODUCT_TYPES), ("run_code", None)),

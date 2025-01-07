@@ -169,7 +169,7 @@ def set_proposal_constraints(
                 "its constraints are part of the closed record",
             )
         rc.update_row(store, "proposals", proposal_code, columns)
-        store.audit(actor, "proposal.set_constraints", "proposal", proposal_code, dict(columns))
+        store.audit_action(actor, "proposal.set_constraints", proposal_code, dict(columns))
         return constraints_payload(store.fetch("proposals", proposal_code, "proposal"))
 
 

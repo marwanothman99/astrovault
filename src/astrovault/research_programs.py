@@ -23,12 +23,15 @@ from astrovault import validation as v
 from astrovault.declarations import RESEARCH_PROGRAM_STATUSES, RESEARCH_PROGRAM_TRANSITIONS
 from astrovault.errors import conflict, state
 from astrovault.people import require_active_pi
-from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
+from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.runs import DURATION_SQL
 from astrovault.store import Row, Store
 
 MAX_PROGRAM_MINUTES = 100_000 * 60
 MAX_CYCLES_SPAN = 20
+
+
+_insert = inserter("research_programs", "research_program")
 
 
 def create_research_program(
@@ -67,31 +70,16 @@ def create_research_program(
     with store.transaction():
         rc.ensure_absent(store, "research_programs", code, "research_program")
         require_active_pi(store, pi_code, "a long-term program")
-        return insert_audited(
-            store,
-            "research_programs",
-            "research_program",
-            values,
-            actor,
-            pi=pi_code,
-            cycles_span=values["cycles_span"],
-        )
+        return _insert(store, values, actor, pi=pi_code, cycles_span=values["cycles_span"])
 
 
-get_research_program = getter("research_programs", "research_program")
-
-list_research_programs = lister(
-    "research_programs",
-    RESEARCH_PROGRAM_STATUSES,
-    ("code", "title"),
-    filters=(("pi_code", None),),
-)
-
-set_research_program_status = status_setter(
+get_research_program, list_research_programs, set_research_program_status = entity_shapes(
     "research_programs",
     "research_program",
     RESEARCH_PROGRAM_STATUSES,
     RESEARCH_PROGRAM_TRANSITIONS,
+    ("code", "title"),
+    filters=(("pi_code", None),),
 )
 
 
@@ -127,11 +115,10 @@ def link_proposal(store: Store, *, actor: str, proposal_code: str, program_code:
             )
         if program_code is not None:
             require_linkable_program(store, program_code, pi_code=str(proposal["pi_code"]))
-        rc.update_row(store, "proposals", proposal_code, {"program_code": program_code})
-        store.audit(
+        rc.update_row(store, "proposals", proposal_code, program_code=program_code)
+        store.audit_action(
             actor,
             "proposal.link_program",
-            "proposal",
             proposal_code,
             program=program_code,
             previous=proposal["program_code"],

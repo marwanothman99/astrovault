@@ -128,9 +128,11 @@ def assign_review(
     due_on: str,
 ) -> Row:
     actor = v.require_actor(actor)
-    panel_code = v.require_code(panel_code, "panel_code")
-    proposal_code = v.require_code(proposal_code, "proposal_code")
-    reviewer_code = v.require_code(reviewer_code, "reviewer_code")
+    panel_code, proposal_code, reviewer_code = v.require_codes(
+        panel_code=panel_code,
+        proposal_code=proposal_code,
+        reviewer_code=reviewer_code,
+    )
     due = v.parse_date(due_on, "due_on")
     with store.transaction():
         panel = tac_panels.require_active_panel(store, panel_code)
@@ -152,7 +154,7 @@ def assign_review(
 
 
 def get_assignment(store: Store, assignment_id: int, *, as_of: str | None = None) -> Row:
-    assignment_id = v.require_int(assignment_id, "assignment_id", minimum=1, maximum=10**12)
+    assignment_id = v.require_id(assignment_id, "assignment_id")
     on = v.parse_date(as_of, "as_of") if as_of else v.utc_now().date()
     return _fetch_assignment(store, assignment_id, on)
 
@@ -204,7 +206,7 @@ def _assigned_or_refuse(store: Store, assignment_id: int, target: str) -> Row:
 
 def complete_assignment(store: Store, *, actor: str, assignment_id: int) -> Row:
     actor = v.require_actor(actor)
-    assignment_id = v.require_int(assignment_id, "assignment_id", minimum=1, maximum=10**12)
+    assignment_id = v.require_id(assignment_id, "assignment_id")
     with store.transaction():
         assignment = _assigned_or_refuse(store, assignment_id, "completed")
         review = store.query_one(
@@ -222,11 +224,9 @@ def complete_assignment(store: Store, *, actor: str, assignment_id: int) -> Row:
             store,
             "review_assignments",
             assignment_id,
-            {
-                "status": "completed",
-                "review_id": int(review["id"]),
-                "completed_at": rc.now_text(),
-            },
+            status="completed",
+            review_id=int(review["id"]),
+            completed_at=rc.now_text(),
         )
         store.audit(
             actor,
@@ -241,7 +241,7 @@ def complete_assignment(store: Store, *, actor: str, assignment_id: int) -> Row:
 
 def decline_assignment(store: Store, *, actor: str, assignment_id: int, reason: str) -> Row:
     actor = v.require_actor(actor)
-    assignment_id = v.require_int(assignment_id, "assignment_id", minimum=1, maximum=10**12)
+    assignment_id = v.require_id(assignment_id, "assignment_id")
     reason = v.require_text(reason, "reason")
     with store.transaction():
         assignment = _assigned_or_refuse(store, assignment_id, "declined")
@@ -249,7 +249,9 @@ def decline_assignment(store: Store, *, actor: str, assignment_id: int, reason: 
             store,
             "review_assignments",
             assignment_id,
-            {"status": "declined", "decline_reason": reason, "declined_at": rc.now_text()},
+            status="declined",
+            decline_reason=reason,
+            declined_at=rc.now_text(),
         )
         store.audit(
             actor,
