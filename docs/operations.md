@@ -458,3 +458,40 @@ explicit operator command. Schedule `telemetry stale` and
 summary. Pointing drafts are tested with observations before
 activation; superseded models take no new observations but can be
 re-activated to roll back.
+
+## Surveys, transients, and target-of-opportunity follow-up
+
+```bash
+astrovault survey-field create field-1 --name "Deep Field" --ra 12:00:00 \
+  --dec=-30:00:00 --radius-arcmin 30.5 --priority 2
+astrovault survey create survey-1 --field field-1 --telescope tel-1 \
+  --instrument cam-1 --cadence-hours 24 --visits-planned 30 \
+  --starts-on 2027-03-01 --ends-on 2027-04-15
+astrovault survey status survey-1 active
+astrovault survey generate-visits survey-1 --starts-at 2027-03-01T20:00:00Z
+# exit 1 listing any maintenance/window conflicts; re-running is a no-op
+astrovault survey compliance survey-1   # exit 1 while non-compliant
+astrovault transient create evt-1 --source gamma-ray-burst \
+  --discovered-at 2027-03-01T20:00:00Z --ra 06:00:00 --dec=+10:00:00 \
+  --magnitude 15 --uncertainty-arcmin 5.0
+astrovault transient score evt-1
+astrovault followup create fu-1 --event evt-1 --telescope tel-1 \
+  --allocation 1 --requested-minutes 60 --expires-at 2027-03-05T00:00:00Z
+astrovault --actor approver followup approve fu-1   # segregated approver
+astrovault followup schedule fu-1 --run run-fu \
+  --starts-at 2027-03-02T20:00:00Z --observer pi-1
+astrovault followup report   # exit 1 while expired requests pend
+```
+
+Generation is deterministic on the program's anchor grid: extend a
+schedule by generating from a later grid instant, never by editing
+visits. Maintenance conflicts are reported, not silently skipped —
+resolve the window or accept the gap, then re-run generation to fill
+the slot. Follow-up scheduling always charges an allocation (there is
+no uncharged ToO pool). Interrupting a run for an approved follow-up
+(`followup interrupt fu-1 --run run-1 --actual-minutes 30 --reason ...`)
+requires the safety permission group in strict mode; the interrupted
+run consumes only its actual minutes, its PI is notified, and the
+follow-up can then schedule into the freed window. Poll
+`followup list --expired-only` and `metrics` (the `surveys` summary)
+for stale ToO requests.

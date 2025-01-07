@@ -36,7 +36,11 @@ programs spanning cycles, data-rights proprietary periods with
 segregated extensions, engineering telemetry channels with deduped
 threshold alerts, versioned pointing models with RMS acceptance,
 focus-temperature regression, detector characterisation with
-exposure SNR estimates, and opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
+exposure SNR estimates, survey cadence programs with deterministic
+visit generation and compliance reporting, transient events with a
+documented priority score, target-of-opportunity follow-up with
+segregated approval and run interruption, and opt-in structured JSON
+logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
 capacities as integer bytes, telescope charging is integer cents, and
@@ -170,6 +174,26 @@ uv run astrovault detector create det-1 --instrument cam-1 --measured-on 2027-01
 uv run astrovault detector evaluate det-1
 uv run astrovault detector accept det-1
 uv run astrovault detector snr det-1 --magnitude 15 --exposure-seconds 600
+uv run astrovault survey-field create field-1 --name "Deep Field" --ra 12:00:00 \
+  --dec=-30:00:00 --radius-arcmin 30.5 --priority 2
+uv run astrovault survey create survey-1 --field field-1 --telescope tel-1 \
+  --instrument cam-1 --cadence-hours 24 --visits-planned 1 \
+  --starts-on 2027-03-01 --ends-on 2027-03-10
+uv run astrovault survey generate-visits survey-1 --starts-at 2027-03-01T20:00:00Z
+uv run astrovault survey visit-status 1 completed --run run-1
+uv run astrovault survey compliance survey-1
+uv run astrovault transient create evt-1 --source gamma-ray-burst \
+  --discovered-at 2027-03-01T20:00:00Z --ra 06:00:00 --dec=+10:00:00 \
+  --magnitude 15 --uncertainty-arcmin 5.0
+uv run astrovault transient score evt-1 --as-of 2027-03-02T06:00:00Z
+uv run astrovault followup create fu-1 --event evt-1 --telescope tel-1 \
+  --instrument cam-1 --allocation 1 --requested-minutes 60 \
+  --expires-at 2027-03-05T00:00:00Z
+uv run astrovault --actor approver followup approve fu-1 --at 2027-03-01T21:00:00Z
+uv run astrovault followup schedule fu-1 --run run-fu \
+  --starts-at 2027-03-02T20:00:00Z --observer pi-1
+uv run astrovault followup complete fu-1 --completed-at 2027-03-02T21:00:00Z
+uv run astrovault followup report --as-of 2027-03-03T00:00:00Z
 uv run astrovault actor create root --name "Root Operator" --role admin
 uv run astrovault export --output bundle.json
 uv run astrovault backup create backups/nightly.db
@@ -636,6 +660,41 @@ never the actor, database path, or record contents.
   accepted record in basis points; `detector snr` estimates exposure
   SNR from the measured noise figures under a documented
   planning-grade formula, flagging full-well saturation.
+- **Survey cadence programs**: fields carry an exact centre (integer
+  micro-arcseconds from decimal-degree or sexagesimal text), radius in
+  tenths of an arcminute, and a 1-5 priority. A program revisits a
+  field on one telescope/instrument (optionally referencing an exposure
+  configuration) every whole-number cadence of hours.
+  `survey generate-visits` creates slots deterministically from a start
+  instant on the program's anchor grid — re-running is idempotent
+  (existing slots are reported skipped), and slots outside the program
+  window or inside a blocking maintenance window are listed as
+  conflicts with exit 1, never silently dropped. Visits complete
+  (optionally linked to their run), miss, or are weather-lost;
+  `survey compliance` reports expected vs completed visits, completion
+  basis points, and gaps where the interval between completed visits
+  exceeds 1.5 cadences (exact integer comparison), exiting 1 while
+  non-compliant.
+- **Transients and target-of-opportunity follow-up**: events record a
+  declared source, discovery instant, exact position, optional
+  magnitude (milli-magnitudes), and localisation uncertainty, with a
+  classification vocabulary and a computed 0-1000 priority score
+  (magnitude up to 500, uncertainty up to 300, age up to 200 decaying
+  hourly; unknown magnitude is a neutral 100 — see
+  `transient score`). Follow-up requests expire at a ToO deadline;
+  approval/decline is segregated from the requester, expired
+  requested/approved requests are derived-flagged in lists and the
+  response report, and scheduling creates the observing run through
+  the ordinary run rules atomically. Scheduling requires an allocation
+  (named on the request or supplied then): there is deliberately no
+  uncharged ToO pool, so ToO time is always accounted to a proposal.
+  An approved follow-up can interrupt a scheduled/in-progress run on
+  its telescope (`followup interrupt`, safety permission group in
+  strict mode, reason required): the run becomes `interrupted`,
+  consumes only its recorded actual minutes, frees the rest of its
+  window for the follow-up to book, and its PI is notified.
+  `followup report` gives discovery-to-first-completed-follow-up
+  response minutes per event.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -650,9 +709,11 @@ never the actor, database path, or record contents.
   outstanding invoice cents, overdue invoices, total credit minutes),
   and a `pipeline` summary (queued/running/failed/blocked jobs,
   pending/failed/suppressed notifications, active configs), a `tac`
-  summary, and an `engineering` summary (open/acknowledged/critical
+  summary, an `engineering` summary (open/acknowledged/critical
   alerts, stale telemetry channels, active pointing models, accepted
-  detector characterisations),
+  detector characterisations), and a `surveys` summary (active survey
+  fields/programs, scheduled visits, open transients, pending/approved/
+  expired follow-ups),
   informational in health — neither degrades database health.
 
 ## Commands
@@ -704,6 +765,10 @@ never the actor, database path, or record contents.
 | `pointing` | `create`, `show`, `list`, `activate` (supersedes incumbent), `supersede`, `active`, `observe`, `observations`, `report` (exit 1 unless RMS accepted) |
 | `focus` | `record`, `list`, `regression` (exact-rational, outliers, prediction) |
 | `detector` | `create`, `show`, `list`, `evaluate` (exit 1 unless passing), `accept`, `drift`, `snr` |
+| `survey-field` | `create`, `show`, `list`, `status` |
+| `survey` | `create`, `show`, `list`, `status`, `generate-visits` (exit 1 on conflicts), `visits`, `visit-show`, `visit-status`, `compliance` (exit 1 while non-compliant) |
+| `transient` | `create`, `show`, `list`, `status`, `classify`, `score` |
+| `followup` | `create`, `show`, `list` (`--expired-only`), `approve`/`decline` (segregated), `expire`, `schedule` (atomic run creation), `complete`, `interrupt` (safety permission), `report` (exit 1 while expired requests pend) |
 | `notify` | `enqueue`, `show`, `list`, `dispatch` (dry run unless `--mark-sent`), `fail`, `requeue`, `suppress`, `unsuppress`, `suppressed`, `templates`, `scan-overdue`, `scan-run-reminders` |
 | (top level) | `health`, `metrics`, `export`, `import` |
 
