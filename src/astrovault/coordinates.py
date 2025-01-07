@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import MutableMapping
-from typing import Any
 from decimal import ROUND_HALF_EVEN, Decimal
+from typing import Any
 
 from astrovault.errors import ValidationError
 
@@ -240,3 +240,41 @@ def enrich_sky_position(row: MutableMapping[str, Any]) -> MutableMapping[str, An
     row["ra_sexagesimal"] = format_ra_microarcsec(ra)
     row["dec_sexagesimal"] = format_dec_microarcsec(dec)
     return row
+
+
+def resolve_sky_position(
+    *,
+    ra_deg: str | int | None = None,
+    dec_deg: str | int | None = None,
+    ra_sexagesimal: str | None = None,
+    dec_sexagesimal: str | None = None,
+    ra_microarcsec: int | None = None,
+    dec_microarcsec: int | None = None,
+) -> dict[str, int]:
+    """Both axes of one exact sky position, as storage-ready values.
+
+    The shared creator shape behind survey fields and transient
+    events: each axis takes exactly one spelling (see
+    :func:`resolve_axis_microarcsec`), RA in [0, 360) degrees and Dec
+    within the poles, all in integer micro-arcseconds.
+    """
+    return {
+        "ra_microarcsec": resolve_axis_microarcsec(
+            ra_deg,
+            ra_sexagesimal,
+            ra_microarcsec,
+            field="ra",
+            sexagesimal_parser=parse_ra_microarcsec,
+            minimum=0,
+            maximum=RA_MICROARCSEC_MAX,
+        ),
+        "dec_microarcsec": resolve_axis_microarcsec(
+            dec_deg,
+            dec_sexagesimal,
+            dec_microarcsec,
+            field="dec",
+            sexagesimal_parser=parse_dec_microarcsec,
+            minimum=-DEC_MICROARCSEC_MAX,
+            maximum=DEC_MICROARCSEC_MAX,
+        ),
+    }

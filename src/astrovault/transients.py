@@ -32,14 +32,7 @@ from datetime import datetime
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.coordinates import (
-    DEC_MICROARCSEC_MAX,
-    RA_MICROARCSEC_MAX,
-    enrich_sky_position,
-    parse_dec_microarcsec,
-    parse_ra_microarcsec,
-    resolve_axis_microarcsec,
-)
+from astrovault.coordinates import enrich_sky_position, resolve_sky_position
 from astrovault.declarations import (
     TRANSIENT_CLASSIFICATIONS,
     TRANSIENT_SOURCES,
@@ -140,23 +133,13 @@ def create_transient(
         "new",
         source=v.require_choice(source, TRANSIENT_SOURCES, "source"),
         discovered_at=v.format_datetime(discovered),
-        ra_microarcsec=resolve_axis_microarcsec(
-            ra_deg,
-            ra_sexagesimal,
-            ra_microarcsec,
-            field="ra",
-            sexagesimal_parser=parse_ra_microarcsec,
-            minimum=0,
-            maximum=RA_MICROARCSEC_MAX,
-        ),
-        dec_microarcsec=resolve_axis_microarcsec(
-            dec_deg,
-            dec_sexagesimal,
-            dec_microarcsec,
-            field="dec",
-            sexagesimal_parser=parse_dec_microarcsec,
-            minimum=-DEC_MICROARCSEC_MAX,
-            maximum=DEC_MICROARCSEC_MAX,
+        **resolve_sky_position(
+            ra_deg=ra_deg,
+            dec_deg=dec_deg,
+            ra_sexagesimal=ra_sexagesimal,
+            dec_sexagesimal=dec_sexagesimal,
+            ra_microarcsec=ra_microarcsec,
+            dec_microarcsec=dec_microarcsec,
         ),
         magnitude_milli=magnitude_value,
         uncertainty_arcmin_tenths=v.parse_exact_bounded(
