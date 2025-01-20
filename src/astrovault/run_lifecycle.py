@@ -81,7 +81,7 @@ def _transition(
         else:
             values = {"status": target}
         rc.update_row(store, "observing_runs", code, values)
-        store.audit(actor, f"run.{target}", "run", code, detail)
+        store.audit_action(actor, f"run.{target}", code, detail)
         updated = fetch_run(store, code)
         if conditions is not None:
             updated["conditions"] = conditions

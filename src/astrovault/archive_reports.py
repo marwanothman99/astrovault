@@ -34,9 +34,11 @@ def archive_search(
     offset: int = 0,
 ) -> tuple[list[Row], int]:
     """Paged product search; the date range bounds product creation date."""
-    target_code = v.optional_code(target_code, "target_code")
-    run_code = v.optional_code(run_code, "run_code")
-    location_code = v.optional_code(location_code, "location_code")
+    target_code, run_code, location_code = v.optional_codes(
+        target_code=target_code,
+        run_code=run_code,
+        location_code=location_code,
+    )
     product_type = v.optional_choice(product_type, PRODUCT_TYPES, "product_type")
     status = v.optional_choice(status, PRODUCT_STATUSES, "status")
     span = v.parse_range(from_date, to_date)

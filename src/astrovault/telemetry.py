@@ -26,7 +26,7 @@ from astrovault.declarations import (
     TELEMETRY_UNITS,
 )
 from astrovault.errors import conflict, refuse, state
-from astrovault.registry_shapes import child_lister, getter, insert_audited, lister, status_setter
+from astrovault.registry_shapes import child_lister, entity_shapes, inserter
 from astrovault.safety_common import AssetScope, require_scope_asset
 from astrovault.store import Row, Store
 
@@ -59,6 +59,9 @@ def enrich_channel(row: Row) -> Row:
 def enrich_reading(row: Row) -> Row:
     row["value"] = v.format_milli(int(row["value_milli"]))
     return row
+
+
+_insert = inserter("telemetry_channels", "telemetry_channel", enrich=enrich_channel)
 
 
 def create_channel(
@@ -121,37 +124,20 @@ def create_channel(
     with store.transaction():
         rc.ensure_absent(store, "telemetry_channels", code, "telemetry_channel")
         require_scope_asset(store, scope)
-        return insert_audited(
-            store,
-            "telemetry_channels",
-            "telemetry_channel",
-            values,
-            actor,
-            scope=scope.key,
-            unit=values["unit"],
-            enrich=enrich_channel,
-        )
+        return _insert(store, values, actor, scope=scope.key, unit=values["unit"])
 
 
-get_channel = getter("telemetry_channels", "telemetry_channel", enrich_channel)
-
-list_channels = lister(
+get_channel, list_channels, set_channel_status = entity_shapes(
     "telemetry_channels",
+    "telemetry_channel",
     TELEMETRY_CHANNEL_STATUSES,
+    TELEMETRY_CHANNEL_TRANSITIONS,
     ("code", "name", "scope_code"),
     filters=(
         ("scope_type", ASSET_SCOPES),
         ("scope_code", None),
         ("unit", TELEMETRY_UNITS),
     ),
-    enrich=enrich_channel,
-)
-
-set_channel_status = status_setter(
-    "telemetry_channels",
-    "telemetry_channel",
-    TELEMETRY_CHANNEL_STATUSES,
-    TELEMETRY_CHANNEL_TRANSITIONS,
     enrich=enrich_channel,
 )
 

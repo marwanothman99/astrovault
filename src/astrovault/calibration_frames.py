@@ -100,19 +100,14 @@ def record_calibration_frame(
                 "quality_notes": quality_notes,
             },
         )
-        store.audit(
-            actor,
-            "calibration_frame.record",
-            "calibration_frame",
-            str(frame_id),
-            plan=plan_code,
-            run=run_code,
+        store.audit_action(
+            actor, "calibration_frame.record", str(frame_id), plan=plan_code, run=run_code
         )
         return rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
 
 
 def get_calibration_frame(store: Store, frame_id: int) -> Row:
-    frame_id = v.require_int(frame_id, "frame_id", minimum=1, maximum=10**12)
+    frame_id = v.require_id(frame_id, "frame_id")
     return rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
 
 
@@ -127,7 +122,7 @@ def _decide_frame(
     store: Store, *, actor: str, frame_id: int, status: str, reason: str, notes: str
 ) -> Row:
     actor = v.require_actor(actor)
-    frame_id = v.require_int(frame_id, "frame_id", minimum=1, maximum=10**12)
+    frame_id = v.require_id(frame_id, "frame_id")
     if status == "rejected":
         reason = v.require_text(reason, "rejection_reason")
     notes = v.optional_text(notes, "quality_notes")
@@ -142,10 +137,9 @@ def _decide_frame(
             "updated_at = ? WHERE id = ?",
             (status, reason, notes, notes, rc.now_text(), frame_id),
         )
-        store.audit(
+        store.audit_action(
             actor,
             f"calibration_frame.{status}",
-            "calibration_frame",
             str(frame_id),
             **{"from": frame["status"]},
             reason=reason,

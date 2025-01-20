@@ -25,7 +25,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import CONFIG_KINDS, CONFIG_STATUSES, EXPOSURE_FILTERS, READOUT_MODES
 from astrovault.errors import conflict, refuse, state
-from astrovault.registry_shapes import getter, insert_audited, lister
+from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
 
 MAX_GAIN_MILLI = 1_000_000
@@ -115,6 +115,9 @@ def _next_version(store: Store, instrument_code: str, name: str) -> int:
     return int(row["top"]) + 1 if row else 1
 
 
+_insert = inserter("instrument_configs", "config", enrich=enrich_config)
+
+
 def create_config(
     store: Store,
     *,
@@ -188,24 +191,20 @@ def _insert_config(
             f"{values['name']!r} on {instrument_code} (next is {next_version})",
         )
     values["version"] = explicit_version if explicit_version is not None else next_version
-    return insert_audited(
+    return _insert(
         store,
-        "instrument_configs",
-        "config",
         values,
         actor,
         instrument=instrument_code,
         kind=values["kind"],
         name=values["name"],
         version=values["version"],
-        enrich=enrich_config,
     )
 
 
-get_config = getter("instrument_configs", "config", enrich_config)
-
-list_configs = lister(
+get_config, list_configs = read_shapes(
     "instrument_configs",
+    "config",
     CONFIG_STATUSES,
     ("code", "name", "grating"),
     filters=(("instrument_code", None), ("kind", CONFIG_KINDS)),
@@ -228,7 +227,7 @@ def update_config(store: Store, *, actor: str, code: str, changes: ConfigChanges
                 "create a new version instead",
             )
         rc.update_row(store, "instrument_configs", code, values)
-        store.audit(actor, "config.update", "config", code, fields=sorted(values))
+        store.audit_action(actor, "config.update", code, fields=sorted(values))
         return enrich_config(store.fetch("instrument_configs", code, "config"))
 
 
@@ -249,12 +248,7 @@ def new_config_version(
             **_resolve(changes or ConfigChanges(), source),
         )
         created = _insert_config(store, actor=actor, values=values)
-        store.audit(
-            actor,
-            "config.new_version",
-            "config",
-            new_code,
-            **{"from": code},
-            version=created["version"],
+        store.audit_action(
+            actor, "config.new_version", new_code, **{"from": code}, version=created["version"]
         )
         return created

@@ -58,7 +58,7 @@ def list_handover_items(
 
 
 def _item_and_handover(store: Store, item_id: int) -> tuple[Row, Row]:
-    item_id = v.require_int(item_id, "item_id", minimum=1, maximum=10**12)
+    item_id = v.require_id(item_id, "item_id")
     item = rc.fetch_by_id(store, "handover_items", item_id, "handover_item")
     return item, open_handover(store, str(item["handover_code"]))
 
@@ -87,11 +87,9 @@ def acknowledge_handover_item(
             store,
             "handover_items",
             item_id,
-            {
-                "status": "acknowledged",
-                "acknowledged_by": acknowledged_by,
-                "acknowledged_at": rc.now_text(),
-            },
+            status="acknowledged",
+            acknowledged_by=acknowledged_by,
+            acknowledged_at=rc.now_text(),
         )
         store.audit(
             actor,
@@ -120,7 +118,9 @@ def resolve_handover_item(store: Store, *, actor: str, item_id: int) -> Row:
             store,
             "handover_items",
             item_id,
-            {"status": "resolved", "resolved_by": actor, "resolved_at": rc.now_text()},
+            status="resolved",
+            resolved_by=actor,
+            resolved_at=rc.now_text(),
         )
         store.audit(actor, "handover_item.resolve", "handover", str(handover["code"]), item=item_id)
         return rc.fetch_by_id(store, "handover_items", item_id, "handover_item")

@@ -144,9 +144,11 @@ def create_exposure(
     notes: str = "",
 ) -> Row:
     actor = v.require_actor(actor)
-    run_code = v.require_code(run_code, "run_code")
-    target_code = v.require_code(target_code, "target_code")
-    instrument_code = v.require_code(instrument_code, "instrument_code")
+    run_code, target_code, instrument_code = v.require_codes(
+        run_code=run_code,
+        target_code=target_code,
+        instrument_code=instrument_code,
+    )
     started = v.parse_datetime(started_at, "started_at")
     config_code = v.optional_code(config_code, "config_code")
     if duration_seconds is not None:
@@ -162,7 +164,7 @@ def create_exposure(
     notes = v.optional_text(notes, "notes")
     with store.transaction():
         run = store.fetch("observing_runs", run_code, "run")
-        if run["status"] in ("cancelled", "weather_lost"):
+        if run["status"] in ("cancelled", "weather_lost", "interrupted"):
             raise state(
                 "run_not_active", f"run {run_code} is {run['status']}; it takes no exposures"
             )
@@ -231,10 +233,9 @@ def create_exposure(
                 "config_code": config_code,
             },
         )
-        store.audit(
+        store.audit_action(
             actor,
             "exposure.create",
-            "exposure",
             str(exposure_id),
             run=run_code,
             target=target_code,
@@ -245,7 +246,7 @@ def create_exposure(
 
 
 def get_exposure(store: Store, exposure_id: int) -> Row:
-    exposure_id = v.require_int(exposure_id, "exposure_id", minimum=1, maximum=10**12)
+    exposure_id = v.require_id(exposure_id, "exposure_id")
     return enrich_exposure(rc.fetch_by_id(store, "exposures", exposure_id, "exposure"))
 
 
@@ -274,7 +275,7 @@ def _decide_exposure(
     notes: str,
 ) -> Row:
     actor = v.require_actor(actor)
-    exposure_id = v.require_int(exposure_id, "exposure_id", minimum=1, maximum=10**12)
+    exposure_id = v.require_id(exposure_id, "exposure_id")
     seeing = _seeing(seeing_arcsec)
     airmass_milli = _airmass(airmass)
     notes = v.optional_text(notes, "notes")
@@ -295,10 +296,9 @@ def _decide_exposure(
             "notes = CASE WHEN ? != '' THEN ? ELSE notes END, updated_at = ? WHERE id = ?",
             (status, seeing, airmass_milli, notes, notes, rc.now_text(), exposure_id),
         )
-        store.audit(
+        store.audit_action(
             actor,
             f"exposure.{status}",
-            "exposure",
             str(exposure_id),
             **{"from": exposure["status"]},
             run=run["code"],

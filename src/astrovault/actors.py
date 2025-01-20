@@ -28,8 +28,10 @@ from astrovault.declarations import (
     ROLE_PERMISSIONS,
 )
 from astrovault.errors import conflict, denied
-from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
+from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
+
+_insert = inserter("actors", "actor")
 
 
 def create_actor(store: Store, *, actor: str, code: str, name: str, role: str = "operator") -> Row:
@@ -49,10 +51,8 @@ def create_actor(store: Store, *, actor: str, code: str, name: str, role: str = 
                 f"actor name already registered to {clash['code']}: {values['name']}",
             )
         bootstrap = actors_empty(store)
-        return insert_audited(
+        return _insert(
             store,
-            "actors",
-            "actor",
             values,
             actor,
             name=values["name"],
@@ -61,13 +61,14 @@ def create_actor(store: Store, *, actor: str, code: str, name: str, role: str = 
         )
 
 
-get_actor = getter("actors", "actor")
-
-
-list_actors = lister("actors", ACTOR_STATUSES, ("code", "name"), filters=(("role", ACTOR_ROLES),))
-
-
-set_actor_status = status_setter("actors", "actor", ACTOR_STATUSES, ACTOR_TRANSITIONS)
+get_actor, list_actors, set_actor_status = entity_shapes(
+    "actors",
+    "actor",
+    ACTOR_STATUSES,
+    ACTOR_TRANSITIONS,
+    ("code", "name"),
+    filters=(("role", ACTOR_ROLES),),
+)
 
 
 def set_actor_role(store: Store, *, actor: str, code: str, role: str) -> Row:
@@ -77,8 +78,8 @@ def set_actor_role(store: Store, *, actor: str, code: str, role: str) -> Row:
         current = store.fetch("actors", code, "actor")
         if current["role"] == role:
             raise conflict("actor_role_same", f"actor {code} already has role {role}")
-        rc.update_row(store, "actors", code, {"role": role})
-        store.audit(actor, "actor.role", "actor", code, **{"from": current["role"]}, to=role)
+        rc.update_row(store, "actors", code, role=role)
+        store.audit_action(actor, "actor.role", code, **{"from": current["role"]}, to=role)
         return store.fetch("actors", code, "actor")
 
 

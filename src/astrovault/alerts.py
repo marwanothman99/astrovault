@@ -18,7 +18,7 @@ from astrovault import validation as v
 from astrovault.declarations import ALERT_SEVERITIES, ALERT_STATUSES, INTERLOCK_TYPES
 from astrovault.errors import state
 from astrovault.interlocks import InterlockSpec, insert_interlock
-from astrovault.registry_shapes import getter, lister
+from astrovault.registry_shapes import read_shapes
 from astrovault.safety_common import AssetScope
 from astrovault.store import Row, Store
 
@@ -67,10 +67,9 @@ def record_breach(
                 "last_value_milli": value_milli,
             },
         )
-        store.audit(
+        store.audit_action(
             actor,
             "alert.open",
-            "alert",
             code,
             channel=channel["code"],
             severity=severity,
@@ -85,11 +84,10 @@ def record_breach(
         values["last_seen_at"] = recorded_at
         values["last_value_milli"] = value_milli
     rc.update_row(store, "alerts", existing["code"], values)
-    store.audit(
+    store.audit_action(
         actor,
         "alert.rebreach",
-        "alert",
-        str(existing["code"]),
+        existing["code"],
         channel=channel["code"],
         severity=severity,
         breach_count=values["breach_count"],
@@ -98,10 +96,9 @@ def record_breach(
     return enrich_alert(store.fetch("alerts", str(existing["code"]), "alert")), False
 
 
-get_alert = getter("alerts", "alert", enrich_alert)
-
-list_alerts = lister(
+get_alert, list_alerts = read_shapes(
     "alerts",
+    "alert",
     ALERT_STATUSES,
     ("code", "resolution"),
     filters=(("channel_code", None), ("severity", ALERT_SEVERITIES)),
@@ -131,9 +128,11 @@ def acknowledge_alert(store: Store, *, actor: str, code: str) -> Row:
             store,
             "alerts",
             code,
-            {"status": "acknowledged", "acknowledged_by": actor, "acknowledged_at": stamp},
+            status="acknowledged",
+            acknowledged_by=actor,
+            acknowledged_at=stamp,
         )
-        store.audit(actor, "alert.acknowledge", "alert", code, channel=alert["channel_code"])
+        store.audit_action(actor, "alert.acknowledge", code, channel=alert["channel_code"])
         return enrich_alert(store.fetch("alerts", code, "alert"))
 
 
@@ -147,12 +146,13 @@ def resolve_alert(store: Store, *, actor: str, code: str, resolution: str) -> Ro
             store,
             "alerts",
             code,
-            {"status": "resolved", "resolved_at": rc.now_text(), "resolution": resolution},
+            status="resolved",
+            resolved_at=rc.now_text(),
+            resolution=resolution,
         )
-        store.audit(
+        store.audit_action(
             actor,
             "alert.resolve",
-            "alert",
             code,
             channel=alert["channel_code"],
             severity=alert["severity"],
@@ -195,14 +195,9 @@ def engage_interlock_for_alert(
             or f"critical telemetry alert {code} on channel {alert['channel_code']}",
         )
         interlock = insert_interlock(store, actor=actor, spec=spec)
-        rc.update_row(store, "alerts", code, {"interlock_code": interlock_code})
-        store.audit(
-            actor,
-            "alert.engage_interlock",
-            "alert",
-            code,
-            interlock=interlock_code,
-            scope=scope.key,
+        rc.update_row(store, "alerts", code, interlock_code=interlock_code)
+        store.audit_action(
+            actor, "alert.engage_interlock", code, interlock=interlock_code, scope=scope.key
         )
         result = enrich_alert(store.fetch("alerts", code, "alert"))
         result["interlock"] = interlock

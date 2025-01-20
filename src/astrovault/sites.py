@@ -6,8 +6,10 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import SITE_STATUSES, SITE_TRANSITIONS
 from astrovault.errors import conflict
-from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
+from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
+
+_insert = inserter("sites", "site")
 
 
 def create_site(
@@ -39,13 +41,7 @@ def create_site(
     )
     with store.transaction():
         rc.ensure_absent(store, "sites", code, "site")
-        return insert_audited(store, "sites", "site", values, actor, name=values["name"])
-
-
-get_site = getter("sites", "site")
-
-
-list_sites = lister("sites", SITE_STATUSES, ("code", "name", "country"))
+        return _insert(store, values, actor, name=values["name"])
 
 
 def _guard_site_decommission(store: Store, site: Row, status: str) -> None:
@@ -63,6 +59,11 @@ def _guard_site_decommission(store: Store, site: Row, status: str) -> None:
         )
 
 
-set_site_status = status_setter(
-    "sites", "site", SITE_STATUSES, SITE_TRANSITIONS, guard=_guard_site_decommission
+get_site, list_sites, set_site_status = entity_shapes(
+    "sites",
+    "site",
+    SITE_STATUSES,
+    SITE_TRANSITIONS,
+    ("code", "name", "country"),
+    guard=_guard_site_decommission,
 )

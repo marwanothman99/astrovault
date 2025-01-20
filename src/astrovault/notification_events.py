@@ -198,7 +198,7 @@ def _scan(
     detail = {**summary, "enqueued": enqueued, "duplicates": duplicates}
     if skipped:
         detail["skipped_no_contact"] = skipped
-    store.audit(actor, action, "notification", "scan", detail)
+    store.audit_action(actor, action, "scan", detail)
     return {**detail, "enqueued_count": len(enqueued)}
 
 
@@ -289,3 +289,36 @@ def scan_run_reminders(
             summary={"as_of": v.format_datetime(moment), "within_hours": within_hours},
             candidates=candidates,
         )
+
+
+def notify_run_interrupted(
+    store: Store,
+    run: Row,
+    *,
+    followup_code: str,
+    event_code: str,
+    interrupted_at: str,
+    reason: str,
+    actual_minutes: int,
+) -> Row:
+    """Notify the interrupted run's PI (via its allocation's proposal)."""
+    row = store.query_one(
+        "SELECT p.* FROM observing_runs r "
+        "JOIN allocations a ON a.id = r.allocation_id "
+        "JOIN proposals p ON p.code = a.proposal_code WHERE r.code = ?",
+        (run["code"],),
+    )
+    assert row is not None  # noqa: S101 - run FK chain always resolves
+    return _send(
+        store,
+        "run-interrupted",
+        _pi_email(store, row),
+        f"run-interrupted:{run['code']}:{followup_code}",
+        run_code=run["code"],
+        followup_code=followup_code,
+        telescope_code=run["telescope_code"],
+        interrupted_at=interrupted_at,
+        event_code=event_code,
+        reason=reason,
+        actual_minutes=actual_minutes,
+    )

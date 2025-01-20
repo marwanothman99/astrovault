@@ -20,7 +20,7 @@ from astrovault.declarations import (
     CALIBRATION_PLAN_TRANSITIONS,
 )
 from astrovault.errors import conflict, refuse
-from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
+from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 
 MAX_REQUIRED_COUNT = 10_000
@@ -39,6 +39,9 @@ def _validity(valid_from: str | None, valid_until: str | None) -> tuple[str | No
     if start is not None and end is not None and end < start:
         raise refuse("invalid_date_range", f"valid_until {end} is before valid_from {start}")
     return start, end
+
+
+_insert = inserter("calibration_plans", "calibration_plan", enrich=enrich_plan)
 
 
 def create_calibration_plan(
@@ -81,10 +84,8 @@ def create_calibration_plan(
                 "instrument_retired",
                 f"instrument {instrument_code} is retired; it takes no new calibration plans",
             )
-        return insert_audited(
+        return _insert(
             store,
-            "calibration_plans",
-            "calibration_plan",
             {
                 "code": code,
                 "instrument_code": instrument_code,
@@ -101,26 +102,15 @@ def create_calibration_plan(
             instrument=instrument_code,
             kind=kind,
             required_count=required_count,
-            enrich=enrich_plan,
         )
 
 
-get_calibration_plan = getter("calibration_plans", "calibration_plan", enrich_plan)
-
-
-list_calibration_plans = lister(
-    "calibration_plans",
-    CALIBRATION_PLAN_STATUSES,
-    ("code",),
-    filters=(("instrument_code", None), ("kind", CALIBRATION_KINDS)),
-    enrich=enrich_plan,
-)
-
-
-set_calibration_plan_status = status_setter(
+get_calibration_plan, list_calibration_plans, set_calibration_plan_status = entity_shapes(
     "calibration_plans",
     "calibration_plan",
     CALIBRATION_PLAN_STATUSES,
     CALIBRATION_PLAN_TRANSITIONS,
+    ("code",),
+    filters=(("instrument_code", None), ("kind", CALIBRATION_KINDS)),
     enrich=enrich_plan,
 )

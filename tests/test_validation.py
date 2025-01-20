@@ -205,3 +205,44 @@ def test_compact_error_helpers_carry_code_and_exit() -> None:
         assert error.code == code
         assert error.exit_code == exit_code
         assert error.as_dict() == {"error": code, "message": error.message}
+
+
+def test_require_codes_names_fields_once() -> None:
+    from astrovault.validation import optional_codes, require_codes
+
+    assert require_codes(site_code="cerro-alto", telescope_code="tel-1") == (
+        "cerro-alto",
+        "tel-1",
+    )
+    assert require_codes(code="field-1") == ("field-1",)
+    assert require_codes() == ()
+    with raises_code(ValidationError, "invalid_code", 2) as caught:
+        require_codes(site_code="cerro-alto", telescope_code="Tel 1")
+    assert "telescope_code" in caught.value.message
+    with raises_code(ValidationError, "invalid_code", 2) as caught:
+        require_codes(site_code="BAD SITE", telescope_code="tel-1")
+    assert "site_code" in caught.value.message
+    assert optional_codes(instrument_code=None, config_code="cfg-1") == (None, "cfg-1")
+    assert optional_codes(instrument_code="", config_code=None) == (None, None)
+    assert optional_codes() == ()
+    with raises_code(ValidationError, "invalid_code", 2) as caught:
+        optional_codes(instrument_code="cam-1", config_code="CFG 1")
+    assert "config_code" in caught.value.message
+
+
+def test_require_id_bounds() -> None:
+    from astrovault.validation import MAX_ID, optional_id, require_id
+
+    assert require_id(1, "allocation_id") == 1
+    assert require_id(MAX_ID, "allocation_id") == MAX_ID
+    assert optional_id(None, "allocation_id") is None
+    assert optional_id(42, "exposure_id") == 42
+    for bad in (0, -1, MAX_ID + 1):
+        with raises_code(ValidationError, "out_of_range", 2) as caught:
+            require_id(bad, "visit_id")
+        assert "visit_id" in caught.value.message
+    for bad in (True, None, "7", 1.5):
+        with raises_code(ValidationError, "invalid_integer", 2):
+            require_id(bad, "frame_id")  # type: ignore[arg-type]
+    with raises_code(ValidationError, "out_of_range", 2):
+        optional_id(0, "allocation_id")

@@ -96,7 +96,7 @@ def add_dependency(store: Store, *, actor: str, code: str, depends_on_code: str)
             {"job_code": code, "depends_on_code": depends_on_code},
             stamp_updated=False,
         )
-        store.audit(actor, "job.depend", "job", code, depends_on=depends_on_code)
+        store.audit_action(actor, "job.depend", code, depends_on=depends_on_code)
         return _edge_report(store, code, depends_on_code, depends_on_status=dependency["status"])
 
 
@@ -112,7 +112,7 @@ def remove_dependency(store: Store, *, actor: str, code: str, depends_on_code: s
             raise missing(
                 "job_dependency_not_found", f"job {code} does not depend on {depends_on_code}"
             )
-        store.audit(actor, "job.undepend", "job", code, depends_on=depends_on_code)
+        store.audit_action(actor, "job.undepend", code, depends_on=depends_on_code)
         return _edge_report(store, code, depends_on_code)
 
 

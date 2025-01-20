@@ -55,7 +55,7 @@ def _check_scope(panel: Row, proposal: Row) -> None:
 
 
 def _require_id(recommendation_id: int) -> int:
-    return v.require_int(recommendation_id, "recommendation_id", minimum=1, maximum=10**12)
+    return v.require_id(recommendation_id, "recommendation_id")
 
 
 def _fetch(store: Store, recommendation_id: int) -> Row:
@@ -92,8 +92,7 @@ def create_recommendation(
     rationale: str,
 ) -> Row:
     actor = v.require_actor(actor)
-    code = v.require_code(code, "code")
-    proposal_code = v.require_code(proposal_code, "proposal_code")
+    code, proposal_code = v.require_codes(code=code, proposal_code=proposal_code)
     rationale = v.require_text(rationale, "rationale", max_length=5000)
     with store.transaction():
         panel = tac_panels.require_active_panel(store, code)
@@ -204,7 +203,9 @@ def finalise_recommendation(store: Store, *, actor: str, recommendation_id: int)
             store,
             "panel_recommendations",
             recommendation_id,
-            {"status": "final", "finalised_by": actor, "finalised_at": rc.now_text()},
+            status="final",
+            finalised_by=actor,
+            finalised_at=rc.now_text(),
         )
         store.audit(
             actor,

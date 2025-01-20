@@ -26,7 +26,7 @@ from astrovault import validation as v
 from astrovault.declarations import JOB_PRIORITIES, JOB_STATUSES
 from astrovault.errors import conflict, refuse
 from astrovault.exposures import resolve_exposure_run
-from astrovault.registry_shapes import child_lister, insert_audited
+from astrovault.registry_shapes import child_lister, inserter
 from astrovault.store import Row, Store
 
 MAX_ATTEMPTS = 100
@@ -94,6 +94,9 @@ def _resolve_references(
     return product_code, exposure_id, run_code
 
 
+_insert = inserter("pipeline_jobs", "job", enrich=enrich_job)
+
+
 def create_job(
     store: Store,
     *,
@@ -122,10 +125,9 @@ def create_job(
         max_attempts=v.require_int(max_attempts, "max_attempts", minimum=1, maximum=MAX_ATTEMPTS),
         notes=v.optional_text(notes, "notes"),
     )
-    product_code = v.optional_code(product_code, "product_code")
-    run_code = v.optional_code(run_code, "run_code")
+    product_code, run_code = v.optional_codes(product_code=product_code, run_code=run_code)
     if exposure_id is not None:
-        exposure_id = v.require_int(exposure_id, "exposure_id", minimum=1, maximum=10**12)
+        exposure_id = v.require_id(exposure_id, "exposure_id")
     dependencies = tuple(dict.fromkeys(v.require_code(item, "depends_on") for item in depends_on))
     if code in dependencies:
         raise refuse("job_dependency_self", f"job {code} cannot depend on itself")
@@ -137,10 +139,8 @@ def create_job(
         for dependency in dependencies:
             store.fetch("pipeline_jobs", dependency, "job")
         values.update(product_code=product_code, exposure_id=exposure_id, run_code=run_code)
-        created = insert_audited(
+        created = _insert(
             store,
-            "pipeline_jobs",
-            "job",
             values,
             actor,
             pipeline=values["pipeline_name"],
@@ -149,7 +149,6 @@ def create_job(
             exposure=exposure_id,
             run=run_code,
             depends_on=list(dependencies),
-            enrich=enrich_job,
         )
         for dependency in dependencies:
             rc.insert_row(

@@ -230,8 +230,7 @@ def check_shift_candidate(
     test a roster change before committing it. A refusal is a partial
     answer carrying the typed code creation would have raised.
     """
-    staff_code = v.require_code(staff_code, "staff_code")
-    site_code = v.require_code(site_code, "site_code")
+    staff_code, site_code = v.require_codes(staff_code=staff_code, site_code=site_code)
     shift_kind = v.require_choice(shift_kind, SHIFT_KINDS, "shift_kind")
     starts, ends, minutes = v.parse_time_window(starts_at, ends_at, noun="shift")
     certification = v.optional_choice(

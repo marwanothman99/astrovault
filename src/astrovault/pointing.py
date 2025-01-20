@@ -21,7 +21,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import POINTING_MODEL_STATUSES
 from astrovault.errors import conflict, missing, state
-from astrovault.registry_shapes import getter, insert_audited, lister
+from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
 
 MAX_COEFFICIENT_MICRODEG = 10_000_000  # 10 degrees: beyond this is a typo
@@ -51,6 +51,9 @@ def enrich_model(row: Row) -> Row:
     for term in _TERMS:
         row[f"{term}_deg"] = v.format_micro(int(row[f"{term}_microdeg"]))
     return row
+
+
+_insert = inserter("pointing_models", "pointing_model", enrich=enrich_model)
 
 
 def create_model(
@@ -108,22 +111,12 @@ def create_model(
                 f"{telescope_code} (next is {next_version})",
             )
         values["version"] = explicit if explicit is not None else next_version
-        return insert_audited(
-            store,
-            "pointing_models",
-            "pointing_model",
-            values,
-            actor,
-            telescope=telescope_code,
-            version=values["version"],
-            enrich=enrich_model,
-        )
+        return _insert(store, values, actor, telescope=telescope_code, version=values["version"])
 
 
-get_model = getter("pointing_models", "pointing_model", enrich_model)
-
-list_models = lister(
+get_model, list_models = read_shapes(
     "pointing_models",
+    "pointing_model",
     POINTING_MODEL_STATUSES,
     ("code", "notes"),
     filters=(("telescope_code", None),),
@@ -143,20 +136,18 @@ def activate_model(store: Store, *, actor: str, code: str) -> Row:
             (model["telescope_code"],),
         )
         if incumbent is not None:
-            rc.update_row(store, "pointing_models", incumbent["code"], {"status": "superseded"})
-            store.audit(
+            rc.update_row(store, "pointing_models", incumbent["code"], status="superseded")
+            store.audit_action(
                 actor,
                 "pointing_model.supersede",
-                "pointing_model",
-                str(incumbent["code"]),
+                incumbent["code"],
                 telescope=model["telescope_code"],
                 superseded_by=code,
             )
-        rc.update_row(store, "pointing_models", code, {"status": "active"})
-        store.audit(
+        rc.update_row(store, "pointing_models", code, status="active")
+        store.audit_action(
             actor,
             "pointing_model.activate",
-            "pointing_model",
             code,
             telescope=model["telescope_code"],
             version=model["version"],
@@ -174,10 +165,8 @@ def supersede_model(store: Store, *, actor: str, code: str) -> Row:
         model = store.fetch("pointing_models", code, "pointing_model")
         if model["status"] == "superseded":
             raise state("pointing_model_superseded", f"pointing model {code} is superseded")
-        rc.update_row(store, "pointing_models", code, {"status": "superseded"})
-        store.audit(
-            actor, "pointing_model.supersede", "pointing_model", code, **{"from": model["status"]}
-        )
+        rc.update_row(store, "pointing_models", code, status="superseded")
+        store.audit_action(actor, "pointing_model.supersede", code, **{"from": model["status"]})
         return enrich_model(store.fetch("pointing_models", code, "pointing_model"))
 
 

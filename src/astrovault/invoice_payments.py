@@ -82,11 +82,10 @@ def record_payment(
         )
         settled = already + amount_cents == total
         if settled:
-            rc.update_row(store, "invoices", invoice_code, {"status": "paid"})
-        store.audit(
+            rc.update_row(store, "invoices", invoice_code, status="paid")
+        store.audit_action(
             actor,
             "invoice.payment",
-            "invoice",
             invoice_code,
             payment=payment_id,
             amount_cents=amount_cents,

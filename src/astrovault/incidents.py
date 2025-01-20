@@ -27,7 +27,7 @@ from astrovault.errors import conflict, refuse, state
 from astrovault.interlocks import InterlockSpec, insert_interlock
 from astrovault.maintenance import MAX_WINDOW_MINUTES, WindowSpec, insert_maintenance_window
 from astrovault.notification_events import notification_ids, notify_incident_critical
-from astrovault.registry_shapes import getter, insert_audited, lister
+from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.safety_common import AssetScope, require_scope_asset, run_matches_scope
 from astrovault.store import Row, Store
 
@@ -61,6 +61,9 @@ def _check_links(
             raise conflict(
                 "incident_link_scope_mismatch", f"run {run_code} does not cover {scope.label}"
             )
+
+
+_insert = inserter("incidents", "incident", enrich=_enrich)
 
 
 def create_incident(
@@ -108,16 +111,13 @@ def create_incident(
             values["maintenance_window_code"],  # type: ignore[arg-type]
             values["run_code"],  # type: ignore[arg-type]
         )
-        incident = insert_audited(
+        incident = _insert(
             store,
-            "incidents",
-            "incident",
             values,
             actor,
             scope=scope.key,
             severity=values["severity"],
             assigned_staff=values["assigned_staff_code"],
-            enrich=_enrich,
         )
         if values["severity"] == "critical":
             sent = notify_incident_critical(
@@ -127,11 +127,9 @@ def create_incident(
         return incident
 
 
-get_incident = getter("incidents", "incident", _enrich)
-
-
-list_incidents = lister(
+get_incident, list_incidents = read_shapes(
     "incidents",
+    "incident",
     INCIDENT_STATUSES,
     ("code", "title", "description", "scope_code"),
     filters=(
@@ -163,11 +161,10 @@ def assign_incident(
             )
         if staff_code is not None:
             staff_domain.require_active_staff(store, staff_code)
-        rc.update_row(store, "incidents", code, {"assigned_staff_code": staff_code})
-        store.audit(
+        rc.update_row(store, "incidents", code, assigned_staff_code=staff_code)
+        store.audit_action(
             actor,
             "incident.assign",
-            "incident",
             code,
             **{"from": incident["assigned_staff_code"]},
             to=staff_code,
@@ -193,8 +190,8 @@ def set_incident_status(
         elif status == "investigating" and incident["status"] == "resolved":
             values.update(resolution="", resolved_at=None)
         rc.update_row(store, "incidents", code, values)
-        store.audit(
-            actor, "incident.status", "incident", code, **{"from": incident["status"]}, to=status
+        store.audit_action(
+            actor, "incident.status", code, **{"from": incident["status"]}, to=status
         )
         return get_incident(store, code)
 
@@ -212,8 +209,10 @@ def escalate_incident(
 ) -> dict[str, object]:
     """Engage a manual hold and open emergency maintenance, atomically."""
     actor, code = v.require_actor_code(actor, code)
-    interlock_code = v.require_code(interlock_code, "interlock_code")
-    window_code = v.require_code(window_code, "window_code")
+    interlock_code, window_code = v.require_codes(
+        interlock_code=interlock_code,
+        window_code=window_code,
+    )
     starts, ends, _minutes = v.parse_time_window(
         window_starts_at,
         window_ends_at,
@@ -253,10 +252,7 @@ def escalate_incident(
             ),
         )
         rc.update_row(
-            store,
-            "incidents",
-            code,
-            {"status": "investigating", "maintenance_window_code": window_code},
+            store, "incidents", code, status="investigating", maintenance_window_code=window_code
         )
         sent_ids: list[object] = []
         if incident["severity"] == "critical":
@@ -268,10 +264,9 @@ def escalate_incident(
                 "is engaged and emergency maintenance is open.",
             )
             sent_ids = notification_ids(sent)
-        store.audit(
+        store.audit_action(
             actor,
             "incident.escalate",
-            "incident",
             code,
             interlock=interlock_code,
             maintenance_window=window_code,

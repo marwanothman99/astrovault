@@ -108,11 +108,10 @@ def accept_characterisation(
                 "detector_acceptance_failed",
                 f"characterisation {code} fails acceptance criteria: {failed}",
             )
-        rc.update_row(store, "detector_characterisations", code, {"status": "accepted"})
-        store.audit(
+        rc.update_row(store, "detector_characterisations", code, status="accepted")
+        store.audit_action(
             actor,
             "detector_characterisation.accept",
-            "detector_characterisation",
             code,
             instrument=row["instrument_code"],
             unknown_checks=evaluation["unknown_checks"],

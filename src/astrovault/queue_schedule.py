@@ -148,7 +148,7 @@ def suggest_schedule(
 ) -> dict[str, object]:
     """Propose an ordered block plan; writes nothing."""
     telescope_code = v.require_code(telescope_code, "telescope_code")
-    allocation_id = v.optional_int(allocation_id, "allocation_id", minimum=1, maximum=10**12)
+    allocation_id = v.optional_id(allocation_id, "allocation_id")
     day = v.parse_date(on_date, "date")
     require_live_telescope(store, telescope_code)
     if allocation_id is not None:

@@ -19,7 +19,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import ASSET_SCOPES, INTERLOCK_STATUSES, INTERLOCK_TYPES
 from astrovault.errors import conflict, denied, state
-from astrovault.registry_shapes import getter, lister
+from astrovault.registry_shapes import read_shapes
 from astrovault.safety_common import (
     AssetScope,
     RunAssets,
@@ -119,13 +119,11 @@ def release_interlock(store: Store, *, actor: str, code: str, reason: str = "") 
             store,
             "safety_interlocks",
             code,
-            {
-                "status": "released",
-                "released_by": actor,
-                "released_at": stamp,
-                "release_reason": release_reason,
-                "updated_at": stamp,
-            },
+            status="released",
+            released_by=actor,
+            released_at=stamp,
+            release_reason=release_reason,
+            updated_at=stamp,
         )
         store.audit(
             actor,
@@ -137,11 +135,9 @@ def release_interlock(store: Store, *, actor: str, code: str, reason: str = "") 
         return store.fetch("safety_interlocks", code, "safety_interlock")
 
 
-get_interlock = getter("safety_interlocks", "safety_interlock")
-
-
-list_interlocks = lister(
+get_interlock, list_interlocks = read_shapes(
     "safety_interlocks",
+    "safety_interlock",
     INTERLOCK_STATUSES,
     ("code", "reason", "scope_code"),
     filters=(

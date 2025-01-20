@@ -58,11 +58,10 @@ def set_cycle_proprietary_months(
     )
     with store.transaction():
         cycle = store.fetch("observing_cycles", cycle_code, "cycle")
-        rc.update_row(store, "observing_cycles", cycle_code, {"proprietary_months": months})
-        store.audit(
+        rc.update_row(store, "observing_cycles", cycle_code, proprietary_months=months)
+        store.audit_action(
             actor,
             "cycle.set_proprietary_months",
-            "cycle",
             cycle_code,
             **{"from": cycle["proprietary_months"]},
             to=months,
@@ -144,7 +143,7 @@ def _decide_extension(
     store: Store, *, actor: str, extension_id: int, decision: str, reason: str
 ) -> Row:
     actor = v.require_actor(actor)
-    extension_id = v.require_int(extension_id, "extension_id", minimum=1, maximum=10**12)
+    extension_id = v.require_id(extension_id, "extension_id")
     reason = v.optional_text(reason, "reason")
     if decision == "rejected" and not reason:
         reason = v.require_text(reason, "reason")
@@ -182,7 +181,7 @@ def _decide_extension(
             ).isoformat()
             values["new_proprietary_until"] = new_until
             rc.update_row(
-                store, "data_products", str(row["product_code"]), {"proprietary_until": new_until}
+                store, "data_products", str(row["product_code"]), proprietary_until=new_until
             )
             detail.update({"months": row["extension_months"], "proprietary_until": new_until})
         rc.update_row(store, "data_rights_extensions", extension_id, values)
@@ -206,7 +205,7 @@ def reject_extension(store: Store, *, actor: str, extension_id: int, reason: str
 
 
 def get_extension(store: Store, extension_id: int) -> Row:
-    extension_id = v.require_int(extension_id, "extension_id", minimum=1, maximum=10**12)
+    extension_id = v.require_id(extension_id, "extension_id")
     return rc.fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
 
 

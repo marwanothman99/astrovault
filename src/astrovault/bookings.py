@@ -26,7 +26,7 @@ from astrovault import validation as v
 from astrovault.declarations import BOOKING_STATUSES, BOOKING_TRANSITIONS, PROGRAM_BOOKABLE_STATUSES
 from astrovault.errors import conflict, state
 from astrovault.notification_events import notification_detail, notify_booking_confirmed
-from astrovault.registry_shapes import getter, lister
+from astrovault.registry_shapes import read_shapes
 from astrovault.store import Row, Store
 from astrovault.visitor_programs import decorate_program, seated_seats, sync_program_fullness
 
@@ -100,10 +100,9 @@ def create_booking(
                 store, store.fetch("bookings", code, "booking"), program
             )
         program_status = sync_program_fullness(store, program)
-        store.audit(
+        store.audit_action(
             actor,
             "booking.create",
-            "booking",
             code,
             program=program_code,
             party_size=party_size,
@@ -115,16 +114,14 @@ def create_booking(
         return get_booking(store, code)
 
 
-get_booking = getter("bookings", "booking", decorate_booking)
-
-
-list_bookings = lister(
+get_booking, list_bookings = read_shapes(
     "bookings",
+    "booking",
     BOOKING_STATUSES,
     ("code", "visitor_name", "visitor_email"),
     filters=(("program_code", None),),
-    enrich=decorate_booking,
     parent=("program_code", "visitor_programs", "program"),
+    enrich=decorate_booking,
 )
 
 
@@ -135,15 +132,13 @@ def cancel_booking(store: Store, *, actor: str, code: str) -> Row:
         booking = store.fetch("bookings", code, "booking")
         rc.check_transition(str(booking["status"]), "cancelled", BOOKING_TRANSITIONS, "booking")
         refund = int(booking["amount_cents"]) if booking["status"] == "confirmed" else 0
-        rc.update_row(store, "bookings", code, {"status": "cancelled", "refund_cents": refund})
+        rc.update_row(store, "bookings", code, status="cancelled", refund_cents=refund)
         promoted: list[str] = []
         if booking["status"] == "confirmed":
             promoted = _promote_waitlist(store, actor, str(booking["program_code"]))
         program = store.fetch("visitor_programs", str(booking["program_code"]), "program")
         sync_program_fullness(store, program)
-        store.audit(
-            actor, "booking.cancel", "booking", code, refund_cents=refund, promoted=promoted
-        )
+        store.audit_action(actor, "booking.cancel", code, refund_cents=refund, promoted=promoted)
         result = get_booking(store, code)
         result["promoted_booking_codes"] = promoted
         return result
@@ -165,17 +160,12 @@ def _promote_waitlist(store: Store, actor: str, program_code: str) -> list[str]:
         party = int(candidate["party_size"])
         if party > free:
             continue  # keeps its place; a later smaller party may still fit
-        rc.update_row(store, "bookings", candidate["code"], {"status": "confirmed"})
+        rc.update_row(store, "bookings", candidate["code"], status="confirmed")
         notify_booking_confirmed(
             store, store.fetch("bookings", str(candidate["code"]), "booking"), program
         )
-        store.audit(
-            actor,
-            "booking.promote",
-            "booking",
-            str(candidate["code"]),
-            program=program_code,
-            party_size=party,
+        store.audit_action(
+            actor, "booking.promote", str(candidate["code"]), program=program_code, party_size=party
         )
         promoted.append(str(candidate["code"]))
         free -= party
@@ -203,12 +193,9 @@ def check_in_booking(store: Store, *, actor: str, code: str, at: str | None = No
                 f"{v.format_datetime(moment)} is outside that window",
             )
         rc.update_row(
-            store,
-            "bookings",
-            code,
-            {"status": "checked-in", "checked_in_at": v.format_datetime(moment)},
+            store, "bookings", code, status="checked-in", checked_in_at=v.format_datetime(moment)
         )
-        store.audit(actor, "booking.check_in", "booking", code, program=program["code"])
+        store.audit_action(actor, "booking.check_in", code, program=program["code"])
         return get_booking(store, code)
 
 
@@ -227,7 +214,7 @@ def mark_no_show(store: Store, *, actor: str, code: str, at: str | None = None) 
                 f"program {program['code']} ends at {program['ends_at']}; "
                 "a no-show can only be marked after it ends",
             )
-        rc.update_row(store, "bookings", code, {"status": "no-show"})
+        rc.update_row(store, "bookings", code, status="no-show")
         sync_program_fullness(store, program)
-        store.audit(actor, "booking.no_show", "booking", code, program=program["code"])
+        store.audit_action(actor, "booking.no_show", code, program=program["code"])
         return get_booking(store, code)

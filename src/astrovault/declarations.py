@@ -113,14 +113,33 @@ TARGET_OBJECT_TYPES = (
 TARGET_STATUSES = ("active", "retired")
 TARGET_TRANSITIONS: dict[str, tuple[str, ...]] = {"active": ("retired",), "retired": ("active",)}
 
-RUN_STATUSES = ("scheduled", "in_progress", "completed", "cancelled", "weather_lost")
+# ``interrupted`` (migration 13) is a target-of-opportunity override: an
+# approved transient follow-up cut a scheduled/in-progress run short. It
+# is terminal, consumes its recorded actual minutes against the
+# allocation (like ``completed``), and frees the rest of its window for
+# overlap purposes (like ``cancelled``) so the follow-up can book there.
+# Only the follow-up interrupt command may move a run there; there is no
+# generic run status command. ``observing_runs.status`` has never had a
+# CHECK constraint, so the vocabulary widening needs no table rebuild.
+RUN_STATUSES = (
+    "scheduled",
+    "in_progress",
+    "completed",
+    "cancelled",
+    "weather_lost",
+    "interrupted",
+)
 RUN_TRANSITIONS: dict[str, tuple[str, ...]] = {
-    "scheduled": ("in_progress", "cancelled", "weather_lost"),
-    "in_progress": ("completed", "cancelled", "weather_lost"),
+    "scheduled": ("in_progress", "cancelled", "weather_lost", "interrupted"),
+    "in_progress": ("completed", "cancelled", "weather_lost", "interrupted"),
     "completed": (),
     "cancelled": (),
     "weather_lost": (),
+    "interrupted": (),
 }
+RUN_TERMINAL_STATUSES = ("completed", "cancelled", "weather_lost", "interrupted")
+# Runs holding their telescope/instrument/observer slot against overlap.
+RUN_BLOCKING_STATUSES = ("scheduled", "in_progress", "completed", "weather_lost")
 
 RUN_TARGET_PRIORITIES = ("critical", "high", "normal", "low")
 RUN_TARGET_STATUSES = ("planned", "observed", "skipped")
@@ -484,6 +503,7 @@ NOTIFICATION_KINDS = (
     "invoice-overdue",
     "booking-confirmed",
     "maintenance-scheduled",
+    "run-interrupted",
 )
 NOTIFICATION_STATUSES = ("pending", "sent", "failed", "suppressed")
 NOTIFICATION_TRANSITIONS: dict[str, tuple[str, ...]] = {
@@ -614,3 +634,93 @@ DETECTOR_MAX_DARK_CURRENT_MICRO = 100_000
 DETECTOR_MAX_LINEARITY_BPS = 100
 DETECTOR_MAX_BAD_PIXEL_BPS = 100
 DETECTOR_MIN_FULL_WELL_ELECTRONS = 10_000
+
+
+# --- Survey cadence programs and transient follow-up ---
+#
+# Survey field centres and transient positions are exact integer
+# micro-arcseconds (see coordinates.py): decimal degrees and
+# sexagesimal text both convert exactly, never through binary floats.
+# Field radius and transient uncertainty are integer tenths of an
+# arcminute; magnitude is integer milli-magnitudes. A survey program's
+# cadence is whole hours and its visits are instants spaced exactly one
+# cadence apart from the schedule anchor. Follow-up approval is
+# segregated (approver != requesting actor); ``expired`` is stored only
+# by the explicit expire command, while reports derive an
+# ``is_expired`` flag for requested/approved requests past expiry.
+
+SURVEY_FIELD_STATUSES = ("active", "paused", "completed")
+SURVEY_FIELD_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("paused", "completed"),
+    "paused": ("active", "completed"),
+    "completed": (),
+}
+# Field priority is an integer rank, 1 (highest) to 5 (lowest).
+SURVEY_FIELD_PRIORITY_MIN = 1
+SURVEY_FIELD_PRIORITY_MAX = 5
+
+SURVEY_PROGRAM_STATUSES = ("draft", "active", "paused", "completed", "cancelled")
+SURVEY_PROGRAM_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "draft": ("active", "cancelled"),
+    "active": ("paused", "completed", "cancelled"),
+    "paused": ("active", "completed", "cancelled"),
+    "completed": (),
+    "cancelled": (),
+}
+
+SURVEY_VISIT_STATUSES = ("scheduled", "completed", "missed", "weather-lost", "cancelled")
+SURVEY_VISIT_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "scheduled": ("completed", "missed", "weather-lost", "cancelled"),
+    "completed": (),
+    "missed": ("scheduled", "cancelled"),
+    "weather-lost": ("scheduled", "cancelled"),
+    "cancelled": ("scheduled",),
+}
+
+TRANSIENT_SOURCES = (
+    "gravitational-wave",
+    "gamma-ray-burst",
+    "supernova",
+    "asteroid",
+    "neutrino",
+    "manual",
+    "other",
+)
+TRANSIENT_STATUSES = ("new", "triaged", "following", "closed", "rejected")
+TRANSIENT_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "new": ("triaged", "closed", "rejected"),
+    "triaged": ("following", "closed", "rejected"),
+    "following": ("triaged", "closed"),
+    "closed": (),
+    "rejected": (),
+}
+TRANSIENT_OPEN_STATUSES = ("new", "triaged", "following")
+TRANSIENT_CLASSIFICATIONS = (
+    "unclassified",
+    "supernova",
+    "kilonova",
+    "gamma-ray-burst",
+    "asteroid",
+    "comet",
+    "variable-star",
+    "other",
+)
+
+FOLLOWUP_STATUSES = (
+    "requested",
+    "approved",
+    "scheduled",
+    "completed",
+    "declined",
+    "expired",
+)
+FOLLOWUP_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "requested": ("approved", "declined", "expired"),
+    "approved": ("scheduled", "expired"),
+    "scheduled": ("completed",),
+    "completed": (),
+    "declined": (),
+    "expired": (),
+}
+# Follow-ups whose ToO expiry still matters (derived is_expired flag).
+FOLLOWUP_EXPIRABLE_STATUSES = ("requested", "approved")

@@ -127,10 +127,9 @@ def create_backup(
             "backup_unwritable", f"cannot write backup sidecar for {target}: {exc}"
         ) from exc
     with store.transaction():
-        store.audit(
+        store.audit_action(
             actor,
             "backup.create",
-            "backup",
             target.name,
             size_bytes=metadata["size_bytes"],
             sha256=metadata["sha256"],
@@ -264,10 +263,9 @@ def restore_backup(
         raise
     with Store(destination) as restored:
         with restored.transaction():
-            restored.audit(
+            restored.audit_action(
                 actor,
                 "backup.restore",
-                "backup",
                 source.name,
                 target=str(destination),
                 schema_version=version,

@@ -257,10 +257,9 @@ def import_sections(
             }
             if dry_run or (failures and not skip_invalid):
                 raise _Rollback(report)
-            store.audit(
+            store.audit_action(
                 actor,
                 "import.summary",
-                "import",
                 source,
                 counts=counts,
                 failures=len(failures),

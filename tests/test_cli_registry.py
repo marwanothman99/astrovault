@@ -81,7 +81,7 @@ def test_health_counts_and_empty_render(blank_db: Path, capsys: pytest.CaptureFi
     assert run_cmd(blank_db, SITE_CMD) == 0
     payload = run_json(blank_db, capsys, "health")
     assert payload["status"] == "ok"
-    assert payload["schema_version"] == payload["latest_schema_version"] == 12
+    assert payload["schema_version"] == payload["latest_schema_version"] == 13
     assert payload["counts"]["sites"] == 1
     assert payload["counts"]["telescopes"] == 0
     assert payload["counts"]["cycles"] == 0

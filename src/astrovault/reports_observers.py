@@ -21,6 +21,7 @@ _FIELDS = (
     "completed_runs",
     "weather_lost_runs",
     "cancelled_runs",
+    "interrupted_runs",
     "run_window_minutes",
     "observed_minutes",
     "targets_observed",
@@ -37,6 +38,7 @@ _RUN_AGG = (
     "COALESCE(SUM(r.status = 'completed'), 0) AS completed_runs, "
     "COALESCE(SUM(r.status = 'weather_lost'), 0) AS weather_lost_runs, "
     "COALESCE(SUM(r.status = 'cancelled'), 0) AS cancelled_runs, "
+    "COALESCE(SUM(r.status = 'interrupted'), 0) AS interrupted_runs, "
     f"COALESCE(SUM({DURATION_SQL}), 0) AS run_window_minutes, "
     "COALESCE(SUM(CASE WHEN r.status = 'completed' "
     f"THEN COALESCE(r.actual_minutes, {DURATION_SQL}) ELSE 0 END), 0) "
@@ -91,6 +93,7 @@ _COLUMNS = (
     "COALESCE(run.completed_runs, 0) AS completed_runs, "
     "COALESCE(run.weather_lost_runs, 0) AS weather_lost_runs, "
     "COALESCE(run.cancelled_runs, 0) AS cancelled_runs, "
+    "COALESCE(run.interrupted_runs, 0) AS interrupted_runs, "
     "COALESCE(run.run_window_minutes, 0) AS run_window_minutes, "
     "COALESCE(run.observed_minutes, 0) AS observed_minutes, "
     "COALESCE(tgt.targets_observed, 0) AS targets_observed, "

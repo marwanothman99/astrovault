@@ -27,7 +27,7 @@ from astrovault.declarations import (
     DETECTOR_STATUSES,
 )
 from astrovault.errors import refuse, state
-from astrovault.registry_shapes import getter, insert_audited, lister
+from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
 
 
@@ -88,6 +88,11 @@ def _exact(
     )
 
 
+_insert = inserter(
+    "detector_characterisations", "detector_characterisation", enrich=enrich_detector
+)
+
+
 def create_characterisation(
     store: Store,
     *,
@@ -110,7 +115,7 @@ def create_characterisation(
     actor, code = v.require_actor_code(actor, code)
     instrument_code = v.require_code(instrument_code, "instrument_code")
     bad = v.require_int(bad_pixel_count, "bad_pixel_count", minimum=0, maximum=10**12)
-    total = v.optional_int(total_pixel_count, "total_pixel_count", minimum=1, maximum=10**12)
+    total = v.optional_id(total_pixel_count, "total_pixel_count")
     if total is not None and bad > total:
         raise refuse(
             "bad_pixels_exceed_total",
@@ -146,24 +151,18 @@ def create_characterisation(
                 "instrument_retired",
                 f"instrument {instrument_code} is retired; it takes no characterisations",
             )
-        return insert_audited(
+        return _insert(
             store,
-            "detector_characterisations",
-            "detector_characterisation",
             values,
             actor,
             instrument=instrument_code,
             measured_on=values["measured_on"],
-            enrich=enrich_detector,
         )
 
 
-get_characterisation = getter(
-    "detector_characterisations", "detector_characterisation", enrich_detector
-)
-
-list_characterisations = lister(
+get_characterisation, list_characterisations = read_shapes(
     "detector_characterisations",
+    "detector_characterisation",
     DETECTOR_STATUSES,
     ("code", "notes"),
     filters=(("instrument_code", None),),

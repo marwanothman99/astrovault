@@ -153,6 +153,6 @@ def test_metrics_and_health_include_engineering(
     assert metrics["engineering"]["unresolved_critical_alerts"] == 1
     assert metrics["by_status"]["telemetry_channel"] == {"active": 1}
     code, health = json_cmd(db, capsys, "health")
-    assert code == 0 and health["schema_version"] == 12
+    assert code == 0 and health["schema_version"] == 13
     assert health["counts"]["telemetry_readings"] == 1
     assert health["engineering"]["telemetry_readings"] == 1

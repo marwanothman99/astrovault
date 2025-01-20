@@ -6,6 +6,40 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-23
+
+### Added
+
+- Survey cadence programs and transient follow-up (schema migration
+  13): survey fields with exact micro-arcsecond centres, radius in
+  arcminute tenths, and priority; cadence programs on a
+  telescope/instrument with optional exposure-config reference;
+  deterministic, idempotent visit generation on an anchor grid with
+  maintenance/window conflicts listed at exit 1; cadence compliance
+  with expected/completed visits, completion basis points, and gaps
+  over 1.5 cadences by exact integer comparison. CLI: `survey-field
+  create|show|list|status`, `survey create|show|list|status|
+  generate-visits|visits|visit-show|visit-status|compliance`.
+- Transient events with declared source/classification vocabularies,
+  exact positions, milli-magnitude, and a documented computed
+  0-1000 priority score (magnitude/uncertainty/age). CLI: `transient
+  create|show|list|status|classify|score`.
+- Follow-up requests with ToO expiry (derived expired flag plus an
+  explicit expire command), segregated approval/decline, atomic
+  scheduling into an observing run through the ordinary run rules
+  (an allocation is required; no uncharged ToO pool), and a
+  response-time report. Target-of-opportunity interrupt moves a
+  scheduled/in-progress run to the new `interrupted` status under the
+  safety permission group, records actual minutes (the allocation
+  accounting consumes only those and the window frees for overlap),
+  and notifies the PI (`run-interrupted` notification kind). CLI:
+  `followup create|show|list|approve|decline|expire|schedule|
+  complete|interrupt|report`.
+- Metrics and health gain a `surveys` summary (active fields/programs,
+  scheduled visits, open transients, pending/approved/expired
+  follow-ups); utilisation, night schedule, and observers reports
+  count interrupted runs and their actual minutes.
+
 ## [0.13.0] - 2026-12-23
 
 ### Added

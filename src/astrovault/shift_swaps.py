@@ -20,8 +20,10 @@ from astrovault import staff as staff_domain
 from astrovault import validation as v
 from astrovault.declarations import SWAP_STATUSES
 from astrovault.errors import conflict, denied, refuse, state
-from astrovault.registry_shapes import getter, insert_audited, lister
+from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
+
+_insert = inserter("swap_requests", "swap_request")
 
 
 def request_swap(
@@ -35,9 +37,11 @@ def request_swap(
     reason: str = "",
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
-    shift_code = v.require_code(shift_code, "shift_code")
-    requested_by = v.require_code(requested_by, "requested_by")
-    replacement_staff_code = v.require_code(replacement_staff_code, "replacement_staff_code")
+    shift_code, requested_by, replacement_staff_code = v.require_codes(
+        shift_code=shift_code,
+        requested_by=requested_by,
+        replacement_staff_code=replacement_staff_code,
+    )
     if replacement_staff_code == requested_by:
         raise refuse("swap_same_staff", "replacement staff member must differ from the requester")
     values = rc.coded_values(
@@ -72,10 +76,8 @@ def request_swap(
                 "swap_already_pending",
                 f"shift {shift_code} already has pending swap request {pending['code']}",
             )
-        return insert_audited(
+        return _insert(
             store,
-            "swap_requests",
-            "swap_request",
             values,
             actor,
             {"from": requested_by},
@@ -84,10 +86,9 @@ def request_swap(
         )
 
 
-get_swap = getter("swap_requests", "swap_request")
-
-list_swaps = lister(
+get_swap, list_swaps = read_shapes(
     "swap_requests",
+    "swap_request",
     SWAP_STATUSES,
     ("code", "reason"),
     filters=(("shift_code", None), ("requested_by", None), ("replacement_staff_code", None)),
@@ -142,28 +143,26 @@ def approve_swap(store: Store, *, actor: str, code: str) -> Row:
             str(shift["required_certification"]) if shift["required_certification"] else None,
             exclude_shift_code=str(shift["code"]),
         )
-        rc.update_row(
-            store, "shifts", shift["code"], {"staff_code": swap["replacement_staff_code"]}
-        )
+        rc.update_row(store, "shifts", shift["code"], staff_code=swap["replacement_staff_code"])
         rc.update_row(
             store,
             "swap_requests",
             code,
-            {"status": "approved", "decided_by": actor, "decided_at": rc.now_text()},
+            status="approved",
+            decided_by=actor,
+            decided_at=rc.now_text(),
         )
-        store.audit(
+        store.audit_action(
             actor,
             "shift.reassign",
-            "shift",
             str(shift["code"]),
             **{"from": swap["requested_by"]},
             to=swap["replacement_staff_code"],
             swap=code,
         )
-        store.audit(
+        store.audit_action(
             actor,
             "swap_request.approve",
-            "swap_request",
             code,
             shift=swap["shift_code"],
             to=swap["replacement_staff_code"],
@@ -181,14 +180,12 @@ def reject_swap(store: Store, *, actor: str, code: str, reason: str) -> Row:
             store,
             "swap_requests",
             code,
-            {
-                "status": "rejected",
-                "rejection_reason": reason,
-                "decided_by": actor,
-                "decided_at": rc.now_text(),
-            },
+            status="rejected",
+            rejection_reason=reason,
+            decided_by=actor,
+            decided_at=rc.now_text(),
         )
-        store.audit(actor, "swap_request.reject", "swap_request", code, reason=reason)
+        store.audit_action(actor, "swap_request.reject", code, reason=reason)
         return get_swap(store, code)
 
 
@@ -205,7 +202,9 @@ def cancel_swap(store: Store, *, actor: str, code: str) -> Row:
             store,
             "swap_requests",
             code,
-            {"status": "cancelled", "decided_by": actor, "decided_at": rc.now_text()},
+            status="cancelled",
+            decided_by=actor,
+            decided_at=rc.now_text(),
         )
-        store.audit(actor, "swap_request.cancel", "swap_request", code)
+        store.audit_action(actor, "swap_request.cancel", code)
         return get_swap(store, code)

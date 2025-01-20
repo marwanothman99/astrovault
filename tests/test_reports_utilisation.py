@@ -31,6 +31,8 @@ def test_totals_hand_computed(report_store: Store) -> None:
         "weather_lost_minutes": 120,
         "cancelled_runs": 1,
         "cancelled_minutes": 60,
+        "interrupted_runs": 0,
+        "interrupted_minutes": 0,
         "terminal_runs": 4,
         "completion_rate_bps": 5000,
         "weather_loss_rate_bps": 2500,

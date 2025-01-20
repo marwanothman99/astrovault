@@ -16,11 +16,14 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import CYCLE_STATUSES, CYCLE_TRANSITIONS
 from astrovault.errors import refuse
-from astrovault.registry_shapes import getter, insert_audited, lister, status_setter
+from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 
 MAX_MIN_REVIEWS = 20
 MAX_CYCLE_MINUTES = 100_000 * 60
+
+
+_insert = inserter("observing_cycles", "cycle")
 
 
 def create_cycle(
@@ -68,15 +71,13 @@ def create_cycle(
     )
     with store.transaction():
         rc.ensure_absent(store, "observing_cycles", code, "cycle")
-        return insert_audited(
-            store, "observing_cycles", "cycle", values, actor, name=values["name"]
-        )
+        return _insert(store, values, actor, name=values["name"])
 
 
-get_cycle = getter("observing_cycles", "cycle")
-
-
-list_cycles = lister("observing_cycles", CYCLE_STATUSES, ("code", "name"))
-
-
-set_cycle_status = status_setter("observing_cycles", "cycle", CYCLE_STATUSES, CYCLE_TRANSITIONS)
+get_cycle, list_cycles, set_cycle_status = entity_shapes(
+    "observing_cycles",
+    "cycle",
+    CYCLE_STATUSES,
+    CYCLE_TRANSITIONS,
+    ("code", "name"),
+)

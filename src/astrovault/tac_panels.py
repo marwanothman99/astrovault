@@ -30,15 +30,13 @@ from astrovault.declarations import (
 )
 from astrovault.errors import conflict, refuse, state
 from astrovault.people import require_active_investigator
-from astrovault.registry_shapes import (
-    child_lister,
-    getter,
-    insert_audited,
-    lister,
-)
+from astrovault.registry_shapes import child_lister, inserter, read_shapes
 from astrovault.store import Row, Store
 
 MIN_PANEL_MEMBERS = 2
+
+
+_insert = inserter("tac_panels", "panel")
 
 
 def create_panel(
@@ -53,8 +51,7 @@ def create_panel(
     notes: str = "",
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
-    cycle_code = v.require_code(cycle_code, "cycle_code")
-    chair_code = v.require_code(chair_code, "chair_code")
+    cycle_code, chair_code = v.require_codes(cycle_code=cycle_code, chair_code=chair_code)
     values = rc.coded_values(
         code,
         "forming",
@@ -72,10 +69,8 @@ def create_panel(
         if cycle["status"] == "closed":
             raise state("cycle_closed", f"cycle {cycle_code} is closed")
         require_active_investigator(store, chair_code, "chair")
-        row = insert_audited(
+        row = _insert(
             store,
-            "tac_panels",
-            "panel",
             values,
             actor,
             cycle=cycle_code,
@@ -91,10 +86,9 @@ def create_panel(
         return row
 
 
-get_panel = getter("tac_panels", "panel")
-
-list_panels = lister(
+get_panel, list_panels = read_shapes(
     "tac_panels",
+    "panel",
     PANEL_STATUSES,
     ("code", "name"),
     filters=(
@@ -165,8 +159,7 @@ def add_panel_member(
     role: str = "member",
 ) -> Row:
     actor = v.require_actor(actor)
-    code = v.require_code(code, "code")
-    investigator_code = v.require_code(investigator_code, "investigator_code")
+    code, investigator_code = v.require_codes(code=code, investigator_code=investigator_code)
     role = v.require_choice(role, PANEL_MEMBER_ROLES, "role")
     with store.transaction():
         require_live_panel(store, code)
@@ -188,7 +181,7 @@ def add_panel_member(
                 "panel_member_exists",
                 f"investigator {investigator_code} is already on panel {code}",
             ) from exc
-        store.audit(actor, "panel.add_member", "panel", code, investigator=investigator_code)
+        store.audit_action(actor, "panel.add_member", code, investigator=investigator_code)
         return {
             "panel_code": code,
             "investigator_code": investigator_code,
@@ -200,8 +193,7 @@ def add_panel_member(
 
 def remove_panel_member(store: Store, *, actor: str, code: str, investigator_code: str) -> Row:
     actor = v.require_actor(actor)
-    code = v.require_code(code, "code")
-    investigator_code = v.require_code(investigator_code, "investigator_code")
+    code, investigator_code = v.require_codes(code=code, investigator_code=investigator_code)
     with store.transaction():
         panel = require_live_panel(store, code)
         member = store.query_one(
@@ -237,7 +229,7 @@ def remove_panel_member(store: Store, *, actor: str, code: str, investigator_cod
             "DELETE FROM member_conflicts WHERE panel_code = ? AND investigator_code = ?",
             (code, investigator_code),
         )
-        store.audit(actor, "panel.remove_member", "panel", code, investigator=investigator_code)
+        store.audit_action(actor, "panel.remove_member", code, investigator=investigator_code)
         return {"panel_code": code, "investigator_code": investigator_code, "removed": True}
 
 
@@ -275,10 +267,11 @@ def declare_conflict(
     proposal_code: str | None = None,
 ) -> Row:
     actor = v.require_actor(actor)
-    code = v.require_code(code, "code")
-    investigator_code = v.require_code(investigator_code, "investigator_code")
-    institution_code = v.optional_code(institution_code, "institution_code")
-    proposal_code = v.optional_code(proposal_code, "proposal_code")
+    code, investigator_code = v.require_codes(code=code, investigator_code=investigator_code)
+    institution_code, proposal_code = v.optional_codes(
+        institution_code=institution_code,
+        proposal_code=proposal_code,
+    )
     reason = v.require_text(reason, "reason")
     if (institution_code is None) == (proposal_code is None):
         raise refuse(
@@ -321,10 +314,9 @@ def declare_conflict(
                 f"investigator {investigator_code} already declared this conflict "
                 f"on panel {code}",
             ) from exc
-        store.audit(
+        store.audit_action(
             actor,
             "panel.declare_conflict",
-            "panel",
             code,
             investigator=investigator_code,
             institution=institution_code,
@@ -342,15 +334,14 @@ list_conflicts = child_lister(
 
 def remove_conflict(store: Store, *, actor: str, conflict_id: int) -> Row:
     actor = v.require_actor(actor)
-    conflict_id = v.require_int(conflict_id, "conflict_id", minimum=1, maximum=10**12)
+    conflict_id = v.require_id(conflict_id, "conflict_id")
     with store.transaction():
         row = rc.fetch_by_id(store, "member_conflicts", conflict_id, "conflict")
         require_live_panel(store, str(row["panel_code"]))
         store.conn.execute("DELETE FROM member_conflicts WHERE id = ?", (conflict_id,))
-        store.audit(
+        store.audit_action(
             actor,
             "panel.remove_conflict",
-            "panel",
             str(row["panel_code"]),
             conflict=conflict_id,
             investigator=row["investigator_code"],

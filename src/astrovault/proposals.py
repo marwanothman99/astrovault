@@ -58,8 +58,7 @@ def create_proposal(
     min_moon_separation_tenths: int | None = None,
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
-    cycle_code = v.require_code(cycle_code, "cycle_code")
-    pi_code = v.require_code(pi_code, "pi_code")
+    cycle_code, pi_code = v.require_codes(cycle_code=cycle_code, pi_code=pi_code)
     program_code = v.optional_code(program_code, "program_code")
     minutes = v.require_int(
         v.resolve_exact_unit(
@@ -108,14 +107,8 @@ def create_proposal(
                 f"{cycle['max_requested_minutes']} minutes for {cycle_code}",
             )
         rc.insert_row(store, "proposals", values)
-        store.audit(
-            actor,
-            "proposal.create",
-            "proposal",
-            code,
-            cycle=cycle_code,
-            pi=pi_code,
-            program=program_code,
+        store.audit_action(
+            actor, "proposal.create", code, cycle=cycle_code, pi=pi_code, program=program_code
         )
         return constraint_profiles.enrich_proposal(store.fetch("proposals", code, "proposal"))
 
@@ -152,8 +145,10 @@ def add_co_investigator(
     store: Store, *, actor: str, proposal_code: str, investigator_code: str
 ) -> Row:
     actor = v.require_actor(actor)
-    proposal_code = v.require_code(proposal_code, "proposal_code")
-    investigator_code = v.require_code(investigator_code, "investigator_code")
+    proposal_code, investigator_code = v.require_codes(
+        proposal_code=proposal_code,
+        investigator_code=investigator_code,
+    )
     with store.transaction():
         proposal = store.fetch("proposals", proposal_code, "proposal")
         if proposal["status"] != "draft":
@@ -186,12 +181,8 @@ def add_co_investigator(
                 f"investigator {investigator_code} is already a co-investigator "
                 f"on {proposal_code}",
             ) from exc
-        store.audit(
-            actor,
-            "proposal.add_co_investigator",
-            "proposal",
-            proposal_code,
-            investigator=investigator_code,
+        store.audit_action(
+            actor, "proposal.add_co_investigator", proposal_code, investigator=investigator_code
         )
         return {
             "proposal_code": proposal_code,
@@ -229,10 +220,8 @@ def submit_proposal(store: Store, *, actor: str, code: str) -> Row:
             raise refuse(
                 "abstract_required", f"proposal {code} has a blank abstract and cannot be submitted"
             )
-        rc.update_row(
-            store, "proposals", code, {"status": "submitted", "submitted_at": rc.now_text()}
-        )
-        store.audit(actor, "proposal.submit", "proposal", code, cycle=cycle["code"])
+        rc.update_row(store, "proposals", code, status="submitted", submitted_at=rc.now_text())
+        store.audit_action(actor, "proposal.submit", code, cycle=cycle["code"])
         return constraint_profiles.enrich_proposal(store.fetch("proposals", code, "proposal"))
 
 
@@ -241,8 +230,8 @@ def withdraw_proposal(store: Store, *, actor: str, code: str) -> Row:
     with store.transaction():
         proposal = store.fetch("proposals", code, "proposal")
         rc.check_transition(str(proposal["status"]), "withdrawn", PROPOSAL_TRANSITIONS, "proposal")
-        rc.update_row(store, "proposals", code, {"status": "withdrawn"})
-        store.audit(actor, "proposal.withdraw", "proposal", code, **{"from": proposal["status"]})
+        rc.update_row(store, "proposals", code, status="withdrawn")
+        store.audit_action(actor, "proposal.withdraw", code, **{"from": proposal["status"]})
         return constraint_profiles.enrich_proposal(store.fetch("proposals", code, "proposal"))
 
 
@@ -279,7 +268,7 @@ def decide_proposal(
             from astrovault.panel_recommendations import final_recommendation
 
             recommendation = final_recommendation(store, panel_code=panel_code, proposal_code=code)
-        rc.update_row(store, "proposals", code, {"status": decision, "decided_at": rc.now_text()})
+        rc.update_row(store, "proposals", code, status=decision, decided_at=rc.now_text())
         notification = notify_proposal_decided(store, proposal, decision)
         detail: dict[str, object] = {
             "decision": decision,
@@ -295,7 +284,7 @@ def decide_proposal(
                     "rank": recommendation["rank"],
                 }
             )
-        store.audit(actor, "proposal.decide", "proposal", code, detail)
+        store.audit_action(actor, "proposal.decide", code, detail)
         row = constraint_profiles.enrich_proposal(store.fetch("proposals", code, "proposal"))
         if recommendation is not None:
             row["panel_code"] = panel_code

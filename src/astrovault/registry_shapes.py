@@ -1,9 +1,10 @@
 """Declared registry shapes: getter, status setter, and lister factories.
 
 Every code-keyed entity repeats three shapes verbatim — fetch by code,
-lifecycle status change, paged list with declared filters. Entities declare table, label, and
-vocabulary (plus guard/enrich hooks) once here; behaviour cannot drift
-between entities because there is only one implementation, in
+lifecycle status change, paged list with declared filters. Entities
+declare table, label, and vocabulary (plus guard/enrich hooks) once
+through :func:`entity_shapes`/:func:`read_shapes`; behaviour cannot
+drift between entities because there is only one implementation, in
 ``registry_common``.
 """
 
@@ -11,6 +12,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable, Mapping
+from typing import Any
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
@@ -96,7 +98,7 @@ def _validated_filters(
 def _validated_value(column: str, raw: object, vocabulary: FilterVocab) -> object:
     """Validate one declared list-filter value against its vocabulary."""
     if vocabulary == "int":
-        return v.optional_int(raw, column, minimum=1, maximum=10**12)  # type: ignore[arg-type]
+        return v.optional_id(raw, column)  # type: ignore[arg-type]
     if raw is not None and not isinstance(raw, str):
         raise refuse("invalid_filter", f"{column} must be text")
     if isinstance(vocabulary, str) and vocabulary.startswith("text"):
@@ -156,6 +158,44 @@ def lister(
     return list_records
 
 
+def read_shapes(
+    table: str,
+    label: str,
+    statuses: tuple[str, ...],
+    search_columns: tuple[str, ...],
+    *,
+    enrich: Enrich | None = None,
+    **list_options: Any,
+) -> tuple[Getter, Lister]:
+    """Getter + lister for one entity, declaring its identity once.
+
+    ``list_options`` are :func:`lister` options (``filters``,
+    ``equality_column``, ``parent``) forwarded unchanged.
+    """
+    return getter(table, label, enrich), lister(
+        table, statuses, search_columns, enrich=enrich, **list_options
+    )
+
+
+def entity_shapes(
+    table: str,
+    label: str,
+    statuses: tuple[str, ...],
+    transitions: dict[str, tuple[str, ...]],
+    search_columns: tuple[str, ...],
+    *,
+    enrich: Enrich | None = None,
+    guard: StatusGuard | None = None,
+    **list_options: Any,
+) -> tuple[Getter, Lister, StatusSetter]:
+    """Getter + lister + status setter for one lifecycle entity."""
+    get_record, list_records = read_shapes(
+        table, label, statuses, search_columns, enrich=enrich, **list_options
+    )
+    setter = status_setter(table, label, statuses, transitions, guard=guard, enrich=enrich)
+    return get_record, list_records, setter
+
+
 def insert_audited(
     store: Store,
     table: str,
@@ -196,9 +236,48 @@ def insert_audited(
         if email is None or "email" not in str(exc):
             raise
         raise conflict("email_taken", f"email {email} already belongs to another {label}") from exc
-    store.audit(actor, f"{label}.create", label, code, {**(detail or {}), **extra})
+    store.audit_action(actor, f"{label}.create", code, {**(detail or {}), **extra})
     row = store.fetch(table, code, label)
     return enrich(row) if enrich is not None else row
+
+
+Inserter = Callable[..., Row]
+
+
+def inserter(
+    table: str,
+    label: str,
+    *,
+    enrich: Enrich | None = None,
+    unique_email: bool = False,
+) -> Inserter:
+    """Creator tail bound to one entity: insert, audit, return enriched.
+
+    Modules declare ``_insert = inserter(table, label, ...)`` beside
+    their other shapes, so creator bodies state only values and audit
+    detail instead of restating table/label/enrich on every call.
+    """
+
+    def insert(
+        store: Store,
+        values: Mapping[str, object],
+        actor: str,
+        detail: Mapping[str, object] | None = None,
+        **extra: object,
+    ) -> Row:
+        return insert_audited(
+            store,
+            table,
+            label,
+            values,
+            actor,
+            detail,
+            enrich=enrich,
+            unique_email=unique_email,
+            **extra,
+        )
+
+    return insert
 
 
 def child_lister(
