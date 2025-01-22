@@ -78,12 +78,7 @@ def create_survey_program(
             "config_without_instrument",
             "an exposure config reference requires the program instrument",
         )
-    starts = v.parse_date(starts_on, "starts_on")
-    ends = v.parse_date(ends_on, "ends_on")
-    if ends < starts:
-        raise refuse(
-            "invalid_date_range", f"ends_on {ends.isoformat()} is before {starts.isoformat()}"
-        )
+    starts, ends = v.parse_date_window(starts_on, ends_on)
     values = rc.coded_values(
         code,
         "draft",

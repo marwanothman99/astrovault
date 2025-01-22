@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
-from astrovault.errors import refuse
+from astrovault.errors import denied, refuse
 
 _CODE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -212,6 +212,39 @@ class DateRange:
             f"{prefix}from_date": self.from_date.isoformat() if self.from_date else None,
             f"{prefix}to_date": self.to_date.isoformat() if self.to_date else None,
         }
+
+
+def parse_date_window(
+    starts_on: str | None,
+    ends_on: str | None,
+    *,
+    start_field: str = "starts_on",
+    end_field: str = "ends_on",
+) -> tuple[date, date]:
+    """An inclusive date window; a reversed window is refused, never swapped.
+
+    The shared shape behind cycles, survey programs, grants, and
+    partner agreements, so the refusal code and wording exist once.
+    """
+    starts = parse_date(starts_on, start_field)
+    ends = parse_date(ends_on, end_field)
+    if ends < starts:
+        raise refuse(
+            "invalid_date_range",
+            f"{end_field} {ends.isoformat()} is before {start_field} {starts.isoformat()}",
+        )
+    return starts, ends
+
+
+def require_segregated(actor: str, other: object, code: str, message: str) -> None:
+    """Segregation of duties: the deciding actor must differ from ``other``.
+
+    One implementation for follow-up approval, data-rights extensions,
+    expenditure approval, and in-kind verification; each caller keeps
+    its own stable code and wording.
+    """
+    if actor == other:
+        raise denied(code, message)
 
 
 def parse_range(from_date: str | None, to_date: str | None) -> DateRange:

@@ -15,7 +15,6 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import CYCLE_STATUSES, CYCLE_TRANSITIONS
-from astrovault.errors import refuse
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 
@@ -40,13 +39,7 @@ def create_cycle(
     proprietary_months: int = 12,
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
-    starts = v.parse_date(starts_on, "starts_on")
-    ends = v.parse_date(ends_on, "ends_on")
-    if ends < starts:
-        raise refuse(
-            "invalid_date_range",
-            f"ends_on {ends.isoformat()} is before starts_on {starts.isoformat()}",
-        )
+    starts, ends = v.parse_date_window(starts_on, ends_on)
     values = rc.coded_values(
         code,
         "draft",

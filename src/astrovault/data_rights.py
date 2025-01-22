@@ -26,7 +26,7 @@ from datetime import date, timedelta
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import EXTENSION_STATUSES, EXTENSION_TRANSITIONS
-from astrovault.errors import conflict, denied, state
+from astrovault.errors import conflict, state
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 
@@ -150,12 +150,13 @@ def _decide_extension(
     with store.transaction():
         row = rc.fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
         rc.check_transition(str(row["status"]), decision, EXTENSION_TRANSITIONS, "extension")
-        if actor == row["requested_by"]:
-            raise denied(
-                "extension_segregation",
-                f"actor {actor} requested extension {extension_id} and cannot "
-                "decide it; approval is segregated",
-            )
+        v.require_segregated(
+            actor,
+            row["requested_by"],
+            "extension_segregation",
+            f"actor {actor} requested extension {extension_id} and cannot "
+            "decide it; approval is segregated",
+        )
         values: dict[str, object] = {
             "status": decision,
             "decided_by": actor,

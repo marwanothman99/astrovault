@@ -28,7 +28,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.allocations import fetch_allocation, require_allocation_telescope
 from astrovault.declarations import FOLLOWUP_EXPIRABLE_STATUSES, FOLLOWUP_STATUSES
-from astrovault.errors import conflict, denied, state
+from astrovault.errors import conflict, state
 from astrovault.instruments import require_mounted_instrument
 from astrovault.registry_shapes import inserter, lister
 from astrovault.store import Row, Store
@@ -224,12 +224,13 @@ def _decide(
                 f"followup request {code} is {request['status']}; "
                 f"only a requested follow-up can be {target}",
             )
-        if actor == request["requested_by"]:
-            raise denied(
-                "followup_segregation",
-                f"actor {actor} requested follow-up {code}; "
-                "approval/decline must come from a different actor",
-            )
+        v.require_segregated(
+            actor,
+            request["requested_by"],
+            "followup_segregation",
+            f"actor {actor} requested follow-up {code}; "
+            "approval/decline must come from a different actor",
+        )
         if v.parse_datetime(str(request["expires_at"]), "expires_at") <= moment:
             raise state(
                 "followup_expired",
