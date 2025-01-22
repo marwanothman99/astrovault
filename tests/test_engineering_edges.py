@@ -7,6 +7,7 @@ import pytest
 
 from astrovault import detector, detector_reports, focus, instruments, telemetry, telemetry_ingest
 from astrovault.errors import StateError, ValidationError
+from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
 from tests.conftest import (
     ACTOR,
@@ -33,7 +34,7 @@ def test_migration_11_to_12_upgrade_preserves_data(
         make_instrument(store)
         assert "telemetry_channels" not in table_names(store)
     with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == 13
+        assert store.schema_version() == LATEST_VERSION
         assert {
             "telemetry_channels",
             "telemetry_readings",

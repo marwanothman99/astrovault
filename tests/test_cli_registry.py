@@ -5,6 +5,7 @@ import pytest
 from astrovault.errors import EnvironmentProblemError, ValidationError
 from astrovault.registry_common import list_rows
 from astrovault.render import render_rows
+from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
 from tests.conftest import SITE_CMD, TELESCOPE_CMD, raises_code, run_cmd, run_json
 
@@ -81,7 +82,7 @@ def test_health_counts_and_empty_render(blank_db: Path, capsys: pytest.CaptureFi
     assert run_cmd(blank_db, SITE_CMD) == 0
     payload = run_json(blank_db, capsys, "health")
     assert payload["status"] == "ok"
-    assert payload["schema_version"] == payload["latest_schema_version"] == 13
+    assert payload["schema_version"] == payload["latest_schema_version"] == LATEST_VERSION
     assert payload["counts"]["sites"] == 1
     assert payload["counts"]["telescopes"] == 0
     assert payload["counts"]["cycles"] == 0

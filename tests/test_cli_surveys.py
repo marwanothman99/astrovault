@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from astrovault.cli import main
+from astrovault.schema import LATEST_VERSION
 from tests.conftest import (
     json_cmd,
     run_cmd,
@@ -126,7 +127,7 @@ def test_survey_transient_followup_cli(db: Path, capsys: pytest.CaptureFixture[s
     assert metrics["by_status"]["followup_request"] == {"completed": 1}
     assert metrics["by_status"]["run"]["interrupted"] == 1
     code, health = json_cmd(db, capsys, "health")
-    assert code == 0 and health["schema_version"] == 13
+    assert code == 0 and health["schema_version"] == LATEST_VERSION
     assert health["counts"]["survey_visits"] == 3
     assert health["surveys"]["scheduled_survey_visits"] == 2
 
@@ -206,7 +207,7 @@ def test_migration_13_upgrade_preserves_runs_and_notifications(
             "'2027-03-01T00:00:00Z', '2027-03-01T00:00:00Z')"
         )
     with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == 13
+        assert store.schema_version() == LATEST_VERSION
         names = table_names(store)
         assert {
             "survey_fields",

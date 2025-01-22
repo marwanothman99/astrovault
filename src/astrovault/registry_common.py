@@ -55,6 +55,7 @@ _ID_TABLES = frozenset(
         "pointing_observations",
         "focus_records",
         "survey_visits",
+        "grant_budget_lines",
     }
 )
 
@@ -146,6 +147,7 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "pointing_observations": "id",
     "focus_records": "id",
     "survey_visits": "id",
+    "grant_budget_lines": "id",
 }
 
 
@@ -471,6 +473,10 @@ _SEARCH_COLUMNS = frozenset(
         "dedupe_key",
         "unit",
         "resolution",
+        "payee",
+        "contact_email",
+        "credit_terms",
+        "evidence_reference",
     }
 )
 _EQUALITY_COLUMNS = frozenset(
@@ -526,5 +532,9 @@ _EQUALITY_COLUMNS = frozenset(
         "source",
         "classification",
         "config_code",
+        "source_code",
+        "grant_code",
+        "category",
+        "agreement_code",
     }
 )

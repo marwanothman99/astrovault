@@ -3,6 +3,7 @@
 from astrovault.cycles import set_cycle_status
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.proposals import add_co_investigator, submit_proposal
+from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
 from astrovault.tac_panels import (
     add_panel_member,
@@ -199,7 +200,7 @@ def test_migration_11_upgrades_schema_10_database(tmp_path, monkeypatch) -> None
             "'exoplanets', 2400, 'submitted', 't', 't')"
         )
     with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == 13
+        assert store.schema_version() == LATEST_VERSION
         assert {
             "tac_panels",
             "panel_members",
