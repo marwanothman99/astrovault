@@ -76,6 +76,9 @@ PARTIAL_EXIT = {
     "survey generate-visits": "exits 1 when any slot conflicts",
     "survey compliance": "exits 1 while the program is non-compliant",
     "followup report": "exits 1 while expired requests pend",
+    "grant burn-rate": "exits 1 while any category is at over-budget risk",
+    "agreement compliance": "exits 1 while guaranteed minutes fall short",
+    "milestone overdue": "exits 1 while any milestone is overdue",
 }
 
 

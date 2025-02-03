@@ -587,3 +587,58 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault followup complete` | `code` — required; `--completed-at` COMPLETED_AT | Complete a scheduled follow-up. |
 | `astrovault followup interrupt` | `code` — required; `--run` RUN_CODE — required; `--actual-minutes` ACTUAL_MINUTES — required; `--reason` REASON — required; `--at` AT | Interrupt a run for an approved follow-up (safety permission). |
 | `astrovault followup report` | `--as-of` AS_OF; `--limit` LIMIT — default `100`; `--offset` OFFSET | Response-time report (exit 1 while expired requests pend). Partial answer: exits 1 while expired requests pend. |
+## funding
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault funding create` | `code` — required; `--name` NAME — required; `--kind` KIND — required; one of: `government`, `foundation`, `industry`, `internal`, `in-kind`; `--contact-email` CONTACT_EMAIL — required; `--notes` NOTES | Create a funding source. |
+| `astrovault funding show` | `code` — required | Show one funding source. |
+| `astrovault funding list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--kind` KIND — one of: `government`, `foundation`, `industry`, `internal`, `in-kind` | List funding sources. |
+| `astrovault funding status` | `code` — required; `status` — required; one of: `active`, `closed` | Change a funding source status. |
+## grant
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault grant create` | `code` — required; `--source` SOURCE_CODE — required; `--title` TITLE — required; `--pi` PI_CODE — required; `--institution` INSTITUTION_CODE — required; `--total` TOTAL; `--total-cents` TOTAL_CENTS; `--starts-on` STARTS_ON — required; `--ends-on` ENDS_ON — required; `--overhead-bps` OVERHEAD_BPS; `--reporting-cadence-months` REPORTING_CADENCE_MONTHS — default `12`; `--notes` NOTES | Create a grant (draft) from a funding source. |
+| `astrovault grant show` | `code` — required | Show one grant with budget totals. |
+| `astrovault grant list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--source` SOURCE_CODE; `--pi` PI_CODE; `--institution` INSTITUTION_CODE | List grants. |
+| `astrovault grant status` | `code` — required; `status` — required; one of: `draft`, `active`, `completed`, `terminated`; `--override-reason` OVERRIDE_REASON | Change a grant status (completion gated on milestones). |
+| `astrovault grant budget-add` | `code` — required; `--category` CATEGORY — required; one of: `personnel`, `equipment`, `travel`, `computing`, `operations`, `overhead`, `other`; `--allocated` ALLOCATED; `--allocated-cents` ALLOCATED_CENTS; `--notes` NOTES | Add a category budget line (sum capped at the award total). |
+| `astrovault grant budget-adjust` | `code` — required; `--category` CATEGORY — required; one of: `personnel`, `equipment`, `travel`, `computing`, `operations`, `overhead`, `other`; `--allocated` ALLOCATED; `--allocated-cents` ALLOCATED_CENTS | Adjust a category budget line (not below counted spending). |
+| `astrovault grant budget` | `code` — required; `--category` CATEGORY — one of: `personnel`, `equipment`, `travel`, `computing`, `operations`, `overhead`, `other`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List a grant's budget lines. |
+| `astrovault grant burn-rate` | `code` — required; `--as-of` AS_OF | Burn-rate report per category (exit 1 at over-budget risk). Partial answer: exits 1 while any category is at over-budget risk. |
+## expenditure
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault expenditure create` | `code` — required; `--grant` GRANT_CODE — required; `--category` CATEGORY — required; one of: `personnel`, `equipment`, `travel`, `computing`, `operations`, `overhead`, `other`; `--amount` AMOUNT; `--amount-cents` AMOUNT_CENTS; `--spent-on` SPENT_ON — required; `--payee` PAYEE — required; `--description` DESCRIPTION — required; `--period-override-reason` PERIOD_OVERRIDE_REASON; `--notes` NOTES | Record an expenditure against a grant category. |
+| `astrovault expenditure show` | `code` — required | Show one expenditure. |
+| `astrovault expenditure list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--grant` GRANT_CODE; `--category` CATEGORY — one of: `personnel`, `equipment`, `travel`, `computing`, `operations`, `overhead`, `other` | List expenditures. |
+| `astrovault expenditure approve` | `code` — required | Approve an expenditure (segregated, category cap enforced). |
+| `astrovault expenditure reject` | `code` — required; `--reason` REASON — required | Reject an expenditure with a reason (segregated). |
+| `astrovault expenditure reimburse` | `code` — required | Reimburse an approved expenditure. |
+## agreement
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault agreement create` | `code` — required; `--institution` INSTITUTION_CODE — required; `--kind` KIND — required; one of: `mou`, `data-sharing`, `facility-access`, `joint-program`; `--starts-on` STARTS_ON — required; `--ends-on` ENDS_ON — required; `--guaranteed-minutes-per-cycle` GUARANTEED_MINUTES_PER_CYCLE; `--credit-terms` CREDIT_TERMS; `--notes` NOTES | Create a partner agreement (draft). |
+| `astrovault agreement show` | `code` — required; `--as-of` AS_OF | Show one agreement (derived expiry). |
+| `astrovault agreement list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--institution` INSTITUTION_CODE; `--kind` KIND — one of: `mou`, `data-sharing`, `facility-access`, `joint-program`; `--as-of` AS_OF | List partner agreements. |
+| `astrovault agreement status` | `code` — required; `status` — required; one of: `draft`, `active`, `expired`, `terminated` | Change a partner agreement status. |
+| `astrovault agreement compliance` | `code` — required; `--cycle` CYCLE_CODE; `--as-of` AS_OF | Guaranteed vs awarded minutes per cycle (exit 1 on shortfall). Partial answer: exits 1 while guaranteed minutes fall short. |
+| `astrovault agreement inkind-create` | `code` — required; `--agreement` AGREEMENT_CODE — required; `--description` DESCRIPTION — required; `--valued` VALUED; `--valued-cents` VALUED_CENTS; `--contributed-on` CONTRIBUTED_ON — required; `--notes` NOTES | Pledge an in-kind contribution under an agreement. |
+| `astrovault agreement inkind-show` | `code` — required | Show one in-kind contribution. |
+| `astrovault agreement inkind-list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--agreement` AGREEMENT_CODE | List in-kind contributions. |
+| `astrovault agreement inkind-receive` | `code` — required | Mark a pledged in-kind contribution received. |
+| `astrovault agreement inkind-verify` | `code` — required | Verify a received in-kind contribution (segregated). |
+## milestone
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault milestone create` | `code` — required; `--grant` GRANT_CODE — required; `--title` TITLE — required; `--due-on` DUE_ON — required; `--evidence` EVIDENCE_REFERENCE; `--notes` NOTES | Create a grant milestone. |
+| `astrovault milestone show` | `code` — required; `--as-of` AS_OF | Show one milestone (derived overdue). |
+| `astrovault milestone list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--grant` GRANT_CODE; `--as-of` AS_OF; `--overdue-only` | List grant milestones. |
+| `astrovault milestone submit` | `code` — required; `--evidence` EVIDENCE_REFERENCE | Submit a milestone with an evidence reference. |
+| `astrovault milestone accept` | `code` — required | Accept a submitted milestone. |
+| `astrovault milestone return` | `code` — required | Return a submitted milestone to pending. |
+| `astrovault milestone overdue` | `--as-of` AS_OF; `--grant` GRANT_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Overdue milestones report (exit 1 while any stand). Partial answer: exits 1 while any milestone is overdue. |

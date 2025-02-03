@@ -20,12 +20,14 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from astrovault import __version__, actors
+from astrovault.cli_agreements import register_agreements
 from astrovault.cli_allocation import register_allocation
 from astrovault.cli_astro import register_astro
 from astrovault.cli_billing import register_billing
 from astrovault.cli_calibration import register_calibration
 from astrovault.cli_data import register_data
 from astrovault.cli_engineering import register_engineering
+from astrovault.cli_grants import register_grants
 from astrovault.cli_handover import register_handover
 from astrovault.cli_notify import register_notify
 from astrovault.cli_observing import register_observing
@@ -107,6 +109,8 @@ def build_parser() -> argparse.ArgumentParser:
     register_telemetry(subparsers)
     register_engineering(subparsers)
     register_surveys(subparsers)
+    register_grants(subparsers)
+    register_agreements(subparsers)
     return parser
 
 
