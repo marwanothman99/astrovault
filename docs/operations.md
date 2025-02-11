@@ -495,3 +495,41 @@ run consumes only its actual minutes, its PI is notified, and the
 follow-up can then schedule into the freed window. Poll
 `followup list --expired-only` and `metrics` (the `surveys` summary)
 for stale ToO requests.
+
+## Grants, budgets, and partner agreements
+
+```bash
+astrovault funding create nsf-like --name Foundation --kind foundation \
+  --contact-email grants@example.org
+astrovault grant create grant-1 --source nsf-like --title Survey \
+  --pi pi-1 --institution astro-inst --total 12000.00 \
+  --starts-on 2027-01-01 --ends-on 2027-12-31 --overhead-bps 1000
+astrovault grant budget-add grant-1 --category personnel --allocated 6000.00
+astrovault grant budget-add grant-1 --category overhead --allocated 1200.00
+astrovault grant status grant-1 active
+astrovault expenditure create exp-1 --grant grant-1 --category personnel \
+  --amount 3000.00 --spent-on 2027-06-15 --payee Payroll \
+  --description Salary
+astrovault --actor finance-lead expenditure approve exp-1  # segregated
+astrovault grant burn-rate grant-1 --as-of 2027-07-01  # exit 1 at risk
+astrovault milestone create ms-1 --grant grant-1 --title Release \
+  --due-on 2027-06-30
+astrovault milestone overdue --as-of 2027-07-01  # exit 1 while any stand
+astrovault agreement create agree-1 --institution astro-inst \
+  --kind facility-access --starts-on 2027-01-01 --ends-on 2027-12-31 \
+  --guaranteed-minutes-per-cycle 900
+astrovault agreement status agree-1 active
+astrovault agreement compliance agree-1  # exit 1 on guaranteed shortfall
+```
+
+Budget lines sum to at most the award; the overhead line must equal
+the overhead rate applied to the total. Only approved/reimbursed
+expenditures count against a category — recorded ones are pending —
+and approval (by someone other than the recorder) is where the cap
+bites, so queue competing claims and decide them in order. Spending
+outside the grant period needs `--period-override-reason` and is
+audited. Poll `grant burn-rate`, `milestone overdue`, and
+`agreement compliance` in monitoring: all three exit 1 while their
+condition stands and print the full report. Completing a grant over
+unaccepted milestones needs `--override-reason`, which is stored and
+audited. In strict mode these mutations need the `billing` role.

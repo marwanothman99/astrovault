@@ -6,6 +6,48 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-23
+
+### Added
+
+- Grants, budgets, and partner agreements (schema migration 14):
+  funding sources (`government`/`foundation`/`industry`/`internal`/
+  `in-kind`, close refused over live grants); grants from a source to
+  an active PI at their institution with exact integer-cent totals,
+  overhead basis points, and reporting cadence; one budget line per
+  category summing to at most the award (re-read in the write
+  transaction, refusal names unallocated cents), the overhead line
+  auto-checked against the rate on the total award. CLI: `funding
+  create|show|list|status`, `grant create|show|list|status|
+  budget-add|budget-adjust|budget|burn-rate`.
+- Expenditures against a grant category inside the grant period
+  (outside only with an audited override reason), segregated
+  approval/rejection, and the category cap enforced at approval over
+  approved+reimbursed spending (pending recorded spending reported
+  separately; refusal names remaining cents). The burn-rate report
+  gives allocated/spent/pending/remaining/basis points per category,
+  whole calendar months elapsed/remaining, and a linear projected
+  exhaustion date in exact integer arithmetic, exiting 1 at
+  over-budget risk. CLI: `expenditure create|show|list|approve|
+  reject|reimburse`.
+- Partner agreements (`mou`/`data-sharing`/`facility-access`/
+  `joint-program`) with guaranteed minutes per cycle, optional credit
+  terms, date-derived expiry, and a compliance report joining awarded
+  allocations through proposals to the PI institution (exit 1 on
+  shortfall); in-kind contributions pledged/received/verified with
+  segregated verification. CLI: `agreement create|show|list|status|
+  compliance|inkind-create|inkind-show|inkind-list|inkind-receive|
+  inkind-verify`.
+- Grant milestones with evidence-gated submission, acceptance, return
+  to pending, and derived overdue reporting (exit 1 while any
+  stand); completing a grant requires all milestones accepted or an
+  audited override reason. CLI: `milestone create|show|list|submit|
+  accept|return|overdue`.
+- Metrics and health gain a `funding` summary (active grants, budget
+  remaining cents, overdue milestones, pending expenditures, active
+  agreements, unverified in-kind cents). Grant/agreement mutations
+  declare the `billing` permission group in strict mode.
+
 ## [0.14.0] - 2026-12-23
 
 ### Added

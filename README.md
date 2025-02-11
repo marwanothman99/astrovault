@@ -39,8 +39,11 @@ focus-temperature regression, detector characterisation with
 exposure SNR estimates, survey cadence programs with deterministic
 visit generation and compliance reporting, transient events with a
 documented priority score, target-of-opportunity follow-up with
-segregated approval and run interruption, and opt-in structured JSON
-logging. Time is exact throughout: hours enter as decimal text and are
+segregated approval and run interruption, grants with category
+budgets, segregated expenditure approval, and burn-rate projection,
+partner agreements with guaranteed-time compliance and in-kind
+contributions, grant milestones with derived overdue reporting, and
+opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
 capacities as integer bytes, telescope charging is integer cents, and
@@ -194,6 +197,27 @@ uv run astrovault followup schedule fu-1 --run run-fu \
   --starts-at 2027-03-02T20:00:00Z --observer pi-1
 uv run astrovault followup complete fu-1 --completed-at 2027-03-02T21:00:00Z
 uv run astrovault followup report --as-of 2027-03-03T00:00:00Z
+uv run astrovault funding create nsf-like --name Foundation --kind foundation \
+  --contact-email grants@example.org
+uv run astrovault grant create grant-1 --source nsf-like --title Survey \
+  --pi pi-1 --institution astro-inst --total 12000.00 \
+  --starts-on 2027-01-01 --ends-on 2027-12-31 --overhead-bps 1000
+uv run astrovault grant budget-add grant-1 --category personnel --allocated 6000.00
+uv run astrovault grant budget-add grant-1 --category overhead --allocated 1200.00
+uv run astrovault grant status grant-1 active
+uv run astrovault expenditure create exp-1 --grant grant-1 --category personnel \
+  --amount 100.00 --spent-on 2027-02-15 --payee Payroll --description Salary
+uv run astrovault --actor approver expenditure approve exp-1
+uv run astrovault grant burn-rate grant-1 --as-of 2027-03-01
+uv run astrovault milestone create ms-1 --grant grant-1 --title Release \
+  --due-on 2027-06-30
+uv run astrovault milestone submit ms-1 --evidence archive:release-1
+uv run astrovault milestone accept ms-1
+uv run astrovault agreement create agree-1 --institution astro-inst \
+  --kind facility-access --starts-on 2027-01-01 --ends-on 2027-12-31 \
+  --guaranteed-minutes-per-cycle 600
+uv run astrovault agreement status agree-1 active
+uv run astrovault agreement compliance agree-1
 uv run astrovault actor create root --name "Root Operator" --role admin
 uv run astrovault export --output bundle.json
 uv run astrovault backup create backups/nightly.db
@@ -695,6 +719,53 @@ never the actor, database path, or record contents.
   window for the follow-up to book, and its PI is notified.
   `followup report` gives discovery-to-first-completed-follow-up
   response minutes per event.
+- **Grants and budgets**: funding sources (`government`, `foundation`,
+  `industry`, `internal`, `in-kind`) fund grants held by an active PI at
+  their institution, for an exact integer-cent total over an inclusive
+  period, with an overhead rate in basis points and a reporting cadence
+  in whole months. The budget is one line per category (`personnel`,
+  `equipment`, `travel`, `computing`, `operations`, `overhead`,
+  `other`) summing to at most the award total — the sum is re-read
+  inside the write transaction and over-allocation refuses naming the
+  unallocated cents. The overhead line is auto-checked: overhead is
+  charged on the total award, so it must equal
+  `round_half_even(total * overhead_bps / 10000)` exactly. A grant
+  activates only with a budget; completing one requires every
+  milestone accepted, or an override reason that is stored and audited
+  with the unaccepted count. Money enters as decimal text
+  (`--total 12000.00`) or exact cents (`--total-cents 1200000`), never
+  both, and grant mutations need the `billing` permission group in
+  strict mode.
+- **Expenditures** record spending against one budget category of an
+  active grant, inside the grant period (outside needs a stated
+  override reason, stored and audited). Approval and rejection are
+  segregated from the recorder. Only approved and reimbursed amounts
+  count against the category allocation — recorded-but-undecided
+  spending is pending — and the cap is enforced at approval, re-read
+  in the transaction, refusing with the remaining cents named, so
+  competing pending claims can never jointly overrun a line. A budget
+  line likewise cannot shrink below counted spending.
+  `grant burn-rate` reports allocated/spent/pending/remaining and
+  spent basis points per category and in total, whole calendar months
+  elapsed/remaining, and a linear projected exhaustion date (integer
+  arithmetic: remaining cents at the elapsed-days spend rate),
+  **exiting 1** while any line projects to run out before the grant
+  ends.
+- **Partner agreements** (`mou`, `data-sharing`, `facility-access`,
+  `joint-program`) guarantee an institution telescope minutes per
+  observing cycle, with optional credit terms. Expiry is derived by
+  date in reads (`effective_status`), never swept. `agreement
+  compliance` joins awarded allocations through proposals to the PI's
+  institution and compares guaranteed vs awarded minutes per cycle,
+  **exiting 1** on any shortfall. In-kind contributions are pledged
+  under an active agreement at an exact cent value, received, then
+  verified by an actor different from the recorder.
+- **Grant milestones** are deliverables owed by a live grant;
+  submitting requires an evidence reference, acceptance follows
+  submission, and a submitted milestone may be returned to pending.
+  Overdue is derived (pending/submitted past the due date):
+  `milestone overdue` lists them oldest first and **exits 1** while
+  any stand.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -713,7 +784,9 @@ never the actor, database path, or record contents.
   alerts, stale telemetry channels, active pointing models, accepted
   detector characterisations), and a `surveys` summary (active survey
   fields/programs, scheduled visits, open transients, pending/approved/
-  expired follow-ups),
+  expired follow-ups), and a `funding` summary (active grants, budget
+  remaining cents, overdue milestones, pending expenditures, active
+  agreements, unverified in-kind cents),
   informational in health — neither degrades database health.
 
 ## Commands
@@ -769,6 +842,11 @@ never the actor, database path, or record contents.
 | `survey` | `create`, `show`, `list`, `status`, `generate-visits` (exit 1 on conflicts), `visits`, `visit-show`, `visit-status`, `compliance` (exit 1 while non-compliant) |
 | `transient` | `create`, `show`, `list`, `status`, `classify`, `score` |
 | `followup` | `create`, `show`, `list` (`--expired-only`), `approve`/`decline` (segregated), `expire`, `schedule` (atomic run creation), `complete`, `interrupt` (safety permission), `report` (exit 1 while expired requests pend) |
+| `funding` | `create`, `show`, `list`, `status` (close refused over live grants) |
+| `grant` | `create`, `show`, `list`, `status` (completion gated on milestones, `--override-reason`), `budget-add`, `budget-adjust`, `budget`, `burn-rate` (exit 1 at over-budget risk) |
+| `expenditure` | `create` (`--period-override-reason`), `show`, `list`, `approve`/`reject` (segregated, cap enforced), `reimburse` |
+| `agreement` | `create`, `show` (derived expiry), `list`, `status`, `compliance` (exit 1 on shortfall), `inkind-create`, `inkind-show`, `inkind-list`, `inkind-receive`, `inkind-verify` (segregated) |
+| `milestone` | `create`, `show` (derived overdue), `list` (`--overdue-only`), `submit` (evidence required), `accept`, `return`, `overdue` (exit 1 while any stand) |
 | `notify` | `enqueue`, `show`, `list`, `dispatch` (dry run unless `--mark-sent`), `fail`, `requeue`, `suppress`, `unsuppress`, `suppressed`, `templates`, `scan-overdue`, `scan-run-reminders` |
 | (top level) | `health`, `metrics`, `export`, `import` |
 

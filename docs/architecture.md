@@ -446,3 +446,38 @@ extensions are operational history and do not travel in
 import/export bundles (the cycle proprietary policy does);
 backup/restore is the full-fidelity path. Metrics and health share
 one `tac_counts` query.
+
+## Grants, budgets, partner agreements, and milestones
+
+Migration 14 adds `funding_sources`, `grants`, `grant_budget_lines`
+(unique `(grant_code, category)`), `expenditures`,
+`partner_agreements`, `inkind_contributions`, and `grant_milestones`.
+Money is exact integer cents with positivity CHECKs as the backstop;
+decimal text and exact-cents spellings resolve through the shared
+`parse_exact_bounded`, so fractional cents and ambiguous double
+spellings refuse like every other exact quantity. The budget-sum cap
+(lines sum to at most the award total) and the category expenditure
+cap are transactional domain rules re-read under `BEGIN IMMEDIATE`,
+not CHECKs, because both span rows: budget add/adjust re-sums the
+lines, expenditure approval re-sums approved/reimbursed spending for
+the category, and each refusal names the remaining cents. The
+overhead line is checked against
+`round_half_even(total_amount_cents * overhead_bps / 10000)` on every
+budget write. Segregation (expenditure approval/rejection, in-kind
+verification) shares `validation.require_segregated` with follow-up
+approval and data-rights extensions; date windows share
+`validation.parse_date_window` with cycles and survey programs.
+Derived state follows the invoice-overdue pattern: agreement expiry
+and milestone overdue are computed against an `as_of` date in reads
+(`effective_status`), never stored or swept, and the overdue list is
+a set-based query, not a page filter. Compliance is one grouped join
+(awarded allocations → proposals → PI institution, by cycle); the
+burn-rate report is one grouped left join per grant plus exact
+calendar arithmetic (whole months complete on the start
+day-of-month; the projection is integer ceil division, documented in
+`grant_reports`). Grant list enrichment is one grouped budget-totals
+query for the page. These records are operational/financial history
+and do not travel in import/export bundles; backup/restore is the
+full-fidelity path. Metrics and health share one `funding_counts`
+query. All grant/agreement mutations declare the `billing`
+permission group.
