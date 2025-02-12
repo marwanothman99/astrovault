@@ -246,3 +246,100 @@ def test_require_id_bounds() -> None:
             require_id(bad, "frame_id")  # type: ignore[arg-type]
     with raises_code(ValidationError, "out_of_range", 2):
         optional_id(0, "allocation_id")
+
+
+def test_actor_pair_helpers() -> None:
+    from astrovault.validation import (
+        require_actor_code,
+        require_actor_codes,
+        require_actor_id,
+    )
+
+    assert require_actor_code(" ops ", "grant-1") == ("ops", "grant-1")
+    assert require_actor_code("ops", "grant-1", "grant_code") == ("ops", "grant-1")
+    with raises_code(ValidationError, "invalid_code", 2) as caught:
+        require_actor_code("ops", "BAD CODE", "grant_code")
+    assert "grant_code" in caught.value.message
+    with raises_code(ValidationError, "actor_required", 2):
+        require_actor_code("", "grant-1")
+    assert require_actor_codes("ops", site_code="cerro-alto", telescope_code="tel-1") == (
+        "ops",
+        "cerro-alto",
+        "tel-1",
+    )
+    with raises_code(ValidationError, "invalid_code", 2) as caught:
+        require_actor_codes("ops", site_code="cerro-alto", telescope_code="Tel 1")
+    assert "telescope_code" in caught.value.message
+    assert require_actor_id("ops", 7, "allocation_id") == ("ops", 7)
+    with raises_code(ValidationError, "out_of_range", 2) as caught:
+        require_actor_id("ops", 0, "allocation_id")
+    assert "allocation_id" in caught.value.message
+    with raises_code(ValidationError, "actor_required", 2):
+        require_actor_id("  ", 7, "allocation_id")
+
+
+def test_decimal_micro_exactness() -> None:
+    from astrovault.validation import format_micro, parse_decimal_micro
+
+    assert parse_decimal_micro("0.001", "ra_deg") == 1000
+    assert parse_decimal_micro("12.5", "dec_deg") == 12_500_000
+    assert parse_decimal_micro("-0.25", "coefficient") == -250_000
+    assert parse_decimal_micro(3, "dark_current") == 3_000_000
+    with raises_code(ValidationError, "fractional_micro", 2):
+        parse_decimal_micro("0.0000001", "ra_deg")
+    with raises_code(ValidationError, "invalid_decimal", 2):
+        parse_decimal_micro(1.5, "ra_deg")  # type: ignore[arg-type]
+    assert format_micro(1500) == "0.0015"
+    assert format_micro(12_500_000) == "12.5"
+    assert format_micro(-250_000) == "-0.25"
+    assert format_micro(1) == "0.000001"
+    assert format_micro(0) == "0"
+    assert format_micro(-3_000_000) == "-3"
+
+
+def test_date_window_and_segregation_helpers() -> None:
+    from astrovault.errors import PermissionDeniedError
+    from astrovault.validation import parse_date_window, require_segregated
+
+    starts, ends = parse_date_window("2027-01-01", "2027-12-31")
+    assert starts.isoformat() == "2027-01-01"
+    assert ends.isoformat() == "2027-12-31"
+    same_day = parse_date_window("2027-06-15", "2027-06-15")
+    assert same_day[0] == same_day[1]
+    with raises_code(ValidationError, "invalid_date_range", 2):
+        parse_date_window("2027-12-31", "2027-01-01")
+    require_segregated("approver", "recorder", "expenditure_segregation", "approve")
+    with raises_code(PermissionDeniedError, "expenditure_segregation"):
+        require_segregated("recorder", "recorder", "expenditure_segregation", "approve")
+    with raises_code(PermissionDeniedError, "inkind_segregation") as caught:
+        require_segregated("recorder", "recorder", "inkind_segregation", "verify")
+    assert "verify" in caught.value.message
+
+
+def test_derive_effective_status_and_as_of() -> None:
+    from datetime import date
+
+    from astrovault.validation import derive_effective_status, parse_as_of_date
+
+    row = {"code": "ms-1", "status": "pending", "due_on": "2027-03-31"}
+    shape = {
+        "flag": "is_overdue",
+        "derived_status": "overdue",
+        "date_field": "due_on",
+        "open_statuses": ("pending", "submitted"),
+    }
+    late = derive_effective_status(dict(row), as_of=date(2027, 7, 1), **shape)  # type: ignore[arg-type]
+    assert late["is_overdue"] is True and late["effective_status"] == "overdue"
+    assert late["status"] == "pending"
+    early = derive_effective_status(dict(row), as_of=date(2027, 3, 31), **shape)  # type: ignore[arg-type]
+    assert early["is_overdue"] is False and early["effective_status"] == "pending"
+    accepted = derive_effective_status(
+        {**row, "status": "accepted"},
+        as_of=date(2027, 7, 1),
+        **shape,  # type: ignore[arg-type]
+    )
+    assert accepted["is_overdue"] is False
+    assert accepted["effective_status"] == "accepted"
+    assert parse_as_of_date("2027-07-01") == date(2027, 7, 1)
+    with raises_code(ValidationError, "invalid_date", 2):
+        parse_as_of_date("01/07/2027")

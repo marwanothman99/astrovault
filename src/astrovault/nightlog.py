@@ -47,8 +47,8 @@ def add_entry(
     log_date: str | None = None,
     corrects_entry_id: int | None = None,
 ) -> Row:
-    actor = v.require_actor(actor)
-    site_code, author_staff_code = v.require_codes(
+    actor, site_code, author_staff_code = v.require_actor_codes(
+        actor,
         site_code=site_code,
         author_staff_code=author_staff_code,
     )

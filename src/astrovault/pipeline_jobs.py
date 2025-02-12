@@ -116,7 +116,7 @@ def create_job(
     actor, code = v.require_actor_code(actor, code)
     values = rc.coded_values(
         code,
-        "queued",
+        status="queued",
         pipeline_name=v.require_text(pipeline_name, "pipeline_name", max_length=200),
         pipeline_version=v.require_text(pipeline_version, "pipeline_version", max_length=64),
         priority=v.require_choice(priority, JOB_PRIORITIES, "priority"),
@@ -132,7 +132,6 @@ def create_job(
     if code in dependencies:
         raise refuse("job_dependency_self", f"job {code} cannot depend on itself")
     with store.transaction():
-        rc.ensure_absent(store, "pipeline_jobs", code, "job")
         product_code, exposure_id, run_code = _resolve_references(
             store, product_code=product_code, exposure_id=exposure_id, run_code=run_code
         )

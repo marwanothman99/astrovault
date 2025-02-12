@@ -38,12 +38,10 @@ def create_actor(store: Store, *, actor: str, code: str, name: str, role: str = 
     actor, code = v.require_actor_code(actor, code)
     values = rc.coded_values(
         code,
-        "active",
         name=v.require_text(name, "name", max_length=200),
         role=v.require_choice(role, ACTOR_ROLES, "role"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "actors", code, "actor")
         clash = store.query_one("SELECT code FROM actors WHERE name = ?", (values["name"],))
         if clash is not None:
             raise conflict(

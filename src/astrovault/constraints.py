@@ -145,8 +145,7 @@ def set_proposal_constraints(
     max_airmass_tenths: int | None = None,
 ) -> dict[str, object]:
     """Revise part of a live proposal's profile; audited, partial update."""
-    actor = v.require_actor(actor)
-    proposal_code = v.require_code(proposal_code, "proposal_code")
+    actor, proposal_code = v.require_actor_code(actor, proposal_code, "proposal_code")
     columns = resolve_constraint_columns(
         twilight_level=twilight_level,
         max_moon_illumination_percent=max_moon_illumination_percent,

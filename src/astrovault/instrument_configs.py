@@ -141,7 +141,7 @@ def create_config(
     instrument_code = v.require_code(instrument_code, "instrument_code")
     values = rc.coded_values(
         code,
-        "draft",
+        status="draft",
         instrument_code=instrument_code,
         name=v.require_text(name, "name", max_length=200),
         kind=v.require_choice(kind, CONFIG_KINDS, "kind"),
@@ -174,9 +174,7 @@ def _insert_config(
     be retired, and the version is the next for instrument+name unless
     an explicit, strictly greater one was given.
     """
-    code = str(values["code"])
     instrument_code = str(values["instrument_code"])
-    rc.ensure_absent(store, "instrument_configs", code, "config")
     instrument = store.fetch("instruments", instrument_code, "instrument")
     if instrument["status"] == "retired":
         raise state(
@@ -241,7 +239,7 @@ def new_config_version(
         source = store.fetch("instrument_configs", code, "config")
         values = rc.coded_values(
             new_code,
-            "draft",
+            status="draft",
             instrument_code=source["instrument_code"],
             name=source["name"],
             kind=source["kind"],

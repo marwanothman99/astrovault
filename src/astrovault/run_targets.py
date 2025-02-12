@@ -60,8 +60,9 @@ def add_run_target(
     priority: str = "normal",
     enforce_visibility: bool = False,
 ) -> Row:
-    actor = v.require_actor(actor)
-    run_code, target_code = v.require_codes(run_code=run_code, target_code=target_code)
+    actor, run_code, target_code = v.require_actor_codes(
+        actor, run_code=run_code, target_code=target_code
+    )
     sequence = v.require_int(sequence, "sequence", minimum=1, maximum=10_000)
     planned_minutes = v.require_int(
         planned_minutes, "planned_minutes", minimum=1, maximum=MAX_PLANNED_MINUTES
@@ -126,8 +127,9 @@ def add_run_target(
 
 
 def remove_run_target(store: Store, *, actor: str, run_code: str, target_code: str) -> Row:
-    actor = v.require_actor(actor)
-    run_code, target_code = v.require_codes(run_code=run_code, target_code=target_code)
+    actor, run_code, target_code = v.require_actor_codes(
+        actor, run_code=run_code, target_code=target_code
+    )
     with store.transaction():
         _require_scheduled(store, run_code)
         entry = _fetch_plan_entry(store, run_code, target_code)
@@ -155,8 +157,7 @@ def reorder_run_targets(
     padded list is refused rather than silently dropping or inventing plan
     entries.
     """
-    actor = v.require_actor(actor)
-    run_code = v.require_code(run_code, "run_code")
+    actor, run_code = v.require_actor_code(actor, run_code, "run_code")
     wanted = [
         v.require_code(part.strip(), "target_code") for part in order.split(",") if part.strip()
     ]
@@ -195,8 +196,9 @@ def reorder_run_targets(
 def mark_run_target(
     store: Store, *, actor: str, run_code: str, target_code: str, status: str
 ) -> Row:
-    actor = v.require_actor(actor)
-    run_code, target_code = v.require_codes(run_code=run_code, target_code=target_code)
+    actor, run_code, target_code = v.require_actor_codes(
+        actor, run_code=run_code, target_code=target_code
+    )
     status = v.require_choice(status, RUN_TARGET_STATUSES, "status")
     with store.transaction():
         run = fetch_run(store, run_code)

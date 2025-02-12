@@ -46,15 +46,14 @@ def create_survey_field(
     position: SkyPosition,
     radius_arcmin: str | int | None = None,
     radius_arcmin_tenths: int | None = None,
-    priority: int = 3,
     notes: str = "",
+    priority: int = 3,
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
     values = rc.coded_values(
         code,
-        "active",
         name=v.require_text(name, "name", max_length=200),
-        **resolve_sky_position(position),
+        **resolve_sky_position(position),  # type: ignore[arg-type]
         radius_arcmin_tenths=v.parse_exact_bounded(
             radius_arcmin,
             radius_arcmin_tenths,
@@ -72,7 +71,6 @@ def create_survey_field(
         notes=v.optional_text(notes, "notes"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "survey_fields", code, "survey_field")
         return _insert(store, values, actor, priority=values["priority"])
 
 

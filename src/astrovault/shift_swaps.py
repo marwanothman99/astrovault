@@ -46,14 +46,13 @@ def request_swap(
         raise refuse("swap_same_staff", "replacement staff member must differ from the requester")
     values = rc.coded_values(
         code,
-        "pending",
+        status="pending",
         shift_code=shift_code,
         requested_by=requested_by,
         replacement_staff_code=replacement_staff_code,
         reason=v.optional_text(reason, "reason"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "swap_requests", code, "swap_request")
         shift = store.fetch("shifts", shift_code, "shift")
         if shift["status"] != "scheduled":
             raise state(

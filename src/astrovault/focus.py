@@ -47,8 +47,7 @@ def record_focus(
     instrument_code: str | None = None,
     filter_name: str | None = None,
 ) -> Row:
-    actor = v.require_actor(actor)
-    telescope_code = v.require_code(telescope_code, "telescope_code")
+    actor, telescope_code = v.require_actor_code(actor, telescope_code, "telescope_code")
     instrument = v.optional_code(instrument_code, "instrument_code")
     recorded = v.format_datetime(v.parse_datetime(recorded_at, "recorded_at"))
     tenths = v.resolve_exact_unit(

@@ -81,7 +81,7 @@ def create_survey_program(
     starts, ends = v.parse_date_window(starts_on, ends_on)
     values = rc.coded_values(
         code,
-        "draft",
+        status="draft",
         field_code=field_code,
         telescope_code=telescope_code,
         instrument_code=instrument_code,
@@ -101,7 +101,6 @@ def create_survey_program(
         notes=v.optional_text(notes, "notes"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "survey_programs", code, "survey_program")
         field = store.fetch("survey_fields", field_code, "survey_field")
         if field["status"] == "completed":
             raise state(

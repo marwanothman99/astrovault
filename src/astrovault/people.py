@@ -26,14 +26,11 @@ def create_institution(
     email = v.require_email(contact_email, "contact_email") if contact_email else ""
     values = rc.coded_values(
         code,
-        "active",
         name=v.require_text(name, "name"),
         country=v.optional_text(country, "country", max_length=100),
         contact_email=email,
     )
-    with store.transaction():
-        rc.ensure_absent(store, "institutions", code, "institution")
-        return _insert_institution(store, values, actor, name=values["name"])
+    return _insert_institution(store, values, actor, name=values["name"])
 
 
 get_institution, list_institutions, set_institution_status = entity_shapes(
@@ -59,14 +56,12 @@ def create_investigator(
     institution_code = v.require_code(institution_code, "institution_code")
     values = rc.coded_values(
         code,
-        "active",
         institution_code=institution_code,
         full_name=v.require_text(full_name, "full_name", max_length=200),
         email=v.require_email(email),
         role=v.require_choice(role, INVESTIGATOR_ROLES, "role"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "investigators", code, "investigator")
         institution = store.fetch("institutions", institution_code, "institution")
         if institution["status"] != "active":
             raise conflict(

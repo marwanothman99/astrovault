@@ -70,7 +70,7 @@ def create_proposal(
     )
     values = rc.coded_values(
         code,
-        "draft",
+        status="draft",
         cycle_code=cycle_code,
         pi_code=pi_code,
         title=v.require_text(title, "title", max_length=300),
@@ -144,8 +144,8 @@ def list_proposals(
 def add_co_investigator(
     store: Store, *, actor: str, proposal_code: str, investigator_code: str
 ) -> Row:
-    actor = v.require_actor(actor)
-    proposal_code, investigator_code = v.require_codes(
+    actor, proposal_code, investigator_code = v.require_actor_codes(
+        actor,
         proposal_code=proposal_code,
         investigator_code=investigator_code,
     )

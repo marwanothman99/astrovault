@@ -12,6 +12,8 @@ and only while attempts remain.
 
 from __future__ import annotations
 
+from functools import partial
+
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import JOB_TRANSITIONS
@@ -19,24 +21,7 @@ from astrovault.errors import conflict, state
 from astrovault.pipeline_jobs import _check_not_before, _moment, enrich_job, job_blockers
 from astrovault.store import Row, Store
 
-
-def _enriched(store: Store, code: str) -> Row:
-    return enrich_job(store.fetch("pipeline_jobs", code, "job"))
-
-
-def _apply(
-    store: Store,
-    *,
-    actor: str,
-    code: str,
-    values: dict[str, object],
-    action: str,
-    detail: dict[str, object],
-) -> Row:
-    """Update one job, audit the change, and return it enriched."""
-    rc.update_row(store, "pipeline_jobs", code, values)
-    store.audit_action(actor, action, code, detail)
-    return _enriched(store, code)
+_apply = partial(rc.apply_update, table="pipeline_jobs", label="job")
 
 
 def _claim_row(store: Store, *, actor: str, job: Row, at: str | None) -> Row:
@@ -66,7 +51,7 @@ def _claim_row(store: Store, *, actor: str, job: Row, at: str | None) -> Row:
     if cursor.rowcount != 1:  # pragma: no cover - write lock serialises claims
         raise conflict("job_already_claimed", f"job {code} was claimed first")
     store.audit_action(actor, "job.claim", code, worker=actor)
-    return _enriched(store, code)
+    return enrich_job(store.fetch("pipeline_jobs", code, "job"))
 
 
 def claim_job(store: Store, *, actor: str, code: str, at: str | None = None) -> Row:
@@ -123,7 +108,7 @@ def heartbeat_job(store: Store, *, actor: str, code: str, at: str | None = None)
         moment = _moment(at, "at")
         _check_not_before(moment, job["heartbeat_at"] or job["started_at"], "heartbeat")
         rc.update_row(store, "pipeline_jobs", code, heartbeat_at=v.format_datetime(moment))
-        return _enriched(store, code)
+        return enrich_job(store.fetch("pipeline_jobs", code, "job"))
 
 
 def _finish(
@@ -144,13 +129,15 @@ def _finish(
             _require_worker(job, actor)
         moment = _moment(at, "at")
         _check_not_before(moment, job["started_at"] or job["queued_at"], "finish time")
-        return _apply(
-            store,
-            actor=actor,
-            code=code,
-            values={"status": status, "finished_at": v.format_datetime(moment), **values},
-            action=f"job.{status}",
-            detail=detail,
+        return enrich_job(
+            _apply(
+                store,
+                actor=actor,
+                code=code,
+                values={"status": status, "finished_at": v.format_datetime(moment), **values},
+                action=f"job.{status}",
+                detail=detail,
+            )
         )
 
 
@@ -229,23 +216,25 @@ def retry_job(store: Store, *, actor: str, code: str, at: str | None = None) -> 
             )
         moment = _moment(at, "at")
         _check_not_before(moment, job["finished_at"], "retry time")
-        return _apply(
-            store,
-            actor=actor,
-            code=code,
-            values={
-                "status": "queued",
-                "attempt_count": int(job["attempt_count"]) + 1,
-                "queued_at": v.format_datetime(moment),
-                "started_at": None,
-                "finished_at": None,
-                "claimed_by": None,
-                "heartbeat_at": None,
-                "failure_reason": "",
-            },
-            action="job.retry",
-            detail={
-                "attempt": int(job["attempt_count"]) + 1,
-                "last_failure_reason": job["last_failure_reason"],
-            },
+        return enrich_job(
+            _apply(
+                store,
+                actor=actor,
+                code=code,
+                values={
+                    "status": "queued",
+                    "attempt_count": int(job["attempt_count"]) + 1,
+                    "queued_at": v.format_datetime(moment),
+                    "started_at": None,
+                    "finished_at": None,
+                    "claimed_by": None,
+                    "heartbeat_at": None,
+                    "failure_reason": "",
+                },
+                action="job.retry",
+                detail={
+                    "attempt": int(job["attempt_count"]) + 1,
+                    "last_failure_reason": job["last_failure_reason"],
+                },
+            )
         )

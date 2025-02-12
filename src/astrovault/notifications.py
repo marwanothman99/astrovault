@@ -40,10 +40,6 @@ def _fetch(store: Store, notification_id: int) -> Row:
     return rc.fetch_by_id(store, "notifications", notification_id, "notification")
 
 
-def _require_id(notification_id: int) -> int:
-    return v.require_id(notification_id, "notification_id")
-
-
 def is_suppressed(store: Store, email: str) -> bool:
     """Whether ``email`` (already normalised) is on the suppression list."""
     row = store.query_one("SELECT email FROM suppressed_emails WHERE email = ?", (email,))
@@ -130,7 +126,7 @@ def enqueue_notification(
 
 
 def get_notification(store: Store, notification_id: int) -> Row:
-    notification_id = _require_id(notification_id)
+    notification_id = v.require_id(notification_id, "notification_id")
     return _fetch(store, notification_id)
 
 
@@ -143,8 +139,7 @@ list_notifications = child_lister(
 
 def mark_notification_failed(store: Store, *, actor: str, notification_id: int, reason: str) -> Row:
     """Record the external mailer's failure report for one message."""
-    actor = v.require_actor(actor)
-    notification_id = _require_id(notification_id)
+    actor, notification_id = v.require_actor_id(actor, notification_id, "notification_id")
     reason = v.require_text(reason, "reason")
     with store.transaction():
         row = _fetch(store, notification_id)
@@ -162,8 +157,7 @@ def mark_notification_failed(store: Store, *, actor: str, notification_id: int, 
 
 def requeue_notification(store: Store, *, actor: str, notification_id: int) -> Row:
     """Return a failed or suppressed message to pending for redispatch."""
-    actor = v.require_actor(actor)
-    notification_id = _require_id(notification_id)
+    actor, notification_id = v.require_actor_id(actor, notification_id, "notification_id")
     with store.transaction():
         row = _fetch(store, notification_id)
         rc.check_transition(str(row["status"]), "pending", NOTIFICATION_TRANSITIONS, "notification")

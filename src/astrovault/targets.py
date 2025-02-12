@@ -68,13 +68,12 @@ def create_target(
     ra_sexagesimal: str | None = None,
     dec_sexagesimal: str | None = None,
     magnitude: float | None = None,
-    catalogue: str = "",
     notes: str = "",
+    catalogue: str = "",
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
     values = rc.coded_values(
         code,
-        "active",
         name=v.require_text(name, "name"),
         ra_deg=_coordinate(
             ra_deg,
@@ -100,9 +99,7 @@ def create_target(
         catalogue=v.optional_text(catalogue, "catalogue", max_length=200),
         notes=v.optional_text(notes, "notes"),
     )
-    with store.transaction():
-        rc.ensure_absent(store, "targets", code, "target")
-        return _insert(store, values, actor, object_type=values["object_type"])
+    return _insert(store, values, actor, object_type=values["object_type"])
 
 
 def _guard_target_retire(store: Store, target: Row, status: str) -> None:

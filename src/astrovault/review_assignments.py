@@ -127,8 +127,8 @@ def assign_review(
     reviewer_code: str,
     due_on: str,
 ) -> Row:
-    actor = v.require_actor(actor)
-    panel_code, proposal_code, reviewer_code = v.require_codes(
+    actor, panel_code, proposal_code, reviewer_code = v.require_actor_codes(
+        actor,
         panel_code=panel_code,
         proposal_code=proposal_code,
         reviewer_code=reviewer_code,
@@ -205,8 +205,7 @@ def _assigned_or_refuse(store: Store, assignment_id: int, target: str) -> Row:
 
 
 def complete_assignment(store: Store, *, actor: str, assignment_id: int) -> Row:
-    actor = v.require_actor(actor)
-    assignment_id = v.require_id(assignment_id, "assignment_id")
+    actor, assignment_id = v.require_actor_id(actor, assignment_id, "assignment_id")
     with store.transaction():
         assignment = _assigned_or_refuse(store, assignment_id, "completed")
         review = store.query_one(
@@ -240,8 +239,7 @@ def complete_assignment(store: Store, *, actor: str, assignment_id: int) -> Row:
 
 
 def decline_assignment(store: Store, *, actor: str, assignment_id: int, reason: str) -> Row:
-    actor = v.require_actor(actor)
-    assignment_id = v.require_id(assignment_id, "assignment_id")
+    actor, assignment_id = v.require_actor_id(actor, assignment_id, "assignment_id")
     reason = v.require_text(reason, "reason")
     with store.transaction():
         assignment = _assigned_or_refuse(store, assignment_id, "declined")
@@ -298,8 +296,7 @@ def auto_assign_reviews(
     ``unassignable`` with the shortfall and exclusion counts; the
     assignments that could be made still stand (the CLI exits 1).
     """
-    actor = v.require_actor(actor)
-    panel_code = v.require_code(panel_code, "panel_code")
+    actor, panel_code = v.require_actor_code(actor, panel_code, "panel_code")
     due = v.parse_date(due_on, "due_on")
     buffer = v.require_int(buffer, "buffer", minimum=0, maximum=20)
     with store.transaction():

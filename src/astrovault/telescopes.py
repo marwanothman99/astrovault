@@ -12,6 +12,7 @@ from astrovault import validation as v
 from astrovault.declarations import MOUNT_TYPES, TELESCOPE_STATUSES, TELESCOPE_TRANSITIONS
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.sites import require_live_site
 from astrovault.store import Row, Store
 
 MAX_HOURLY_RATE_CENTS = 10_000_000  # $100,000 per hour
@@ -42,7 +43,7 @@ def create_telescope(
     )
     values = rc.coded_values(
         code,
-        "operational",
+        status="operational",
         name=v.require_text(name, "name"),
         site_code=site_code,
         aperture_m=v.require_float(aperture_m, "aperture_m", minimum=0.01, maximum=100.0),
@@ -60,13 +61,7 @@ def create_telescope(
         notes=v.optional_text(notes, "notes"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "telescopes", code, "telescope")
-        site = store.fetch("sites", site_code, "site")
-        if site["status"] == "decommissioned":
-            raise conflict(
-                "site_decommissioned",
-                f"site {site_code} is decommissioned and cannot host new telescopes",
-            )
+        require_live_site(store, site_code, "it cannot host new telescopes")
         return _insert(
             store, values, actor, site=site_code, hourly_rate_cents=values["hourly_rate_cents"]
         )

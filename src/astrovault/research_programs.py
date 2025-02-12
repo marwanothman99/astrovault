@@ -50,7 +50,6 @@ def create_research_program(
     pi_code = v.require_code(pi_code, "pi_code")
     values = rc.coded_values(
         code,
-        "active",
         pi_code=pi_code,
         title=v.require_text(title, "title", max_length=300),
         total_requested_minutes=v.require_int(
@@ -68,7 +67,6 @@ def create_research_program(
         notes=v.optional_text(notes, "notes"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "research_programs", code, "research_program")
         require_active_pi(store, pi_code, "a long-term program")
         return _insert(store, values, actor, pi=pi_code, cycles_span=values["cycles_span"])
 
@@ -102,8 +100,7 @@ def require_linkable_program(store: Store, program_code: str, *, pi_code: str) -
 
 def link_proposal(store: Store, *, actor: str, proposal_code: str, program_code: str | None) -> Row:
     """Link (or with ``None``, unlink) a live proposal to a program."""
-    actor = v.require_actor(actor)
-    proposal_code = v.require_code(proposal_code, "proposal_code")
+    actor, proposal_code = v.require_actor_code(actor, proposal_code, "proposal_code")
     program_code = v.optional_code(program_code, "program_code")
     with store.transaction():
         proposal = store.fetch("proposals", proposal_code, "proposal")

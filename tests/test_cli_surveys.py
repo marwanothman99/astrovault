@@ -9,6 +9,7 @@ from astrovault.schema import LATEST_VERSION
 from tests.conftest import (
     json_cmd,
     run_cmd,
+    run_strict,
     seed_network_cli,
     store_at_latest,
     store_at_schema,
@@ -170,23 +171,14 @@ def test_interrupt_strict_mode_permission(
     assert run_cmd(blank_db, "actor create op-actor --name Op --role operator") == 0
     assert run_cmd(blank_db, "actor create safe-actor --name Safe --role safety-officer") == 0
     capsys.readouterr()
-    interrupt = [
-        "followup",
-        "interrupt",
-        "fu-1",
-        "--run",
-        "run-1",
-        "--actual-minutes",
-        "10",
-        "--reason",
-        "burst",
-        "--at",
-        "2027-03-01T20:30:00Z",
-    ]
-    denied = main(["--db", str(blank_db), "--actor", "op-actor", "--strict-actors", *interrupt])
+    interrupt = (
+        "followup interrupt fu-1 --run run-1 --actual-minutes 10 "
+        "--reason burst --at 2027-03-01T20:30:00Z"
+    )
+    denied = run_strict(blank_db, interrupt, actor="op-actor")
     assert denied == 1
     assert "permission_denied" in capsys.readouterr().err
-    allowed = main(["--db", str(blank_db), "--actor", "safe-actor", "--strict-actors", *interrupt])
+    allowed = run_strict(blank_db, interrupt, actor="safe-actor")
     assert allowed == 0
     capsys.readouterr()
 

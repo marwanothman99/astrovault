@@ -36,7 +36,7 @@ def create_instrument(
     )
     values = rc.coded_values(
         code,
-        "available",
+        status="available",
         name=v.require_text(name, "name"),
         telescope_code=None,
         kind=v.require_choice(kind, INSTRUMENT_KINDS, "kind"),
@@ -44,9 +44,7 @@ def create_instrument(
         pixel_scale_arcsec=scale,
         notes=v.optional_text(notes, "notes"),
     )
-    with store.transaction():
-        rc.ensure_absent(store, "instruments", code, "instrument")
-        return _insert(store, values, actor, kind=values["kind"])
+    return _insert(store, values, actor, kind=values["kind"])
 
 
 def require_mounted_instrument(store: Store, telescope_code: str, instrument_code: str) -> Row:

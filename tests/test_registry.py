@@ -188,3 +188,16 @@ def test_mount_refuses_decommissioned_telescope_and_mounted_maintenance(assets: 
     set_telescope_status(assets, actor=ACTOR, code="tel-1", status="decommissioned")
     with raises_code(ConflictError, "telescope_decommissioned"):
         mount_instrument(assets, actor=ACTOR, code="cam-1", telescope_code="tel-1")
+
+
+def test_coded_values_initial_status() -> None:
+    from astrovault.registry_common import coded_values
+
+    active = coded_values("site-1", name="Cerro Alto")
+    assert active == {"code": "site-1", "status": "active", "name": "Cerro Alto"}
+    draft = coded_values("grant-1", status="draft", title="Survey")
+    assert draft["status"] == "draft" and draft["code"] == "grant-1"
+    assert draft["title"] == "Survey"
+    pending = coded_values("ms-1", status="pending", grant_code="grant-1")
+    assert pending["status"] == "pending"
+    assert pending["grant_code"] == "grant-1"

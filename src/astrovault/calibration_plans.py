@@ -11,7 +11,6 @@ applies. Coverage against accepted frames lives in
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import (
     CALIBRATION_CADENCES,
@@ -77,7 +76,6 @@ def create_calibration_plan(
     start, end = _validity(valid_from, valid_until)
     notes = v.optional_text(notes, "notes")
     with store.transaction():
-        rc.ensure_absent(store, "calibration_plans", code, "calibration_plan")
         instrument = store.fetch("instruments", instrument_code, "instrument")
         if instrument["status"] == "retired":
             raise conflict(

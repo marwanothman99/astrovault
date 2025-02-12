@@ -211,34 +211,40 @@ def insert_audited(
     """Insert one code-keyed record, audit ``<label>.create``, return it.
 
     The shared creator tail: callers validate and run cross-entity
-    checks inside their transaction first, in their own order. With
+    checks inside their transaction first, in their own order; the
+    code's absence is ensured here inside the write transaction
+    (nested calls join the caller's), so no creator restates either. With
     ``unique_email`` (investigators, staff members) the email must be
     unique in the table: the pre-check names the holder, and the UNIQUE
     constraint remains the real arbiter under a concurrent writer, its
     violation mapping to the same typed conflict.
     """
-    email = str(values["email"]) if unique_email else None
-    if email is not None:
-        if table not in CODE_TABLES:
-            raise refuse("unknown_table", f"cannot insert into {table!r}")
-        duplicate = store.query_one(
-            f"SELECT code FROM {table} WHERE email = ?",  # noqa: S608
-            (email,),
-        )
-        if duplicate is not None:
-            raise conflict(
-                "email_taken", f"email {email} already belongs to {label} {duplicate['code']}"
+    with store.transaction():
+        rc.ensure_absent(store, table, str(values["code"]), label)
+        email = str(values["email"]) if unique_email else None
+        if email is not None:
+            if table not in CODE_TABLES:
+                raise refuse("unknown_table", f"cannot insert into {table!r}")
+            duplicate = store.query_one(
+                f"SELECT code FROM {table} WHERE email = ?",  # noqa: S608
+                (email,),
             )
-    code = str(values["code"])
-    try:
-        rc.insert_row(store, table, values)
-    except sqlite3.IntegrityError as exc:
-        if email is None or "email" not in str(exc):
-            raise
-        raise conflict("email_taken", f"email {email} already belongs to another {label}") from exc
-    store.audit_action(actor, f"{label}.create", code, {**(detail or {}), **extra})
-    row = store.fetch(table, code, label)
-    return enrich(row) if enrich is not None else row
+            if duplicate is not None:
+                raise conflict(
+                    "email_taken", f"email {email} already belongs to {label} {duplicate['code']}"
+                )
+        code = str(values["code"])
+        try:
+            rc.insert_row(store, table, values)
+        except sqlite3.IntegrityError as exc:
+            if email is None or "email" not in str(exc):
+                raise
+            raise conflict(
+                "email_taken", f"email {email} already belongs to another {label}"
+            ) from exc
+        store.audit_action(actor, f"{label}.create", code, {**(detail or {}), **extra})
+        row = store.fetch(table, code, label)
+        return enrich(row) if enrich is not None else row
 
 
 Inserter = Callable[..., Row]

@@ -49,7 +49,6 @@ def create_staff_member(
     actor, code = v.require_actor_code(actor, code)
     values = rc.coded_values(
         code,
-        "active",
         full_name=v.require_text(full_name, "full_name", max_length=200),
         email=v.require_email(email),
         staff_role=v.require_choice(staff_role, STAFF_ROLES, "staff_role"),
@@ -65,7 +64,6 @@ def create_staff_member(
         ),
     )
     with store.transaction():
-        rc.ensure_absent(store, "staff_members", code, "staff_member")
         if values["home_site_code"] is not None:
             site = store.fetch("sites", str(values["home_site_code"]), "site")
             if site["status"] == "decommissioned":
@@ -145,8 +143,7 @@ def add_certification(
     issued_on: str,
     expires_on: str,
 ) -> Row:
-    actor = v.require_actor(actor)
-    staff_code = v.require_code(staff_code, "staff_code")
+    actor, staff_code = v.require_actor_code(actor, staff_code, "staff_code")
     certification = v.require_choice(certification, CERTIFICATIONS, "certification")
     issued = v.parse_date(issued_on, "issued_on")
     expires = v.parse_date(expires_on, "expires_on")

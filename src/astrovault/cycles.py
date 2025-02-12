@@ -42,7 +42,7 @@ def create_cycle(
     starts, ends = v.parse_date_window(starts_on, ends_on)
     values = rc.coded_values(
         code,
-        "draft",
+        status="draft",
         name=v.require_text(name, "name"),
         starts_on=starts.isoformat(),
         ends_on=ends.isoformat(),
@@ -62,9 +62,7 @@ def create_cycle(
             proprietary_months, "proprietary_months", minimum=0, maximum=120
         ),
     )
-    with store.transaction():
-        rc.ensure_absent(store, "observing_cycles", code, "cycle")
-        return _insert(store, values, actor, name=values["name"])
+    return _insert(store, values, actor, name=values["name"])
 
 
 get_cycle, list_cycles, set_cycle_status = entity_shapes(

@@ -93,79 +93,77 @@ def blockers(store: Store, reviewer: str) -> list[str]:
     )
 
 
-def test_panel_creation_chair_membership_and_activation(store: Store) -> None:
-    seed_tac(store)
-    seed_panel(store, activate=False)
-    panel = get_panel(store, "panel-exo")
+def test_panel_creation_chair_membership_and_activation(tac_store: Store) -> None:
+    seed_panel(tac_store, activate=False)
+    panel = get_panel(tac_store, "panel-exo")
     assert panel["status"] == "forming" and panel["science_category"] == "exoplanets"
-    members, total = list_panel_members(store, "panel-exo")
+    members, total = list_panel_members(tac_store, "panel-exo")
     assert total == 5
     assert members[0]["investigator_code"] == "chair-1" and members[0]["role"] == "chair"
     with raises_code(ConflictError, "panel_exists"):
-        make_panel(store, name="Again", chair_code="rev-1")
+        make_panel(tac_store, name="Again", chair_code="rev-1")
     with raises_code(ConflictError, "panel_member_exists"):
-        add_member(store, "rev-1")
+        add_member(tac_store, "rev-1")
     with raises_code(ConflictError, "panel_chair_exists"):
-        add_member(store, "co-1", role="chair")
-    set_panel_status(store, actor=ACTOR, code="panel-exo", status="active")
-    rows, total = list_panels(store)
+        add_member(tac_store, "co-1", role="chair")
+    set_panel_status(tac_store, actor=ACTOR, code="panel-exo", status="active")
+    rows, total = list_panels(tac_store)
     assert total == 1 and rows[0]["code"] == "panel-exo"
-    set_panel_status(store, actor=ACTOR, code="panel-exo", status="dissolved")
+    set_panel_status(tac_store, actor=ACTOR, code="panel-exo", status="dissolved")
     with raises_code(StateError, "panel_dissolved"):
-        add_member(store, "co-1")
+        add_member(tac_store, "co-1")
     with raises_code(StateError, "invalid_transition"):
-        set_panel_status(store, actor=ACTOR, code="panel-exo", status="active")
+        set_panel_status(tac_store, actor=ACTOR, code="panel-exo", status="active")
 
 
-def test_panel_activation_needs_two_members_and_live_chair(store: Store) -> None:
-    seed_tac(store)
-    make_panel(store, "panel-solo", name="Solo", science_category=None)
-    assert get_panel(store, "panel-solo")["science_category"] is None
+def test_panel_activation_needs_two_members_and_live_chair(tac_store: Store) -> None:
+    make_panel(tac_store, "panel-solo", name="Solo", science_category=None)
+    assert get_panel(tac_store, "panel-solo")["science_category"] is None
     with raises_code(ConflictError, "panel_too_small"):
-        set_panel_status(store, actor=ACTOR, code="panel-solo", status="active")
+        set_panel_status(tac_store, actor=ACTOR, code="panel-solo", status="active")
     with raises_code(NotFoundError, "cycle_not_found"):
-        make_panel(store, "panel-ghost", cycle_code="nowhere", name="Ghost")
+        make_panel(tac_store, "panel-ghost", cycle_code="nowhere", name="Ghost")
     with raises_code(ValidationError, "invalid_choice"):
-        make_panel(store, "panel-bad", name="Bad", science_category="alchemy")
+        make_panel(tac_store, "panel-bad", name="Bad", science_category="alchemy")
 
 
-def test_member_removal_rules(store: Store) -> None:
-    seed_tac(store)
-    seed_panel(store)
+def test_member_removal_rules(tac_store: Store) -> None:
+    seed_panel(tac_store)
     with raises_code(ConflictError, "panel_chair_removal"):
-        remove_panel_member(store, actor=ACTOR, code="panel-exo", investigator_code="chair-1")
+        remove_panel_member(tac_store, actor=ACTOR, code="panel-exo", investigator_code="chair-1")
     with raises_code(ConflictError, "panel_member_missing"):
-        remove_panel_member(store, actor=ACTOR, code="panel-exo", investigator_code="co-1")
-    declare(store, "rev-3", proposal_code="prop-1", reason="collaborator")
-    removed = remove_panel_member(store, actor=ACTOR, code="panel-exo", investigator_code="rev-3")
+        remove_panel_member(tac_store, actor=ACTOR, code="panel-exo", investigator_code="co-1")
+    declare(tac_store, "rev-3", proposal_code="prop-1", reason="collaborator")
+    removed = remove_panel_member(
+        tac_store, actor=ACTOR, code="panel-exo", investigator_code="rev-3"
+    )
     assert removed["removed"] is True
-    _rows, total = list_conflicts(store, panel_code="panel-exo")
+    _rows, total = list_conflicts(tac_store, panel_code="panel-exo")
     assert total == 0  # conflicts leave with the member
 
 
-def test_declared_conflicts_and_blockers(store: Store) -> None:
-    seed_tac(store)
-    seed_panel(store)
-    assert blockers(store, "pi-1") == ["principal-investigator"]
-    assert blockers(store, "rev-1") == []
+def test_declared_conflicts_and_blockers(tac_store: Store) -> None:
+    seed_panel(tac_store)
+    assert blockers(tac_store, "pi-1") == ["principal-investigator"]
+    assert blockers(tac_store, "rev-1") == []
     with raises_code(ValidationError, "conflict_target_required"):
-        declare(store, "rev-1", reason="x")
+        declare(tac_store, "rev-1", reason="x")
     with raises_code(ValidationError, "conflict_target_required"):
-        declare(store, "rev-1", institution_code="astro-inst", proposal_code="prop-1")
+        declare(tac_store, "rev-1", institution_code="astro-inst", proposal_code="prop-1")
     with raises_code(ConflictError, "panel_member_missing"):
-        declare(store, "co-1", proposal_code="prop-1")
+        declare(tac_store, "co-1", proposal_code="prop-1")
     # Institution conflict matches the co-investigator's institution too.
-    declared = declare(store, "rev-1", institution_code="other-inst", reason="former employer")
-    assert blockers(store, "rev-1") == ["declared-institution-conflict"]
+    declared = declare(tac_store, "rev-1", institution_code="other-inst", reason="former employer")
+    assert blockers(tac_store, "rev-1") == ["declared-institution-conflict"]
     with raises_code(ConflictError, "member_conflict_exists"):
-        declare(store, "rev-1", institution_code="other-inst", reason="again")
-    declare(store, "rev-2", proposal_code="prop-1", reason="competing proposal")
-    assert blockers(store, "rev-2") == ["declared-proposal-conflict"]
-    rows, total = list_conflicts(store, panel_code="panel-exo")
+        declare(tac_store, "rev-1", institution_code="other-inst", reason="again")
+    declare(tac_store, "rev-2", proposal_code="prop-1", reason="competing proposal")
+    assert blockers(tac_store, "rev-2") == ["declared-proposal-conflict"]
+    rows, total = list_conflicts(tac_store, panel_code="panel-exo")
     assert total == 2 and rows[0]["id"] == declared["id"]
-    removed = remove_conflict(store, actor=ACTOR, conflict_id=int(declared["id"]))
+    removed = remove_conflict(tac_store, actor=ACTOR, conflict_id=int(declared["id"]))
     assert removed["removed"] is True
-    assert blockers(store, "rev-1") == []
+    assert blockers(tac_store, "rev-1") == []
 
 
 def test_migration_11_upgrades_schema_10_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]

@@ -21,8 +21,8 @@ background sweeper.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from datetime import datetime
+from functools import partial
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
@@ -85,7 +85,7 @@ def create_followup(
     expires = v.require_minute_aligned(v.parse_datetime(expires_at, "expires_at"), "expires_at")
     values = rc.coded_values(
         code,
-        "requested",
+        status="requested",
         event_code=event_code,
         proposal_code=proposal_code,
         allocation_id=allocation_id,
@@ -99,7 +99,6 @@ def create_followup(
         notes=v.optional_text(notes, "notes"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "followup_requests", code, "followup_request")
         event = store.fetch("transient_events", event_code, "transient_event")
         if event["status"] in ("closed", "rejected"):
             raise state(
@@ -190,19 +189,7 @@ def list_followups(
     return [enrich_followup(row, moment) for row in rows], total
 
 
-def _apply(
-    store: Store,
-    actor: str,
-    code: str,
-    moment: datetime,
-    values: Mapping[str, object],
-    action: str,
-    detail: Mapping[str, object],
-) -> Row:
-    """Update, audit, and return enriched: the shared transition tail."""
-    rc.update_row(store, "followup_requests", code, values)
-    store.audit_action(actor, action, code, detail)
-    return enrich_followup(fetch_request(store, code), moment)
+_apply = partial(rc.apply_update, table="followup_requests", label="followup_request")
 
 
 def _decide(
@@ -245,18 +232,20 @@ def _decide(
             values["approved_by"] = actor
         else:
             values["decline_reason"] = v.require_text(reason, "reason")
-        return _apply(
-            store,
-            actor,
-            code,
+        return enrich_followup(
+            _apply(
+                store,
+                actor,
+                code,
+                values,
+                f"followup_request.{target}",
+                {
+                    "requested_by": request["requested_by"],
+                    "decided_at": values["decided_at"],
+                    "reason": values.get("decline_reason", ""),
+                },
+            ),
             moment,
-            values,
-            f"followup_request.{target}",
-            {
-                "requested_by": request["requested_by"],
-                "decided_at": values["decided_at"],
-                "reason": values.get("decline_reason", ""),
-            },
         )
 
 
@@ -288,8 +277,9 @@ def expire_followup(store: Store, *, actor: str, code: str, at: str | None = Non
                 f"after {v.format_datetime(moment)}",
             )
         detail = {"from": request["status"], "expires_at": request["expires_at"]}
-        return _apply(
-            store, actor, code, moment, {"status": "expired"}, "followup_request.expired", detail
+        return enrich_followup(
+            _apply(store, actor, code, {"status": "expired"}, "followup_request.expired", detail),
+            moment,
         )
 
 
@@ -317,4 +307,6 @@ def complete_followup(
         stamp = v.format_datetime(moment)
         values = {"status": "completed", "completed_at": stamp}
         detail = {"run": request["run_code"], "completed_at": stamp}
-        return _apply(store, actor, code, moment, values, "followup_request.completed", detail)
+        return enrich_followup(
+            _apply(store, actor, code, values, "followup_request.completed", detail), moment
+        )

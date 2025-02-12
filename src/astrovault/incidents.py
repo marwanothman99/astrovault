@@ -88,7 +88,7 @@ def create_incident(
     )
     values = rc.coded_values(
         code,
-        "open",
+        status="open",
         scope_type=scope.scope_type,
         scope_code=scope.scope_code,
         severity=v.require_choice(severity, INCIDENT_SEVERITIES, "severity"),
@@ -101,7 +101,6 @@ def create_incident(
         assigned_staff_code=v.optional_code(assigned_staff_code, "assigned_staff_code"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "incidents", code, "incident")
         require_scope_asset(store, scope)
         if values["assigned_staff_code"] is not None:
             staff_domain.require_active_staff(store, str(values["assigned_staff_code"]))

@@ -108,21 +108,19 @@ def create_channel(
         )
     values = rc.coded_values(
         code,
-        "active",
         scope_type=scope.scope_type,
         scope_code=scope.scope_code,
         name=v.require_text(name, "name", max_length=200),
         unit=v.require_choice(unit, TELEMETRY_UNITS, "unit"),
         min_value_milli=low,
         max_value_milli=high,
-        **{f"{field}_milli": thresholds[field] for field in _THRESHOLD_FIELDS},
+        **{f"{field}_milli": thresholds[field] for field in _THRESHOLD_FIELDS},  # type: ignore[arg-type]
         sampling_seconds=v.require_int(
             sampling_seconds, "sampling_seconds", minimum=1, maximum=86_400
         ),
         notes=v.optional_text(notes, "notes"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "telemetry_channels", code, "telemetry_channel")
         require_scope_asset(store, scope)
         return _insert(store, values, actor, scope=scope.key, unit=values["unit"])
 

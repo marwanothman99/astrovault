@@ -67,7 +67,7 @@ def create_invoice(
     institution_code = v.require_code(institution_code, "institution_code")
     values = rc.coded_values(
         code,
-        "draft",
+        status="draft",
         institution_code=institution_code,
         currency="USD",
         tax_rate_basis_points=v.require_int(

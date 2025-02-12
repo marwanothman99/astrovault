@@ -180,7 +180,7 @@ def create_shift(
     starts, ends, minutes = v.parse_time_window(starts_at, ends_at, noun="shift")
     values = rc.coded_values(
         code,
-        "scheduled",
+        status="scheduled",
         site_code=site_code,
         staff_code=staff_code,
         shift_kind=v.require_choice(shift_kind, SHIFT_KINDS, "shift_kind"),
@@ -192,7 +192,6 @@ def create_shift(
         notes=v.optional_text(notes, "notes"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "shifts", code, "shift")
         require_rosterable(
             store,
             site_code=site_code,

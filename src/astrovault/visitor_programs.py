@@ -31,6 +31,7 @@ from astrovault.declarations import (
 )
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import inserter, read_shapes
+from astrovault.sites import require_live_site
 from astrovault.store import Row, Store
 
 MAX_PROGRAM_MINUTES = 7 * 24 * 60
@@ -78,7 +79,7 @@ def create_program(
     )
     values = rc.coded_values(
         code,
-        "draft",
+        status="draft",
         name=v.require_text(name, "name"),
         site_code=site_code,
         kind=v.require_choice(kind, PROGRAM_KINDS, "kind"),
@@ -90,13 +91,7 @@ def create_program(
         description=v.optional_text(description, "description"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "visitor_programs", code, "program")
-        site = store.fetch("sites", site_code, "site")
-        if site["status"] == "decommissioned":
-            raise conflict(
-                "site_decommissioned",
-                f"site {site_code} is decommissioned; it hosts no visitor programs",
-            )
+        require_live_site(store, site_code, "it hosts no visitor programs")
         if guide_code is not None:
             guide = store.fetch("investigators", guide_code, "investigator")
             if guide["status"] != "active":

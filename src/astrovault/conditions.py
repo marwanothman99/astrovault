@@ -47,8 +47,7 @@ def record_reading(
     seeing_arcsec: str | int | None = None,
     cloud_cover_percent: int | None = None,
 ) -> Row:
-    actor = v.require_actor(actor)
-    site_code = v.require_code(site_code, "site_code")
+    actor, site_code = v.require_actor_code(actor, site_code, "site_code")
     recorded = v.require_minute_aligned(v.parse_datetime(recorded_at, "recorded_at"), "recorded_at")
     values: dict[str, object] = {
         "site_code": site_code,
