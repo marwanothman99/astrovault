@@ -18,6 +18,7 @@ from astrovault.declarations import (
     GRANT_LIVE_STATUSES,
 )
 from astrovault.errors import state
+from astrovault.grant_budget import expenditure_sums
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 
@@ -29,23 +30,20 @@ def create_funding_source(
     *,
     actor: str,
     code: str,
+    contact_email: str,
     name: str,
     kind: str,
-    contact_email: str,
     notes: str = "",
 ) -> Row:
     actor, code = v.require_actor_code(actor, code)
     values = rc.coded_values(
         code,
-        "active",
+        contact_email=v.require_email(contact_email, "contact_email").lower(),
         name=v.require_text(name, "name"),
         kind=v.require_choice(kind, FUNDING_SOURCE_KINDS, "kind"),
-        contact_email=v.require_email(contact_email, "contact_email").lower(),
         notes=v.optional_text(notes, "notes"),
     )
-    with store.transaction():
-        rc.ensure_absent(store, "funding_sources", code, "funding_source")
-        return _insert(store, values, actor, kind=values["kind"], name=values["name"])
+    return _insert(store, values, actor, kind=values["kind"], name=values["name"])
 
 
 def _guard_source_close(store: Store, source: Row, status: str) -> None:
@@ -79,3 +77,41 @@ def _guard_source_close(store: Store, source: Row, status: str) -> None:
     filters=(("kind", FUNDING_SOURCE_KINDS),),
     guard=_guard_source_close,
 )
+
+
+def funding_summary(store: Store) -> Row:
+    """Every funding source with its grant book at a glance.
+
+    One grouped left join: grant counts split by live (draft/active)
+    versus finished (completed/terminated), award cents, and counted
+    spent cents (approved + reimbursed) per source. Sources with no
+    grants yet report zeros, never vanish.
+    """
+    rows = store.query(
+        "SELECT f.*, "  # noqa: S608 - static fragment, values bound
+        "COALESCE(g.grant_count, 0) AS grant_count, "
+        "COALESCE(g.live_grants, 0) AS live_grants, "
+        "COALESCE(g.finished_grants, 0) AS finished_grants, "
+        "COALESCE(g.award_cents, 0) AS award_cents, "
+        "COALESCE(e.spent_cents, 0) AS spent_cents, "
+        "COALESCE(e.pending_cents, 0) AS pending_cents "
+        "FROM funding_sources f "
+        "LEFT JOIN (SELECT source_code, COUNT(*) AS grant_count, "
+        "SUM(status IN ('draft', 'active')) AS live_grants, "
+        "SUM(status IN ('completed', 'terminated')) AS finished_grants, "
+        "SUM(total_amount_cents) AS award_cents "
+        "FROM grants GROUP BY source_code) g ON g.source_code = f.code "
+        "LEFT JOIN (SELECT gr.source_code AS source_code, "
+        + expenditure_sums("ex")
+        + " FROM expenditures ex JOIN grants gr ON gr.code = ex.grant_code "
+        "GROUP BY gr.source_code) e ON e.source_code = f.code "
+        "ORDER BY f.kind, f.code"
+    )
+    return {
+        "source_count": len(rows),
+        "active_sources": sum(1 for row in rows if row["status"] == "active"),
+        "award_cents": sum(int(row["award_cents"]) for row in rows),
+        "spent_cents": sum(int(row["spent_cents"]) for row in rows),
+        "pending_cents": sum(int(row["pending_cents"]) for row in rows),
+        "sources": rows,
+    }

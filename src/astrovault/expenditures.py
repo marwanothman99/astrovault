@@ -21,6 +21,8 @@ expenditure to ``reimbursed`` without changing the counted total.
 
 from __future__ import annotations
 
+from functools import partial
+
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import (
@@ -35,6 +37,7 @@ from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 
 _insert = inserter("expenditures", "expenditure")
+_apply = partial(rc.apply_update, table="expenditures", label="expenditure")
 
 
 def create_expenditure(
@@ -58,7 +61,7 @@ def create_expenditure(
     override = v.optional_text(period_override_reason, "period_override_reason")
     values = rc.coded_values(
         code,
-        "recorded",
+        status="recorded",
         grant_code=grant_code,
         category=v.require_choice(category, BUDGET_CATEGORIES, "category"),
         amount_cents=v.parse_exact_bounded(
@@ -77,7 +80,6 @@ def create_expenditure(
         notes=v.optional_text(notes, "notes"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "expenditures", code, "expenditure")
         grant = store.fetch("grants", grant_code, "grant")
         if grant["status"] != "active":
             raise state(
@@ -167,18 +169,20 @@ def _decide(store: Store, *, actor: str, code: str, decision: str, reason: str =
             values["approved_by"] = actor
         else:
             values["rejection_reason"] = reason
-        rc.update_row(store, "expenditures", code, values)
-        store.audit_action(
+        return _apply(
+            store,
             actor,
-            f"expenditure.{decision}",
             code,
-            grant=row["grant_code"],
-            category=row["category"],
-            amount_cents=row["amount_cents"],
-            recorded_by=row["recorded_by"],
-            reason=reason,
+            values,
+            f"expenditure.{decision}",
+            {
+                "grant": row["grant_code"],
+                "category": row["category"],
+                "amount_cents": row["amount_cents"],
+                "recorded_by": row["recorded_by"],
+                "reason": reason,
+            },
         )
-        return store.fetch("expenditures", code, "expenditure")
 
 
 def approve_expenditure(store: Store, *, actor: str, code: str) -> Row:
@@ -190,25 +194,18 @@ def reject_expenditure(store: Store, *, actor: str, code: str, reason: str) -> R
 
 
 def reimburse_expenditure(store: Store, *, actor: str, code: str) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    with store.transaction():
-        row = store.fetch("expenditures", code, "expenditure")
-        rc.check_transition(
-            str(row["status"]), "reimbursed", EXPENDITURE_TRANSITIONS, "expenditure"
-        )
-        rc.update_row(
-            store,
-            "expenditures",
-            code,
-            status="reimbursed",
-            reimbursed_by=actor,
-            reimbursed_at=rc.now_text(),
-        )
-        store.audit_action(
-            actor,
-            "expenditure.reimbursed",
-            code,
-            grant=row["grant_code"],
-            amount_cents=row["amount_cents"],
-        )
-        return store.fetch("expenditures", code, "expenditure")
+    return rc.transition(
+        store,
+        table="expenditures",
+        label="expenditure",
+        actor=actor,
+        code=code,
+        target="reimbursed",
+        transitions=EXPENDITURE_TRANSITIONS,
+        noun="expenditure",
+        values={"reimbursed_by": actor, "reimbursed_at": rc.now_text()},
+        check=lambda row, _actor: (
+            {},
+            {"grant": row["grant_code"], "amount_cents": row["amount_cents"]},
+        ),
+    )

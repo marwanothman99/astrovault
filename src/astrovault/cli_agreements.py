@@ -59,11 +59,24 @@ def register_agreements(subparsers: Any) -> None:
         ),
         cc.status_command("partner agreement", AGREEMENT_STATUSES, agreements.set_agreement_status),
         cc.read_command(
+            "summary",
+            "all agreements with guarantees, awards, and in-kind totals",
+            agreements.agreement_summary,
+            (AS_OF,),
+        ),
+        cc.read_command(
             "compliance",
             "guaranteed vs awarded minutes per cycle (exit 1 on shortfall)",
             agreements.compliance_report,
             (cc.CODE, cc.opt("--cycle", "cycle_code"), AS_OF),
             exit_code=cc.exit_unless("compliant"),
+        ),
+        cc.read_command(
+            "expiring",
+            "active agreements ending soon (exit 1 while any in window)",
+            agreements.expiring_agreements,
+            (AS_OF, cc.int_arg("--within-days", dest="within_days", default=90)),
+            exit_code=cc.exit_if("expiring_count"),
         ),
         cc.mutate(
             "inkind-create",
@@ -152,6 +165,12 @@ def register_agreements(subparsers: Any) -> None:
             "return a submitted milestone to pending",
             milestones.return_milestone,
             (cc.CODE,),
+        ),
+        cc.read_command(
+            "summary",
+            "milestone counts by status with the next due",
+            milestones.milestone_summary,
+            (cc.opt("--grant", "grant_code"), AS_OF),
         ),
         cc.report_command(
             "overdue",

@@ -39,7 +39,7 @@ def create_inkind_contribution(
     contributed = v.parse_date(contributed_on, "contributed_on")
     values = rc.coded_values(
         code,
-        "pledged",
+        status="pledged",
         agreement_code=agreement_code,
         description=v.require_text(description, "description"),
         valued_cents=v.parse_exact_bounded(
@@ -55,7 +55,6 @@ def create_inkind_contribution(
         notes=v.optional_text(notes, "notes"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "inkind_contributions", code, "inkind_contribution")
         agreement = fetch_agreement(store, agreement_code)
         if agreement["status"] != "active":
             raise state(
@@ -89,46 +88,51 @@ get_inkind_contribution, list_inkind_contributions, _set_status = entity_shapes(
 )
 
 
+def _inkind_transition(store: Store, actor: str, code: str, target: str, **kwargs: object) -> Row:
+    return rc.transition(
+        store,
+        table="inkind_contributions",
+        label="inkind_contribution",
+        actor=actor,
+        code=code,
+        target=target,
+        transitions=INKIND_TRANSITIONS,
+        noun="contribution",
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
 def receive_inkind_contribution(store: Store, *, actor: str, code: str) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    with store.transaction():
-        row = store.fetch("inkind_contributions", code, "inkind_contribution")
-        rc.check_transition(str(row["status"]), "received", INKIND_TRANSITIONS, "contribution")
-        rc.update_row(
-            store, "inkind_contributions", code, status="received", received_at=rc.now_text()
-        )
-        store.audit_action(
-            actor, "inkind_contribution.received", code, agreement=row["agreement_code"]
-        )
-        return store.fetch("inkind_contributions", code, "inkind_contribution")
+    return _inkind_transition(
+        store,
+        actor,
+        code,
+        "received",
+        values={"received_at": rc.now_text()},
+        check=lambda row, _actor: ({}, {"agreement": row["agreement_code"]}),
+    )
 
 
 def verify_inkind_contribution(store: Store, *, actor: str, code: str) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    with store.transaction():
-        row = store.fetch("inkind_contributions", code, "inkind_contribution")
-        rc.check_transition(str(row["status"]), "verified", INKIND_TRANSITIONS, "contribution")
+    def check(row: Row, deciding: str) -> tuple[dict[str, object], dict[str, object]]:
         v.require_segregated(
-            actor,
+            deciding,
             row["recorded_by"],
             "inkind_segregation",
-            f"actor {actor} recorded contribution {code}; "
+            f"actor {deciding} recorded contribution {code}; "
             "verification must come from a different actor",
         )
-        rc.update_row(
-            store,
-            "inkind_contributions",
-            code,
-            status="verified",
-            verified_by=actor,
-            verified_at=rc.now_text(),
-        )
-        store.audit_action(
-            actor,
-            "inkind_contribution.verified",
-            code,
-            agreement=row["agreement_code"],
-            valued_cents=row["valued_cents"],
-            recorded_by=row["recorded_by"],
-        )
-        return store.fetch("inkind_contributions", code, "inkind_contribution")
+        return {}, {
+            "agreement": row["agreement_code"],
+            "valued_cents": row["valued_cents"],
+            "recorded_by": row["recorded_by"],
+        }
+
+    return _inkind_transition(
+        store,
+        actor,
+        code,
+        "verified",
+        values={"verified_by": actor, "verified_at": rc.now_text()},
+        check=check,
+    )

@@ -18,7 +18,6 @@ from datetime import date
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.agreements import parse_as_of
 from astrovault.declarations import (
     MILESTONE_OPEN_STATUSES,
     MILESTONE_STORED_STATUSES,
@@ -32,12 +31,20 @@ from astrovault.store import Row, Store
 _insert = inserter("grant_milestones", "grant_milestone")
 
 
-def enrich_milestone(row: Row, as_of: date) -> Row:
-    overdue = row["status"] in MILESTONE_OPEN_STATUSES and str(row["due_on"]) < as_of.isoformat()
-    row["is_overdue"] = overdue
-    row["effective_status"] = "overdue" if overdue else row["status"]
-    row["overdue_as_of"] = as_of.isoformat()
-    return row
+def enrich_milestone(row: Row, as_of: date | None = None) -> Row:
+    enriched = v.derive_effective_status(
+        row,
+        flag="is_overdue",
+        derived_status="overdue",
+        date_field="due_on",
+        open_statuses=MILESTONE_OPEN_STATUSES,
+        as_of=as_of,
+    )
+    moment = as_of or v.utc_now().date()
+    due = v.parse_date(str(row["due_on"]), "due_on")
+    enriched["days_overdue"] = (moment - due).days if enriched["is_overdue"] else 0
+    enriched["days_until_due"] = (due - moment).days if not enriched["is_overdue"] else 0
+    return enriched
 
 
 def create_milestone(
@@ -56,7 +63,7 @@ def create_milestone(
     due = v.parse_date(due_on, "due_on")
     values = rc.coded_values(
         code,
-        "pending",
+        status="pending",
         grant_code=grant_code,
         title=v.require_text(title, "title"),
         due_on=due.isoformat(),
@@ -64,10 +71,9 @@ def create_milestone(
         notes=v.optional_text(notes, "notes"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "grant_milestones", code, "grant_milestone")
         fetch_live_grant(store, grant_code)
         row = _insert(store, values, actor, grant=grant_code, due_on=values["due_on"])
-        return enrich_milestone(row, parse_as_of(None))
+        return enrich_milestone(row)
 
 
 _get, _list, _set_status = entity_shapes(
@@ -82,7 +88,7 @@ _get, _list, _set_status = entity_shapes(
 
 
 def get_milestone(store: Store, code: str, *, as_of: str | None = None) -> Row:
-    return enrich_milestone(_get(store, code), parse_as_of(as_of))
+    return enrich_milestone(_get(store, code), v.parse_as_of_date(as_of))
 
 
 def list_milestones(
@@ -93,7 +99,7 @@ def list_milestones(
     overdue_only: bool = False,
     **given: object,
 ) -> tuple[list[Row], int]:
-    moment = parse_as_of(as_of)
+    moment = v.parse_as_of_date(as_of)
     if overdue_only:
         # Derived-overdue filter as a set-based query, not a page filter.
         status = page.status if page else None
@@ -123,72 +129,62 @@ def list_milestones(
     return [enrich_milestone(row, moment) for row in rows], total
 
 
-def _apply(
-    store: Store,
-    actor: str,
-    code: str,
-    values: dict[str, object],
-    action: str,
-    detail: dict[str, object],
+def _milestone_transition(
+    store: Store, actor: str, code: str, target: str, **kwargs: object
 ) -> Row:
-    rc.update_row(store, "grant_milestones", code, values)
-    store.audit_action(actor, action, code, detail)
     return enrich_milestone(
-        store.fetch("grant_milestones", code, "grant_milestone"), parse_as_of(None)
+        rc.transition(
+            store,
+            table="grant_milestones",
+            label="grant_milestone",
+            actor=actor,
+            code=code,
+            target=target,
+            transitions=MILESTONE_TRANSITIONS,
+            noun="milestone",
+            **kwargs,  # type: ignore[arg-type]
+        )
     )
 
 
 def submit_milestone(store: Store, *, actor: str, code: str, evidence_reference: str = "") -> Row:
-    actor, code = v.require_actor_code(actor, code)
     evidence = v.optional_text(evidence_reference, "evidence_reference")
-    with store.transaction():
-        row = store.fetch("grant_milestones", code, "grant_milestone")
-        rc.check_transition(str(row["status"]), "submitted", MILESTONE_TRANSITIONS, "milestone")
-        evidence = evidence or str(row["evidence_reference"])
-        evidence = v.require_text(evidence, "evidence_reference")
-        return _apply(
-            store,
-            actor,
-            code,
-            {
-                "status": "submitted",
-                "evidence_reference": evidence,
-                "submitted_at": rc.now_text(),
-            },
-            "grant_milestone.submitted",
-            {"grant": row["grant_code"], "evidence_reference": evidence},
+
+    def check(row: Row, _actor: str) -> tuple[dict[str, object], dict[str, object]]:
+        resolved = v.require_text(evidence or str(row["evidence_reference"]), "evidence_reference")
+        return (
+            {"evidence_reference": resolved, "submitted_at": rc.now_text()},
+            {"grant": row["grant_code"], "evidence_reference": resolved},
         )
+
+    return _milestone_transition(store, actor, code, "submitted", check=check)
 
 
 def accept_milestone(store: Store, *, actor: str, code: str) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    with store.transaction():
-        row = store.fetch("grant_milestones", code, "grant_milestone")
-        rc.check_transition(str(row["status"]), "accepted", MILESTONE_TRANSITIONS, "milestone")
-        return _apply(
-            store,
-            actor,
-            code,
-            {"status": "accepted", "accepted_by": actor, "accepted_at": rc.now_text()},
-            "grant_milestone.accepted",
+    return _milestone_transition(
+        store,
+        actor,
+        code,
+        "accepted",
+        values={"accepted_by": actor, "accepted_at": rc.now_text()},
+        check=lambda row, _actor: (
+            {},
             {"grant": row["grant_code"], "evidence_reference": row["evidence_reference"]},
-        )
+        ),
+    )
 
 
 def return_milestone(store: Store, *, actor: str, code: str) -> Row:
     """Send a submitted milestone back to pending for more work."""
-    actor, code = v.require_actor_code(actor, code)
-    with store.transaction():
-        row = store.fetch("grant_milestones", code, "grant_milestone")
-        rc.check_transition(str(row["status"]), "pending", MILESTONE_TRANSITIONS, "milestone")
-        return _apply(
-            store,
-            actor,
-            code,
-            {"status": "pending", "submitted_at": None},
-            "grant_milestone.returned",
-            {"grant": row["grant_code"]},
-        )
+    return _milestone_transition(
+        store,
+        actor,
+        code,
+        "pending",
+        values={"submitted_at": None},
+        action="grant_milestone.returned",
+        check=lambda row, _actor: ({}, {"grant": row["grant_code"]}),
+    )
 
 
 def overdue_report(
@@ -208,7 +204,67 @@ def overdue_report(
         grant_code=grant_code,
     )
     return {
-        "as_of": parse_as_of(as_of).isoformat(),
+        "as_of": v.parse_as_of_date(as_of).isoformat(),
         "overdue_count": total,
         "milestones": rows,
+    }
+
+
+def milestone_summary(
+    store: Store, *, grant_code: str | None = None, as_of: str | None = None
+) -> Row:
+    """Milestone counts by stored and effective status, plus next due.
+
+    Scoped to one grant when ``grant_code`` is given (which must
+    exist), otherwise the whole book. Overdue derives against
+    ``as_of`` exactly as in milestone reads; ``next_due`` is the
+    earliest open milestone not yet overdue.
+    """
+    moment = v.parse_as_of_date(as_of)
+    grant_code = v.optional_code(grant_code, "grant_code")
+    if grant_code is not None:
+        store.fetch("grants", grant_code, "grant")
+    row = store.query_one(
+        "SELECT COUNT(*) AS total, "
+        "COALESCE(SUM(status = 'pending'), 0) AS pending, "
+        "COALESCE(SUM(status = 'submitted'), 0) AS submitted, "
+        "COALESCE(SUM(status = 'accepted'), 0) AS accepted, "
+        "COALESCE(SUM(status IN ('pending', 'submitted') AND due_on < :as_of), 0) "
+        "AS overdue "
+        "FROM grant_milestones "
+        "WHERE (:grant_code IS NULL OR grant_code = :grant_code)",
+        {"as_of": moment.isoformat(), "grant_code": grant_code},
+    )
+    assert row is not None  # noqa: S101 - aggregate always returns one row
+    next_due = store.query_one(
+        "SELECT code, grant_code, title, due_on, status FROM grant_milestones "
+        "WHERE status IN ('pending', 'submitted') AND due_on >= ? "
+        "AND (? IS NULL OR grant_code = ?) ORDER BY due_on, code LIMIT 1",
+        (moment.isoformat(), grant_code, grant_code),
+    )
+    by_grant = store.query(
+        "SELECT grant_code, COUNT(*) AS total, "
+        "COALESCE(SUM(status = 'accepted'), 0) AS accepted, "
+        "COALESCE(SUM(status IN ('pending', 'submitted') AND due_on < :as_of), 0) "
+        "AS overdue, "
+        "MIN(CASE WHEN status IN ('pending', 'submitted') THEN due_on END) "
+        "AS earliest_open_due_on "
+        "FROM grant_milestones "
+        "WHERE (:grant_code IS NULL OR grant_code = :grant_code) "
+        "GROUP BY grant_code ORDER BY overdue DESC, grant_code",
+        {"as_of": moment.isoformat(), "grant_code": grant_code},
+    )
+    accepted = int(row["accepted"])
+    total = int(row["total"])
+    return {
+        "grant_code": grant_code,
+        "as_of": moment.isoformat(),
+        "total": total,
+        "pending": int(row["pending"]),
+        "submitted": int(row["submitted"]),
+        "accepted": accepted,
+        "overdue": int(row["overdue"]),
+        "accepted_bps": accepted * 10_000 // total if total else 0,
+        "next_due": next_due,
+        "by_grant": by_grant,
     }

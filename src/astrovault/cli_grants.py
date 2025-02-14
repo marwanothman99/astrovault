@@ -16,7 +16,14 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import cli_common as cc
-from astrovault import expenditures, funding_sources, grant_budget, grant_reports, grants
+from astrovault import (
+    expenditures,
+    funding_sources,
+    grant_budget,
+    grant_portfolio,
+    grant_reports,
+    grants,
+)
 from astrovault.declarations import (
     BUDGET_CATEGORIES,
     FUNDING_SOURCE_KINDS,
@@ -50,6 +57,11 @@ def register_grants(subparsers: Any) -> None:
                 cc.req("--contact-email", "contact_email"),
                 cc.NOTES,
             ),
+        ),
+        cc.read_command(
+            "summary",
+            "every funding source with its grant book",
+            funding_sources.funding_summary,
         ),
         *cc.entity_commands(
             "funding source",
@@ -111,16 +123,17 @@ def register_grants(subparsers: Any) -> None:
         cc.mutate(
             "budget-add",
             "add a category budget line (sum capped at the award total)",
-            grant_budget.add_budget_line,
+            grant_budget.write_budget_line,
             (cc.CODE, _CATEGORY, *money_args("--allocated", "--allocated-cents"), cc.NOTES),
             fields={"grant_code": "code"},
         ),
         cc.mutate(
             "budget-adjust",
             "adjust a category budget line (not below counted spending)",
-            grant_budget.adjust_budget_line,
+            grant_budget.write_budget_line,
             (cc.CODE, _CATEGORY, *money_args("--allocated", "--allocated-cents")),
             fields={"grant_code": "code"},
+            derived={"adjust": lambda _args: True},
         ),
         cc.paged_command(
             "budget",
@@ -130,11 +143,24 @@ def register_grants(subparsers: Any) -> None:
             fields={"grant_code": "code"},
         ),
         cc.read_command(
+            "summary",
+            "portfolio summary across all grants and sources",
+            grant_portfolio.portfolio_summary,
+            (AS_OF,),
+        ),
+        cc.read_command(
             "burn-rate",
             "burn-rate report per category (exit 1 at over-budget risk)",
             grant_reports.burn_rate_report,
             (cc.CODE, AS_OF),
             exit_code=cc.exit_if("at_risk"),
+        ),
+        cc.read_command(
+            "forecast",
+            "projected final spend per category (exit 1 on forecast overrun)",
+            grant_reports.forecast_report,
+            (cc.CODE, AS_OF),
+            exit_code=cc.exit_if("overrun_count"),
         ),
     )
     cc.billing_group(
@@ -177,6 +203,24 @@ def register_grants(subparsers: Any) -> None:
             "reject an expenditure with a reason (segregated)",
             expenditures.reject_expenditure,
             (cc.CODE, cc.req("--reason")),
+        ),
+        cc.read_command(
+            "summary",
+            "spending summary by category and payee for one grant",
+            grant_portfolio.expenditure_summary,
+            (cc.CODE, cc.int_arg("--payee-limit", dest="payee_limit", default=10)),
+            fields={"grant_code": "code"},
+        ),
+        cc.report_command(
+            "pending",
+            "recorded expenditures awaiting decision (exit 1 while stale)",
+            grant_portfolio.pending_expenditures,
+            (
+                AS_OF,
+                cc.opt("--grant", "grant_code"),
+                cc.int_arg("--older-than-days", dest="older_than_days", default=30),
+            ),
+            exit_code=cc.exit_if("stale_count"),
         ),
         cc.mutate(
             "reimburse",

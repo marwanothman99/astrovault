@@ -22,6 +22,22 @@ from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 
 
+def expenditure_sums(alias: str = "") -> str:
+    """Counted-spent and pending SQL aggregates over expenditures.
+
+    The one definition every report shares: spent is approved +
+    reimbursed, pending is recorded-but-undecided, rejected counts
+    nowhere. ``alias`` qualifies the columns when the query joins.
+    """
+    prefix = f"{alias}." if alias else ""
+    return (
+        f"COALESCE(SUM(CASE WHEN {prefix}status IN ('approved', 'reimbursed') "
+        f"THEN {prefix}amount_cents END), 0) AS spent_cents, "
+        f"COALESCE(SUM(CASE WHEN {prefix}status = 'recorded' "
+        f"THEN {prefix}amount_cents END), 0) AS pending_cents"
+    )
+
+
 def counted_spent_cents(store: Store, grant_code: str, category: str) -> int:
     """Approved+reimbursed cents counted against one category cap."""
     row = store.query_one(
@@ -75,7 +91,7 @@ def _budget_values(
     )
 
 
-def add_budget_line(
+def write_budget_line(
     store: Store,
     *,
     actor: str,
@@ -84,18 +100,51 @@ def add_budget_line(
     allocated: str | int | None = None,
     allocated_cents: int | None = None,
     notes: str = "",
+    adjust: bool = False,
 ) -> Row:
-    actor = v.require_actor(actor)
-    grant_code = v.require_code(grant_code, "grant_code")
+    """Add a category line, or adjust the existing one (``adjust``).
+
+    Adding refuses a category that already has a line; adjusting
+    refuses a missing line and any figure below counted spending.
+    Both paths run the over-allocation and overhead checks re-read
+    inside the write transaction.
+    """
+    actor, grant_code = v.require_actor_code(actor, grant_code, "grant_code")
     category, cents = _budget_values(category, allocated, allocated_cents)
     notes = v.optional_text(notes, "notes")
     with store.transaction():
         grant = fetch_live_grant(store, grant_code)
-        existing = store.query_one(
-            "SELECT id FROM grant_budget_lines WHERE grant_code = ? AND category = ?",
+        line = store.query_one(
+            "SELECT * FROM grant_budget_lines WHERE grant_code = ? AND category = ?",
             (grant_code, category),
         )
-        if existing is not None:
+        if adjust:
+            if line is None:
+                raise missing(
+                    "budget_line_not_found",
+                    f"grant {grant_code} has no {category} budget line to adjust",
+                )
+            counted = counted_spent_cents(store, grant_code, category)
+            if cents < counted:
+                raise conflict(
+                    "budget_below_spent",
+                    f"grant {grant_code} {category} already counts {counted} cents "
+                    f"spent; the line cannot be adjusted to {cents} cents",
+                )
+            _check_budget_write(
+                store, grant, category, cents, replacing=int(line["allocated_cents"])
+            )
+            rc.update_row(store, "grant_budget_lines", int(line["id"]), allocated_cents=cents)
+            store.audit_action(
+                actor,
+                "grant.budget_adjust",
+                grant_code,
+                category=category,
+                **{"from": line["allocated_cents"]},
+                to=cents,
+            )
+            return rc.fetch_by_id(store, "grant_budget_lines", int(line["id"]), "budget_line")
+        if line is not None:
             raise conflict(
                 "budget_line_exists",
                 f"grant {grant_code} already has a {category} budget line; "
@@ -122,52 +171,42 @@ def add_budget_line(
         return rc.fetch_by_id(store, "grant_budget_lines", line_id, "budget_line")
 
 
-def adjust_budget_line(
-    store: Store,
-    *,
-    actor: str,
-    grant_code: str,
-    category: str,
-    allocated: str | int | None = None,
-    allocated_cents: int | None = None,
-) -> Row:
-    actor = v.require_actor(actor)
-    grant_code = v.require_code(grant_code, "grant_code")
-    category, cents = _budget_values(category, allocated, allocated_cents)
-    with store.transaction():
-        grant = fetch_live_grant(store, grant_code)
-        line = store.query_one(
-            "SELECT * FROM grant_budget_lines WHERE grant_code = ? AND category = ?",
-            (grant_code, category),
-        )
-        if line is None:
-            raise missing(
-                "budget_line_not_found",
-                f"grant {grant_code} has no {category} budget line to adjust",
-            )
-        counted = counted_spent_cents(store, grant_code, category)
-        if cents < counted:
-            raise conflict(
-                "budget_below_spent",
-                f"grant {grant_code} {category} already counts {counted} cents "
-                f"spent; the line cannot be adjusted to {cents} cents",
-            )
-        _check_budget_write(store, grant, category, cents, replacing=int(line["allocated_cents"]))
-        rc.update_row(store, "grant_budget_lines", int(line["id"]), allocated_cents=cents)
-        store.audit_action(
-            actor,
-            "grant.budget_adjust",
-            grant_code,
-            category=category,
-            **{"from": line["allocated_cents"]},
-            to=cents,
-        )
-        return rc.fetch_by_id(store, "grant_budget_lines", int(line["id"]), "budget_line")
-
-
-list_budget_lines = child_lister(
+_list_budget_lines = child_lister(
     "grant_budget_lines",
     "category, id",
     (("grant_code", None), ("category", BUDGET_CATEGORIES)),
     parent=("grant_code", "grants", "grant"),
 )
+
+
+def list_budget_lines(
+    store: Store, limit: int = 100, offset: int = 0, **given: object
+) -> tuple[list[Row], int]:
+    """Budget lines enriched with counted/pending spend and remaining.
+
+    One grouped query over the page's (grant, category) pairs, so a
+    line read answers "how much is left in this category" without a
+    separate burn-rate report; ``remaining_cents`` counts only
+    approved/reimbursed spending, pending recorded is separate.
+    """
+    rows, total = _list_budget_lines(store, limit, offset, **given)
+    if not rows:
+        return rows, total
+    grant_codes = sorted({str(row["grant_code"]) for row in rows})
+    placeholders = ", ".join("?" for _ in grant_codes)
+    spent = {
+        (str(row["grant_code"]), str(row["category"])): row
+        for row in store.query(
+            "SELECT grant_code, category, "  # noqa: S608 - placeholder count only, values bound
+            + expenditure_sums()
+            + f" FROM expenditures WHERE grant_code IN ({placeholders}) "
+            "GROUP BY grant_code, category",
+            tuple(grant_codes),
+        )
+    }
+    for row in rows:
+        totals = spent.get((str(row["grant_code"]), str(row["category"])), {})
+        row["spent_cents"] = int(totals.get("spent_cents", 0))
+        row["pending_cents"] = int(totals.get("pending_cents", 0))
+        row["remaining_cents"] = int(row["allocated_cents"]) - row["spent_cents"]
+    return rows, total

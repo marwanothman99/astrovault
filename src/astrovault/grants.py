@@ -33,6 +33,12 @@ MAX_TOTAL_CENTS = 10**14
 MAX_REPORTING_CADENCE_MONTHS = 60
 
 
+_OVERHEAD_SUM = (
+    "COALESCE(SUM(CASE WHEN category = 'overhead' THEN allocated_cents END), 0) "
+    "AS overhead_allocated_cents"
+)
+
+
 def overhead_expected_cents(grant: Row) -> int:
     """Overhead charged on the total award, round-half-even to cents."""
     return v.tax_cents(int(grant["total_amount_cents"]), int(grant["overhead_bps"]))
@@ -42,8 +48,8 @@ def budget_totals(store: Store, grant_code: str) -> Row:
     """Allocated/unallocated/overhead figures for one grant, set-based."""
     row = store.query_one(
         "SELECT COALESCE(SUM(allocated_cents), 0) AS allocated_cents, "
-        "COALESCE(SUM(CASE WHEN category = 'overhead' THEN allocated_cents END), 0) "
-        "AS overhead_allocated_cents, COUNT(*) AS budget_line_count "
+        + _OVERHEAD_SUM
+        + ", COUNT(*) AS budget_line_count "
         "FROM grant_budget_lines WHERE grant_code = ?",
         (grant_code,),
     )
@@ -51,7 +57,9 @@ def budget_totals(store: Store, grant_code: str) -> Row:
     return row
 
 
-def enrich_grant(store: Store, row: Row, totals: Row | None = None) -> Row:
+def enrich_grant(
+    store: Store, row: Row, totals: Row | None = None, counts: Row | None = None
+) -> Row:
     if totals is None:
         totals = budget_totals(store, str(row["code"]))
     allocated = int(totals["allocated_cents"])
@@ -62,7 +70,32 @@ def enrich_grant(store: Store, row: Row, totals: Row | None = None) -> Row:
     row["overhead_allocated_cents"] = int(totals["overhead_allocated_cents"])
     row["overhead_ok"] = row["overhead_allocated_cents"] == row["overhead_expected_cents"]
     row["total_amount"] = v.format_money(int(row["total_amount_cents"]))
+    starts = v.parse_date(str(row["starts_on"]), "starts_on")
+    ends = v.parse_date(str(row["ends_on"]), "ends_on")
+    row["period_days"] = (ends - starts).days + 1
+    if counts is None:
+        counts = _grant_counts(store, str(row["code"]))
+    row.update({k: val for k, val in counts.items() if k != "grant_code"})
     return row
+
+
+def _grant_counts(store: Store, code: str) -> Row:
+    """Milestone and pending-expenditure counts for one grant."""
+    counts = store.query_one(
+        "SELECT "
+        "(SELECT COUNT(*) FROM grant_milestones WHERE grant_code = :code) "
+        "AS milestone_count, "
+        "(SELECT COUNT(*) FROM grant_milestones WHERE grant_code = :code "
+        "AND status = 'accepted') AS milestones_accepted, "
+        "(SELECT COUNT(*) FROM grant_milestones WHERE grant_code = :code "
+        "AND status IN ('pending', 'submitted') AND due_on < date('now')) "
+        "AS milestones_overdue, "
+        "(SELECT COUNT(*) FROM expenditures WHERE grant_code = :code "
+        "AND status = 'recorded') AS pending_expenditures",
+        {"code": code},
+    )
+    assert counts is not None  # noqa: S101 - aggregate always returns one row
+    return counts
 
 
 _insert = inserter("grants", "grant")
@@ -94,7 +127,7 @@ def create_grant(
     starts, ends = v.parse_date_window(starts_on, ends_on)
     values = rc.coded_values(
         code,
-        "draft",
+        status="draft",
         source_code=source_code,
         title=v.require_text(title, "title"),
         pi_code=pi_code,
@@ -119,7 +152,6 @@ def create_grant(
         notes=v.optional_text(notes, "notes"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "grants", code, "grant")
         source = store.fetch("funding_sources", source_code, "funding_source")
         if source["status"] != "active":
             raise state(
@@ -171,7 +203,54 @@ def list_grants(
     store: Store, page: rc.Page | None = None, **given: object
 ) -> tuple[list[Row], int]:
     rows, total = _list(store, page, **given)
-    return [enrich_grant(store, row) for row in rows], total
+    if not rows:
+        return rows, total
+    # Two grouped queries enrich the whole page; never a query per grant.
+    codes = tuple(str(row["code"]) for row in rows)
+    placeholders = ", ".join("?" for _ in codes)
+    totals = {
+        str(row["grant_code"]): row
+        for row in store.query(
+            "SELECT grant_code, SUM(allocated_cents) AS allocated_cents, "  # noqa: S608
+            + _OVERHEAD_SUM
+            + ", "
+            "COUNT(*) AS budget_line_count FROM grant_budget_lines "
+            f"WHERE grant_code IN ({placeholders}) GROUP BY grant_code",
+            codes,
+        )
+    }
+    counts = {
+        str(row["grant_code"]): row
+        for row in store.query(
+            "SELECT g.code AS grant_code, "  # noqa: S608
+            "(SELECT COUNT(*) FROM grant_milestones m WHERE m.grant_code = g.code) "
+            "AS milestone_count, "
+            "(SELECT COUNT(*) FROM grant_milestones m WHERE m.grant_code = g.code "
+            "AND m.status = 'accepted') AS milestones_accepted, "
+            "(SELECT COUNT(*) FROM grant_milestones m WHERE m.grant_code = g.code "
+            "AND m.status IN ('pending', 'submitted') AND m.due_on < date('now')) "
+            "AS milestones_overdue, "
+            "(SELECT COUNT(*) FROM expenditures e WHERE e.grant_code = g.code "
+            "AND e.status = 'recorded') AS pending_expenditures "
+            f"FROM grants g WHERE g.code IN ({placeholders})",
+            codes,
+        )
+    }
+    empty_totals: Row = {
+        "allocated_cents": 0,
+        "overhead_allocated_cents": 0,
+        "budget_line_count": 0,
+    }
+    enriched = [
+        enrich_grant(
+            store,
+            row,
+            totals.get(str(row["code"]), empty_totals),
+            counts[str(row["code"])],
+        )
+        for row in rows
+    ]
+    return enriched, total
 
 
 def set_grant_status(

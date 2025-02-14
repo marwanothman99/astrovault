@@ -79,6 +79,9 @@ PARTIAL_EXIT = {
     "grant burn-rate": "exits 1 while any category is at over-budget risk",
     "agreement compliance": "exits 1 while guaranteed minutes fall short",
     "milestone overdue": "exits 1 while any milestone is overdue",
+    "expenditure pending": "exits 1 while recorded expenditures are stale",
+    "grant forecast": "exits 1 when a category forecasts an overrun",
+    "agreement expiring": "exits 1 while an active agreement ends in the window",
 }
 
 

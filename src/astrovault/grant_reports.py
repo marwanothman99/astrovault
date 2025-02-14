@@ -19,7 +19,9 @@ is offered before the period starts or while nothing is spent
 A category (or the grant) is at over-budget risk when its projection
 falls before ``ends_on`` — spending at the current rate runs out
 before the period does — or when counted spent already exceeds the
-allocation. The report's ``at_risk`` flag drives the CLI exit code:
+allocation. The report also carries the reporting schedule implied by the
+grant's cadence (see :func:`reporting_schedule`). Its ``at_risk``
+flag drives the CLI exit code:
 1 while any line or the grant total is at risk, payload in full.
 """
 
@@ -28,6 +30,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from astrovault import validation as v
+from astrovault.grant_budget import expenditure_sums
 from astrovault.grants import enrich_grant
 from astrovault.store import Row, Store
 
@@ -98,12 +101,9 @@ def burn_rate_report(store: Store, code: str, *, as_of: str | None = None) -> Ro
     total_months = max(whole_months(starts, ends + timedelta(days=1)), 1)
     elapsed_months = min(whole_months(starts, moment), total_months)
     rows = store.query(
-        "SELECT b.category AS category, b.allocated_cents AS allocated_cents, "
-        "COALESCE(SUM(CASE WHEN e.status IN ('approved', 'reimbursed') "
-        "THEN e.amount_cents END), 0) AS spent_cents, "
-        "COALESCE(SUM(CASE WHEN e.status = 'recorded' "
-        "THEN e.amount_cents END), 0) AS pending_cents "
-        "FROM grant_budget_lines b LEFT JOIN expenditures e "
+        "SELECT b.category AS category, b.allocated_cents AS allocated_cents, "  # noqa: S608 - static fragment, values bound
+        + expenditure_sums("e")
+        + " FROM grant_budget_lines b LEFT JOIN expenditures e "
         "ON e.grant_code = b.grant_code AND e.category = b.category "
         "WHERE b.grant_code = ? GROUP BY b.category, b.allocated_cents "
         "ORDER BY b.category",
@@ -141,6 +141,8 @@ def burn_rate_report(store: Store, code: str, *, as_of: str | None = None) -> Ro
         "overhead_expected_cents": grant["overhead_expected_cents"],
         "overhead_allocated_cents": grant["overhead_allocated_cents"],
         "overhead_ok": grant["overhead_ok"],
+        "period_days": (ends - starts).days + 1,
+        "elapsed_days": min(max((moment - starts).days, 0), (ends - starts).days + 1),
         "months_total": total_months,
         "months_elapsed": elapsed_months,
         "months_remaining": total_months - elapsed_months,
@@ -148,4 +150,89 @@ def burn_rate_report(store: Store, code: str, *, as_of: str | None = None) -> Ro
         "categories": categories,
         "totals": totals,
         "at_risk": bool(totals["at_risk"]) or any(line["at_risk"] for line in categories),
+        "reporting": reporting_schedule(grant, moment),
+    }
+
+
+def reporting_schedule(grant: Row, as_of: date) -> Row:
+    """Report due dates implied by the grant's reporting cadence.
+
+    A report falls due every ``reporting_cadence_months`` whole
+    calendar months after ``starts_on`` (day clamped by
+    ``validation.add_months``), with a final report on ``ends_on``
+    when the cadence grid does not land there. ``reports_due`` counts
+    due dates on or before ``as_of``; ``next_report_due_on`` is the
+    first due date after it, or ``None`` once the final report date
+    has passed.
+    """
+    starts = v.parse_date(str(grant["starts_on"]), "starts_on")
+    ends = v.parse_date(str(grant["ends_on"]), "ends_on")
+    cadence = int(grant["reporting_cadence_months"])
+    due_dates: list[date] = []
+    step = cadence
+    while True:
+        due = v.add_months(starts, step)
+        if due >= ends:
+            break
+        due_dates.append(due)
+        step += cadence
+    due_dates.append(ends)
+    due_so_far = [day for day in due_dates if day <= as_of]
+    upcoming = [day for day in due_dates if day > as_of]
+    return {
+        "reporting_cadence_months": cadence,
+        "report_due_dates": [day.isoformat() for day in due_dates],
+        "reports_due": len(due_so_far),
+        "reports_total": len(due_dates),
+        "next_report_due_on": upcoming[0].isoformat() if upcoming else None,
+        "final_report_due_on": ends.isoformat(),
+    }
+
+
+def forecast_report(store: Store, *, code: str, as_of: str | None = None) -> Row:
+    """Projected final spend per category at the current burn rate.
+
+    Linear extrapolation with integer arithmetic: for a category with
+    counted spend ``S`` after ``E`` elapsed days of a ``P``-day
+    period, the projected final is ``ceil(S * P / E)`` (no projection
+    before day one or with nothing spent: the projection is then the
+    spend itself). ``variance_cents`` is allocated minus projected,
+    so a negative variance is a forecast overrun; ``overrun_count``
+    drives the CLI exit code. Pending recorded spending is reported
+    alongside but never projected, since it may be rejected.
+    """
+    burn = burn_rate_report(store, code=code, as_of=as_of)
+    period_days = int(burn["period_days"])
+    elapsed_days = int(burn["elapsed_days"])
+    categories: list[Row] = []
+    for line in burn["categories"]:
+        spent = int(line["spent_cents"])
+        projected = -(-spent * period_days // elapsed_days) if spent and elapsed_days else spent
+        allocated = int(line["allocated_cents"])
+        categories.append(
+            {
+                "category": line["category"],
+                "allocated_cents": allocated,
+                "spent_cents": spent,
+                "pending_cents": line["pending_cents"],
+                "projected_final_cents": projected,
+                "variance_cents": allocated - projected,
+                "projected_bps": projected * 10_000 // allocated if allocated else 0,
+                "forecast_overrun": projected > allocated,
+            }
+        )
+    projected_total = sum(int(line["projected_final_cents"]) for line in categories)
+    allocated_total = int(burn["totals"]["allocated_cents"])
+    return {
+        "grant_code": burn["grant_code"],
+        "as_of": burn["as_of"],
+        "period_days": period_days,
+        "elapsed_days": elapsed_days,
+        "categories": categories,
+        "allocated_cents": allocated_total,
+        "spent_cents": burn["totals"]["spent_cents"],
+        "pending_cents": burn["totals"]["pending_cents"],
+        "projected_final_cents": projected_total,
+        "variance_cents": allocated_total - projected_total,
+        "overrun_count": sum(1 for line in categories if line["forecast_overrun"]),
     }

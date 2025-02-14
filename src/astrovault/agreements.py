@@ -31,19 +31,35 @@ from astrovault.store import Row, Store
 
 MAX_GUARANTEED_MINUTES = 100_000 * 60
 
+# Awarded allocation minutes per institution, joined as ``aw``; shared
+# by the summary and expiring reports so the award definition (only
+# ``awarded`` allocations, through the PI's institution) exists once.
+_AWARDED_MINUTES_JOIN = (
+    "LEFT JOIN (SELECT i.institution_code AS institution_code, "
+    "SUM(al.allocated_minutes) AS allocated_minutes "
+    "FROM allocations al JOIN proposals p ON p.code = al.proposal_code "
+    "JOIN investigators i ON i.code = p.pi_code "
+    "WHERE al.status = 'awarded' GROUP BY i.institution_code) aw "
+    "ON aw.institution_code = a.institution_code "
+)
+
 _insert = inserter("partner_agreements", "partner_agreement")
 
 
-def parse_as_of(as_of: str | None) -> date:
-    return v.parse_date(as_of, "as_of") if as_of else v.utc_now().date()
-
-
-def enrich_agreement(row: Row, as_of: date) -> Row:
-    expired = row["status"] == "active" and str(row["ends_on"]) < as_of.isoformat()
-    row["is_expired"] = expired
-    row["effective_status"] = "expired" if expired else row["status"]
-    row["expired_as_of"] = as_of.isoformat()
-    return row
+def enrich_agreement(row: Row, as_of: date | None = None) -> Row:
+    enriched = v.derive_effective_status(
+        row,
+        flag="is_expired",
+        derived_status="expired",
+        date_field="ends_on",
+        open_statuses=("active",),
+        as_of=as_of,
+    )
+    moment = as_of or v.utc_now().date()
+    ends = v.parse_date(str(row["ends_on"]), "ends_on")
+    enriched["days_until_expiry"] = (ends - moment).days if not enriched["is_expired"] else 0
+    enriched["days_expired"] = (moment - ends).days if enriched["is_expired"] else 0
+    return enriched
 
 
 def create_agreement(
@@ -64,7 +80,7 @@ def create_agreement(
     starts, ends = v.parse_date_window(starts_on, ends_on)
     values = rc.coded_values(
         code,
-        "draft",
+        status="draft",
         institution_code=institution_code,
         kind=v.require_choice(kind, AGREEMENT_KINDS, "kind"),
         starts_on=starts.isoformat(),
@@ -79,7 +95,6 @@ def create_agreement(
         notes=v.optional_text(notes, "notes"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "partner_agreements", code, "partner_agreement")
         institution = store.fetch("institutions", institution_code, "institution")
         if institution["status"] == "closed":
             raise state(
@@ -94,7 +109,7 @@ def create_agreement(
             kind=values["kind"],
             guaranteed_minutes_per_cycle=values["guaranteed_minutes_per_cycle"],
         )
-        return enrich_agreement(row, parse_as_of(None))
+        return enrich_agreement(row)
 
 
 _get, _list, _set_status = entity_shapes(
@@ -112,20 +127,20 @@ _get, _list, _set_status = entity_shapes(
 
 
 def get_agreement(store: Store, code: str, *, as_of: str | None = None) -> Row:
-    return enrich_agreement(_get(store, code), parse_as_of(as_of))
+    return enrich_agreement(_get(store, code), v.parse_as_of_date(as_of))
 
 
 def list_agreements(
     store: Store, page: rc.Page | None = None, *, as_of: str | None = None, **given: object
 ) -> tuple[list[Row], int]:
-    moment = parse_as_of(as_of)
+    moment = v.parse_as_of_date(as_of)
     rows, total = _list(store, page, **given)
     return [enrich_agreement(row, moment) for row in rows], total
 
 
 def set_agreement_status(store: Store, *, actor: str, code: str, status: str) -> Row:
     row = _set_status(store, actor=actor, code=code, status=status)
-    return enrich_agreement(row, parse_as_of(None))
+    return enrich_agreement(row)
 
 
 def fetch_agreement(store: Store, code: str) -> Row:
@@ -136,7 +151,9 @@ def compliance_report(
     store: Store, code: str, *, cycle_code: str | None = None, as_of: str | None = None
 ) -> Row:
     """Guaranteed vs awarded minutes per cycle for the partner institution."""
-    agreement = enrich_agreement(fetch_agreement(store, v.require_code(code)), parse_as_of(as_of))
+    agreement = enrich_agreement(
+        fetch_agreement(store, v.require_code(code)), v.parse_as_of_date(as_of)
+    )
     cycle_code = v.optional_code(cycle_code, "cycle_code")
     if cycle_code is not None:
         store.fetch("observing_cycles", cycle_code, "cycle")
@@ -183,4 +200,103 @@ def compliance_report(
         "cycles": cycles,
         "shortfall_minutes": sum(int(entry["shortfall_minutes"]) for entry in cycles),
         "compliant": all(entry["compliant"] for entry in cycles),
+        "inkind": inkind_totals(store, str(agreement["code"])),
+    }
+
+
+def _inkind_sums() -> str:
+    """Pledged/received/verified in-kind aggregates, defined once."""
+    return ", ".join(
+        f"COALESCE(SUM(CASE WHEN status = '{status}' THEN valued_cents END), 0) "
+        f"AS {status}_cents"
+        for status in ("pledged", "received", "verified")
+    )
+
+
+def inkind_totals(store: Store, agreement_code: str) -> Row:
+    """Pledged/received/verified in-kind cents for one agreement."""
+    row = store.query_one(
+        "SELECT " + _inkind_sums() + ", COUNT(*) AS contribution_count "
+        "FROM inkind_contributions WHERE agreement_code = ?",
+        (agreement_code,),
+    )
+    assert row is not None  # noqa: S101 - aggregate always returns one row
+    return row
+
+
+def agreement_summary(store: Store, *, as_of: str | None = None) -> Row:
+    """Every agreement with its guarantee, awards, and in-kind totals.
+
+    One grouped query joins each agreement to its institution's
+    awarded minutes across all cycles and to its in-kind valuation by
+    status; ``effective_status`` derives expiry against ``as_of``.
+    ``shortfall_cycles`` is not computed here — per-cycle compliance
+    is :func:`compliance_report` — this is the portfolio glance.
+    """
+    moment = v.parse_as_of_date(as_of)
+    rows = store.query(
+        "SELECT a.*, "  # noqa: S608 - static fragments, values bound
+        "COALESCE(aw.allocated_minutes, 0) AS allocated_minutes_total, "
+        "COALESCE(ik.pledged_cents, 0) AS inkind_pledged_cents, "
+        "COALESCE(ik.received_cents, 0) AS inkind_received_cents, "
+        "COALESCE(ik.verified_cents, 0) AS inkind_verified_cents "
+        "FROM partner_agreements a "
+        + _AWARDED_MINUTES_JOIN
+        + "LEFT JOIN (SELECT agreement_code, "
+        + _inkind_sums()
+        + " FROM inkind_contributions GROUP BY agreement_code) ik "
+        "ON ik.agreement_code = a.code "
+        "ORDER BY a.institution_code, a.code"
+    )
+    agreements = [enrich_agreement(row, moment) for row in rows]
+    return {
+        "as_of": moment.isoformat(),
+        "agreement_count": len(agreements),
+        "active_count": sum(1 for row in agreements if row["effective_status"] == "active"),
+        "expired_count": sum(1 for row in agreements if row["effective_status"] == "expired"),
+        "guaranteed_minutes_per_cycle_total": sum(
+            int(row["guaranteed_minutes_per_cycle"])
+            for row in agreements
+            if row["effective_status"] == "active"
+        ),
+        "inkind_verified_cents": sum(int(row["inkind_verified_cents"]) for row in agreements),
+        "agreements": agreements,
+    }
+
+
+def expiring_agreements(store: Store, *, as_of: str | None = None, within_days: int = 90) -> Row:
+    """Active agreements ending within ``within_days`` of ``as_of``.
+
+    The renewal watch-list: stored-active agreements whose inclusive
+    end date falls in ``[as_of, as_of + within_days]``, soonest first,
+    each enriched with ``days_until_expiry`` and its institution's
+    awarded minutes so a renewal conversation starts from what the
+    partner actually received. Already-expired agreements are not
+    listed — they are visible in the summary — and draft or
+    terminated agreements never appear. ``expiring_count`` drives the
+    CLI exit code so monitoring notices a guarantee about to lapse.
+    """
+    from datetime import timedelta
+
+    moment = v.parse_as_of_date(as_of)
+    within_days = v.require_int(within_days, "within_days", minimum=0, maximum=3650)
+    horizon = moment + timedelta(days=within_days)
+    rows = store.query(
+        "SELECT a.*, COALESCE(aw.allocated_minutes, 0) AS allocated_minutes_total "
+        "FROM partner_agreements a "
+        + _AWARDED_MINUTES_JOIN
+        + "WHERE a.status = 'active' AND a.ends_on >= ? AND a.ends_on <= ? "
+        "ORDER BY a.ends_on, a.code",
+        (moment.isoformat(), horizon.isoformat()),
+    )
+    agreements = [enrich_agreement(row, moment) for row in rows]
+    return {
+        "as_of": moment.isoformat(),
+        "within_days": within_days,
+        "horizon_on": horizon.isoformat(),
+        "expiring_count": len(agreements),
+        "guaranteed_minutes_at_risk": sum(
+            int(row["guaranteed_minutes_per_cycle"]) for row in agreements
+        ),
+        "agreements": agreements,
     }
