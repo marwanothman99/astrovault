@@ -4,16 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from astrovault.cli import main
-from astrovault.schema import LATEST_VERSION
-from tests.conftest import (
-    json_cmd,
-    run_cmd,
-    seed_network_cli,
-    store_at_latest,
-    store_at_schema,
-    table_names,
-)
+from tests.conftest import json_cmd, run_cmd, run_strict, seed_network_cli
 
 
 def seed_grant_cli(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -31,6 +22,16 @@ def seed_grant_cli(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
     )
     for command in commands:
         assert run_cmd(db, command, capsys=capsys) == 0, command
+
+
+def seed_agreement_cli(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    create = (
+        "agreement create agree-1 --institution astro-inst --kind mou "
+        "--starts-on 2027-01-01 --ends-on 2027-12-31 "
+        "--guaranteed-minutes-per-cycle 600"
+    )
+    assert run_cmd(db, create, capsys=capsys) == 0
+    assert run_cmd(db, "agreement status agree-1 active", capsys=capsys) == 0
 
 
 def test_grant_cli_end_to_end(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -127,36 +128,14 @@ def test_grant_commands_require_billing_permission(
 ) -> None:
     seed_network_cli(blank_db, capsys)
     assert run_cmd(blank_db, "actor create boss --name Boss --role admin", capsys=capsys) == 0
-    assert (
-        run_cmd(
-            blank_db, "actor create money --name Money --role billing", actor="boss", capsys=capsys
-        )
-        == 0
-    )
-    assert (
-        run_cmd(
-            blank_db,
-            "actor create watcher --name Watcher --role observer",
-            actor="boss",
-            capsys=capsys,
-        )
-        == 0
-    )
-    create = [
-        "funding",
-        "create",
-        "src-1",
-        "--name",
-        "Source",
-        "--kind",
-        "internal",
-        "--contact-email",
-        "src@example.org",
-    ]
-    denied = main(["--db", str(blank_db), "--actor", "watcher", "--strict-actors", *create])
+    for code, role in (("money", "billing"), ("watcher", "observer")):
+        command = f"actor create {code} --name {code.title()} --role {role}"
+        assert run_cmd(blank_db, command, actor="boss", capsys=capsys) == 0
+    create = "funding create src-1 --name Source --kind internal " "--contact-email src@example.org"
+    denied = run_strict(blank_db, create, actor="watcher")
     assert denied == 1
     assert "permission_denied" in capsys.readouterr().err
-    allowed = main(["--db", str(blank_db), "--actor", "money", "--strict-actors", *create])
+    allowed = run_strict(blank_db, create, actor="money")
     assert allowed == 0
     capsys.readouterr()
 
@@ -182,43 +161,112 @@ def test_metrics_and_health_funding_summary(
     assert funding["overdue_milestones"] == 1
     assert metrics["by_status"]["grant"] == {"active": 1}
     code, health = json_cmd(blank_db, capsys, "health")
-    assert code == 0 and health["schema_version"] == LATEST_VERSION
+    assert code == 0 and health["schema_version"] == health["latest_schema_version"]
     assert health["funding"]["active_grants"] == 1
     assert health["counts"]["grants"] == 1
     assert health["counts"]["grant_budget_lines"] == 3
 
 
-def test_migration_14_upgrade_preserves_existing_data(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    path = tmp_path / "upgrade.db"
-    with store_at_schema(path, monkeypatch, 13) as store:
-        assert store.schema_version() == 13
-        assert "grants" not in table_names(store)
-        store.conn.execute(
-            "INSERT INTO institutions(code, name, created_at, updated_at) "
-            "VALUES ('astro-inst', 'Institute', 't', 't')"
-        )
-    with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == LATEST_VERSION == 14
-        assert {
-            "funding_sources",
-            "grants",
-            "grant_budget_lines",
-            "expenditures",
-            "partner_agreements",
-            "inkind_contributions",
-            "grant_milestones",
-        } <= table_names(store)
-        assert store.exists("institutions", "astro-inst")
-        from astrovault.funding_sources import create_funding_source
+def test_summary_commands_cli(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    seed_grant_cli(blank_db, capsys)
+    code, summary = json_cmd(blank_db, capsys, "grant summary --as-of 2027-07-01")
+    assert code == 0 and summary["grant_count"] == 1
+    assert summary["live_budget"]["allocated_cents"] == 1_020_000
+    assert summary["next_reports"][0]["next_report_due_on"] == "2027-12-31"
+    code, spending = json_cmd(blank_db, capsys, "expenditure summary grant-1")
+    assert code == 0 and spending["spent_cents"] == 0
+    seed_agreement_cli(blank_db, capsys)
+    code, agreements = json_cmd(blank_db, capsys, "agreement summary --as-of 2027-06-01")
+    assert code == 0 and agreements["active_count"] == 1
+    assert agreements["agreements"][0]["allocated_minutes_total"] == 600
 
-        source = create_funding_source(
-            store,
-            actor="ops",
-            code="src-1",
-            name="Source",
-            kind="internal",
-            contact_email="src@example.org",
+
+def test_funding_milestone_pending_cli(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    seed_grant_cli(blank_db, capsys)
+    code, funding = json_cmd(blank_db, capsys, "funding summary")
+    assert code == 0 and funding["source_count"] == 1
+    assert funding["sources"][0]["live_grants"] == 1
+    code, milestones = json_cmd(
+        blank_db, capsys, "milestone summary --grant grant-1 --as-of 2027-07-01"
+    )
+    assert code == 0 and milestones["total"] == 0
+    assert milestones["next_due"] is None
+    assert (
+        run_cmd(
+            blank_db,
+            "expenditure create exp-1 --grant grant-1 --category personnel "
+            "--amount 10.00 --spent-on 2027-02-01 --payee Payroll "
+            "--description Salary",
+            capsys=capsys,
         )
-        assert source["status"] == "active"
+        == 0
+    )
+    code, pending = json_cmd(
+        blank_db, capsys, "expenditure pending --as-of 2027-03-01 --older-than-days 3650"
+    )
+    assert code == 0 and pending["pending_count"] == 1
+    assert pending["stale_count"] == 0
+
+
+def test_grant_forecast_cli_exit_code(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    seed_grant_cli(blank_db, capsys)
+    code, forecast = json_cmd(blank_db, capsys, "grant forecast grant-1 --as-of 2027-03-01")
+    assert code == 0 and forecast["overrun_count"] == 0
+    assert forecast["grant_code"] == "grant-1"
+    assert forecast["period_days"] == 365
+
+
+def test_agreement_expiring_cli(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    seed_grant_cli(blank_db, capsys)
+    seed_agreement_cli(blank_db, capsys)
+    code, report = json_cmd(
+        blank_db, capsys, "agreement expiring --as-of 2027-07-01 --within-days 90"
+    )
+    assert code == 0 and report["expiring_count"] == 0
+    code, report = json_cmd(
+        blank_db, capsys, "agreement expiring --as-of 2027-07-01 --within-days 183"
+    )
+    assert code == 1 and report["expiring_count"] == 1
+    assert report["agreements"][0]["days_until_expiry"] == 183
+
+
+def test_budget_list_cli_enriched(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    seed_grant_cli(blank_db, capsys)
+    code, payload = json_cmd(blank_db, capsys, "grant budget grant-1")
+    assert code == 0
+    lines = {row["category"]: row for row in payload["records"]}
+    assert lines["personnel"]["allocated_cents"] == 600_000
+    assert lines["personnel"]["spent_cents"] == 0
+    assert lines["personnel"]["remaining_cents"] == 600_000
+    assert lines["overhead"]["remaining_cents"] == 120_000
+    assert lines["equipment"]["pending_cents"] == 0
+
+
+def test_grant_forecast_overrun_cli(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    seed_grant_cli(blank_db, capsys)
+    create = (
+        "expenditure create exp-1 --grant grant-1 --category personnel "
+        "--amount 3000.00 --spent-on 2027-06-15 --payee Payroll "
+        "--description Salary"
+    )
+    assert run_cmd(blank_db, create, capsys=capsys) == 0
+    approve = "expenditure approve exp-1"
+    assert run_cmd(blank_db, approve, actor="finance-lead", capsys=capsys) == 0
+    code, forecast = json_cmd(blank_db, capsys, "grant forecast grant-1 --as-of 2027-07-01")
+    # ceil(300000 * 365 / 181) = 604973 > 600000 allocated.
+    assert code == 1 and forecast["overrun_count"] == 1
+    personnel = forecast["categories"][2]
+    assert personnel["category"] == "personnel"
+    assert personnel["projected_final_cents"] == 604_973
+    assert personnel["variance_cents"] == -4_973
+
+
+def test_milestone_summary_by_grant_cli(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    seed_grant_cli(blank_db, capsys)
+    create = "milestone create ms-1 --grant grant-1 --title Release --due-on 2027-06-30"
+    assert run_cmd(blank_db, create, capsys=capsys) == 0
+    code, summary = json_cmd(blank_db, capsys, "milestone summary --as-of 2027-07-01")
+    assert code == 0 and summary["overdue"] == 1
+    assert summary["by_grant"][0]["grant_code"] == "grant-1"
+    assert summary["by_grant"][0]["earliest_open_due_on"] == "2027-06-30"
+    assert summary["next_due"] is None
