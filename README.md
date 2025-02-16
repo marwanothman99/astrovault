@@ -747,25 +747,38 @@ never the actor, database path, or record contents.
   line likewise cannot shrink below counted spending.
   `grant burn-rate` reports allocated/spent/pending/remaining and
   spent basis points per category and in total, whole calendar months
-  elapsed/remaining, and a linear projected exhaustion date (integer
-  arithmetic: remaining cents at the elapsed-days spend rate),
-  **exiting 1** while any line projects to run out before the grant
-  ends.
+  elapsed/remaining, a linear projected exhaustion date (integer
+  arithmetic: remaining cents at the elapsed-days spend rate), and the
+  reporting schedule implied by the cadence (due dates, next due,
+  final report on the end date), **exiting 1** while any line projects
+  to run out before the grant ends. `grant forecast` extrapolates
+  counted spending to a projected final per category
+  (`ceil(spent * period_days / elapsed_days)`) with variance against
+  allocation, exiting 1 on a forecast overrun; `grant summary` is the
+  portfolio glance (by status/source/kind, live budget totals, overdue
+  milestones, next reports), `funding summary` the per-source book,
+  `expenditure summary` per-category and largest-payee spending, and
+  `expenditure pending` ages the undecided queue, exiting 1 while
+  items are stale. Budget lines list with spent/pending/remaining.
 - **Partner agreements** (`mou`, `data-sharing`, `facility-access`,
   `joint-program`) guarantee an institution telescope minutes per
   observing cycle, with optional credit terms. Expiry is derived by
   date in reads (`effective_status`), never swept. `agreement
   compliance` joins awarded allocations through proposals to the PI's
   institution and compares guaranteed vs awarded minutes per cycle,
-  **exiting 1** on any shortfall. In-kind contributions are pledged
+  **exiting 1** on any shortfall; `agreement summary` totals
+  guarantees, awards, and in-kind by status, and `agreement expiring`
+  is the renewal watch-list (active agreements ending in a window,
+  exiting 1 while any stand). In-kind contributions are pledged
   under an active agreement at an exact cent value, received, then
   verified by an actor different from the recorder.
 - **Grant milestones** are deliverables owed by a live grant;
   submitting requires an evidence reference, acceptance follows
   submission, and a submitted milestone may be returned to pending.
   Overdue is derived (pending/submitted past the due date):
-  `milestone overdue` lists them oldest first and **exits 1** while
-  any stand.
+  `milestone overdue` lists them oldest first with exact
+  `days_overdue` and **exits 1** while any stand; `milestone summary`
+  counts by stored/effective status with the next due date.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -842,11 +855,11 @@ never the actor, database path, or record contents.
 | `survey` | `create`, `show`, `list`, `status`, `generate-visits` (exit 1 on conflicts), `visits`, `visit-show`, `visit-status`, `compliance` (exit 1 while non-compliant) |
 | `transient` | `create`, `show`, `list`, `status`, `classify`, `score` |
 | `followup` | `create`, `show`, `list` (`--expired-only`), `approve`/`decline` (segregated), `expire`, `schedule` (atomic run creation), `complete`, `interrupt` (safety permission), `report` (exit 1 while expired requests pend) |
-| `funding` | `create`, `show`, `list`, `status` (close refused over live grants) |
-| `grant` | `create`, `show`, `list`, `status` (completion gated on milestones, `--override-reason`), `budget-add`, `budget-adjust`, `budget`, `burn-rate` (exit 1 at over-budget risk) |
-| `expenditure` | `create` (`--period-override-reason`), `show`, `list`, `approve`/`reject` (segregated, cap enforced), `reimburse` |
-| `agreement` | `create`, `show` (derived expiry), `list`, `status`, `compliance` (exit 1 on shortfall), `inkind-create`, `inkind-show`, `inkind-list`, `inkind-receive`, `inkind-verify` (segregated) |
-| `milestone` | `create`, `show` (derived overdue), `list` (`--overdue-only`), `submit` (evidence required), `accept`, `return`, `overdue` (exit 1 while any stand) |
+| `funding` | `create`, `show`, `list`, `status` (close refused over live grants), `summary` |
+| `grant` | `create`, `show`, `list`, `status` (completion gated on milestones, `--override-reason`), `budget-add`, `budget-adjust`, `budget`, `burn-rate` (exit 1 at over-budget risk), `forecast` (exit 1 on forecast overrun), `summary` |
+| `expenditure` | `create` (`--period-override-reason`), `show`, `list`, `approve`/`reject` (segregated, cap enforced), `reimburse`, `summary`, `pending` (exit 1 while stale) |
+| `agreement` | `create`, `show` (derived expiry), `list`, `status`, `compliance` (exit 1 on shortfall), `summary`, `expiring` (exit 1 in window), `inkind-create`, `inkind-show`, `inkind-list`, `inkind-receive`, `inkind-verify` (segregated) |
+| `milestone` | `create`, `show` (derived overdue), `list` (`--overdue-only`), `submit` (evidence required), `accept`, `return`, `overdue` (exit 1 while any stand), `summary` |
 | `notify` | `enqueue`, `show`, `list`, `dispatch` (dry run unless `--mark-sent`), `fail`, `requeue`, `suppress`, `unsuppress`, `suppressed`, `templates`, `scan-overdue`, `scan-run-reminders` |
 | (top level) | `health`, `metrics`, `export`, `import` |
 

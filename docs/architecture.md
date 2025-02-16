@@ -474,9 +474,15 @@ a set-based query, not a page filter. Compliance is one grouped join
 (awarded allocations → proposals → PI institution, by cycle); the
 burn-rate report is one grouped left join per grant plus exact
 calendar arithmetic (whole months complete on the start
-day-of-month; the projection is integer ceil division, documented in
-`grant_reports`). Grant list enrichment is one grouped budget-totals
-query for the page. These records are operational/financial history
+day-of-month; the projection and the forecast extrapolation are
+integer ceil division, documented in `grant_reports`), and carries
+the cadence reporting schedule. Portfolio, funding, expenditure,
+agreement, and milestone summaries are grouped aggregates — source
+totals aggregate grants and expenditures separately before joining,
+so a grant with many expenditures is never double-counted — and
+budget-line lists enrich the page with one grouped spend query.
+Grant list enrichment is one grouped budget-totals query for the
+page. These records are operational/financial history
 and do not travel in import/export bundles; backup/restore is the
 full-fidelity path. Metrics and health share one `funding_counts`
 query. All grant/agreement mutations declare the `billing`

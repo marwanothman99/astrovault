@@ -528,8 +528,14 @@ expenditures count against a category — recorded ones are pending —
 and approval (by someone other than the recorder) is where the cap
 bites, so queue competing claims and decide them in order. Spending
 outside the grant period needs `--period-override-reason` and is
-audited. Poll `grant burn-rate`, `milestone overdue`, and
-`agreement compliance` in monitoring: all three exit 1 while their
-condition stands and print the full report. Completing a grant over
+audited. Poll `grant burn-rate`, `grant forecast`, `milestone
+overdue`, `agreement compliance`, `agreement expiring`, and
+`expenditure pending` in monitoring: each exits 1 while its
+condition stands (over-budget risk, forecast overrun, overdue
+milestones, guaranteed shortfall, an agreement ending in the window,
+stale undecided spending) and prints the full report. The summary
+commands (`funding summary`, `grant summary`, `expenditure summary`,
+`agreement summary`, `milestone summary`) are the read-only portfolio
+glance for finance reviews. Completing a grant over
 unaccepted milestones needs `--override-reason`, which is stored and
 audited. In strict mode these mutations need the `billing` role.

@@ -592,6 +592,7 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | Command | Arguments | Description |
 | --- | --- | --- |
 | `astrovault funding create` | `code` — required; `--name` NAME — required; `--kind` KIND — required; one of: `government`, `foundation`, `industry`, `internal`, `in-kind`; `--contact-email` CONTACT_EMAIL — required; `--notes` NOTES | Create a funding source. |
+| `astrovault funding summary` | — | Every funding source with its grant book. |
 | `astrovault funding show` | `code` — required | Show one funding source. |
 | `astrovault funding list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--kind` KIND — one of: `government`, `foundation`, `industry`, `internal`, `in-kind` | List funding sources. |
 | `astrovault funding status` | `code` — required; `status` — required; one of: `active`, `closed` | Change a funding source status. |
@@ -606,7 +607,9 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault grant budget-add` | `code` — required; `--category` CATEGORY — required; one of: `personnel`, `equipment`, `travel`, `computing`, `operations`, `overhead`, `other`; `--allocated` ALLOCATED; `--allocated-cents` ALLOCATED_CENTS; `--notes` NOTES | Add a category budget line (sum capped at the award total). |
 | `astrovault grant budget-adjust` | `code` — required; `--category` CATEGORY — required; one of: `personnel`, `equipment`, `travel`, `computing`, `operations`, `overhead`, `other`; `--allocated` ALLOCATED; `--allocated-cents` ALLOCATED_CENTS | Adjust a category budget line (not below counted spending). |
 | `astrovault grant budget` | `code` — required; `--category` CATEGORY — one of: `personnel`, `equipment`, `travel`, `computing`, `operations`, `overhead`, `other`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List a grant's budget lines. |
+| `astrovault grant summary` | `--as-of` AS_OF | Portfolio summary across all grants and sources. |
 | `astrovault grant burn-rate` | `code` — required; `--as-of` AS_OF | Burn-rate report per category (exit 1 at over-budget risk). Partial answer: exits 1 while any category is at over-budget risk. |
+| `astrovault grant forecast` | `code` — required; `--as-of` AS_OF | Projected final spend per category (exit 1 on forecast overrun). Partial answer: exits 1 when a category forecasts an overrun. |
 ## expenditure
 
 | Command | Arguments | Description |
@@ -616,6 +619,8 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault expenditure list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--grant` GRANT_CODE; `--category` CATEGORY — one of: `personnel`, `equipment`, `travel`, `computing`, `operations`, `overhead`, `other` | List expenditures. |
 | `astrovault expenditure approve` | `code` — required | Approve an expenditure (segregated, category cap enforced). |
 | `astrovault expenditure reject` | `code` — required; `--reason` REASON — required | Reject an expenditure with a reason (segregated). |
+| `astrovault expenditure summary` | `code` — required; `--payee-limit` PAYEE_LIMIT — default `10` | Spending summary by category and payee for one grant. |
+| `astrovault expenditure pending` | `--as-of` AS_OF; `--grant` GRANT_CODE; `--older-than-days` OLDER_THAN_DAYS — default `30`; `--limit` LIMIT — default `100`; `--offset` OFFSET | Recorded expenditures awaiting decision (exit 1 while stale). Partial answer: exits 1 while recorded expenditures are stale. |
 | `astrovault expenditure reimburse` | `code` — required | Reimburse an approved expenditure. |
 ## agreement
 
@@ -625,7 +630,9 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault agreement show` | `code` — required; `--as-of` AS_OF | Show one agreement (derived expiry). |
 | `astrovault agreement list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--institution` INSTITUTION_CODE; `--kind` KIND — one of: `mou`, `data-sharing`, `facility-access`, `joint-program`; `--as-of` AS_OF | List partner agreements. |
 | `astrovault agreement status` | `code` — required; `status` — required; one of: `draft`, `active`, `expired`, `terminated` | Change a partner agreement status. |
+| `astrovault agreement summary` | `--as-of` AS_OF | All agreements with guarantees, awards, and in-kind totals. |
 | `astrovault agreement compliance` | `code` — required; `--cycle` CYCLE_CODE; `--as-of` AS_OF | Guaranteed vs awarded minutes per cycle (exit 1 on shortfall). Partial answer: exits 1 while guaranteed minutes fall short. |
+| `astrovault agreement expiring` | `--as-of` AS_OF; `--within-days` WITHIN_DAYS — default `90` | Active agreements ending soon (exit 1 while any in window). Partial answer: exits 1 while an active agreement ends in the window. |
 | `astrovault agreement inkind-create` | `code` — required; `--agreement` AGREEMENT_CODE — required; `--description` DESCRIPTION — required; `--valued` VALUED; `--valued-cents` VALUED_CENTS; `--contributed-on` CONTRIBUTED_ON — required; `--notes` NOTES | Pledge an in-kind contribution under an agreement. |
 | `astrovault agreement inkind-show` | `code` — required | Show one in-kind contribution. |
 | `astrovault agreement inkind-list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--agreement` AGREEMENT_CODE | List in-kind contributions. |
@@ -641,4 +648,5 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault milestone submit` | `code` — required; `--evidence` EVIDENCE_REFERENCE | Submit a milestone with an evidence reference. |
 | `astrovault milestone accept` | `code` — required | Accept a submitted milestone. |
 | `astrovault milestone return` | `code` — required | Return a submitted milestone to pending. |
+| `astrovault milestone summary` | `--grant` GRANT_CODE; `--as-of` AS_OF | Milestone counts by status with the next due. |
 | `astrovault milestone overdue` | `--as-of` AS_OF; `--grant` GRANT_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Overdue milestones report (exit 1 while any stand). Partial answer: exits 1 while any milestone is overdue. |
