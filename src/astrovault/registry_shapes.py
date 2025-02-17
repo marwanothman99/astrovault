@@ -220,11 +220,11 @@ def insert_audited(
     violation mapping to the same typed conflict.
     """
     with store.transaction():
+        if unique_email and table not in CODE_TABLES:
+            raise refuse("unknown_table", f"cannot insert into {table!r}")
         rc.ensure_absent(store, table, str(values["code"]), label)
         email = str(values["email"]) if unique_email else None
         if email is not None:
-            if table not in CODE_TABLES:
-                raise refuse("unknown_table", f"cannot insert into {table!r}")
             duplicate = store.query_one(
                 f"SELECT code FROM {table} WHERE email = ?",  # noqa: S608
                 (email,),

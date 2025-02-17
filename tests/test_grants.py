@@ -741,3 +741,24 @@ def test_funding_summary_empty_book(store: Store) -> None:
     assert summary["spent_cents"] == 0
     assert summary["pending_cents"] == 0
     assert summary["sources"] == []
+
+
+def test_empty_grant_and_budget_lists(grant_store: Store) -> None:
+    from astrovault.registry_common import Page
+
+    assert list_grants(grant_store, Page(status="terminated")) == ([], 0)
+    assert list_budget_lines(grant_store, grant_code="grant-1", category="travel") == (
+        [],
+        0,
+    )
+    make_expenditure(grant_store, "exp-1")
+    approved = approve_expenditure(grant_store, actor=APPROVER, code="exp-1")
+    assert approved["status"] == "approved"
+
+
+def test_portfolio_next_reports_past_end(grant_store: Store) -> None:
+    from astrovault.grant_portfolio import portfolio_summary
+
+    summary = portfolio_summary(grant_store, as_of="2028-06-01")
+    assert summary["next_reports"] == []
+    assert summary["grant_count"] == 1

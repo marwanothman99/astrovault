@@ -121,3 +121,34 @@ def test_entity_shapes_share_identity_and_enrichment(store: Store) -> None:
         )
     assert inserted["display_name"] == "ATACAMA"
     assert get_site(store, "atacama")["elevation_m"] == 5000.0
+
+
+def test_query_lister_unknown_filter_refused(store: Store) -> None:
+    from astrovault.allocations import list_allocations
+
+    with raises_code(ValidationError, "unknown_filter", 2):
+        list_allocations(store, bogus="x")  # type: ignore[call-arg]
+    assert list_allocations(store) == ([], 0)
+
+
+def test_insert_audited_duplicate_email_names_holder(store: Store) -> None:
+    from astrovault.errors import ConflictError
+    from astrovault.registry_shapes import insert_audited
+    from tests.conftest import ACTOR, make_staff
+
+    make_staff(store)
+    values = {
+        "code": "op-2",
+        "full_name": "Second Operator",
+        "email": "op-1@example.org",
+        "staff_role": "operator",
+        "home_site_code": None,
+        "max_shift_minutes": 720,
+        "min_rest_minutes": 480,
+        "status": "active",
+    }
+    with raises_code(ConflictError, "email_taken", 1) as caught:
+        insert_audited(
+            store, "staff_members", "staff_member", values, actor=ACTOR, unique_email=True
+        )
+    assert "op-1" in caught.value.message

@@ -30,7 +30,7 @@ from astrovault.declarations import (
     EXPENDITURE_STATUSES,
     EXPENDITURE_TRANSITIONS,
 )
-from astrovault.errors import conflict, missing, refuse, state
+from astrovault.errors import conflict, missing, state
 from astrovault.grant_budget import counted_spent_cents
 from astrovault.grants import MAX_TOTAL_CENTS
 from astrovault.registry_shapes import entity_shapes, inserter
@@ -135,8 +135,6 @@ def _decide(store: Store, *, actor: str, code: str, decision: str, reason: str =
     reason = v.optional_text(reason, "reason")
     if decision == "rejected":
         reason = v.require_text(reason, "reason")
-    elif reason:
-        raise refuse("reason_not_applicable", "a reason applies only to rejecting")
     with store.transaction():
         row = store.fetch("expenditures", code, "expenditure")
         rc.check_transition(str(row["status"]), decision, EXPENDITURE_TRANSITIONS, "expenditure")
