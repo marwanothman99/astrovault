@@ -74,6 +74,7 @@ def test_jsonl_rows_and_errors(assets: Store, tmp_path: Path) -> None:
     text = "\n".join(
         [
             '{"channel": "dome-temp", "recorded_at": "2027-03-01T20:00:00Z", "value": "10.5"}',
+            "",
             '{"channel": "dome-temp", "recorded_at": "2027-03-01T20:01:00Z", "value_milli": 26000}',
             "not json",
             '{"channel": "dome-temp", "recorded_at": "2027-03-01T20:02:00Z", "value": 1.5}',

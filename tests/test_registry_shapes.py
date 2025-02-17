@@ -152,3 +152,12 @@ def test_insert_audited_duplicate_email_names_holder(store: Store) -> None:
             store, "staff_members", "staff_member", values, actor=ACTOR, unique_email=True
         )
     assert "op-1" in caught.value.message
+
+
+def test_optional_scope_filters() -> None:
+    from astrovault.safety_common import optional_scope_filters
+
+    assert optional_scope_filters(None, None) == (None, None)
+    assert optional_scope_filters("site", "cerro-alto") == ("site", "cerro-alto")
+    with raises_code(ValidationError, "invalid_choice", 2):
+        optional_scope_filters("planet", None)
