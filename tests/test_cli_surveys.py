@@ -5,9 +5,11 @@ from pathlib import Path
 import pytest
 
 from astrovault.cli import main
+from astrovault.schema import LATEST_VERSION
 from tests.conftest import (
     json_cmd,
     run_cmd,
+    run_strict,
     seed_network_cli,
     store_at_latest,
     store_at_schema,
@@ -126,7 +128,7 @@ def test_survey_transient_followup_cli(db: Path, capsys: pytest.CaptureFixture[s
     assert metrics["by_status"]["followup_request"] == {"completed": 1}
     assert metrics["by_status"]["run"]["interrupted"] == 1
     code, health = json_cmd(db, capsys, "health")
-    assert code == 0 and health["schema_version"] == 13
+    assert code == 0 and health["schema_version"] == LATEST_VERSION
     assert health["counts"]["survey_visits"] == 3
     assert health["surveys"]["scheduled_survey_visits"] == 2
 
@@ -169,23 +171,14 @@ def test_interrupt_strict_mode_permission(
     assert run_cmd(blank_db, "actor create op-actor --name Op --role operator") == 0
     assert run_cmd(blank_db, "actor create safe-actor --name Safe --role safety-officer") == 0
     capsys.readouterr()
-    interrupt = [
-        "followup",
-        "interrupt",
-        "fu-1",
-        "--run",
-        "run-1",
-        "--actual-minutes",
-        "10",
-        "--reason",
-        "burst",
-        "--at",
-        "2027-03-01T20:30:00Z",
-    ]
-    denied = main(["--db", str(blank_db), "--actor", "op-actor", "--strict-actors", *interrupt])
+    interrupt = (
+        "followup interrupt fu-1 --run run-1 --actual-minutes 10 "
+        "--reason burst --at 2027-03-01T20:30:00Z"
+    )
+    denied = run_strict(blank_db, interrupt, actor="op-actor")
     assert denied == 1
     assert "permission_denied" in capsys.readouterr().err
-    allowed = main(["--db", str(blank_db), "--actor", "safe-actor", "--strict-actors", *interrupt])
+    allowed = run_strict(blank_db, interrupt, actor="safe-actor")
     assert allowed == 0
     capsys.readouterr()
 
@@ -206,7 +199,7 @@ def test_migration_13_upgrade_preserves_runs_and_notifications(
             "'2027-03-01T00:00:00Z', '2027-03-01T00:00:00Z')"
         )
     with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == 13
+        assert store.schema_version() == LATEST_VERSION
         names = table_names(store)
         assert {
             "survey_fields",

@@ -42,8 +42,7 @@ def record_calibration_frame(
     run_code: str | None = None,
     quality_notes: str = "",
 ) -> Row:
-    actor = v.require_actor(actor)
-    plan_code = v.require_code(plan_code, "plan_code")
+    actor, plan_code = v.require_actor_code(actor, plan_code, "plan_code")
     run_code = v.optional_code(run_code, "run_code")
     captured = v.parse_datetime(captured_at, "captured_at")
     file_path = v.require_text(file_path, "file_path", max_length=1000)
@@ -121,8 +120,7 @@ list_calibration_frames = child_lister(
 def _decide_frame(
     store: Store, *, actor: str, frame_id: int, status: str, reason: str, notes: str
 ) -> Row:
-    actor = v.require_actor(actor)
-    frame_id = v.require_id(frame_id, "frame_id")
+    actor, frame_id = v.require_actor_id(actor, frame_id, "frame_id")
     if status == "rejected":
         reason = v.require_text(reason, "rejection_reason")
     notes = v.optional_text(notes, "quality_notes")

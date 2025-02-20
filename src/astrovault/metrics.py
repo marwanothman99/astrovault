@@ -56,6 +56,12 @@ ENTITIES = (
     ("survey_program", "survey_programs", "survey_programs"),
     ("transient_event", "transient_events", "transient_events"),
     ("followup_request", "followup_requests", "followup_requests"),
+    ("funding_source", "funding_sources", "funding_sources"),
+    ("grant", "grants", "grants"),
+    ("expenditure", "expenditures", "expenditures"),
+    ("partner_agreement", "partner_agreements", "partner_agreements"),
+    ("inkind_contribution", "inkind_contributions", "inkind_contributions"),
+    ("grant_milestone", "grant_milestones", "grant_milestones"),
 )
 
 
@@ -245,6 +251,39 @@ def survey_counts(store: Store) -> dict[str, int]:
     )
 
 
+def funding_counts(store: Store) -> dict[str, int]:
+    """Headline grant/agreement figures, one set-based query.
+
+    Shared by metrics and health: active grants, budget remaining
+    cents across active grants (award totals minus approved and
+    reimbursed spending; pending recorded spending does not count),
+    milestones overdue today (derived, pending/submitted past due),
+    expenditures awaiting a segregated decision, agreements in force
+    today (stored active and not past their end date), and in-kind
+    value pledged but not yet verified.
+    """
+    return _counts(
+        store,
+        "SELECT "
+        "(SELECT COUNT(*) FROM grants WHERE status = 'active') AS active_grants, "
+        "(SELECT COALESCE(SUM(g.total_amount_cents), 0) FROM grants g "
+        "WHERE g.status = 'active') - "
+        "(SELECT COALESCE(SUM(e.amount_cents), 0) FROM expenditures e "
+        "JOIN grants g ON g.code = e.grant_code WHERE g.status = 'active' "
+        "AND e.status IN ('approved', 'reimbursed')) "
+        "AS budget_remaining_cents, "
+        "(SELECT COUNT(*) FROM grant_milestones "
+        "WHERE status IN ('pending', 'submitted') AND due_on < date('now')) "
+        "AS overdue_milestones, "
+        "(SELECT COUNT(*) FROM expenditures WHERE status = 'recorded') "
+        "AS pending_expenditures, "
+        "(SELECT COUNT(*) FROM partner_agreements WHERE status = 'active' "
+        "AND ends_on >= date('now')) AS active_agreements, "
+        "(SELECT COALESCE(SUM(valued_cents), 0) FROM inkind_contributions "
+        "WHERE status != 'verified') AS unverified_inkind_cents",
+    )
+
+
 def summary_counts(store: Store) -> dict[str, object]:
     """The headline summaries metrics and health both report."""
     return {
@@ -255,6 +294,7 @@ def summary_counts(store: Store) -> dict[str, object]:
         "tac": tac_counts(store),
         "engineering": engineering_counts(store),
         "surveys": survey_counts(store),
+        "funding": funding_counts(store),
     }
 
 

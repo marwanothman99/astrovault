@@ -232,8 +232,7 @@ def apply_schedule(
     candidates: list[str] | None = None,
 ) -> dict[str, object]:
     """Suggest, then book the plan as one run in a single transaction."""
-    actor = v.require_actor(actor)
-    run_code = v.require_code(run_code, "run_code")
+    actor, run_code = v.require_actor_code(actor, run_code, "run_code")
     with store.transaction():
         plan = suggest_schedule(
             store,

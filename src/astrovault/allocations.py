@@ -55,8 +55,8 @@ def award_allocation(
     charge_credits: bool = False,
     allow_unfunded: bool = False,
 ) -> Row:
-    actor = v.require_actor(actor)
-    proposal_code, telescope_code = v.require_codes(
+    actor, proposal_code, telescope_code = v.require_actor_codes(
+        actor,
         proposal_code=proposal_code,
         telescope_code=telescope_code,
     )
@@ -183,8 +183,7 @@ def expire_allocation(store: Store, *, actor: str, allocation_id: int) -> Row:
 
 
 def _set_allocation_status(store: Store, *, actor: str, allocation_id: int, status: str) -> Row:
-    actor = v.require_actor(actor)
-    allocation_id = v.require_id(allocation_id, "allocation_id")
+    actor, allocation_id = v.require_actor_id(actor, allocation_id, "allocation_id")
     with store.transaction():
         allocation = fetch_allocation(store, allocation_id)
         rc.check_transition(str(allocation["status"]), status, ALLOCATION_TRANSITIONS, "allocation")

@@ -30,8 +30,8 @@ def add_review(
     recommendation: str,
     comment: str = "",
 ) -> Row:
-    actor = v.require_actor(actor)
-    proposal_code, reviewer_code = v.require_codes(
+    actor, proposal_code, reviewer_code = v.require_actor_codes(
+        actor,
         proposal_code=proposal_code,
         reviewer_code=reviewer_code,
     )

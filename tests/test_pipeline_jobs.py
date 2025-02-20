@@ -22,6 +22,7 @@ from astrovault.job_lifecycle import (
 )
 from astrovault.pipeline_jobs import get_job, list_jobs
 from astrovault.products import create_product
+from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
 from tests.conftest import (
     ACTOR,
@@ -237,7 +238,7 @@ def test_migration_10_upgrades_schema_9_database(tmp_path, monkeypatch) -> None:
         assert store.schema_version() == 9
         assert "pipeline_jobs" not in table_names(store)
     with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == 13
+        assert store.schema_version() == LATEST_VERSION
         assert {
             "instrument_configs",
             "pipeline_jobs",

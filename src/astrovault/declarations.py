@@ -724,3 +724,83 @@ FOLLOWUP_TRANSITIONS: dict[str, tuple[str, ...]] = {
 }
 # Follow-ups whose ToO expiry still matters (derived is_expired flag).
 FOLLOWUP_EXPIRABLE_STATUSES = ("requested", "approved")
+
+
+# --- Grants, budgets, expenditures, and partner agreements ---
+#
+# Money is exact integer cents throughout. A grant's budget lines (one
+# per category) may sum to at most the award total; the overhead line,
+# when present, must equal the overhead basis points applied to the
+# total award (round-half-even), checked on every budget write.
+# Expenditures count against their category allocation only once
+# approved (approved and reimbursed); recorded-but-undecided spending
+# is pending and reported separately, and approval is segregated from
+# recording. A partner agreement's ``expired`` status is stored only
+# by an explicit status change; reads derive ``effective_status`` so
+# an active agreement past its end date reports expired without a
+# sweeper. A milestone's ``overdue`` is likewise derived (pending or
+# submitted past its due date), never stored. In-kind verification is
+# segregated from recording, like expenditure approval.
+
+FUNDING_SOURCE_KINDS = ("government", "foundation", "industry", "internal", "in-kind")
+FUNDING_SOURCE_STATUSES = ("active", "closed")
+FUNDING_SOURCE_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("closed",),
+    "closed": ("active",),
+}
+
+GRANT_STATUSES = ("draft", "active", "completed", "terminated")
+GRANT_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "draft": ("active", "terminated"),
+    "active": ("completed", "terminated"),
+    "completed": (),
+    "terminated": (),
+}
+# Grants that still hold budget and may take expenditures/milestones.
+GRANT_LIVE_STATUSES = ("draft", "active")
+
+BUDGET_CATEGORIES = (
+    "personnel",
+    "equipment",
+    "travel",
+    "computing",
+    "operations",
+    "overhead",
+    "other",
+)
+
+EXPENDITURE_STATUSES = ("recorded", "approved", "rejected", "reimbursed")
+EXPENDITURE_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "recorded": ("approved", "rejected"),
+    "approved": ("reimbursed",),
+    "rejected": (),
+    "reimbursed": (),
+}
+# Expenditure statuses whose amount counts against the category cap.
+EXPENDITURE_COUNTED_STATUSES = ("approved", "reimbursed")
+
+AGREEMENT_KINDS = ("mou", "data-sharing", "facility-access", "joint-program")
+AGREEMENT_STATUSES = ("draft", "active", "expired", "terminated")
+AGREEMENT_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "draft": ("active", "terminated"),
+    "active": ("expired", "terminated"),
+    "expired": (),
+    "terminated": (),
+}
+
+INKIND_STATUSES = ("pledged", "received", "verified")
+INKIND_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "pledged": ("received",),
+    "received": ("verified",),
+    "verified": (),
+}
+
+MILESTONE_STATUSES = ("pending", "submitted", "accepted", "overdue")
+MILESTONE_STORED_STATUSES = ("pending", "submitted", "accepted")
+MILESTONE_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "pending": ("submitted",),
+    "submitted": ("accepted", "pending"),
+    "accepted": (),
+}
+# Milestones still owed; past due_on they derive as overdue.
+MILESTONE_OPEN_STATUSES = ("pending", "submitted")

@@ -87,7 +87,7 @@ def create_handover(
         raise refuse("handover_same_staff", "outgoing and incoming staff must differ")
     values = rc.coded_values(
         code,
-        "open",
+        status="open",
         site_code=site_code,
         outgoing_staff_code=outgoing_staff_code,
         incoming_staff_code=incoming_staff_code,
@@ -96,7 +96,6 @@ def create_handover(
         summary=v.require_text(summary, "summary", max_length=2000),
     )
     with store.transaction():
-        rc.ensure_absent(store, "handovers", code, "handover")
         store.fetch("sites", site_code, "site")
         staff_domain.require_active_staff(store, outgoing_staff_code)
         staff_domain.require_active_staff(store, incoming_staff_code)

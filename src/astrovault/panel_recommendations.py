@@ -54,10 +54,6 @@ def _check_scope(panel: Row, proposal: Row) -> None:
         )
 
 
-def _require_id(recommendation_id: int) -> int:
-    return v.require_id(recommendation_id, "recommendation_id")
-
-
 def _fetch(store: Store, recommendation_id: int) -> Row:
     return rc.fetch_by_id(store, "panel_recommendations", recommendation_id, "recommendation")
 
@@ -75,8 +71,7 @@ def _draft_transaction(
     store: Store, actor: str, recommendation_id: int, message: str, code: str
 ) -> Iterator[tuple[str, int, Row]]:
     """Validate actor/id, then yield the draft row inside a transaction."""
-    actor = v.require_actor(actor)
-    recommendation_id = _require_id(recommendation_id)
+    actor, recommendation_id = v.require_actor_id(actor, recommendation_id, "recommendation_id")
     with store.transaction():
         yield actor, recommendation_id, _draft_or_refuse(store, recommendation_id, message, code)
 
@@ -91,8 +86,9 @@ def create_recommendation(
     rank: int,
     rationale: str,
 ) -> Row:
-    actor = v.require_actor(actor)
-    code, proposal_code = v.require_codes(code=code, proposal_code=proposal_code)
+    actor, code, proposal_code = v.require_actor_codes(
+        actor, code=code, proposal_code=proposal_code
+    )
     rationale = v.require_text(rationale, "rationale", max_length=5000)
     with store.transaction():
         panel = tac_panels.require_active_panel(store, code)
@@ -220,7 +216,7 @@ def finalise_recommendation(store: Store, *, actor: str, recommendation_id: int)
 
 
 def get_recommendation(store: Store, recommendation_id: int) -> Row:
-    recommendation_id = _require_id(recommendation_id)
+    recommendation_id = v.require_id(recommendation_id, "recommendation_id")
     return _fetch(store, recommendation_id)
 
 

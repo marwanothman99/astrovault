@@ -8,6 +8,7 @@ from astrovault import handovers, health, incidents, metrics, shifts, staff, sta
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.runs import get_run, list_runs
 from astrovault.safety_common import AssetScope
+from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
 from tests.conftest import (
     ACTOR,
@@ -150,7 +151,7 @@ def test_metrics_and_health_staffing_counts(store: Store) -> None:
     assert report["counts"]["staff_members"] == 2  # type: ignore[index]
     assert report["counts"]["handovers"] == 1  # type: ignore[index]
     assert report["counts"]["night_log_entries"] == 0  # type: ignore[index]
-    assert report["schema_version"] == 13
+    assert report["schema_version"] == LATEST_VERSION
 
 
 def test_migration_9_upgrades_schema_8_database(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -170,7 +171,7 @@ def test_migration_9_upgrades_schema_8_database(tmp_path, monkeypatch) -> None: 
         )
         assert store.schema_version() == 8
     with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == 13
+        assert store.schema_version() == LATEST_VERSION
         assert {
             "staff_members",
             "staff_certifications",

@@ -7,13 +7,14 @@ exactly with :class:`~decimal.Decimal` so fractional cents are refused.
 
 from __future__ import annotations
 
+import calendar
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
-from astrovault.errors import refuse
+from astrovault.errors import denied, refuse
 
 _CODE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -48,9 +49,9 @@ def optional_text(value: str | None, field: str, *, max_length: int = 2000) -> s
     return _check_length(value.strip(), field, max_length)
 
 
-def require_actor_code(actor: str | None, code: str | None) -> tuple[str, str]:
+def require_actor_code(actor: str | None, code: str | None, field: str = "code") -> tuple[str, str]:
     """Validate the actor/code pair every code-keyed mutation starts with."""
-    return require_actor(actor), require_code(code)
+    return require_actor(actor), require_code(code, field)
 
 
 def require_code(value: str | None, field: str = "code") -> str:
@@ -70,6 +71,11 @@ def require_codes(**values: str | None) -> tuple[str, ...]:
     both variable and validation label. Order is declaration order.
     """
     return tuple(require_code(value, field) for field, value in values.items())
+
+
+def require_actor_codes(actor: str | None, **values: str | None) -> tuple[str, ...]:
+    """Actor plus several required codes, validated in one statement."""
+    return (require_actor(actor), *require_codes(**values))
 
 
 def require_email(value: str | None, field: str = "email") -> str:
@@ -127,6 +133,11 @@ MAX_ID = 10**12
 def require_id(value: int | None, field: str) -> int:
     """Validate a positive row id, bounded so it stays a sane SQLite key."""
     return require_int(value, field, minimum=1, maximum=MAX_ID)
+
+
+def require_actor_id(actor: str | None, value: int | None, field: str) -> tuple[str, int]:
+    """Actor plus a required row id, validated in one statement."""
+    return require_actor(actor), require_id(value, field)
 
 
 def optional_id(value: int | None, field: str) -> int | None:
@@ -212,6 +223,86 @@ class DateRange:
             f"{prefix}from_date": self.from_date.isoformat() if self.from_date else None,
             f"{prefix}to_date": self.to_date.isoformat() if self.to_date else None,
         }
+
+
+def parse_date_window(
+    starts_on: str | None,
+    ends_on: str | None,
+    *,
+    start_field: str = "starts_on",
+    end_field: str = "ends_on",
+) -> tuple[date, date]:
+    """An inclusive date window; a reversed window is refused, never swapped.
+
+    The shared shape behind cycles, survey programs, grants, and
+    partner agreements, so the refusal code and wording exist once.
+    """
+    starts = parse_date(starts_on, start_field)
+    ends = parse_date(ends_on, end_field)
+    if ends < starts:
+        raise refuse(
+            "invalid_date_range",
+            f"{end_field} {ends.isoformat()} is before {start_field} {starts.isoformat()}",
+        )
+    return starts, ends
+
+
+def require_segregated(actor: str, other: object, code: str, message: str) -> None:
+    """Segregation of duties: the deciding actor must differ from ``other``.
+
+    One implementation for follow-up approval, data-rights extensions,
+    expenditure approval, and in-kind verification; each caller keeps
+    its own stable code and wording.
+    """
+    if actor == other:
+        raise denied(code, message)
+
+
+def add_months(day: date, months: int) -> date:
+    """``day`` plus whole calendar months, clamping the day of month.
+
+    Adding months keeps the day where possible and clamps to the
+    last day of the target month otherwise, so 2027-01-31 plus one
+    month is 2027-02-28 (2028-02-29 in a leap year), never
+    2027-03-03. Shared by data-rights embargoes and grant reporting
+    schedules.
+    """
+    months = require_int(months, "months", minimum=0, maximum=1200)
+    total = day.year * 12 + (day.month - 1) + months
+    year, month = divmod(total, 12)
+    month += 1
+    clamped = min(day.day, calendar.monthrange(year, month)[1])
+    return date(year, month, clamped)
+
+
+def parse_as_of_date(as_of: str | None) -> date:
+    """An ``as_of`` date for derived-status reads; default today (UTC)."""
+    return parse_date(as_of, "as_of") if as_of else utc_now().date()
+
+
+def derive_effective_status(
+    row: dict[str, object],
+    *,
+    flag: str,
+    derived_status: str,
+    date_field: str,
+    open_statuses: tuple[str, ...],
+    as_of: date | None = None,
+) -> dict[str, object]:
+    """Flag a row whose stored status has lapsed by date, in place.
+
+    The shared derived-status shape: an active agreement past its end
+    date reports ``expired``, an open milestone past its due date
+    reports ``overdue``; the stored status is never rewritten and no
+    sweeper runs. Adds ``flag``, ``effective_status``, and
+    ``<derived_status>_as_of`` to the row.
+    """
+    moment = as_of or parse_as_of_date(None)
+    lapsed = row["status"] in open_statuses and str(row[date_field]) < moment.isoformat()
+    row[flag] = lapsed
+    row["effective_status"] = derived_status if lapsed else row["status"]
+    row[f"{derived_status}_as_of"] = moment.isoformat()
+    return row
 
 
 def parse_range(from_date: str | None, to_date: str | None) -> DateRange:
@@ -336,75 +427,48 @@ def parse_seconds_to_milliseconds(value: str | int | None, field: str = "seconds
     )
 
 
-def parse_decimal_milli(value: str | int | None, field: str) -> int:
-    """Parse a decimal quantity exactly into integer thousandths.
+def _decimal_parser(
+    factor: int, code: str, fraction: str
+) -> Callable[[str | int | None, str], int]:
+    def parse(value: str | int | None, field: str) -> int:
+        return _scaled(value, field, factor, "invalid_decimal", code, fraction)
 
-    Seeing (arcseconds) and airmass are stored as milli-units so range
-    checks and reporting never involve binary floats.
-    """
-    return _scaled(
-        value,
-        field,
-        1000,
-        "invalid_decimal",
-        "fractional_milli",
-        "is not a whole number of thousandths",
-    )
+    return parse
 
 
-def parse_decimal_tenths(value: str | int | None, field: str) -> int:
-    """Parse a decimal quantity exactly into integer tenths.
+# Exact decimal parsers by scale: seeing/airmass milli-units,
+# environmental tenths, pointing/detector micro-units. A value finer
+# than the scale is refused, never rounded; binary floats refuse too.
+parse_decimal_milli = _decimal_parser(
+    1000, "fractional_milli", "is not a whole number of thousandths"
+)
+parse_decimal_tenths = _decimal_parser(10, "fractional_tenths", "is not a whole number of tenths")
+parse_decimal_micro = _decimal_parser(
+    1_000_000, "fractional_micro", "is not a whole number of millionths"
+)
 
-    Environmental quantities (temperature, wind speed, pressure) are stored
-    as tenths so threshold comparisons are exact integer arithmetic:
-    ``12.5`` is 125 and ``12.55`` is refused, never rounded.
-    """
-    return _scaled(
-        value, field, 10, "invalid_decimal", "fractional_tenths", "is not a whole number of tenths"
-    )
 
-
-def parse_decimal_micro(value: str | int | None, field: str) -> int:
-    """Parse a decimal quantity exactly into integer millionths.
-
-    Pointing angles/coefficients (degrees) and detector dark current
-    (electrons per second) are stored as micro-units so comparisons
-    never involve binary floats: ``0.001`` degrees is 1000 and a
-    seventh decimal place is refused, never rounded.
-    """
-    return _scaled(
-        value,
-        field,
-        1_000_000,
-        "invalid_decimal",
-        "fractional_micro",
-        "is not a whole number of millionths",
-    )
+def _format_scaled(value: int, factor: int, digits: int) -> str:
+    sign = "-" if value < 0 else ""
+    whole, remainder = divmod(abs(value), factor)
+    if remainder == 0:
+        return f"{sign}{whole}"
+    return f"{sign}{whole}.{remainder:0{digits}d}".rstrip("0")
 
 
 def format_micro(value: int) -> str:
     """Format integer millionths as trimmed decimal text (1500 -> '0.0015')."""
-    sign = "-" if value < 0 else ""
-    whole, remainder = divmod(abs(value), 1_000_000)
-    if remainder == 0:
-        return f"{sign}{whole}"
-    return f"{sign}{whole}.{remainder:06d}".rstrip("0")
+    return _format_scaled(value, 1_000_000, 6)
 
 
 def format_tenths(value: int) -> str:
     """Format integer tenths as trimmed decimal text (125 -> '12.5', -30 -> '-3')."""
-    sign = "-" if value < 0 else ""
-    whole, remainder = divmod(abs(value), 10)
-    return f"{sign}{whole}.{remainder}" if remainder else f"{sign}{whole}"
+    return _format_scaled(value, 10, 1)
 
 
 def format_milli(value: int) -> str:
     """Format integer thousandths as trimmed decimal text (1250 -> '1.25')."""
-    sign = "-" if value < 0 else ""
-    whole, remainder = divmod(abs(value), 1000)
-    if remainder == 0:
-        return f"{sign}{whole}"
-    return f"{sign}{whole}.{remainder:03d}".rstrip("0")
+    return _format_scaled(value, 1000, 3)
 
 
 def require_sha256(value: str | None, field: str = "checksum_sha256") -> str:

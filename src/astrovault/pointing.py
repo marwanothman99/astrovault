@@ -86,7 +86,7 @@ def create_model(
     }
     values = rc.coded_values(
         code,
-        "draft",
+        status="draft",
         telescope_code=telescope_code,
         notes=v.optional_text(notes, "notes"),
         **{
@@ -96,7 +96,6 @@ def create_model(
     )
     explicit = v.optional_int(version, "version", minimum=1, maximum=1_000_000)
     with store.transaction():
-        rc.ensure_absent(store, "pointing_models", code, "pointing_model")
         store.fetch("telescopes", telescope_code, "telescope")
         row = store.query_one(
             "SELECT COALESCE(MAX(version), 0) AS top FROM pointing_models "

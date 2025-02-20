@@ -31,8 +31,7 @@ def record_payment(
     method: str,
     reference: str = "",
 ) -> Row:
-    actor = v.require_actor(actor)
-    invoice_code = v.require_code(invoice_code, "invoice_code")
+    actor, invoice_code = v.require_actor_code(actor, invoice_code, "invoice_code")
     amount_cents = v.require_int(
         v.parse_money_cents(amount, "amount"), "amount_cents", minimum=1, maximum=10**12
     )

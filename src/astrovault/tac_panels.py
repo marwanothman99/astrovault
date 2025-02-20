@@ -54,7 +54,7 @@ def create_panel(
     cycle_code, chair_code = v.require_codes(cycle_code=cycle_code, chair_code=chair_code)
     values = rc.coded_values(
         code,
-        "forming",
+        status="forming",
         name=v.require_text(name, "name"),
         cycle_code=cycle_code,
         science_category=v.optional_choice(
@@ -64,7 +64,6 @@ def create_panel(
         notes=v.optional_text(notes, "notes"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "tac_panels", code, "panel")
         cycle = store.fetch("observing_cycles", cycle_code, "cycle")
         if cycle["status"] == "closed":
             raise state("cycle_closed", f"cycle {cycle_code} is closed")
@@ -158,8 +157,9 @@ def add_panel_member(
     investigator_code: str,
     role: str = "member",
 ) -> Row:
-    actor = v.require_actor(actor)
-    code, investigator_code = v.require_codes(code=code, investigator_code=investigator_code)
+    actor, code, investigator_code = v.require_actor_codes(
+        actor, code=code, investigator_code=investigator_code
+    )
     role = v.require_choice(role, PANEL_MEMBER_ROLES, "role")
     with store.transaction():
         require_live_panel(store, code)
@@ -192,8 +192,9 @@ def add_panel_member(
 
 
 def remove_panel_member(store: Store, *, actor: str, code: str, investigator_code: str) -> Row:
-    actor = v.require_actor(actor)
-    code, investigator_code = v.require_codes(code=code, investigator_code=investigator_code)
+    actor, code, investigator_code = v.require_actor_codes(
+        actor, code=code, investigator_code=investigator_code
+    )
     with store.transaction():
         panel = require_live_panel(store, code)
         member = store.query_one(
@@ -266,8 +267,9 @@ def declare_conflict(
     institution_code: str | None = None,
     proposal_code: str | None = None,
 ) -> Row:
-    actor = v.require_actor(actor)
-    code, investigator_code = v.require_codes(code=code, investigator_code=investigator_code)
+    actor, code, investigator_code = v.require_actor_codes(
+        actor, code=code, investigator_code=investigator_code
+    )
     institution_code, proposal_code = v.optional_codes(
         institution_code=institution_code,
         proposal_code=proposal_code,
@@ -333,8 +335,7 @@ list_conflicts = child_lister(
 
 
 def remove_conflict(store: Store, *, actor: str, conflict_id: int) -> Row:
-    actor = v.require_actor(actor)
-    conflict_id = v.require_id(conflict_id, "conflict_id")
+    actor, conflict_id = v.require_actor_id(actor, conflict_id, "conflict_id")
     with store.transaction():
         row = rc.fetch_by_id(store, "member_conflicts", conflict_id, "conflict")
         require_live_panel(store, str(row["panel_code"]))

@@ -25,8 +25,7 @@ def add_handover_item(
     severity: str = "minor",
     incident_code: str | None = None,
 ) -> Row:
-    actor = v.require_actor(actor)
-    handover_code = v.require_code(handover_code, "handover_code")
+    actor, handover_code = v.require_actor_code(actor, handover_code, "handover_code")
     values: dict[str, object] = {
         "handover_code": handover_code,
         "text": v.require_text(text, "text", max_length=2000),
@@ -67,8 +66,7 @@ def acknowledge_handover_item(
     store: Store, *, actor: str, item_id: int, acknowledged_by: str
 ) -> Row:
     """The incoming member acknowledges one open item."""
-    actor = v.require_actor(actor)
-    acknowledged_by = v.require_code(acknowledged_by, "acknowledged_by")
+    actor, acknowledged_by = v.require_actor_code(actor, acknowledged_by, "acknowledged_by")
     with store.transaction():
         item, handover = _item_and_handover(store, item_id)
         if acknowledged_by != handover["incoming_staff_code"]:

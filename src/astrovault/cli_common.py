@@ -281,6 +281,11 @@ def registry_group(subparsers: Any, name: str, help_text: str, *commands: Comman
     add_group(subparsers, name, help_text, *commands, permission="registry-write")
 
 
+def billing_group(subparsers: Any, name: str, help_text: str, *commands: Command) -> None:
+    """A group whose mutations need the billing permission."""
+    add_group(subparsers, name, help_text, *commands, permission="billing")
+
+
 def safety_group(subparsers: Any, name: str, help_text: str, *commands: Command) -> None:
     """A group whose mutations need the safety permission."""
     add_group(subparsers, name, help_text, *commands, permission="safety")

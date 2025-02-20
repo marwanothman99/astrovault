@@ -61,8 +61,7 @@ def set_site_thresholds(
     max_temperature_c: str | int,
     max_reading_age_minutes: int = DEFAULT_MAX_READING_AGE_MINUTES,
 ) -> Row:
-    actor = v.require_actor(actor)
-    site_code = v.require_code(site_code, "site_code")
+    actor, site_code = v.require_actor_code(actor, site_code, "site_code")
     values = {
         "max_wind_tenths": v.require_int(
             v.parse_decimal_tenths(max_wind_ms, "max_wind_ms"),

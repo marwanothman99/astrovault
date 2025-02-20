@@ -143,8 +143,8 @@ def create_exposure(
     airmass: str | int | None = None,
     notes: str = "",
 ) -> Row:
-    actor = v.require_actor(actor)
-    run_code, target_code, instrument_code = v.require_codes(
+    actor, run_code, target_code, instrument_code = v.require_actor_codes(
+        actor,
         run_code=run_code,
         target_code=target_code,
         instrument_code=instrument_code,
@@ -274,8 +274,7 @@ def _decide_exposure(
     airmass: str | int | None,
     notes: str,
 ) -> Row:
-    actor = v.require_actor(actor)
-    exposure_id = v.require_id(exposure_id, "exposure_id")
+    actor, exposure_id = v.require_actor_id(actor, exposure_id, "exposure_id")
     seeing = _seeing(seeing_arcsec)
     airmass_milli = _airmass(airmass)
     notes = v.optional_text(notes, "notes")

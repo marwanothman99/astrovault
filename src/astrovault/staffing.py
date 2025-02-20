@@ -26,8 +26,7 @@ def set_staffing_requirement(
     store: Store, *, actor: str, site_code: str, shift_kind: str, min_staff: int
 ) -> Row:
     """Configure one site's minimum roster for a shift kind (upsert)."""
-    actor = v.require_actor(actor)
-    site_code = v.require_code(site_code, "site_code")
+    actor, site_code = v.require_actor_code(actor, site_code, "site_code")
     shift_kind = v.require_choice(shift_kind, SHIFT_KINDS, "shift_kind")
     min_staff = v.require_int(min_staff, "min_staff", minimum=0, maximum=100)
     with store.transaction():

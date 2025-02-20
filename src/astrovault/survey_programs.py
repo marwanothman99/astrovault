@@ -78,15 +78,10 @@ def create_survey_program(
             "config_without_instrument",
             "an exposure config reference requires the program instrument",
         )
-    starts = v.parse_date(starts_on, "starts_on")
-    ends = v.parse_date(ends_on, "ends_on")
-    if ends < starts:
-        raise refuse(
-            "invalid_date_range", f"ends_on {ends.isoformat()} is before {starts.isoformat()}"
-        )
+    starts, ends = v.parse_date_window(starts_on, ends_on)
     values = rc.coded_values(
         code,
-        "draft",
+        status="draft",
         field_code=field_code,
         telescope_code=telescope_code,
         instrument_code=instrument_code,
@@ -106,7 +101,6 @@ def create_survey_program(
         notes=v.optional_text(notes, "notes"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "survey_programs", code, "survey_program")
         field = store.fetch("survey_fields", field_code, "survey_field")
         if field["status"] == "completed":
             raise state(

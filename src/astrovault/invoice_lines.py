@@ -36,8 +36,7 @@ def add_invoice_line(
     source_run_code: str | None = None,
     source_program_code: str | None = None,
 ) -> Row:
-    actor = v.require_actor(actor)
-    invoice_code = v.require_code(invoice_code, "invoice_code")
+    actor, invoice_code = v.require_actor_code(actor, invoice_code, "invoice_code")
     line_kind = v.require_choice(line_kind, INVOICE_LINE_KINDS, "line_kind")
     unit_price_cents = v.require_int(
         v.parse_money_cents(unit_price, "unit_price"), "unit_price_cents", minimum=0, maximum=10**12

@@ -15,6 +15,7 @@ from astrovault.portability_export import export_data
 from astrovault.portability_import import import_data, parse_csv, read_input
 from astrovault.portability_rows import check_references, coerce_csv, validate_row, validate_value
 from astrovault.portability_specs import ENTITY_MAP, Field
+from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
 from tests.conftest import ACTOR, raises_code
 from tests.test_portability import imp
@@ -253,7 +254,7 @@ def test_proposal_withdrawn_and_noop_status(store: Store, rich_store: Store) -> 
 
 def test_memory_store_opens() -> None:
     with Store(":memory:") as store:
-        assert store.schema_version() == 13
+        assert store.schema_version() == LATEST_VERSION
 
 
 def test_remaining_validation_branches(store: Store) -> None:

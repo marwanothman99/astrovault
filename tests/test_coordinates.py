@@ -88,6 +88,8 @@ def test_sexagesimal_refusals() -> None:
             parse_dec_microarcsec(bad)
     assert parse_ra_microarcsec("12:00:00.0001") == 648_000_001_500
     with raises_code(ValidationError, "invalid_sexagesimal", 2):
+        parse_ra_microarcsec("12:00:00.0000001")  # finer than micro-arcsec
+    with raises_code(ValidationError, "invalid_sexagesimal", 2):
         parse_dec_microarcsec("+10:00:00.0000001")  # finer than micro-arcsec
 
 

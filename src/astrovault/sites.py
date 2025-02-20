@@ -28,7 +28,6 @@ def create_site(
     actor, code = v.require_actor_code(actor, code)
     values = rc.coded_values(
         code,
-        "active",
         name=v.require_text(name, "name"),
         country=v.optional_text(country, "country", max_length=100),
         latitude_deg=v.require_float(latitude_deg, "latitude_deg", minimum=-90.0, maximum=90.0),
@@ -39,9 +38,7 @@ def create_site(
         timezone=v.require_text(timezone, "timezone", max_length=64),
         notes=v.optional_text(notes, "notes"),
     )
-    with store.transaction():
-        rc.ensure_absent(store, "sites", code, "site")
-        return _insert(store, values, actor, name=values["name"])
+    return _insert(store, values, actor, name=values["name"])
 
 
 def _guard_site_decommission(store: Store, site: Row, status: str) -> None:
@@ -57,6 +54,14 @@ def _guard_site_decommission(store: Store, site: Row, status: str) -> None:
             "site_has_live_telescopes",
             f"site {site['code']} still hosts {live['n']} non-decommissioned telescope(s)",
         )
+
+
+def require_live_site(store: Store, site_code: str, purpose: str) -> Row:
+    """The site, if it is not decommissioned (telescopes, programs)."""
+    site = store.fetch("sites", site_code, "site")
+    if site["status"] == "decommissioned":
+        raise conflict("site_decommissioned", f"site {site_code} is decommissioned; {purpose}")
+    return site
 
 
 get_site, list_sites, set_site_status = entity_shapes(

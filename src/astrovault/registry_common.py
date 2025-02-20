@@ -18,6 +18,7 @@ from astrovault.validation import (
     escape_like,
     format_datetime,
     require_actor,
+    require_actor_code,
     require_choice,
     require_code,
     require_int,
@@ -55,12 +56,18 @@ _ID_TABLES = frozenset(
         "pointing_observations",
         "focus_records",
         "survey_visits",
+        "grant_budget_lines",
     }
 )
 
 
-def coded_values(code: str, status: str, **fields: object) -> dict[str, object]:
-    """Creator values for a code-keyed record in its initial status."""
+def coded_values(code: str, status: str = "active", **fields: object) -> dict[str, object]:
+    """Creator values for a code-keyed record in its initial status.
+
+    Most entities start ``active``; those with another initial status
+    (draft grants and agreements, pending milestones, …) pass
+    ``status=`` among the fields.
+    """
     return {"code": code, "status": status, **fields}
 
 
@@ -146,6 +153,7 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "pointing_observations": "id",
     "focus_records": "id",
     "survey_visits": "id",
+    "grant_budget_lines": "id",
 }
 
 
@@ -180,6 +188,28 @@ def update_row(
     )
 
 
+def apply_update(
+    store: Store,
+    actor: str,
+    code: str,
+    values: Mapping[str, object],
+    action: str,
+    detail: Mapping[str, object],
+    *,
+    table: str,
+    label: str,
+) -> Row:
+    """Update one code-keyed row, audit the change, return it fresh.
+
+    The shared transition tail behind milestone, follow-up, job,
+    expenditure, and in-kind lifecycle writes; callers run their
+    checks inside their transaction first and enrich the result.
+    """
+    update_row(store, table, code, values)
+    store.audit_action(actor, action, code, detail)
+    return store.fetch(table, code, label)
+
+
 def ensure_absent(store: Store, table: str, code: str, label: str) -> None:
     if store.exists(table, code):
         raise conflict(f"{label}_exists", f"{label} already exists: {code}")
@@ -192,6 +222,54 @@ def check_transition(
         raise state("already_in_state", f"{label} is already {current}")
     if target not in transitions.get(current, ()):
         raise state("invalid_transition", f"{label} cannot move from {current} to {target}")
+
+
+# A transition check runs inside the write transaction after the
+# lifecycle check; it may veto with a typed error and returns extra
+# column values and audit detail merged into the write.
+TransitionCheck = Callable[[Row, str], tuple[Mapping[str, object], Mapping[str, object]]]
+
+
+def transition(
+    store: Store,
+    *,
+    table: str,
+    label: str,
+    actor: str,
+    code: str,
+    target: str,
+    transitions: dict[str, tuple[str, ...]],
+    noun: str,
+    values: Mapping[str, object] | None = None,
+    action: str | None = None,
+    detail: Mapping[str, object] | None = None,
+    check: TransitionCheck | None = None,
+) -> Row:
+    """One lifecycle transition with its checks, atomically audited.
+
+    The shared shape behind milestone submit/accept/return, in-kind
+    receive/verify, expenditure reimbursement, and follow-up
+    expire/complete: validate actor/code, re-read inside the write
+    transaction, check the declared transition, run the caller's
+    check (segregation, evidence, expiry, …), then update and audit
+    through :func:`apply_update`. The audit action defaults to
+    ``<label>.<target>``.
+    """
+    actor, code = require_actor_code(actor, code)
+    with store.transaction():
+        row = store.fetch(table, code, label)
+        check_transition(str(row["status"]), target, transitions, noun)
+        extra_values, extra_detail = check(row, actor) if check is not None else ({}, {})
+        return apply_update(
+            store,
+            actor,
+            code,
+            {"status": target, **(values or {}), **extra_values},
+            action or f"{label}.{target}",
+            {**(detail or {}), **extra_detail},
+            table=table,
+            label=label,
+        )
 
 
 def set_status(
@@ -471,6 +549,10 @@ _SEARCH_COLUMNS = frozenset(
         "dedupe_key",
         "unit",
         "resolution",
+        "payee",
+        "contact_email",
+        "credit_terms",
+        "evidence_reference",
     }
 )
 _EQUALITY_COLUMNS = frozenset(
@@ -526,5 +608,9 @@ _EQUALITY_COLUMNS = frozenset(
         "source",
         "classification",
         "config_code",
+        "source_code",
+        "grant_code",
+        "category",
+        "agreement_code",
     }
 )

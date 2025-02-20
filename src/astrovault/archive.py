@@ -52,23 +52,21 @@ def create_archive_location(
         capacity_bytes, "capacity_bytes", minimum=1, maximum=MAX_CAPACITY_BYTES
     )
     notes = v.optional_text(notes, "notes")
-    with store.transaction():
-        rc.ensure_absent(store, "archive_locations", code, "archive_location")
-        return _insert(
-            store,
-            {
-                "code": code,
-                "name": name,
-                "medium": medium,
-                "capacity_bytes": capacity_bytes,
-                "used_bytes": 0,
-                "status": "active",
-                "notes": notes,
-            },
-            actor,
-            medium=medium,
-            capacity_bytes=capacity_bytes,
-        )
+    return _insert(
+        store,
+        {
+            "code": code,
+            "name": name,
+            "medium": medium,
+            "capacity_bytes": capacity_bytes,
+            "used_bytes": 0,
+            "status": "active",
+            "notes": notes,
+        },
+        actor,
+        medium=medium,
+        capacity_bytes=capacity_bytes,
+    )
 
 
 def _guard_location_retire(store: Store, location: Row, status: str) -> None:

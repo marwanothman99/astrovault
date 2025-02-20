@@ -13,8 +13,8 @@ from astrovault.cli_common import (
     CODE,
     NOTES,
     Command,
-    add_group,
     arg,
+    billing_group,
     choice,
     exit_if,
     exit_unless,
@@ -48,7 +48,7 @@ def register_billing(subparsers: Any) -> None:
 
 def _credits(subparsers: Any) -> None:
     institution = req("--institution", "institution_code")
-    add_group(
+    billing_group(
         subparsers,
         "credits",
         "institution allocation-credit accounts",
@@ -86,12 +86,11 @@ def _credits(subparsers: Any) -> None:
         _verify(
             "reconcile balances against the ledger (exit 1 on mismatch)", credits.verify_credits
         ),
-        permission="billing",
     )
 
 
 def _invoices(subparsers: Any) -> None:
-    add_group(
+    billing_group(
         subparsers,
         "invoice",
         "institution invoices (USD)",
@@ -177,5 +176,4 @@ def _invoices(subparsers: Any) -> None:
             "reconcile totals, tax, and payments (exit 1 on problems)",
             invoice_payments.verify_invoices,
         ),
-        permission="billing",
     )

@@ -128,7 +128,7 @@ def create_transient(
         )
     values = rc.coded_values(
         code,
-        "new",
+        status="new",
         source=v.require_choice(source, TRANSIENT_SOURCES, "source"),
         discovered_at=v.format_datetime(discovered),
         **resolve_sky_position(position),
@@ -148,7 +148,6 @@ def create_transient(
         notes=v.optional_text(notes, "notes"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "transient_events", code, "transient_event")
         row = _insert(
             store,
             values,

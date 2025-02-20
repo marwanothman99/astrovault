@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from astrovault.cli import main
+from astrovault.schema import LATEST_VERSION
 from tests.conftest import run_cmd, run_json, run_parse, seed_network_cli
 
 
@@ -73,7 +74,7 @@ def test_backup_cli_cycle(tmp_path: Path, capsys: pytest.CaptureFixture[str]) ->
     backup_path = tmp_path / "backups" / "nightly.db"
     code, created = run_parse(db, capsys, f"backup create {backup_path}")
     assert code == 0
-    assert created["sha256"] and created["schema_version"] == 13
+    assert created["sha256"] and created["schema_version"] == LATEST_VERSION
     assert run_cmd(db, f"backup create {backup_path}", capsys=capsys) == 1
     payload = run_json(db, capsys, f"backup list {backup_path.parent}")
     assert payload["total"] == 1 and payload["records"][0]["exists"] is True

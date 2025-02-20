@@ -123,7 +123,7 @@ def create_characterisation(
         )
     values = rc.coded_values(
         code,
-        "draft",
+        status="draft",
         instrument_code=instrument_code,
         measured_on=v.parse_date(measured_on, "measured_on").isoformat(),
         gain_milli=_exact(gain, gain_milli, v.parse_decimal_milli, "gain", 1, 1_000_000),
@@ -144,7 +144,6 @@ def create_characterisation(
         notes=v.optional_text(notes, "notes"),
     )
     with store.transaction():
-        rc.ensure_absent(store, "detector_characterisations", code, "detector_characterisation")
         instrument = store.fetch("instruments", instrument_code, "instrument")
         if instrument["status"] == "retired":
             raise state(

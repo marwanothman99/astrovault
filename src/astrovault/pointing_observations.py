@@ -100,8 +100,7 @@ def record_observation(
     measured_az_microdeg: int | None = None,
     target_code: str | None = None,
 ) -> Row:
-    actor = v.require_actor(actor)
-    model_code = v.require_code(model_code, "model_code")
+    actor, model_code = v.require_actor_code(actor, model_code, "model_code")
     recorded = v.format_datetime(v.parse_datetime(recorded_at, "recorded_at"))
     angles = {
         "commanded_alt": _angle(commanded_alt, commanded_alt_microdeg, "commanded_alt", 90_000_000),

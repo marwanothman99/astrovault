@@ -20,36 +20,26 @@ day of the target month otherwise, so 2027-01-31 plus one month is
 
 from __future__ import annotations
 
-import calendar
-from datetime import date, timedelta
+from datetime import timedelta
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.declarations import EXTENSION_STATUSES, EXTENSION_TRANSITIONS
-from astrovault.errors import conflict, denied, state
+from astrovault.errors import conflict, state
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 
+add_months = v.add_months
+
 MAX_PROPRIETARY_MONTHS = 120
 MAX_EXTENSION_MONTHS = 60
-
-
-def add_months(day: date, months: int) -> date:
-    """``day`` plus whole calendar months, clamping the day (module doc)."""
-    months = v.require_int(months, "months", minimum=0, maximum=1200)
-    total = day.year * 12 + (day.month - 1) + months
-    year, month = divmod(total, 12)
-    month += 1
-    clamped = min(day.day, calendar.monthrange(year, month)[1])
-    return date(year, month, clamped)
 
 
 def set_cycle_proprietary_months(
     store: Store, *, actor: str, cycle_code: str, proprietary_months: int
 ) -> Row:
     """Change a cycle's default proprietary period (future products)."""
-    actor = v.require_actor(actor)
-    cycle_code = v.require_code(cycle_code, "cycle_code")
+    actor, cycle_code = v.require_actor_code(actor, cycle_code, "cycle_code")
     months = v.require_int(
         proprietary_months,
         "proprietary_months",
@@ -92,7 +82,7 @@ def computed_embargo(store: Store, *, run_code: str | None, exposure: Row | None
     if months == 0:
         return None
     observed = str(exposure["started_at"])[:10] if exposure else str(row["starts_at"])[:10]
-    return add_months(v.parse_date(observed, "observed_on"), months).isoformat()
+    return v.add_months(v.parse_date(observed, "observed_on"), months).isoformat()
 
 
 # --- Extensions: segregated request/approve moving the embargo ---
@@ -101,8 +91,7 @@ def computed_embargo(store: Store, *, run_code: str | None, exposure: Row | None
 def request_extension(
     store: Store, *, actor: str, product_code: str, extension_months: int, reason: str
 ) -> Row:
-    actor = v.require_actor(actor)
-    product_code = v.require_code(product_code, "product_code")
+    actor, product_code = v.require_actor_code(actor, product_code, "product_code")
     months = v.require_int(
         extension_months, "extension_months", minimum=1, maximum=MAX_EXTENSION_MONTHS
     )
@@ -142,20 +131,20 @@ def request_extension(
 def _decide_extension(
     store: Store, *, actor: str, extension_id: int, decision: str, reason: str
 ) -> Row:
-    actor = v.require_actor(actor)
-    extension_id = v.require_id(extension_id, "extension_id")
+    actor, extension_id = v.require_actor_id(actor, extension_id, "extension_id")
     reason = v.optional_text(reason, "reason")
     if decision == "rejected" and not reason:
         reason = v.require_text(reason, "reason")
     with store.transaction():
         row = rc.fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
         rc.check_transition(str(row["status"]), decision, EXTENSION_TRANSITIONS, "extension")
-        if actor == row["requested_by"]:
-            raise denied(
-                "extension_segregation",
-                f"actor {actor} requested extension {extension_id} and cannot "
-                "decide it; approval is segregated",
-            )
+        v.require_segregated(
+            actor,
+            row["requested_by"],
+            "extension_segregation",
+            f"actor {actor} requested extension {extension_id} and cannot "
+            "decide it; approval is segregated",
+        )
         values: dict[str, object] = {
             "status": decision,
             "decided_by": actor,
@@ -175,7 +164,7 @@ def _decide_extension(
                     f"{extension_id} was requested against "
                     f"{row['previous_proprietary_until']}; request a fresh extension",
                 )
-            new_until = add_months(
+            new_until = v.add_months(
                 v.parse_date(str(row["previous_proprietary_until"]), "proprietary_until"),
                 int(row["extension_months"]),
             ).isoformat()

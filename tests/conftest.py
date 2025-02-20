@@ -58,6 +58,15 @@ def assets(store: Store) -> Store:
     return store
 
 
+@pytest.fixture()
+def grant_store(store: Store) -> Store:
+    """A store seeded with grant-1, its budget lines, and source."""
+    from tests.test_grants import seed_grant
+
+    seed_grant(store)
+    return store
+
+
 @contextmanager
 def store_at_schema(path: Path, monkeypatch: Any, version: int) -> Iterator[Store]:
     """Open a store with migrations truncated to ``version`` (upgrade tests)."""
@@ -102,6 +111,11 @@ def run_cmd(
     if capsys is not None:
         capsys.readouterr()
     return code
+
+
+def run_strict(db: Path, command: str, *, actor: str) -> int:
+    """Run one CLI command line in strict-actor mode as ``actor``."""
+    return main(["--db", str(db), "--actor", actor, "--strict-actors", *shlex.split(command)])
 
 
 def run_parse(
@@ -225,6 +239,7 @@ def _make_factories() -> tuple[Any, ...]:
         archive,
         calibration_plans,
         conditions,
+        cycles,
         exposures,
         instrument_configs,
         instruments,
@@ -376,6 +391,17 @@ def _make_factories() -> tuple[Any, ...]:
             },
         ),
         _factory(
+            cycles.create_cycle,
+            {
+                "code": "cycle-2027b",
+                "name": "2027B",
+                "starts_on": "2027-08-01",
+                "ends_on": "2028-01-31",
+                "min_reviews": 1,
+                "max_requested_hours": "100",
+            },
+        ),
+        _factory(
             exposures.create_exposure,
             {
                 "run_code": "run-1",
@@ -404,6 +430,7 @@ def _make_factories() -> tuple[Any, ...]:
     make_plan,
     make_reading,
     make_proposal,
+    make_cycle,
     make_exposure,
 ) = _make_factories()
 
@@ -437,6 +464,33 @@ def roster(store: Store) -> Store:
     make_site(store)
     make_staff(store)
     make_staff(store, "op-2", staff_role="engineer")
+    return store
+
+
+@pytest.fixture()
+def tac_store(store: Store) -> Store:
+    """TAC seeded: panel, proposals, and reviewers (tests.test_tac_panels)."""
+    from tests.test_tac_panels import seed_tac
+
+    seed_tac(store)
+    return store
+
+
+@pytest.fixture()
+def agreement_store(store: Store) -> Store:
+    """Institution astro-inst with active agree-1 guaranteeing 900."""
+    from tests.test_agreements import seed_agreement
+
+    seed_agreement(store)
+    return store
+
+
+@pytest.fixture()
+def network_store(store: Store) -> Store:
+    """Network seeded: tel-1/cam-1, PI pi-1, 600 awarded minutes."""
+    from tests.test_runs import seed_network
+
+    seed_network(store)
     return store
 
 

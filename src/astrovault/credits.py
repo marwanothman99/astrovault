@@ -26,8 +26,7 @@ _NEGATIVE_KINDS = ("expiry",)
 
 
 def open_credit_account(store: Store, *, actor: str, institution_code: str) -> Row:
-    actor = v.require_actor(actor)
-    institution_code = v.require_code(institution_code, "institution_code")
+    actor, institution_code = v.require_actor_code(actor, institution_code, "institution_code")
     with store.transaction():
         store.fetch("institutions", institution_code, "institution")
         existing = _account_row(store, institution_code)
@@ -74,8 +73,7 @@ def post_credit_transaction(
     reason: str = "",
 ) -> Row:
     """Post an operator ledger entry and move the balance atomically."""
-    actor = v.require_actor(actor)
-    institution_code = v.require_code(institution_code, "institution_code")
+    actor, institution_code = v.require_actor_code(actor, institution_code, "institution_code")
     kind = v.require_choice(kind, CREDIT_MANUAL_KINDS, "kind")
     delta = _require_delta(delta_minutes, kind)
     reason = v.optional_text(reason, "reason", max_length=500)
