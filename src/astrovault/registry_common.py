@@ -57,6 +57,8 @@ _ID_TABLES = frozenset(
         "focus_records",
         "survey_visits",
         "grant_budget_lines",
+        "classification_options",
+        "classifications",
     }
 )
 
@@ -103,6 +105,7 @@ _INSERT_TABLES = (
         "telemetry_readings",
         "pointing_observations",
         "focus_records",
+        "release_items",
     }
 )
 
@@ -154,6 +157,8 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "focus_records": "id",
     "survey_visits": "id",
     "grant_budget_lines": "id",
+    "classification_options": "id",
+    "classifications": "id",
 }
 
 
@@ -553,6 +558,13 @@ _SEARCH_COLUMNS = frozenset(
         "contact_email",
         "credit_terms",
         "evidence_reference",
+        "version_label",
+        "doi",
+        "question",
+        "source_description",
+        "image_reference",
+        "classifier_id",
+        "option_code",
     }
 )
 _EQUALITY_COLUMNS = frozenset(
@@ -612,5 +624,11 @@ _EQUALITY_COLUMNS = frozenset(
         "grant_code",
         "category",
         "agreement_code",
+        "project_code",
+        "release_code",
+        "subject_code",
+        "classifier_id",
+        "answer_option",
+        "is_gold",
     }
 )
