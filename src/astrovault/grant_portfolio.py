@@ -119,9 +119,7 @@ def expenditure_summary(store: Store, grant_code: str, *, payee_limit: int = 10)
     store.fetch("grants", grant_code, "grant")
     payee_limit = v.require_int(payee_limit, "payee_limit", minimum=1, maximum=100)
     by_category = store.query(
-        "SELECT category, "
-        + expenditure_sums()
-        + ", COALESCE(SUM(CASE WHEN status = 'rejected' "
+        "SELECT category, " + expenditure_sums() + ", COALESCE(SUM(CASE WHEN status = 'rejected' "
         "THEN amount_cents END), 0) AS rejected_cents, "
         "COUNT(*) AS expenditure_count "
         "FROM expenditures WHERE grant_code = ? "
