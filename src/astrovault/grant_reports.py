@@ -86,7 +86,7 @@ def _line(
         "spent_cents": spent,
         "pending_cents": pending,
         "remaining_cents": allocated - spent,
-        "spent_bps": spent * 10_000 // allocated if allocated else 0,
+        "spent_bps": v.share_bps(spent, allocated),
         "projected_exhaustion_on": projected,
         "at_risk": at_risk,
     }
@@ -146,7 +146,7 @@ def burn_rate_report(store: Store, code: str, *, as_of: str | None = None) -> Ro
         "months_total": total_months,
         "months_elapsed": elapsed_months,
         "months_remaining": total_months - elapsed_months,
-        "time_elapsed_bps": elapsed_months * 10_000 // total_months,
+        "time_elapsed_bps": v.share_bps(elapsed_months, total_months),
         "categories": categories,
         "totals": totals,
         "at_risk": bool(totals["at_risk"]) or any(line["at_risk"] for line in categories),
@@ -217,7 +217,7 @@ def forecast_report(store: Store, *, code: str, as_of: str | None = None) -> Row
                 "pending_cents": line["pending_cents"],
                 "projected_final_cents": projected,
                 "variance_cents": allocated - projected,
-                "projected_bps": projected * 10_000 // allocated if allocated else 0,
+                "projected_bps": v.share_bps(projected, allocated),
                 "forecast_overrun": projected > allocated,
             }
         )

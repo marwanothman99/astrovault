@@ -264,7 +264,7 @@ def milestone_summary(
         "submitted": int(row["submitted"]),
         "accepted": accepted,
         "overdue": int(row["overdue"]),
-        "accepted_bps": accepted * 10_000 // total if total else 0,
+        "accepted_bps": v.share_bps(accepted, total),
         "next_due": next_due,
         "by_grant": by_grant,
     }

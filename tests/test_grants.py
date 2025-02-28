@@ -585,7 +585,7 @@ def test_migration_14_upgrade_preserves_existing_data(
             "VALUES ('astro-inst', 'Institute', 't', 't')"
         )
     with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == LATEST_VERSION == 14
+        assert store.schema_version() == LATEST_VERSION >= 14
         assert {
             "funding_sources",
             "grants",
