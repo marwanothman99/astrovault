@@ -99,6 +99,8 @@ def _validated_value(column: str, raw: object, vocabulary: FilterVocab) -> objec
     """Validate one declared list-filter value against its vocabulary."""
     if vocabulary == "int":
         return v.optional_id(raw, column)  # type: ignore[arg-type]
+    if vocabulary == "flag":
+        return v.optional_int(raw, column, minimum=0, maximum=1)  # type: ignore[arg-type]
     if raw is not None and not isinstance(raw, str):
         raise refuse("invalid_filter", f"{column} must be text")
     if isinstance(vocabulary, str) and vocabulary.startswith("text"):
