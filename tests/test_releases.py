@@ -240,3 +240,32 @@ def test_lifecycle_ghost_release(store: Store, verb: str) -> None:
     }[verb]
     with raises_code(NotFoundError, "release_not_found"):
         func(store, actor=ACTOR, code="ghost")
+
+
+def test_migration_15_upgrade_preserves_existing_data(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from pathlib import Path
+
+    from astrovault.schema import LATEST_VERSION
+    from tests.conftest import store_at_latest, store_at_schema, table_names
+
+    path = Path(tmp_path) / "upgrade.db"
+    with store_at_schema(path, monkeypatch, 14) as store:
+        assert store.schema_version() == 14
+        assert "data_releases" not in table_names(store)
+        store.conn.execute(
+            "INSERT INTO institutions(code, name, created_at, updated_at) "
+            "VALUES ('astro-inst', 'Institute', 't', 't')"
+        )
+    with store_at_latest(path, monkeypatch) as store:
+        assert store.schema_version() == LATEST_VERSION == 15
+        names = table_names(store)
+        assert {
+            "data_releases",
+            "release_items",
+            "classification_projects",
+            "classification_options",
+            "classification_subjects",
+            "classifications",
+        } <= names
+        row = store.query_one("SELECT name FROM institutions WHERE code = 'astro-inst'")
+        assert row is not None and row["name"] == "Institute"

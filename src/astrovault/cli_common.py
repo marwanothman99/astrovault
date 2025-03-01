@@ -337,16 +337,22 @@ def list_command(
     extra_args: tuple[Arg, ...] = (),
     fields: Mapping[str, str] | None = None,
     name: str = "list",
+    derived: Mapping[str, Callable[[argparse.Namespace], Any]] | None = None,
+    omit: tuple[str, ...] = (),
 ) -> Command:
-    """The paged list shape: --limit/--offset/--search/--status plus filters."""
+    """The paged list shape: --limit/--offset/--search/--status plus filters.
+
+    ``derived``/``omit`` cover extra flags needing conversion before
+    they reach the domain (for example --gold/--no-gold to 1/0).
+    """
     return read_command(
         name,
         f"list {noun}",
         func,
         (*PAGE_ARGS, *extra_args),
         fields=fields,
-        omit=("limit", "offset", "search", "status"),
-        derived={"page": page_from_args},
+        omit=("limit", "offset", "search", "status", *omit),
+        derived={"page": page_from_args, **(derived or {})},
         kind="rows",
     )
 

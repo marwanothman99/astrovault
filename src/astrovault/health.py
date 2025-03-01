@@ -52,6 +52,9 @@ def health(store: Store) -> dict[str, object]:
         ("focus_records", "focus_records"),
         ("survey_visits", "survey_visits"),
         ("grant_budget_lines", "grant_budget_lines"),
+        ("release_items", "release_items"),
+        ("classification_options", "classification_options"),
+        ("classifications", "classifications"),
     ]
     counts_sql = ", ".join(
         f"(SELECT COUNT(*) FROM {table}) AS {label}"  # noqa: S608 - static names
