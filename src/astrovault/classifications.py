@@ -58,15 +58,8 @@ def record_classification(
                 "no further classifications",
             )
         answer_code = require_option(store, str(subject["project_code"]), answer, "answer")
-        duplicate = store.query_one(
-            "SELECT id FROM classifications WHERE subject_code = ? AND classifier_id = ?",
-            (subject_code, classifier_id),
-        )
-        if duplicate is not None:
-            raise conflict(
-                "duplicate_classification",
-                f"classifier {classifier_id} has already classified subject {subject_code}",
-            )
+        # The (subject, classifier) unique constraint is the arbiter,
+        # including under a concurrent writer; map its violation.
         try:
             row_id = rc.insert_row(
                 store,
