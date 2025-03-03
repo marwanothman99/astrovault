@@ -487,3 +487,36 @@ and do not travel in import/export bundles; backup/restore is the
 full-fidelity path. Metrics and health share one `funding_counts`
 query. All grant/agreement mutations declare the `billing`
 permission group.
+
+## Data releases and citizen-science classification
+
+Migration 15 adds `data_releases`, `release_items` (composite primary
+key `(release_code, product_code)`), `classification_projects`,
+`classification_options` (unique `(project_code, option_code)`),
+`classification_subjects`, and `classifications` (unique
+`(subject_code, classifier_id)`). Composite foreign keys tie a
+subject's gold, consensus, and expert answers — and every
+classification's answer — to its own project's option rows, so an
+answer from another project's vocabulary cannot be stored even by
+direct SQL. Release items change only in draft; freeze and publish
+re-read the item set under `BEGIN IMMEDIATE`, publish refuses as a
+partial answer (embargoed items listed, exit 1, nothing written)
+while any `proprietary_until >= published_on`, and the manifest is
+canonical JSON whose SHA-256 is stored at publication and recomputed
+by `release verify` from current product rows. The DOI is
+shape-validated only, never registered. Consensus is derived in
+`consensus.recompute_subject` inside the recording transaction:
+retirement at the project's count, unique top answer, weighted share
+in floored basis points (`validation.share_bps`, shared with grant
+and milestone shares) meeting the threshold. Subject status, count,
+and consensus fields are stored for set-based progress/metrics;
+classifier agreement (consensus subjects only) and gold accuracy are
+grouped aggregates, and the weight suggestion is a pure report.
+Bulk classification import and telemetry ingest share
+`ingest_common.run_ingest` (savepoint per row, rollback/skip-invalid/
+dry-run, envelope vs row errors); each caller declares its header,
+row shape, and single-record apply path. These records are
+operational history and do not travel in import/export bundles;
+backup/restore is the full-fidelity path. Metrics and health share
+one `release_counts` query. Release/classification mutations declare
+`registry-write`; bulk import declares `import`.

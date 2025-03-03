@@ -42,8 +42,11 @@ documented priority score, target-of-opportunity follow-up with
 segregated approval and run interruption, grants with category
 budgets, segregated expenditure approval, and burn-rate projection,
 partner agreements with guaranteed-time compliance and in-kind
-contributions, grant milestones with derived overdue reporting, and
-opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
+contributions, grant milestones with derived overdue reporting,
+data releases with embargo-gated publication and checksum manifests,
+citizen-science classification projects with weighted consensus,
+gold-standard accuracy tracking, and expert review, and opt-in
+structured JSON logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
 capacities as integer bytes, telescope charging is integer cents, and
@@ -779,6 +782,36 @@ never the actor, database path, or record contents.
   `milestone overdue` lists them oldest first with exact
   `days_overdue` and **exits 1** while any stand; `milestone summary`
   counts by stored/effective status with the next due date.
+- **Data releases** group validated or archived products into a
+  citable whole (`draft -> frozen -> published -> withdrawn`). Items
+  change only in draft; freezing locks the set and requires at least
+  one item. Publishing re-reads every item's embargo in the write
+  transaction: while any product's proprietary period has not passed
+  by the publish date, `release publish` **exits 1 listing the
+  embargoed items** and changes nothing. The manifest is canonical
+  JSON (items sorted by product code, with checksums and byte sizes);
+  its SHA-256 is stored at publication and `release verify`
+  recomputes it, exiting 1 on any later tampering. The DOI-like
+  identifier is validated for shape (`10.<registrant>/<suffix>`) and
+  recorded for citation only — Astrovault never registers it.
+- **Citizen-science classification**: a project declares its answer
+  vocabulary (`--option code` or `--option code=Label`, at least two;
+  options grow only while draft), a retirement count, and a consensus
+  threshold in basis points. Subjects (optionally cut from a product,
+  optionally gold-standard with a known answer) collect one vote per
+  public classifier identifier, weighted by an integer expert weight.
+  A subject retires at the retirement count: `consensus` when the
+  unique top answer's weighted share — floored basis points, so two
+  of three is 6666 and never rounds up to a 6667 threshold — meets
+  the threshold, otherwise `retired-no-consensus` for the expert
+  queue, where a segregated expert verdict (never one of the
+  subject's classifiers) settles it. Classifier stats report
+  agreement with consensus and gold-standard accuracy in exact bps,
+  plus a documented weight *suggestion* (never applied
+  automatically). Bulk votes import from CSV/JSON-lines with the
+  same row-error semantics as telemetry ingest. Classification
+  mutations need the `registry-write` permission group in strict
+  mode, bulk import the `import` group.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -799,8 +832,10 @@ never the actor, database path, or record contents.
   fields/programs, scheduled visits, open transients, pending/approved/
   expired follow-ups), and a `funding` summary (active grants, budget
   remaining cents, overdue milestones, pending expenditures, active
-  agreements, unverified in-kind cents),
-  informational in health — neither degrades database health.
+  agreements, unverified in-kind cents), and a `releases` summary
+  (published/frozen releases, release items, active classification
+  projects, consensus/retired/expert-resolved subjects, pending
+  classifications), informational in health — neither degrades database health.
 
 ## Commands
 
@@ -860,6 +895,10 @@ never the actor, database path, or record contents.
 | `expenditure` | `create` (`--period-override-reason`), `show`, `list`, `approve`/`reject` (segregated, cap enforced), `reimburse`, `summary`, `pending` (exit 1 while stale) |
 | `agreement` | `create`, `show` (derived expiry), `list`, `status`, `compliance` (exit 1 on shortfall), `summary`, `expiring` (exit 1 in window), `inkind-create`, `inkind-show`, `inkind-list`, `inkind-receive`, `inkind-verify` (segregated) |
 | `milestone` | `create`, `show` (derived overdue), `list` (`--overdue-only`), `submit` (evidence required), `accept`, `return`, `overdue` (exit 1 while any stand), `summary` |
+| `release` | `create`, `show`, `list`, `add-item`, `remove-item`, `items`, `freeze`, `publish` (exit 1 listing embargoed items), `withdraw`, `manifest`, `verify` (exit 1 on mismatch), `summary` |
+| `classify-project` | `create` (`--option` repeated), `show`, `list`, `status`, `add-option` (draft only), `progress` |
+| `subject` | `create` (`--gold --gold-answer`), `show`, `list` (`--gold`/`--no-gold`), `consensus`, `expert-queue`, `expert-verdict` (segregated) |
+| `classification` | `record`, `list`, `import` (exit 1 on row failures), `stats`, `leaderboard`, `weight-suggestions` |
 | `notify` | `enqueue`, `show`, `list`, `dispatch` (dry run unless `--mark-sent`), `fail`, `requeue`, `suppress`, `unsuppress`, `suppressed`, `templates`, `scan-overdue`, `scan-run-reminders` |
 | (top level) | `health`, `metrics`, `export`, `import` |
 
