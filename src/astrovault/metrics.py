@@ -290,12 +290,26 @@ def funding_counts(store: Store) -> dict[str, int]:
 def release_counts(store: Store) -> dict[str, int]:
     """Headline release/citizen-science figures, one set-based query.
 
-    Shared by metrics and health: published and frozen releases,
-    release items, active classification projects, subjects by
-    outcome (consensus, retired without consensus awaiting experts,
-    expert-resolved), gold-standard subjects, total classifications,
-    and pending classifications — votes still needed to retire every
-    open subject, summed exactly per project retirement count.
+        Shared by metrics and health: published and frozen releases,
+        release items, active classification projects, subjects by
+        outcome (consensus, retired without consensus awaiting experts,
+        expert-resolved), gold-standard subjects, total classifications,
+        and pending classifications — votes still needed to retire every
+        open subject, summed exactly per project retirement count.
+
+        Pending classifications is a workload figure, not a subject
+        count: a project retiring subjects at five votes with ten open
+        subjects holding two votes each reports thirty pending
+        classifications. Terminal subjects contribute nothing even when
+        they retired below the count through an expert verdict, and
+        gold-standard subjects count like any other open subject because
+        they still need volunteer votes to retire. Published releases are
+    counted by stored status, so a withdrawn release that was once
+    published no longer counts as published in either summary.
+    Frozen releases are reported separately because they are the
+    publication pipeline: each one is either waiting for an embargo
+    to pass or ready to publish immediately. Draft releases are not
+    headlined; they are still being assembled by their curators.
     """
     return _counts(
         store,

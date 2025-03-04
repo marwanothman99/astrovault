@@ -231,6 +231,20 @@ def mutate_rows(
     return mutate(name, help_text, func, args, kind="rows", **kwargs)
 
 
+def code_mutate(
+    name: str, help_text: str, func: Callable[..., Any], *args: Arg, **kwargs: Any
+) -> Command:
+    """A mutating command on one code-keyed record: CODE comes first."""
+    return mutate(name, help_text, func, (CODE, *args), **kwargs)
+
+
+def code_read(
+    name: str, help_text: str, func: Callable[..., Any], *args: Arg, **kwargs: Any
+) -> Command:
+    """A read/report command on one code-keyed record: CODE first."""
+    return read_command(name, help_text, func, (CODE, *args), **kwargs)
+
+
 def report_command(
     name: str, help_text: str, func: Callable[..., Any], args: tuple[Arg, ...] = (), **kwargs: Any
 ) -> Command:

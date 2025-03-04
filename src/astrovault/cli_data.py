@@ -127,21 +127,19 @@ def _products(subparsers: Any) -> None:
                 cc.opt("--run", "run_code"),
             ),
         ),
-        cc.mutate("validate", "mark a product validated", products.validate_product, (cc.CODE,)),
-        cc.mutate(
+        cc.code_mutate("validate", "mark a product validated", products.validate_product),
+        cc.code_mutate(
             "withdraw",
             "withdraw a product (frees archive capacity)",
             archive.withdraw_product,
-            (cc.CODE, cc.REASON),
+            cc.REASON,
         ),
-        cc.read_command(
-            "lineage", "show a product and its ancestor chain", products.product_lineage, (cc.CODE,)
-        ),
-        cc.read_command(
+        cc.code_read("lineage", "show a product and its ancestor chain", products.product_lineage),
+        cc.code_read(
             "access",
             "public or embargoed on a date (exit 1 while embargoed/withdrawn)",
             products.product_access,
-            (cc.CODE, cc.opt("--on", "on_date")),
+            cc.opt("--on", "on_date"),
             derived={"on_date": _on_date},
             exit_code=cc.exit_unless("public"),
         ),
@@ -177,17 +175,17 @@ def _archive(subparsers: Any) -> None:
             extra_args=(cc.choice("--medium", ARCHIVE_MEDIA),),
             name="location-list",
         ),
-        cc.mutate(
+        cc.code_mutate(
             "location-status",
             "change an archive location status",
             archive.set_archive_location_status,
-            (cc.CODE, cc.arg("status", choices=ARCHIVE_LOCATION_STATUSES)),
+            cc.arg("status", choices=ARCHIVE_LOCATION_STATUSES),
         ),
-        cc.mutate(
+        cc.code_mutate(
             "add",
             "archive a validated product at a location",
             archive.archive_product,
-            (cc.CODE, cc.req("--location", "location_code")),
+            cc.req("--location", "location_code"),
         ),
         cc.paged_command(
             "search",

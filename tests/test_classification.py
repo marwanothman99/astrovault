@@ -3,14 +3,8 @@
 import pytest
 
 from astrovault import classification_projects as projects
-from astrovault import classifications, releases, subjects
-from astrovault.errors import (
-    ConflictError,
-    NotFoundError,
-    PermissionDeniedError,
-    StateError,
-    ValidationError,
-)
+from astrovault import classifications, errors, releases, subjects
+from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.registry_common import Page
 from astrovault.store import Store
 from tests.conftest import ACTOR, call_with, raises_code
@@ -279,7 +273,7 @@ def test_expert_queue_and_verdict_segregation(store: Store) -> None:
         subjects.expert_verdict(store, actor="expert-1", code="subj-b", answer="spiral")
     with raises_code(ValidationError, "unknown_option"):
         subjects.expert_verdict(store, actor="expert-1", code="subj-a", answer="square")
-    with raises_code(PermissionDeniedError, "expert_not_segregated", 1):
+    with raises_code(errors.PermissionDeniedError, "expert_not_segregated", 1):
         subjects.expert_verdict(store, actor="vol-1", code="subj-a", answer="spiral")
     resolved = subjects.expert_verdict(store, actor="expert-1", code="subj-a", answer="elliptical")
     assert resolved["status"] == "expert-resolved"
@@ -292,3 +286,49 @@ def test_expert_queue_and_verdict_segregation(store: Store) -> None:
         for row in store.query("SELECT action FROM audit_log WHERE entity = 'subject' ORDER BY id")
     ]
     assert "subject.expert_verdict" in actions
+
+
+def test_unclassified_subject_consensus_detail(store: Store) -> None:
+    active_project(store, retirement_count=4, consensus_threshold_bps=6000)
+    make_subject(store, "subj-new")
+    detail = subjects.subject_consensus(store, "subj-new")
+    assert detail["status"] == "unclassified" and detail["classifications"] == 0
+    assert detail["total_weight"] == 0 and detail["remaining_classifications"] == 4
+    assert detail["consensus_answer"] is None and detail["consensus_bps"] == 0
+    assert [row["votes"] for row in detail["options"]] == [0, 0, 0]  # type: ignore[union-attr]
+    project = projects.get_project(store, "galaxies")
+    assert project["subjects_by_status"]["unclassified"] == 1
+    assert project["subject_count"] == 1
+
+
+def test_weighted_tie_and_option_label_derivation(store: Store) -> None:
+    make_project(store, "labels", options=["edge-on", "face_on", "merger=Merger pair"])
+    options = projects.get_project(store, "labels")["options"]
+    assert [row["label"] for row in options] == ["edge on", "face on", "Merger pair"]
+    active_project(store, retirement_count=2, consensus_threshold_bps=4000)
+    make_subject(store, "subj-tie")
+    classify(store, "subj-tie", "vol-a", "spiral", weight=2)
+    tied = classify(store, "subj-tie", "vol-b", "elliptical", weight=2)
+    assert tied["subject_status"] == "retired-no-consensus"
+    assert tied["consensus_bps"] == 5000 and tied["classification_count"] == 2
+    detail = subjects.subject_consensus(store, "subj-tie")
+    assert detail["total_weight"] == 4 and detail["remaining_classifications"] == 0
+    weights = {row["option_code"]: row["weight"] for row in detail["options"]}  # type: ignore[union-attr]
+    assert weights == {"spiral": 2, "elliptical": 2, "irregular": 0}
+
+
+def test_expert_queue_paging_and_paused_subject_creation(store: Store) -> None:
+    active_project(store, retirement_count=1, consensus_threshold_bps=10_000)
+    for code in ("subj-q1", "subj-q2", "subj-q3"):
+        make_subject(store, code)
+        # One vote at a 10000 threshold with weight share 10000 would
+        # consensus; split each subject across two classifiers instead.
+    projects.set_project_status(store, actor=ACTOR, code="galaxies", status="paused")
+    paused_subject = make_subject(store, "subj-paused")
+    assert paused_subject["status"] == "unclassified"
+    projects.set_project_status(store, actor=ACTOR, code="galaxies", status="active")
+    for code in ("subj-q1", "subj-q2", "subj-q3"):
+        classify(store, code, "vol-a", "spiral")
+    rows, total = subjects.expert_queue(store, limit=2, offset=0)
+    assert total == 0 and rows == []  # unanimous single votes reached consensus
+    assert subjects.get_subject(store, "subj-q1")["status"] == "consensus"

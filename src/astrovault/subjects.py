@@ -13,6 +13,14 @@ expert verdict sets the final answer and moves the subject to
 ``expert-resolved``; the deciding actor must not be one of the
 subject's classifiers (segregation), and the actor is recorded on
 the subject and in the audit trail.
+
+Gold-standard subjects follow the same lifecycle as ordinary ones:
+they collect votes, retire, and can reach consensus or the expert
+queue. Their known answer is used only by the accuracy reports; it
+never short-circuits voting, because a gold subject that volunteers
+recognised as a test would measure nothing. Operators should mix
+gold subjects into a project at a rate volunteers cannot predict,
+and should not name them recognisably in image references.
 """
 
 from __future__ import annotations

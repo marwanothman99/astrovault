@@ -9,6 +9,18 @@ tampering with a checksum or size is detected. A release that was
 never published has nothing stored to verify against; that and a
 mismatch are both ``verified`` false (exit 1 at the CLI). A withdrawn
 release that had been published still verifies.
+
+The canonical manifest for a two-item release looks like::
+
+    {"doi":"10.12345/astrovault.dr1","items":[{"checksum_sha256":"…",
+    "product_code":"prod-a","size_bytes":100},{"checksum_sha256":"…",
+    "product_code":"prod-b","size_bytes":200}],"release":"dr1",
+    "version_label":"DR1"}
+
+written as one line with sorted keys, compact separators, and a
+trailing newline. Item order in the database, insertion order, and
+the actor who added each item do not affect the bytes; changing a
+product checksum, a byte size, the version label, or the DOI does.
 """
 
 from __future__ import annotations

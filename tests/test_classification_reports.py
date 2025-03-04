@@ -118,3 +118,36 @@ def test_leaderboard_order_paging_and_filter(store: Store) -> None:
         reports.leaderboard(store, project_code="ghost")
     with raises_code(ValidationError, "out_of_range"):
         reports.leaderboard(store, limit=0)
+
+
+def test_empty_progress_and_expert_agreement(store: Store) -> None:
+    from astrovault import subjects
+
+    active_project(store, "empty-proj")
+    progress = reports.project_progress(store, "empty-proj")
+    assert progress["subjects"] == 0 and progress["completion_bps"] == 0
+    assert progress["pending_classifications"] == 0
+    assert all(row["share_bps"] == 0 for row in progress["options"])  # type: ignore[union-attr]
+    seed_votes(store)
+    subjects.expert_verdict(store, actor="expert-1", code="subj-ret", answer="spiral")
+    vol1 = reports.classifier_stats(store, classifier_id="vol-1")
+    assert vol1["expert_total"] == 1 and vol1["expert_agree"] == 1
+    vol2 = reports.classifier_stats(store, classifier_id="vol-2")
+    assert vol2["expert_total"] == 1 and vol2["expert_agree"] == 0
+    progress = reports.project_progress(store, "galaxies")
+    assert progress["subjects_by_status"]["expert-resolved"] == 1  # type: ignore[index]
+    assert progress["terminal_subjects"] == 2 and progress["completion_bps"] == 5000
+
+
+def test_progress_weighted_option_shares(store: Store) -> None:
+    active_project(store, retirement_count=2, consensus_threshold_bps=7500)
+    make_subject(store, "subj-weighted")
+    classify(store, "subj-weighted", "expert-1", "spiral", weight=3)
+    classify(store, "subj-weighted", "vol-1", "elliptical", weight=1)
+    progress = reports.project_progress(store, "galaxies")
+    shares = {row["option_code"]: row["share_bps"] for row in progress["options"]}  # type: ignore[union-attr]
+    assert shares == {"spiral": 7500, "elliptical": 2500, "irregular": 0}
+    assert progress["consensus_subjects"] == 1 and progress["completion_bps"] == 10_000
+    assert progress["pending_classifications"] == 0
+    stats = reports.classifier_stats(store, classifier_id="expert-1")
+    assert stats["total_weight"] == 3 and stats["agreement_bps"] == 10_000

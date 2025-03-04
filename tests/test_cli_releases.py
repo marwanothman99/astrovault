@@ -7,18 +7,20 @@ from tests.conftest import json_cmd, run_cmd, run_json, run_strict
 CHECKSUM = "a" * 64
 
 
+def _ok(db: Path, capsys, command: str) -> None:  # type: ignore[no-untyped-def]
+    """Run one CLI command that must succeed, draining its output."""
+    assert run_cmd(db, command, capsys=capsys) == 0, command
+
+
 def _seed_product(db: Path, capsys) -> None:  # type: ignore[no-untyped-def]
-    assert (
-        run_cmd(
-            db,
-            f"product create prod-a --type reduced --pipeline reduce "
-            f"--pipeline-version 2.0 --file data/prod-a.fits --size-bytes 100 "
-            f"--checksum {CHECKSUM} --run run-1 --proprietary-until 2027-01-31",
-            capsys=capsys,
-        )
-        == 0
+    _ok(
+        db,
+        capsys,
+        f"product create prod-a --type reduced --pipeline reduce "
+        f"--pipeline-version 2.0 --file data/prod-a.fits --size-bytes 100 "
+        f"--checksum {CHECKSUM} --run run-1 --proprietary-until 2027-01-31",
     )
-    assert run_cmd(db, "product validate prod-a", capsys=capsys) == 0
+    _ok(db, capsys, "product validate prod-a")
 
 
 def test_release_cli_flow(db: Path, capsys) -> None:  # type: ignore[no-untyped-def]
@@ -30,7 +32,7 @@ def test_release_cli_flow(db: Path, capsys) -> None:  # type: ignore[no-untyped-
         "--doi 10.12345/astrovault.dr1 --description First",
     )
     assert code == 0 and payload["status"] == "draft" and payload["item_count"] == 0
-    assert run_cmd(db, "release add-item dr1 --product prod-a", capsys=capsys) == 0
+    _ok(db, capsys, "release add-item dr1 --product prod-a")
     code, payload = json_cmd(db, capsys, "release items dr1")
     assert code == 0 and payload["total"] == 1
     assert payload["records"][0]["product_code"] == "prod-a"
@@ -38,7 +40,7 @@ def test_release_cli_flow(db: Path, capsys) -> None:  # type: ignore[no-untyped-
     assert code == 0 and payload["item_count"] == 1 and payload["matches_stored"] is None
     code, payload = json_cmd(db, capsys, "release verify dr1")
     assert code == 1 and payload["verified"] is False and payload["reason"] == "not_published"
-    assert run_cmd(db, "release freeze dr1", capsys=capsys) == 0
+    _ok(db, capsys, "release freeze dr1")
     code, payload = json_cmd(db, capsys, "release publish dr1 --published-on 2027-01-31")
     assert code == 1 and payload["published"] is False
     assert payload["embargoed_items"] == [
@@ -54,7 +56,7 @@ def test_release_cli_flow(db: Path, capsys) -> None:  # type: ignore[no-untyped-
     assert payload["total"] == 1
     payload = run_json(db, capsys, "release summary")
     assert payload["published_releases"] == 1 and payload["published_bytes"] == 100
-    assert run_cmd(db, "release withdraw dr1 --reason superseded", capsys=capsys) == 0
+    _ok(db, capsys, "release withdraw dr1 --reason superseded")
     payload = run_json(db, capsys, "release show dr1")
     assert payload["status"] == "withdrawn"
 
@@ -74,25 +76,18 @@ def test_classification_cli_flow(db: Path, capsys, tmp_path: Path) -> None:  # t
         "elliptical",
         "irregular",
     ]
-    assert run_cmd(db, "classify-project add-option galaxies --option merger", capsys=capsys) == 0
-    assert run_cmd(db, "classify-project status galaxies active", capsys=capsys) == 0
-    assert (
-        run_cmd(
-            db,
-            "subject create subj-1 --project galaxies --image images/subj-1.png "
-            "--product prod-a",
-            capsys=capsys,
-        )
-        == 0
+    _ok(db, capsys, "classify-project add-option galaxies --option merger")
+    _ok(db, capsys, "classify-project status galaxies active")
+    _ok(
+        db,
+        capsys,
+        "subject create subj-1 --project galaxies --image images/subj-1.png " "--product prod-a",
     )
-    assert (
-        run_cmd(
-            db,
-            "subject create gold-1 --project galaxies --image images/gold-1.png "
-            "--gold --gold-answer spiral",
-            capsys=capsys,
-        )
-        == 0
+    _ok(
+        db,
+        capsys,
+        "subject create gold-1 --project galaxies --image images/gold-1.png "
+        "--gold --gold-answer spiral",
     )
     payload = run_json(db, capsys, "subject list --project galaxies --gold")
     assert payload["total"] == 1 and payload["records"][0]["code"] == "gold-1"
@@ -157,28 +152,22 @@ def test_classification_cli_flow(db: Path, capsys, tmp_path: Path) -> None:  # t
 
 def test_metrics_and_health_include_releases(db: Path, capsys) -> None:  # type: ignore[no-untyped-def]
     _seed_product(db, capsys)
-    assert run_cmd(db, "release create dr1 --name Release --version-label DR1", capsys=capsys) == 0
-    assert run_cmd(db, "release add-item dr1 --product prod-a", capsys=capsys) == 0
-    assert run_cmd(db, "release freeze dr1", capsys=capsys) == 0
-    assert run_cmd(db, "release publish dr1 --published-on 2027-02-01", capsys=capsys) == 0
-    assert (
-        run_cmd(
-            db,
-            "classify-project create galaxies --name Zoo --source-description cutouts "
-            "--question Shape? --option spiral --option elliptical --retirement-count 2",
-            capsys=capsys,
-        )
-        == 0
+    _ok(db, capsys, "release create dr1 --name Release --version-label DR1")
+    _ok(db, capsys, "release add-item dr1 --product prod-a")
+    _ok(db, capsys, "release freeze dr1")
+    _ok(db, capsys, "release publish dr1 --published-on 2027-02-01")
+    _ok(
+        db,
+        capsys,
+        "classify-project create galaxies --name Zoo --source-description cutouts "
+        "--question Shape? --option spiral --option elliptical --retirement-count 2",
     )
-    assert run_cmd(db, "classify-project status galaxies active", capsys=capsys) == 0
-    assert run_cmd(db, "subject create subj-1 --project galaxies --image i.png", capsys=capsys) == 0
-    assert (
-        run_cmd(
-            db,
-            "classification record --subject subj-1 --classifier vol-1 --answer spiral",
-            capsys=capsys,
-        )
-        == 0
+    _ok(db, capsys, "classify-project status galaxies active")
+    _ok(db, capsys, "subject create subj-1 --project galaxies --image i.png")
+    _ok(
+        db,
+        capsys,
+        "classification record --subject subj-1 --classifier vol-1 --answer spiral",
     )
     metrics = run_json(db, capsys, "metrics")
     assert metrics["by_status"]["data_release"] == {"published": 1}
@@ -197,7 +186,7 @@ def test_metrics_and_health_include_releases(db: Path, capsys) -> None:  # type:
 
 
 def test_strict_actor_permissions(blank_db: Path, capsys) -> None:  # type: ignore[no-untyped-def]
-    assert run_cmd(blank_db, "actor create boss --name Boss --role admin", capsys=capsys) == 0
+    _ok(blank_db, capsys, "actor create boss --name Boss --role admin")
     assert (
         run_cmd(blank_db, "actor create watcher --name Watcher --role observer", capsys=capsys) == 0
     )

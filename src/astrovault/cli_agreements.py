@@ -64,11 +64,12 @@ def register_agreements(subparsers: Any) -> None:
             agreements.agreement_summary,
             (AS_OF,),
         ),
-        cc.read_command(
+        cc.code_read(
             "compliance",
             "guaranteed vs awarded minutes per cycle (exit 1 on shortfall)",
             agreements.compliance_report,
-            (cc.CODE, cc.opt("--cycle", "cycle_code"), AS_OF),
+            cc.opt("--cycle", "cycle_code"),
+            AS_OF,
             exit_code=cc.exit_unless("compliant"),
         ),
         cc.read_command(
@@ -103,17 +104,15 @@ def register_agreements(subparsers: Any) -> None:
             name="inkind-list",
             extra_args=(cc.opt("--agreement", "agreement_code"),),
         ),
-        cc.mutate(
+        cc.code_mutate(
             "inkind-receive",
-            "mark a pledged in-kind contribution received",
+            "mark a pledged contribution received",
             inkind.receive_inkind_contribution,
-            (cc.CODE,),
         ),
-        cc.mutate(
+        cc.code_mutate(
             "inkind-verify",
-            "verify a received in-kind contribution (segregated)",
+            "verify a received contribution (segregated)",
             inkind.verify_inkind_contribution,
-            (cc.CODE,),
         ),
     )
     cc.billing_group(
@@ -148,23 +147,15 @@ def register_agreements(subparsers: Any) -> None:
                 cc.arg("--overdue-only", action="store_true", dest="overdue_only"),
             ),
         ),
-        cc.mutate(
+        cc.code_mutate(
             "submit",
             "submit a milestone with an evidence reference",
             milestones.submit_milestone,
-            (cc.CODE, cc.text_arg("--evidence", dest="evidence_reference")),
+            cc.text_arg("--evidence", dest="evidence_reference"),
         ),
-        cc.mutate(
-            "accept",
-            "accept a submitted milestone",
-            milestones.accept_milestone,
-            (cc.CODE,),
-        ),
-        cc.mutate(
-            "return",
-            "return a submitted milestone to pending",
-            milestones.return_milestone,
-            (cc.CODE,),
+        cc.code_mutate("accept", "accept a submitted milestone", milestones.accept_milestone),
+        cc.code_mutate(
+            "return", "return a submitted milestone to pending", milestones.return_milestone
         ),
         cc.read_command(
             "summary",

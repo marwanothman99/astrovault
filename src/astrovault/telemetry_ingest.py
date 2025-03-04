@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from astrovault import telemetry
 from astrovault.errors import refuse
-from astrovault.ingest_common import INGEST_FORMATS, check_row_fields, run_ingest
+from astrovault.ingest_common import INGEST_FORMATS, IngestSpec, check_row_fields, ingester
 from astrovault.store import Store
 
 CSV_HEADER = ("channel", "recorded_at", "value", "quality")
@@ -56,27 +56,13 @@ def _apply(store: Store, actor: str, kwargs: dict[str, object]) -> dict[str, int
     return {"alerts_opened": 1 if result["alert_created"] else 0}
 
 
-def ingest_readings(
-    store: Store,
-    *,
-    actor: str,
-    path: str,
-    input_format: str | None = None,
-    skip_invalid: bool = False,
-    dry_run: bool = False,
-) -> dict[str, object]:
-    """Ingest one file; returns the row report (CLI exits 1 on failures)."""
-    return run_ingest(
-        store,
-        actor=actor,
-        path=path,
+ingest_readings = ingester(
+    IngestSpec(
         header=CSV_HEADER,
         row_kwargs=_row_kwargs,
         apply_row=_apply,
         audit_action="telemetry.ingest",
         audit_entity="telemetry_ingest",
         counter_names=("alerts_opened",),
-        input_format=input_format,
-        skip_invalid=skip_invalid,
-        dry_run=dry_run,
     )
+)

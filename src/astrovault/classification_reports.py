@@ -11,9 +11,20 @@ classifier with at least ten gold answers at 9000+ bps accuracy is
 suggested weight 3, at least five at 7500+ bps weight 2, everyone
 else weight 1. An operator applies a suggestion by recording future
 classifications with that weight; past votes keep theirs.
+
+The sample-size floors matter as much as the accuracy floors: four
+correct gold answers out of four is 10000 bps but still suggests
+weight 1, because four subjects cannot distinguish a careful
+classifier from a lucky one. Nine of ten (9000 bps) suggests weight
+3, eight of ten (8000 bps) weight 2, and four of five (8000 bps)
+also weight 2. Agreement with consensus is reported for context but
+never feeds the suggestion, since consensus can itself be wrong and
+gold subjects are the only ground truth available.
 """
 
 from __future__ import annotations
+
+from functools import partial
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
@@ -79,51 +90,13 @@ def classifier_stats(
     return {"classifier_id": classifier_id, "project_code": project_code, **stats}
 
 
-def leaderboard(
-    store: Store,
-    *,
-    project_code: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    """Classifiers ranked by classifications, then id, paged."""
-    return _grouped_classifiers(
-        store,
-        project_code=project_code,
-        order_by="classifications DESC, c.classifier_id",
-        limit=limit,
-        offset=offset,
-    )
-
-
-def weight_suggestions(
-    store: Store,
-    *,
-    project_code: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    """Classifiers ranked by gold accuracy, with suggested weights."""
-    return _grouped_classifiers(
-        store,
-        project_code=project_code,
-        order_by=(
-            "CASE WHEN gold_total = 0 THEN -1 "
-            "ELSE gold_correct * 10000 / gold_total END DESC, "
-            "gold_total DESC, c.classifier_id"
-        ),
-        limit=limit,
-        offset=offset,
-    )
-
-
 def _grouped_classifiers(
     store: Store,
     *,
-    project_code: str | None,
     order_by: str,
-    limit: int,
-    offset: int,
+    project_code: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
 ) -> tuple[list[Row], int]:
     project_code = v.optional_code(project_code, "project_code")
     if project_code is not None:
@@ -141,6 +114,18 @@ def _grouped_classifiers(
         {"project": project_code, "limit": limit, "offset": offset},
     )
     return [_enrich_classifier(row) for row in rows], int(counted["n"]) if counted else 0
+
+
+# Ranked classifier pages: one grouped query, two orderings.
+leaderboard = partial(_grouped_classifiers, order_by="classifications DESC, c.classifier_id")
+weight_suggestions = partial(
+    _grouped_classifiers,
+    order_by=(
+        "CASE WHEN gold_total = 0 THEN -1 "
+        "ELSE gold_correct * 10000 / gold_total END DESC, "
+        "gold_total DESC, c.classifier_id"
+    ),
+)
 
 
 def project_progress(store: Store, code: str) -> dict[str, object]:

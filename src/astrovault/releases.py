@@ -14,6 +14,16 @@ as a partial answer listing the embargoed items and nothing changes.
 Publication stores the manifest SHA-256 (see ``release_manifest``);
 the DOI is validated for shape only and is never registered with a
 DOI agency.
+
+Embargo boundary: a product whose ``proprietary_until`` is
+2027-01-31 is still embargoed on 2027-01-31 and public on
+2027-02-01, matching ``product_access``. Publishing therefore
+refuses a publish date on or before any item's embargo date and
+lists every offending item, not just the first, so one refusal
+tells the operator the earliest date that would succeed — the day
+after the latest ``proprietary_until`` in the list. Items added to
+a draft are not embargo-checked at add time, because a release is
+normally assembled before its products become public.
 """
 
 from __future__ import annotations

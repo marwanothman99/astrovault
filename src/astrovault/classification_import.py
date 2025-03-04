@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from astrovault import classifications
 from astrovault.errors import refuse
-from astrovault.ingest_common import check_row_fields, run_ingest
+from astrovault.ingest_common import IngestSpec, check_row_fields, ingester
 from astrovault.store import Store
 
 CSV_HEADER = ("subject", "classifier", "answer", "weight")
@@ -61,27 +61,13 @@ def _apply(store: Store, actor: str, kwargs: dict[str, object]) -> dict[str, int
     }
 
 
-def import_classifications(
-    store: Store,
-    *,
-    actor: str,
-    path: str,
-    input_format: str | None = None,
-    skip_invalid: bool = False,
-    dry_run: bool = False,
-) -> dict[str, object]:
-    """Import one file; returns the row report (CLI exits 1 on failures)."""
-    return run_ingest(
-        store,
-        actor=actor,
-        path=path,
+import_classifications = ingester(
+    IngestSpec(
         header=CSV_HEADER,
         row_kwargs=_row_kwargs,
         apply_row=_apply,
         audit_action="classification.import",
         audit_entity="classification_import",
         counter_names=("consensus_reached", "retired_no_consensus"),
-        input_format=input_format,
-        skip_invalid=skip_invalid,
-        dry_run=dry_run,
     )
+)

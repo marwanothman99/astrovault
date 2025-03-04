@@ -12,6 +12,16 @@ accuracy (see ``classification_reports`` for the suggestion report).
 Only an active project's open subjects (unclassified or in-progress)
 accept classifications. Each recorded vote recomputes the subject's
 derived status in the same transaction.
+
+The recorded row is returned enriched with the subject's new status,
+consensus answer, consensus share, and classification count, so a
+caller recording votes one at a time can see retirement and
+consensus happen without a second query. Bulk import uses the same
+enrichment to count how many subjects a file pushed to consensus or
+to retirement without consensus. A vote that would close a subject
+is still recorded normally; only votes after closure are refused.
+Closure is therefore never a surprise mid-import: the row that
+retires a subject succeeds, and later rows for it fail cleanly.
 """
 
 from __future__ import annotations

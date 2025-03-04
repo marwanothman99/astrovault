@@ -12,6 +12,20 @@ subject is ``unclassified`` (no votes) or ``in-progress``.
 Recomputation is transactional with the classification that triggered
 it and stores the derived status, count, consensus answer, and top
 share on the subject row, so progress and metrics stay set-based.
+
+Worked boundaries, all with floored basis points:
+
+- Two spiral votes and one elliptical vote at retirement count three
+  give spiral a 6666 bps share: consensus at a 6666 threshold, but
+  retired-no-consensus at the common 6667 (two-thirds) threshold.
+- One expert vote of weight three against one ordinary vote gives a
+  7500 bps share, meeting a three-quarter threshold exactly.
+- Two answers tied on weight never reach consensus, even when the
+  tied share meets a low threshold, because there is no unique top
+  answer for the subject to agree on.
+- Unanimous early votes do not retire a subject early: retirement
+  requires the full classification count, so a subject with two of
+  three required votes stays in-progress however they agree.
 """
 
 from __future__ import annotations

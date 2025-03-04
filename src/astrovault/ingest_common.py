@@ -12,12 +12,23 @@ is attempted; a malformed JSON *line* is a row error, like any other
 bad row. Each caller declares its CSV header, validates one row's
 shape into domain kwargs, and applies one row through the ordinary
 single-record path, so bulk and single writes cannot drift.
+
+Every import returns the same report shape: ``source``, ``format``,
+``dry_run``, ``skip_invalid``, ``total``, ``applied``,
+``would_apply``, ``failed``, the caller's counters, and
+``failures`` — a list of ``{"row", "error", "message"}`` objects
+whose row numbers count data rows from one, excluding the CSV
+header and blank lines. ``applied`` is what committed;
+``would_apply`` is what validated, which is the number that matters
+for a dry run or a rolled-back file. The CLI exits 1 whenever
+``failed`` is non-zero, in both rollback and skip-invalid modes.
 """
 
 from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 
 from astrovault import validation as v
 from astrovault.csv_input import parse_csv_rows, read_input_text
@@ -103,70 +114,85 @@ def check_row_fields(raw: object, allowed: frozenset[str]) -> dict[str, object]:
     return raw
 
 
-def run_ingest(
-    store: Store,
-    *,
-    actor: str,
-    path: str,
-    header: tuple[str, ...],
-    row_kwargs: RowKwargs,
-    apply_row: ApplyRow,
-    audit_action: str,
-    audit_entity: str,
-    counter_names: tuple[str, ...] = (),
-    input_format: str | None = None,
-    skip_invalid: bool = False,
-    dry_run: bool = False,
-) -> dict[str, object]:
-    """Ingest one file; returns the row report (CLI exits 1 on failures).
+@dataclass(frozen=True)
+class IngestSpec:
+    """One bulk path's declaration: header, row shape, apply, audit."""
 
-    ``apply_row`` returns counter increments merged into the report
-    (for example ``alerts_opened``); counters read zero when the file
-    rolls back or is a dry run, because nothing was applied.
+    header: tuple[str, ...]
+    row_kwargs: RowKwargs
+    apply_row: ApplyRow
+    audit_action: str
+    audit_entity: str
+    counter_names: tuple[str, ...] = ()
+
+
+def ingester(spec: IngestSpec) -> Callable[..., dict[str, object]]:
+    """Bind one ingest declaration to its public import function.
+
+    Callers state only what differs (the spec); the shared signature,
+    transaction, savepoint, and report logic live here, so telemetry
+    ingest and classification import cannot drift. ``apply_row``
+    returns counter increments merged into the report (for example
+    ``alerts_opened``); counters read zero when the file rolls back
+    or is a dry run, because nothing was applied.
     """
-    actor = v.require_actor(actor)
-    fmt = resolve_format(path, input_format)
-    text = read_input_text(path, "ingest")
-    rows = _parse_csv(text, header) if fmt == "csv" else _parse_jsonl(text)
-    failures: list[dict[str, object]] = []
-    counters: dict[str, int] = dict.fromkeys(counter_names, 0)
-    applied = 0
-    try:
-        with store.transaction():
-            for index, raw in enumerate(rows, start=1):
-                try:
-                    kwargs = row_kwargs(raw)
-                    with store.savepoint():
-                        increments = apply_row(store, actor, kwargs)
-                    applied += 1
-                    for name, increment in increments.items():
-                        counters[name] = counters.get(name, 0) + increment
-                except AstrovaultError as error:
-                    failures.append({"row": index, "error": error.code, "message": error.message})
-            rolled_back = dry_run or (bool(failures) and not skip_invalid)
-            report: dict[str, object] = {
-                "source": path,
-                "format": fmt,
-                "dry_run": dry_run,
-                "skip_invalid": skip_invalid,
-                "total": len(rows),
-                "applied": 0 if rolled_back else applied,
-                "would_apply": applied,
-                "failed": len(failures),
-                **{name: 0 if rolled_back else count for name, count in counters.items()},
-                "failures": failures,
-            }
-            if rolled_back:
-                raise _Rollback(report)
-            store.audit(
-                actor,
-                audit_action,
-                audit_entity,
-                path,
-                applied=applied,
-                failed=len(failures),
-                format=fmt,
-            )
-            return report
-    except _Rollback as rollback:
-        return rollback.report
+
+    def ingest(
+        store: Store,
+        *,
+        actor: str,
+        path: str,
+        input_format: str | None = None,
+        skip_invalid: bool = False,
+        dry_run: bool = False,
+    ) -> dict[str, object]:
+        actor = v.require_actor(actor)
+        fmt = resolve_format(path, input_format)
+        text = read_input_text(path, "ingest")
+        rows = _parse_csv(text, spec.header) if fmt == "csv" else _parse_jsonl(text)
+        failures: list[dict[str, object]] = []
+        counters: dict[str, int] = dict.fromkeys(spec.counter_names, 0)
+        applied = 0
+        try:
+            with store.transaction():
+                for index, raw in enumerate(rows, start=1):
+                    try:
+                        kwargs = spec.row_kwargs(raw)
+                        with store.savepoint():
+                            increments = spec.apply_row(store, actor, kwargs)
+                        applied += 1
+                        for name, increment in increments.items():
+                            counters[name] = counters.get(name, 0) + increment
+                    except AstrovaultError as error:
+                        failures.append(
+                            {"row": index, "error": error.code, "message": error.message}
+                        )
+                rolled_back = dry_run or (bool(failures) and not skip_invalid)
+                report: dict[str, object] = {
+                    "source": path,
+                    "format": fmt,
+                    "dry_run": dry_run,
+                    "skip_invalid": skip_invalid,
+                    "total": len(rows),
+                    "applied": 0 if rolled_back else applied,
+                    "would_apply": applied,
+                    "failed": len(failures),
+                    **{name: 0 if rolled_back else count for name, count in counters.items()},
+                    "failures": failures,
+                }
+                if rolled_back:
+                    raise _Rollback(report)
+                store.audit(
+                    actor,
+                    spec.audit_action,
+                    spec.audit_entity,
+                    path,
+                    applied=applied,
+                    failed=len(failures),
+                    format=fmt,
+                )
+                return report
+        except _Rollback as rollback:
+            return rollback.report
+
+    return ingest

@@ -201,9 +201,7 @@ def test_withdraw_and_summary(store: Store, run_with_target: Store) -> None:
     summary = release_manifest.release_summary(store)
     assert summary["by_status"] == {"draft": 1, "frozen": 1, "published": 0, "withdrawn": 0}
     assert summary["items"] == 2 and summary["published_items"] == 0
-    # Frozen items embargoed until 2027-01-31 are long past by wall clock
-    # only if today is later; assert the field exists and is a count.
-    assert isinstance(summary["frozen_embargoed_items"], int)
+    assert summary["frozen_embargoed_items"] == 2  # embargo runs to 2027-01-31
     releases.publish_release(store, actor=ACTOR, code="dr1", published_on="2027-02-01")
     summary = release_manifest.release_summary(store)
     assert summary["published_releases"] == 1 and summary["published_items"] == 2
@@ -269,3 +267,85 @@ def test_migration_15_upgrade_preserves_existing_data(tmp_path, monkeypatch) -> 
         } <= names
         row = store.query_one("SELECT name FROM institutions WHERE code = 'astro-inst'")
         assert row is not None and row["name"] == "Institute"
+
+
+def test_summary_counts_frozen_embargoed_items(store: Store, run_with_target: Store) -> None:
+    validated_product(store, "prod-future", proprietary_until="2999-12-31")
+    validated_product(store, "prod-past", proprietary_until="2020-01-01")
+    make_release(store, "dr-future", doi=None)
+    releases.add_release_item(store, actor=ACTOR, code="dr-future", product_code="prod-future")
+    releases.add_release_item(store, actor=ACTOR, code="dr-future", product_code="prod-past")
+    releases.freeze_release(store, actor=ACTOR, code="dr-future")
+    summary = release_manifest.release_summary(store)
+    assert summary["frozen_embargoed_items"] == 1
+    assert summary["by_status"]["frozen"] == 1  # type: ignore[index]
+    manifest = release_manifest.release_manifest(store, "dr-future")
+    assert manifest["doi"] is None and '"doi":null' in str(manifest["manifest"])
+    refused = releases.publish_release(
+        store, actor=ACTOR, code="dr-future", published_on="2027-02-01"
+    )
+    assert refused["embargoed_items"] == [
+        {"product_code": "prod-future", "proprietary_until": "2999-12-31"}
+    ]
+
+
+def test_release_items_paging(store: Store, run_with_target: Store) -> None:
+    seed_release(store)
+    validated_product(store, "prod-c", size_bytes=50)
+    releases.add_release_item(store, actor=ACTOR, code="dr1", product_code="prod-c")
+    first, total = releases.list_release_items(store, code="dr1", limit=2, offset=0)
+    assert total == 3 and [row["product_code"] for row in first] == ["prod-a", "prod-b"]
+    rest, _total = releases.list_release_items(store, code="dr1", limit=2, offset=2)
+    assert [row["product_code"] for row in rest] == ["prod-c"]
+    assert releases.get_release(store, "dr1")["total_bytes"] == 350
+
+
+def test_manifest_item_fields_and_release_search(store: Store, run_with_target: Store) -> None:
+    seed_release(store)
+    manifest = release_manifest.release_manifest(store, "dr1")
+    items = manifest["items"]  # type: ignore[assignment]
+    assert [item["file_path"] for item in items] == ["data/prod-a.fits", "data/prod-b.fits"]
+    assert [item["product_type"] for item in items] == ["raw", "raw"]
+    assert all(item["added_by"] == ACTOR for item in items)
+    assert manifest["version_label"] == "DR1" and manifest["status"] == "draft"
+    rows, total = releases.list_releases(store, page=Page(search="10.12345"))
+    assert total == 1 and rows[0]["doi"] == "10.12345/astrovault.dr1"
+    rows, total = releases.list_releases(store, page=Page(search="no-such-release"))
+    assert total == 0 and rows == []
+
+
+def test_withdraw_frozen_release_keeps_manifest_unstored(
+    store: Store, run_with_target: Store
+) -> None:
+    seed_release(store)
+    releases.freeze_release(store, actor=ACTOR, code="dr1")
+    withdrawn = releases.withdraw_release(store, actor=ACTOR, code="dr1", reason="rethink")
+    assert withdrawn["status"] == "withdrawn" and withdrawn["manifest_sha256"] is None
+    assert withdrawn["published_on"] is None and withdrawn["item_count"] == 2
+    verify = release_manifest.verify_release(store, "dr1")
+    assert verify["verified"] is False and verify["reason"] == "not_published"
+    with raises_code(StateError, "invalid_transition"):
+        releases.publish_release(store, actor=ACTOR, code="dr1", published_on="2027-02-01")
+    summary = release_manifest.release_summary(store)
+    assert summary["published_releases"] == 0 and summary["published_items"] == 0
+
+
+def test_manifest_canonical_bytes_exact(store: Store, run_with_target: Store) -> None:
+    validated_product(
+        store,
+        "prod-only",
+        size_bytes=42,
+        checksum_sha256="b" * 64,
+        proprietary_until="2020-06-30",
+    )
+    make_release(store, "dr-exact", version_label="2026.1", doi="10.99999/exact")
+    releases.add_release_item(store, actor=ACTOR, code="dr-exact", product_code="prod-only")
+    manifest = release_manifest.release_manifest(store, "dr-exact")
+    expected_text = (
+        '{"doi":"10.99999/exact","items":[{"checksum_sha256":"' + "b" * 64 + '",'
+        '"product_code":"prod-only","size_bytes":42}],'
+        '"release":"dr-exact","version_label":"2026.1"}\n'
+    )
+    assert manifest["manifest"] == expected_text
+    assert manifest["manifest_sha256"] == hashlib.sha256(expected_text.encode()).hexdigest()
+    assert manifest["total_bytes"] == 42 and manifest["item_count"] == 1

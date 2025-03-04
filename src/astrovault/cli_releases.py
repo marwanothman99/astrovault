@@ -10,6 +10,27 @@ does not match (or was never published), and a bulk classification
 import with any failed row. Mutations declare the ``registry-write``
 permission group, except bulk import, which declares ``import`` like
 bundle import.
+
+Command groups and their shapes:
+
+- ``release`` manages the publication lifecycle of a product set:
+  create and item editing in draft, freeze to lock, publish with the
+  embargo gate, withdraw, and the manifest/verify pair that makes a
+  published release tamper-evident.
+- ``classify-project`` declares the question, the answer vocabulary,
+  the retirement count, and the consensus threshold, and reports
+  progress in exact basis points.
+- ``subject`` creates the items volunteers see, including
+  gold-standard subjects with known answers, and owns the expert
+  queue and segregated expert verdict.
+- ``classification`` records individual votes, bulk-imports vote
+  files, and reports classifier agreement, gold accuracy, the
+  leaderboard, and weight suggestions.
+
+Reads never require an actor; every mutation does, and the actor is
+recorded in the audit trail alongside the classifier identifier for
+recorded votes, so an operator entering votes on behalf of
+volunteers is distinguishable from the volunteers themselves.
 """
 
 from __future__ import annotations
@@ -60,30 +81,19 @@ def register_releases(subparsers: Any) -> None:
         ),
         cc.show_command("release", releases.get_release),
         cc.list_command("releases", releases.list_releases),
-        cc.mutate(
-            "add-item",
-            "add a validated/archived product to a draft release",
-            releases.add_release_item,
-            (cc.CODE, _PRODUCT),
+        cc.code_mutate(
+            "add-item", "add a validated/archived product", releases.add_release_item, _PRODUCT
         ),
-        cc.mutate(
+        cc.code_mutate(
             "remove-item",
             "remove a product from a draft release",
             releases.remove_release_item,
-            (cc.CODE, _PRODUCT),
+            _PRODUCT,
         ),
         cc.paged_command(
-            "items",
-            "list a release's items sorted by product code",
-            releases.list_release_items,
-            (cc.CODE,),
+            "items", "list items sorted by product code", releases.list_release_items, (cc.CODE,)
         ),
-        cc.mutate(
-            "freeze",
-            "freeze a release, locking its item set",
-            releases.freeze_release,
-            (cc.CODE,),
-        ),
+        cc.code_mutate("freeze", "freeze a release, locking its item set", releases.freeze_release),
         cc.mutate_report(
             "publish",
             "publish a frozen release (exit 1 listing embargoed items)",
@@ -91,29 +101,18 @@ def register_releases(subparsers: Any) -> None:
             (cc.CODE, cc.opt("--published-on", "published_on")),
             exit_code=cc.exit_unless("published"),
         ),
-        cc.mutate(
-            "withdraw",
-            "withdraw a release",
-            releases.withdraw_release,
-            (cc.CODE, cc.REASON),
+        cc.code_mutate("withdraw", "withdraw a release", releases.withdraw_release, cc.REASON),
+        cc.code_read(
+            "manifest", "deterministic checksum manifest", release_manifest.release_manifest
         ),
-        cc.read_command(
-            "manifest",
-            "deterministic checksum manifest for a release",
-            release_manifest.release_manifest,
-            (cc.CODE,),
-        ),
-        cc.read_command(
+        cc.code_read(
             "verify",
             "verify the stored manifest checksum (exit 1 on mismatch)",
             release_manifest.verify_release,
-            (cc.CODE,),
             exit_code=cc.exit_unless("verified"),
         ),
         cc.read_command(
-            "summary",
-            "release counts by status and published totals",
-            release_manifest.release_summary,
+            "summary", "release counts and published totals", release_manifest.release_summary
         ),
     )
     cc.registry_group(
@@ -151,17 +150,17 @@ def register_releases(subparsers: Any) -> None:
             CLASSIFICATION_PROJECT_STATUSES,
             classification_projects.set_project_status,
         ),
-        cc.mutate(
+        cc.code_mutate(
             "add-option",
             "add an answer option while the project is draft",
             classification_projects.add_project_option,
-            (cc.CODE, cc.req("--option"), cc.text_arg("--label")),
+            cc.req("--option"),
+            cc.text_arg("--label"),
         ),
-        cc.read_command(
+        cc.code_read(
             "progress",
             "subject and classification progress with exact bps",
             classification_reports.project_progress,
-            (cc.CODE,),
         ),
     )
     cc.registry_group(
@@ -199,11 +198,8 @@ def register_releases(subparsers: Any) -> None:
             omit=("is_gold",),
             derived={"is_gold": _gold_filter},
         ),
-        cc.read_command(
-            "consensus",
-            "per-option tallies and retirement progress for a subject",
-            subjects.subject_consensus,
-            (cc.CODE,),
+        cc.code_read(
+            "consensus", "per-option tallies and retirement progress", subjects.subject_consensus
         ),
         cc.paged_command(
             "expert-queue",
@@ -211,11 +207,11 @@ def register_releases(subparsers: Any) -> None:
             subjects.expert_queue,
             (_PROJECT_OPT,),
         ),
-        cc.mutate(
+        cc.code_mutate(
             "expert-verdict",
             "resolve a retired subject with an expert answer (segregated)",
             subjects.expert_verdict,
-            (cc.CODE, cc.req("--answer")),
+            cc.req("--answer"),
         ),
     )
     cc.registry_group(
@@ -265,7 +261,7 @@ def register_releases(subparsers: Any) -> None:
         ),
         cc.paged_command(
             "leaderboard",
-            "classifiers ranked by classifications recorded",
+            "classifiers ranked by votes",
             classification_reports.leaderboard,
             (_PROJECT_OPT,),
         ),

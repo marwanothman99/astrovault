@@ -13,6 +13,15 @@ weighted top-answer share (floored basis points) consensus requires.
 Completing a project is refused while subjects are still open
 (unclassified or in-progress): finish or retire them first, so a
 completed project's progress report is final.
+
+Choosing the retirement count and threshold is a trade-off between
+volunteer effort and label quality. A count of three with a 6667
+threshold retires most clear subjects on three agreeing votes while
+sending every split decision to experts; a count of five with a
+6000 threshold tolerates one dissenting vote in five. Because the
+share is floored, thresholds that are exact fractions (5000, 7500,
+10000) behave intuitively, while two-thirds must be written 6666 to
+admit two-of-three or 6667 to require unanimity at count three.
 """
 
 from __future__ import annotations
