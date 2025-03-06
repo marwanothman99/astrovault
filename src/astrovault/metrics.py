@@ -62,6 +62,9 @@ ENTITIES = (
     ("partner_agreement", "partner_agreements", "partner_agreements"),
     ("inkind_contribution", "inkind_contributions", "inkind_contributions"),
     ("grant_milestone", "grant_milestones", "grant_milestones"),
+    ("data_release", "data_releases", "data_releases"),
+    ("classification_project", "classification_projects", "classification_projects"),
+    ("classification_subject", "classification_subjects", "classification_subjects"),
 )
 
 
@@ -284,6 +287,55 @@ def funding_counts(store: Store) -> dict[str, int]:
     )
 
 
+def release_counts(store: Store) -> dict[str, int]:
+    """Headline release/citizen-science figures, one set-based query.
+
+        Shared by metrics and health: published and frozen releases,
+        release items, active classification projects, subjects by
+        outcome (consensus, retired without consensus awaiting experts,
+        expert-resolved), gold-standard subjects, total classifications,
+        and pending classifications — votes still needed to retire every
+        open subject, summed exactly per project retirement count.
+
+        Pending classifications is a workload figure, not a subject
+        count: a project retiring subjects at five votes with ten open
+        subjects holding two votes each reports thirty pending
+        classifications. Terminal subjects contribute nothing even when
+        they retired below the count through an expert verdict, and
+        gold-standard subjects count like any other open subject because
+        they still need volunteer votes to retire. Published releases are
+    counted by stored status, so a withdrawn release that was once
+    published no longer counts as published in either summary.
+    Frozen releases are reported separately because they are the
+    publication pipeline: each one is either waiting for an embargo
+    to pass or ready to publish immediately. Draft releases are not
+    headlined; they are still being assembled by their curators.
+    """
+    return _counts(
+        store,
+        "SELECT "
+        "(SELECT COUNT(*) FROM data_releases WHERE status = 'published') "
+        "AS published_releases, "
+        "(SELECT COUNT(*) FROM data_releases WHERE status = 'frozen') AS frozen_releases, "
+        "(SELECT COUNT(*) FROM release_items) AS release_items, "
+        "(SELECT COUNT(*) FROM classification_projects WHERE status = 'active') "
+        "AS active_classification_projects, "
+        "(SELECT COUNT(*) FROM classification_subjects WHERE status = 'consensus') "
+        "AS consensus_subjects, "
+        "(SELECT COUNT(*) FROM classification_subjects "
+        "WHERE status = 'retired-no-consensus') AS retired_no_consensus_subjects, "
+        "(SELECT COUNT(*) FROM classification_subjects "
+        "WHERE status = 'expert-resolved') AS expert_resolved_subjects, "
+        "(SELECT COUNT(*) FROM classification_subjects WHERE is_gold = 1) "
+        "AS gold_subjects, "
+        "(SELECT COUNT(*) FROM classifications) AS classifications, "
+        "(SELECT COALESCE(SUM(MAX(p.retirement_count - s.classification_count, 0)), 0) "
+        "FROM classification_subjects s "
+        "JOIN classification_projects p ON p.code = s.project_code "
+        "WHERE s.status IN ('unclassified', 'in-progress')) AS pending_classifications",
+    )
+
+
 def summary_counts(store: Store) -> dict[str, object]:
     """The headline summaries metrics and health both report."""
     return {
@@ -295,6 +347,7 @@ def summary_counts(store: Store) -> dict[str, object]:
         "engineering": engineering_counts(store),
         "surveys": survey_counts(store),
         "funding": funding_counts(store),
+        "releases": release_counts(store),
     }
 
 

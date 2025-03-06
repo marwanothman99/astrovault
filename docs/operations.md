@@ -539,3 +539,42 @@ commands (`funding summary`, `grant summary`, `expenditure summary`,
 glance for finance reviews. Completing a grant over
 unaccepted milestones needs `--override-reason`, which is stored and
 audited. In strict mode these mutations need the `billing` role.
+
+## Data releases and citizen science
+
+```bash
+astrovault release create dr1 --name "Data Release One" --version-label DR1 \
+  --doi 10.12345/astrovault.dr1
+astrovault release add-item dr1 --product prod-a   # validated/archived only
+astrovault release freeze dr1                      # item set locked
+astrovault release publish dr1 --published-on 2027-02-01
+# exit 1 listing embargoed items while any embargo runs past the date
+astrovault release manifest dr1
+astrovault release verify dr1                      # exit 1 on tampering
+astrovault classify-project create galaxies --name "Galaxy Zoo" \
+  --source-description "DR1 cutouts" --question "What shape?" \
+  --option spiral=Spiral --option elliptical --option irregular \
+  --retirement-count 3 --consensus-threshold-bps 6667
+astrovault classify-project status galaxies active
+astrovault subject create subj-1 --project galaxies --image images/subj-1.png
+astrovault subject create gold-1 --project galaxies --image images/gold-1.png \
+  --gold --gold-answer spiral
+astrovault classification record --subject subj-1 --classifier vol-1 --answer spiral
+astrovault classification import votes.csv --skip-invalid  # exit 1 on row failures
+astrovault subject expert-queue                    # retired without consensus
+astrovault --actor expert-1 subject expert-verdict subj-1 --answer spiral
+astrovault classify-project progress galaxies
+astrovault classification leaderboard
+astrovault classification weight-suggestions       # report only, never automatic
+```
+
+Publish on or after the day every item's embargo has passed; the
+refusal names each embargoed product and its `proprietary_until`, so
+re-run with a later `--published-on` or wait. Verify published
+releases in monitoring: `release verify` exits 1 if a product
+checksum or size changed after publication. Classifier identifiers
+are public handles (they appear in leaderboards) — never use email
+addresses. Weight suggestions follow the documented gold-accuracy
+rule; apply one by recording that classifier's future votes with
+`--weight`, past votes keep theirs. In strict mode these mutations
+need `registry-write` (bulk import needs `import`).

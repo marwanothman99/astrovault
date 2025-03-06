@@ -57,6 +57,8 @@ _ID_TABLES = frozenset(
         "focus_records",
         "survey_visits",
         "grant_budget_lines",
+        "classification_options",
+        "classifications",
     }
 )
 
@@ -103,25 +105,33 @@ _INSERT_TABLES = (
         "telemetry_readings",
         "pointing_observations",
         "focus_records",
+        "release_items",
     }
 )
 
 
 def insert_row(
-    store: Store, table: str, values: Mapping[str, object], *, stamp_updated: bool = True
+    store: Store,
+    table: str,
+    values: Mapping[str, object],
+    *,
+    stamp_created: bool = True,
+    stamp_updated: bool = True,
 ) -> int:
     """Insert one row from a column mapping; returns the rowid.
 
     Table must be allowlisted and column names must be plain identifiers
     written by domain code (never user input); every value is bound.
-    ``created_at``/``updated_at`` are stamped here unless supplied, so
+    ``created_at``/``updated_at`` are stamped here unless supplied (or
+    the table has no such column, as ``release_items``), so
     creators do not each restate the timestamp plumbing.
     """
     if table not in _INSERT_TABLES:
         raise refuse("unknown_table", f"cannot insert into {table!r}")
     row = dict(values)
     stamp = now_text()
-    row.setdefault("created_at", stamp)
+    if stamp_created:
+        row.setdefault("created_at", stamp)
     if stamp_updated:
         row.setdefault("updated_at", stamp)
     columns = list(row)
@@ -154,6 +164,8 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "focus_records": "id",
     "survey_visits": "id",
     "grant_budget_lines": "id",
+    "classification_options": "id",
+    "classifications": "id",
 }
 
 
@@ -553,6 +565,13 @@ _SEARCH_COLUMNS = frozenset(
         "contact_email",
         "credit_terms",
         "evidence_reference",
+        "version_label",
+        "doi",
+        "question",
+        "source_description",
+        "image_reference",
+        "classifier_id",
+        "option_code",
     }
 )
 _EQUALITY_COLUMNS = frozenset(
@@ -612,5 +631,11 @@ _EQUALITY_COLUMNS = frozenset(
         "grant_code",
         "category",
         "agreement_code",
+        "project_code",
+        "release_code",
+        "subject_code",
+        "classifier_id",
+        "answer_option",
+        "is_gold",
     }
 )

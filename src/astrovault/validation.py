@@ -19,6 +19,9 @@ from astrovault.errors import denied, refuse
 _CODE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+_DOI_RE = re.compile(r"^10\.\d{4,9}/[^\s]+$")
+_CLASSIFIER_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
+_VERSION_LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 
 def require_actor(actor: str | None) -> str:
@@ -484,6 +487,52 @@ def is_sha256(value: object) -> bool:
     return isinstance(value, str) and bool(_SHA256_RE.match(value)) and value == value.lower()
 
 
+def optional_doi(value: str | None, field: str = "doi") -> str | None:
+    """A DOI-shaped identifier (``10.<registrant>/<suffix>``), or None.
+
+    Shape only: the identifier is recorded for citation and is never
+    registered with, or resolved through, a DOI agency. A leading
+    ``doi:`` prefix or resolver URL is refused rather than stripped,
+    so the stored spelling is the bare identifier.
+    """
+    if not value:
+        return None
+    text = require_text(value, field, max_length=255)
+    if not _DOI_RE.match(text):
+        raise refuse(
+            "invalid_doi",
+            f"{field} must look like 10.<4-9 digit registrant>/<suffix>: {text!r}",
+        )
+    return text
+
+
+def require_classifier_id(value: str | None, field: str = "classifier_id") -> str:
+    """A public volunteer identifier: lowercase, dot/underscore/dash inside.
+
+    Classifier ids are public by design (they appear in leaderboards),
+    so they are validated as stable handles, never as email addresses
+    or free text that could carry private contact details.
+    """
+    text = require_text(value, field, max_length=64)
+    if not _CLASSIFIER_RE.match(text):
+        raise refuse(
+            "invalid_classifier_id",
+            f"{field} must match [a-z0-9][a-z0-9._-]{{1,63}}: {text!r}",
+        )
+    return text
+
+
+def require_version_label(value: str | None, field: str = "version_label") -> str:
+    """A release version label such as ``DR1`` or ``2026.1`` (no spaces)."""
+    text = require_text(value, field, max_length=64)
+    if not _VERSION_LABEL_RE.match(text):
+        raise refuse(
+            "invalid_version_label",
+            f"{field} must match [A-Za-z0-9][A-Za-z0-9._-]{{0,63}}: {text!r}",
+        )
+    return text
+
+
 def round_half_even_div(numerator: int, denominator: int) -> int:
     """``numerator / denominator`` rounded half-even, exact integer arithmetic.
 
@@ -501,6 +550,16 @@ def round_half_even_div(numerator: int, denominator: int) -> int:
 def estimated_cost_cents(minutes: int, hourly_rate_cents: int) -> int:
     """Exact cost of ``minutes`` at an hourly rate, round-half-even to cents."""
     return round_half_even_div(minutes * hourly_rate_cents, 60)
+
+
+def share_bps(part: int, total: int) -> int:
+    """``part / total`` in floored basis points; 0 when ``total`` is 0.
+
+    Floored, never rounded: a share must not round up into a threshold
+    it has not reached (two of three is 6666 bps, not 6667), which is
+    the rule consensus, agreement, accuracy, and progress shares use.
+    """
+    return part * 10_000 // total if total else 0
 
 
 def tax_cents(subtotal_cents: int, tax_rate_basis_points: int) -> int:

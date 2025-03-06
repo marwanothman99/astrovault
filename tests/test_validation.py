@@ -343,3 +343,30 @@ def test_derive_effective_status_and_as_of() -> None:
     assert parse_as_of_date("2027-07-01") == date(2027, 7, 1)
     with raises_code(ValidationError, "invalid_date", 2):
         parse_as_of_date("01/07/2027")
+
+
+def test_doi_classifier_version_and_share_bps() -> None:
+    from astrovault.validation import (
+        optional_doi,
+        require_classifier_id,
+        require_version_label,
+        share_bps,
+    )
+
+    assert optional_doi(None) is None and optional_doi("") is None
+    assert optional_doi("10.5281/zenodo.1234567") == "10.5281/zenodo.1234567"
+    assert optional_doi("10.123456789/a-b_c.d;e") == "10.123456789/a-b_c.d;e"
+    for bad_doi in ("10.123/short-registrant", "11.12345/wrong-prefix", "10.12345/"):
+        with raises_code(ValidationError, "invalid_doi", 2):
+            optional_doi(bad_doi)
+    assert require_classifier_id("volunteer.42_x") == "volunteer.42_x"
+    for bad_id in ("V", "has space", "a@b.org", "-leading", "_leading"):
+        with raises_code(ValidationError, "invalid_classifier_id", 2):
+            require_classifier_id(bad_id)
+    assert require_version_label("2026.1-rc2") == "2026.1-rc2"
+    with raises_code(ValidationError, "invalid_version_label", 2):
+        require_version_label("DR 1 (final)")
+    # Floored shares never round up into a threshold.
+    assert share_bps(2, 3) == 6666 and share_bps(1, 3) == 3333
+    assert share_bps(3, 4) == 7500 and share_bps(0, 0) == 0
+    assert share_bps(5, 0) == 0 and share_bps(10_001, 10_000) == 10_001

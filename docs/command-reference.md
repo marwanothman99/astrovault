@@ -636,8 +636,8 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault agreement inkind-create` | `code` — required; `--agreement` AGREEMENT_CODE — required; `--description` DESCRIPTION — required; `--valued` VALUED; `--valued-cents` VALUED_CENTS; `--contributed-on` CONTRIBUTED_ON — required; `--notes` NOTES | Pledge an in-kind contribution under an agreement. |
 | `astrovault agreement inkind-show` | `code` — required | Show one in-kind contribution. |
 | `astrovault agreement inkind-list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--agreement` AGREEMENT_CODE | List in-kind contributions. |
-| `astrovault agreement inkind-receive` | `code` — required | Mark a pledged in-kind contribution received. |
-| `astrovault agreement inkind-verify` | `code` — required | Verify a received in-kind contribution (segregated). |
+| `astrovault agreement inkind-receive` | `code` — required | Mark a pledged contribution received. |
+| `astrovault agreement inkind-verify` | `code` — required | Verify a received contribution (segregated). |
 ## milestone
 
 | Command | Arguments | Description |
@@ -650,3 +650,49 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault milestone return` | `code` — required | Return a submitted milestone to pending. |
 | `astrovault milestone summary` | `--grant` GRANT_CODE; `--as-of` AS_OF | Milestone counts by status with the next due. |
 | `astrovault milestone overdue` | `--as-of` AS_OF; `--grant` GRANT_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Overdue milestones report (exit 1 while any stand). Partial answer: exits 1 while any milestone is overdue. |
+## release
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault release create` | `code` — required; `--name` NAME — required; `--version-label` VERSION_LABEL — required; `--description` DESCRIPTION; `--doi` DOI; `--notes` NOTES | Create a draft data release. |
+| `astrovault release show` | `code` — required | Show one release. |
+| `astrovault release list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS | List releases. |
+| `astrovault release add-item` | `code` — required; `--product` PRODUCT_CODE — required | Add a validated/archived product. |
+| `astrovault release remove-item` | `code` — required; `--product` PRODUCT_CODE — required | Remove a product from a draft release. |
+| `astrovault release items` | `code` — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | List items sorted by product code. |
+| `astrovault release freeze` | `code` — required | Freeze a release, locking its item set. |
+| `astrovault release publish` | `code` — required; `--published-on` PUBLISHED_ON | Publish a frozen release (exit 1 listing embargoed items). Partial answer: exits 1 listing embargoed items, publishing nothing. |
+| `astrovault release withdraw` | `code` — required; `--reason` REASON | Withdraw a release. |
+| `astrovault release manifest` | `code` — required | Deterministic checksum manifest. |
+| `astrovault release verify` | `code` — required | Verify the stored manifest checksum (exit 1 on mismatch). Partial answer: exits 1 when the manifest does not match or was never published. |
+| `astrovault release summary` | — | Release counts and published totals. |
+## classify-project
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault classify-project create` | `code` — required; `--name` NAME — required; `--source-description` SOURCE_DESCRIPTION — required; `--question` QUESTION — required; `--option` OPTIONS; `--release` RELEASE_CODE; `--retirement-count` RETIREMENT_COUNT — default `5`; `--consensus-threshold-bps` CONSENSUS_THRESHOLD_BPS — default `6667`; `--notes` NOTES | Create a classification project with declared answer options. |
+| `astrovault classify-project show` | `code` — required | Show one classification project. |
+| `astrovault classify-project list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--release` RELEASE_CODE | List classification projects. |
+| `astrovault classify-project status` | `code` — required; `status` — required; one of: `draft`, `active`, `paused`, `completed` | Change a classification project status. |
+| `astrovault classify-project add-option` | `code` — required; `--option` OPTION — required; `--label` LABEL | Add an answer option while the project is draft. |
+| `astrovault classify-project progress` | `code` — required | Subject and classification progress with exact bps. |
+## subject
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault subject create` | `code` — required; `--project` PROJECT_CODE — required; `--image` IMAGE_REFERENCE — required; `--product` PRODUCT_CODE; `--gold`; `--gold-answer` GOLD_ANSWER; `--notes` NOTES | Create a subject (optionally gold-standard) in a project. |
+| `astrovault subject show` | `code` — required | Show one subject. |
+| `astrovault subject list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--project` PROJECT_CODE; `--product` PRODUCT_CODE; `--gold`, `--no-gold` | List subjects. |
+| `astrovault subject consensus` | `code` — required | Per-option tallies and retirement progress. |
+| `astrovault subject expert-queue` | `--project` PROJECT_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Subjects retired without consensus, oldest first. |
+| `astrovault subject expert-verdict` | `code` — required; `--answer` ANSWER — required | Resolve a retired subject with an expert answer (segregated). |
+## classification
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault classification record` | `--subject` SUBJECT_CODE — required; `--classifier` CLASSIFIER_ID — required; `--answer` ANSWER — required; `--weight` WEIGHT — default `1` | Record one classifier's answer to a subject. |
+| `astrovault classification list` | `--subject` SUBJECT_CODE; `--project` PROJECT_CODE; `--classifier` CLASSIFIER_ID; `--answer` ANSWER_OPTION; `--limit` LIMIT — default `100`; `--offset` OFFSET | List classifications. |
+| `astrovault classification import` | `path` — required; `--format` INPUT_FORMAT — one of: `csv`, `jsonl`; `--skip-invalid`; `--dry-run` | Bulk-import classifications from CSV/JSON-lines (exit 1 on row failures). Partial answer: exits 1 when any row fails. |
+| `astrovault classification stats` | `classifier_id` — required; `--project` PROJECT_CODE | One classifier's agreement, gold accuracy, suggested weight. |
+| `astrovault classification leaderboard` | `--project` PROJECT_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Classifiers ranked by votes. |
+| `astrovault classification weight-suggestions` | `--project` PROJECT_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Classifiers ranked by gold accuracy with suggested weights. |

@@ -173,8 +173,8 @@ def program_progress(store: Store, code: str) -> dict[str, object]:
         "allocated_minutes": allocated,
         "used_minutes": used,
         "remaining_minutes": max(total_requested - allocated, 0),
-        "allocated_bps": min(10_000, allocated * 10_000 // total_requested),
-        "completion_bps": min(10_000, used * 10_000 // total_requested),
+        "allocated_bps": min(10_000, v.share_bps(allocated, total_requested)),
+        "completion_bps": min(10_000, v.share_bps(used, total_requested)),
         "by_cycle": by_cycle,
         "by_status": {str(row["status"]): int(row["n"]) for row in by_status},
     }

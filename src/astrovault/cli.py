@@ -36,6 +36,7 @@ from astrovault.cli_pipeline import register_pipeline
 from astrovault.cli_portability import register_portability
 from astrovault.cli_proposals import register_proposals
 from astrovault.cli_registry import register_registry
+from astrovault.cli_releases import register_releases
 from astrovault.cli_reports import register_reports
 from astrovault.cli_safety import register_safety
 from astrovault.cli_staff import register_staff
@@ -111,6 +112,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_surveys(subparsers)
     register_grants(subparsers)
     register_agreements(subparsers)
+    register_releases(subparsers)
     return parser
 
 

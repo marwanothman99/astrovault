@@ -113,15 +113,15 @@ def _runs(subparsers: Any) -> None:
                 ),
             ),
         ),
-        cc.mutate(
+        cc.code_mutate(
             "complete",
             "complete an in-progress run",
             run_lifecycle.complete_run,
-            (cc.CODE, cc.int_arg("--actual-minutes", dest="actual_minutes")),
+            cc.int_arg("--actual-minutes", dest="actual_minutes"),
         ),
-        cc.mutate("cancel", "cancel a run", run_lifecycle.cancel_run, (cc.CODE,)),
-        cc.mutate(
-            "weather-lost", "mark a run lost to weather", run_lifecycle.weather_lost_run, (cc.CODE,)
+        cc.code_mutate("cancel", "cancel a run", run_lifecycle.cancel_run),
+        cc.code_mutate(
+            "weather-lost", "mark a run lost to weather", run_lifecycle.weather_lost_run
         ),
         cc.mutate(
             "add-target",

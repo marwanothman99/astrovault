@@ -6,6 +6,47 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-23
+
+### Added
+
+- Data releases (schema migration 15): draft/frozen/published/
+  withdrawn lifecycle over validated or archived products, items
+  editable only in draft, freezing locks the item set and requires
+  at least one item, and publishing refuses as a partial answer
+  (exit 1, embargoed items listed, nothing written) while any
+  item's proprietary embargo has not passed by the publish date.
+  The checksum manifest is canonical JSON (items sorted by product
+  code with checksums and byte sizes); its SHA-256 is stored at
+  publication and `release verify` recomputes it, exiting 1 on
+  tampering or before publication. The DOI-like identifier is
+  shape-validated and recorded for citation only, never registered.
+  CLI: `release create|show|list|add-item|remove-item|items|freeze|
+  publish|withdraw|manifest|verify|summary`.
+- Citizen-science classification: projects declare their answer
+  vocabulary as option rows (growable only in draft), a retirement
+  count, and a consensus threshold in floored basis points; subjects
+  may reference a product and may be gold-standard with a known
+  answer. One weighted vote per public classifier identifier per
+  subject (duplicates refused), consensus recomputed transactionally
+  on every vote (unique top answer, floored share meeting the
+  threshold at retirement, ties never consensus), retired subjects
+  queued for a segregated expert verdict. Classifier stats and
+  leaderboards report agreement with consensus and gold-standard
+  accuracy with a documented weight suggestion that is never applied
+  automatically; bulk votes import from CSV/JSON-lines with the
+  shared ingest row-error semantics. CLI: `classify-project
+  create|show|list|status|add-option|progress`, `subject create|
+  show|list|consensus|expert-queue|expert-verdict`, `classification
+  record|list|import|stats|leaderboard|weight-suggestions`.
+- Metrics and health gain a `releases` summary (published/frozen
+  releases, release items, active classification projects,
+  consensus/retired/expert-resolved and gold subjects, total and
+  pending classifications). Release/classification mutations declare
+  the `registry-write` permission group in strict mode, bulk import
+  the `import` group. Telemetry ingest and classification import
+  now share one ingest implementation (`ingest_common`).
+
 ## [0.15.0] - 2026-12-23
 
 ### Added

@@ -82,6 +82,9 @@ PARTIAL_EXIT = {
     "expenditure pending": "exits 1 while recorded expenditures are stale",
     "grant forecast": "exits 1 when a category forecasts an overrun",
     "agreement expiring": "exits 1 while an active agreement ends in the window",
+    "release publish": "exits 1 listing embargoed items, publishing nothing",
+    "release verify": "exits 1 when the manifest does not match or was never published",
+    "classification import": "exits 1 when any row fails",
 }
 
 

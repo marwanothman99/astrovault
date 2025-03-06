@@ -804,3 +804,50 @@ MILESTONE_TRANSITIONS: dict[str, tuple[str, ...]] = {
 }
 # Milestones still owed; past due_on they derive as overdue.
 MILESTONE_OPEN_STATUSES = ("pending", "submitted")
+
+
+# --- Data releases and citizen-science classification ---
+#
+# A release is assembled in draft, frozen to lock its item set, then
+# published once every item's embargo has passed by the publish date;
+# withdrawal is possible from any live state and is terminal. The
+# DOI-like identifier is validated for shape only: Astrovault records it,
+# it never registers it with a DOI agency. A classification project
+# declares its answer vocabulary as option rows; a subject retires
+# when it has at least ``retirement_count`` classifications, reaching
+# ``consensus`` only when the unique top answer's weighted share (in
+# floored basis points, so rounding never manufactures consensus)
+# meets the project's threshold, otherwise ``retired-no-consensus``
+# for expert review. Gold-standard subjects carry a known answer used
+# to measure classifier accuracy; they never change a weight by
+# themselves.
+
+RELEASE_STATUSES = ("draft", "frozen", "published", "withdrawn")
+RELEASE_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "draft": ("frozen", "withdrawn"),
+    "frozen": ("published", "withdrawn"),
+    "published": ("withdrawn",),
+    "withdrawn": (),
+}
+# Product statuses a release item may hold when it is added.
+RELEASE_ITEM_PRODUCT_STATUSES = ("validated", "archived")
+
+CLASSIFICATION_PROJECT_STATUSES = ("draft", "active", "paused", "completed")
+CLASSIFICATION_PROJECT_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "draft": ("active", "completed"),
+    "active": ("paused", "completed"),
+    "paused": ("active", "completed"),
+    "completed": (),
+}
+
+SUBJECT_STATUSES = (
+    "unclassified",
+    "in-progress",
+    "consensus",
+    "retired-no-consensus",
+    "expert-resolved",
+)
+# Subject statuses still accepting classifications.
+SUBJECT_OPEN_STATUSES = ("unclassified", "in-progress")
+# Subject statuses that end classification work on the subject.
+SUBJECT_TERMINAL_STATUSES = ("consensus", "retired-no-consensus", "expert-resolved")
