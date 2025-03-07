@@ -14,7 +14,7 @@ from pathlib import Path
 from types import ModuleType
 
 from astrovault.cli import build_parser
-from astrovault.declarations import REPORT_CATALOGUE
+from astrovault.declarations_operations import REPORT_CATALOGUE
 
 ROOT = Path(__file__).resolve().parent.parent
 

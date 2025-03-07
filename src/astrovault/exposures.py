@@ -28,7 +28,7 @@ import datetime as dt
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.config_activation import require_usable_config
-from astrovault.declarations import (
+from astrovault.declarations_registry import (
     EXPOSURE_FILTERS,
     EXPOSURE_STATUSES,
     EXPOSURE_TRANSITIONS,

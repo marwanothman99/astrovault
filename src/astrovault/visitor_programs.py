@@ -22,7 +22,7 @@ from datetime import datetime
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
+from astrovault.declarations_operations import (
     BOOKING_SEATED_STATUSES,
     BOOKING_STATUSES,
     PROGRAM_KINDS,

@@ -25,7 +25,7 @@ from dataclasses import dataclass, field, replace
 from operator import attrgetter
 from typing import Any
 
-from astrovault.declarations import PERMISSION_GROUPS
+from astrovault.declarations_operations import PERMISSION_GROUPS
 from astrovault.registry_common import Page
 from astrovault.store import Store
 

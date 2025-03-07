@@ -17,14 +17,14 @@ from __future__ import annotations
 from astrovault import alerts as alert_domain
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
-    ASSET_SCOPES,
+from astrovault.declarations_engineering import (
     BREACH_LEVELS,
     TELEMETRY_CHANNEL_STATUSES,
     TELEMETRY_CHANNEL_TRANSITIONS,
     TELEMETRY_QUALITIES,
     TELEMETRY_UNITS,
 )
+from astrovault.declarations_operations import ASSET_SCOPES
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import child_lister, entity_shapes, inserter
 from astrovault.safety_common import AssetScope, require_scope_asset

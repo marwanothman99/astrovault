@@ -23,7 +23,10 @@ from astrovault.cli_common import (
     show_command,
     site_arg,
 )
-from astrovault.declarations import PROGRAM_KINDS, PROGRAM_STATUSES
+from astrovault.declarations_operations import (
+    PROGRAM_KINDS,
+    PROGRAM_STATUSES,
+)
 
 
 def register_visitors(subparsers: Any) -> None:

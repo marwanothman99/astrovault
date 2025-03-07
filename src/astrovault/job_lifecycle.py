@@ -16,7 +16,7 @@ from functools import partial
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import JOB_TRANSITIONS
+from astrovault.declarations_coordination import JOB_TRANSITIONS
 from astrovault.errors import conflict, state
 from astrovault.pipeline_jobs import _check_not_before, _moment, enrich_job, job_blockers
 from astrovault.store import Row, Store

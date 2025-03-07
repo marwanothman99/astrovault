@@ -38,7 +38,10 @@ from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.allocations import fetch_allocation, require_allocation_telescope, with_cost
-from astrovault.declarations import RUN_BLOCKING_STATUSES, RUN_STATUSES
+from astrovault.declarations_registry import (
+    RUN_BLOCKING_STATUSES,
+    RUN_STATUSES,
+)
 from astrovault.errors import conflict, missing, state
 from astrovault.instruments import require_mounted_instrument
 from astrovault.interlocks import engaged_interlocks_for_run

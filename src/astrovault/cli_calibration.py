@@ -11,7 +11,7 @@ from typing import Any
 
 from astrovault import calibration_frames, calibration_plans
 from astrovault import cli_common as cc
-from astrovault.declarations import (
+from astrovault.declarations_registry import (
     CALIBRATION_CADENCES,
     CALIBRATION_FRAME_STATUSES,
     CALIBRATION_KINDS,

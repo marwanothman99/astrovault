@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from astrovault import registry_common as rc
 from astrovault import safety_common as sc
 from astrovault import validation as v
-from astrovault.declarations import (
+from astrovault.declarations_operations import (
     ASSET_SCOPES,
     MAINTENANCE_KINDS,
     MAINTENANCE_LIVE_STATUSES,

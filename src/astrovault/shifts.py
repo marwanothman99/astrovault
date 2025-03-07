@@ -23,7 +23,7 @@ from datetime import datetime
 from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault import validation as v
-from astrovault.declarations import (
+from astrovault.declarations_coordination import (
     CERTIFICATIONS,
     SHIFT_KINDS,
     SHIFT_LIVE_STATUSES,

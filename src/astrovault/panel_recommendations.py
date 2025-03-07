@@ -20,7 +20,7 @@ from contextlib import contextmanager
 from astrovault import registry_common as rc
 from astrovault import tac_panels
 from astrovault import validation as v
-from astrovault.declarations import RECOMMENDATION_STATUSES
+from astrovault.declarations_coordination import RECOMMENDATION_STATUSES
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store

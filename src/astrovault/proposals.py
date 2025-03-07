@@ -24,7 +24,11 @@ import sqlite3
 from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import PROPOSAL_STATUSES, PROPOSAL_TRANSITIONS, SCIENCE_CATEGORIES
+from astrovault.declarations_registry import (
+    PROPOSAL_STATUSES,
+    PROPOSAL_TRANSITIONS,
+    SCIENCE_CATEGORIES,
+)
 from astrovault.errors import conflict, refuse, state
 from astrovault.notification_events import notification_detail, notify_proposal_decided
 from astrovault.people import require_active_pi

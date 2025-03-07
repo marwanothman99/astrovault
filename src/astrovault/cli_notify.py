@@ -18,7 +18,10 @@ from astrovault import (
     notification_templates,
     notifications,
 )
-from astrovault.declarations import NOTIFICATION_KINDS, NOTIFICATION_STATUSES
+from astrovault.declarations_coordination import (
+    NOTIFICATION_KINDS,
+    NOTIFICATION_STATUSES,
+)
 from astrovault.errors import refuse
 from astrovault.store import Store
 

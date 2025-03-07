@@ -18,7 +18,7 @@ from datetime import date
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
+from astrovault.declarations_funding_releases import (
     MILESTONE_OPEN_STATUSES,
     MILESTONE_STORED_STATUSES,
     MILESTONE_TRANSITIONS,

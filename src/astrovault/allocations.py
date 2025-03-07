@@ -24,7 +24,10 @@ from __future__ import annotations
 from astrovault import credits
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import ALLOCATION_STATUSES, ALLOCATION_TRANSITIONS
+from astrovault.declarations_registry import (
+    ALLOCATION_STATUSES,
+    ALLOCATION_TRANSITIONS,
+)
 from astrovault.errors import conflict, missing, state
 from astrovault.notification_events import notification_detail, notify_allocation_awarded
 from astrovault.registry_shapes import query_lister

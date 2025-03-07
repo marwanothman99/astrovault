@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import HANDOVER_SEVERITIES
+from astrovault.declarations_coordination import HANDOVER_SEVERITIES
 from astrovault.errors import conflict, state
 from astrovault.handovers import open_handover
 from astrovault.store import Row, Store

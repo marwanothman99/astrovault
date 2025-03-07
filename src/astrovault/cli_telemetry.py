@@ -13,14 +13,14 @@ from typing import Any
 from astrovault import alerts, telemetry, telemetry_ingest, telemetry_reports
 from astrovault import cli_common as cc
 from astrovault.cli_safety import SCOPE_ARGS, SCOPE_FILTER_ARGS
-from astrovault.declarations import (
+from astrovault.declarations_engineering import (
     ALERT_SEVERITIES,
     BREACH_LEVELS,
-    INTERLOCK_TYPES,
     TELEMETRY_CHANNEL_STATUSES,
     TELEMETRY_QUALITIES,
     TELEMETRY_UNITS,
 )
+from astrovault.declarations_operations import INTERLOCK_TYPES
 from astrovault.safety_common import AssetScope
 
 _CHANNEL = cc.req("--channel", "channel_code")

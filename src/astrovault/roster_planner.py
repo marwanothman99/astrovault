@@ -15,7 +15,11 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from astrovault import shifts as shifts_domain
 from astrovault import validation as v
-from astrovault.declarations import CERTIFICATIONS, SHIFT_KINDS, STAFF_ROLES
+from astrovault.declarations_coordination import (
+    CERTIFICATIONS,
+    SHIFT_KINDS,
+    STAFF_ROLES,
+)
 from astrovault.errors import ConflictError, refuse
 from astrovault.store import Row, Store
 

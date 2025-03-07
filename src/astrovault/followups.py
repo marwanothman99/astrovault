@@ -27,7 +27,10 @@ from functools import partial
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.allocations import fetch_allocation, require_allocation_telescope
-from astrovault.declarations import FOLLOWUP_EXPIRABLE_STATUSES, FOLLOWUP_STATUSES
+from astrovault.declarations_engineering import (
+    FOLLOWUP_EXPIRABLE_STATUSES,
+    FOLLOWUP_STATUSES,
+)
 from astrovault.errors import conflict, state
 from astrovault.instruments import require_mounted_instrument
 from astrovault.registry_shapes import inserter, lister

@@ -9,7 +9,11 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import MOUNT_TYPES, TELESCOPE_STATUSES, TELESCOPE_TRANSITIONS
+from astrovault.declarations_registry import (
+    MOUNT_TYPES,
+    TELESCOPE_STATUSES,
+    TELESCOPE_TRANSITIONS,
+)
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.sites import require_live_site

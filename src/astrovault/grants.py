@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
+from astrovault.declarations_funding_releases import (
     GRANT_LIVE_STATUSES,
     GRANT_STATUSES,
     GRANT_TRANSITIONS,

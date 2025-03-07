@@ -24,7 +24,11 @@ from datetime import date
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import AGREEMENT_KINDS, AGREEMENT_STATUSES, AGREEMENT_TRANSITIONS
+from astrovault.declarations_funding_releases import (
+    AGREEMENT_KINDS,
+    AGREEMENT_STATUSES,
+    AGREEMENT_TRANSITIONS,
+)
 from astrovault.errors import state
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store

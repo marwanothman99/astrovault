@@ -21,7 +21,11 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import PRODUCT_STATUSES, PRODUCT_TRANSITIONS, PRODUCT_TYPES
+from astrovault.declarations_registry import (
+    PRODUCT_STATUSES,
+    PRODUCT_TRANSITIONS,
+    PRODUCT_TYPES,
+)
 from astrovault.errors import conflict, refuse, state
 from astrovault.exposures import resolve_exposure_run
 from astrovault.registry_shapes import read_shapes

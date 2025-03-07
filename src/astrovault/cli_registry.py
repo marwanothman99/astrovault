@@ -6,7 +6,7 @@ from typing import Any
 
 from astrovault import cli_common as cc
 from astrovault import instruments, operations_brief, sites, telescopes
-from astrovault.declarations import (
+from astrovault.declarations_registry import (
     INSTRUMENT_KINDS,
     INSTRUMENT_STATUSES,
     MOUNT_TYPES,

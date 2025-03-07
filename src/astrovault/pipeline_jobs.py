@@ -23,7 +23,10 @@ import datetime as dt
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import JOB_PRIORITIES, JOB_STATUSES
+from astrovault.declarations_coordination import (
+    JOB_PRIORITIES,
+    JOB_STATUSES,
+)
 from astrovault.errors import conflict, refuse
 from astrovault.exposures import resolve_exposure_run
 from astrovault.registry_shapes import child_lister, inserter

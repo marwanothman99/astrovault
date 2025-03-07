@@ -19,11 +19,13 @@ from astrovault import (
     job_lifecycle,
     pipeline_jobs,
 )
-from astrovault.declarations import (
+from astrovault.declarations_coordination import (
     CONFIG_KINDS,
-    EXPOSURE_FILTERS,
     JOB_PRIORITIES,
     JOB_STATUSES,
+)
+from astrovault.declarations_registry import (
+    EXPOSURE_FILTERS,
     READOUT_MODES,
 )
 

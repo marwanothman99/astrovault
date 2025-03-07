@@ -20,7 +20,7 @@ from astrovault import (
     maintenance_reports,
     site_thresholds,
 )
-from astrovault.declarations import (
+from astrovault.declarations_operations import (
     ASSET_SCOPES,
     INCIDENT_SEVERITIES,
     INCIDENT_STATUSES,

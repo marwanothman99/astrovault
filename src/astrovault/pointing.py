@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import POINTING_MODEL_STATUSES
+from astrovault.declarations_engineering import POINTING_MODEL_STATUSES
 from astrovault.errors import conflict, missing, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store

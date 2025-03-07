@@ -16,7 +16,7 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.allocations import fetch_allocation
-from astrovault.declarations import RUN_TRANSITIONS
+from astrovault.declarations_registry import RUN_TRANSITIONS
 from astrovault.errors import conflict
 from astrovault.interlocks import ensure_no_engaged_interlock
 from astrovault.maintenance import ensure_no_blocking_window

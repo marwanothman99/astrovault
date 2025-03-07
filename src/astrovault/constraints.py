@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from astrovault import astro, astro_bodies, visibility
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import TWILIGHT_LEVELS
+from astrovault.declarations_operations import TWILIGHT_LEVELS
 from astrovault.errors import conflict, refuse, state
 from astrovault.store import Row, Store
 from astrovault.visibility import ObservingConstraints

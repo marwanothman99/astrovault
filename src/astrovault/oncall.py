@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from astrovault import validation as v
-from astrovault.declarations import SHIFT_LIVE_STATUSES
+from astrovault.declarations_coordination import SHIFT_LIVE_STATUSES
 from astrovault.store import Store
 
 _LIVE_SQL = ", ".join(f"'{status}'" for status in SHIFT_LIVE_STATUSES)

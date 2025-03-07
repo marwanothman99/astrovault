@@ -6,7 +6,7 @@ from typing import Any
 
 from astrovault import cli_common as cc
 from astrovault import run_lifecycle, run_targets, run_visibility, runs, schedule, targets
-from astrovault.declarations import (
+from astrovault.declarations_registry import (
     RUN_STATUSES,
     RUN_TARGET_PRIORITIES,
     RUN_TARGET_STATUSES,

@@ -13,7 +13,7 @@ import sqlite3
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import REVIEW_RECOMMENDATIONS
+from astrovault.declarations_registry import REVIEW_RECOMMENDATIONS
 from astrovault.errors import conflict, denied, state
 from astrovault.people import require_active_investigator
 from astrovault.store import Row, Store

@@ -21,7 +21,7 @@ from fractions import Fraction
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import EXPOSURE_FILTERS
+from astrovault.declarations_registry import EXPOSURE_FILTERS
 from astrovault.errors import refuse
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store

@@ -23,7 +23,11 @@ import datetime as dt
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import BOOKING_STATUSES, BOOKING_TRANSITIONS, PROGRAM_BOOKABLE_STATUSES
+from astrovault.declarations_operations import (
+    BOOKING_STATUSES,
+    BOOKING_TRANSITIONS,
+    PROGRAM_BOOKABLE_STATUSES,
+)
 from astrovault.errors import conflict, state
 from astrovault.notification_events import notification_detail, notify_booking_confirmed
 from astrovault.registry_shapes import read_shapes

@@ -13,7 +13,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from astrovault import validation as v
-from astrovault.declarations import ASSET_SCOPES, INCIDENT_OPEN_STATUSES
+from astrovault.declarations_operations import (
+    ASSET_SCOPES,
+    INCIDENT_OPEN_STATUSES,
+)
 from astrovault.store import Row, Store
 
 # scope_type -> (registry table, operator-facing label)

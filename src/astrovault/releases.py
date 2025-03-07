@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
+from astrovault.declarations_funding_releases import (
     RELEASE_ITEM_PRODUCT_STATUSES,
     RELEASE_STATUSES,
     RELEASE_TRANSITIONS,

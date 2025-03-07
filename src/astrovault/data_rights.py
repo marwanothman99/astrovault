@@ -24,7 +24,10 @@ from datetime import timedelta
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import EXTENSION_STATUSES, EXTENSION_TRANSITIONS
+from astrovault.declarations_coordination import (
+    EXTENSION_STATUSES,
+    EXTENSION_TRANSITIONS,
+)
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store

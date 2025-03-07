@@ -1,7 +1,7 @@
 """Detector acceptance evaluation, drift, and SNR from a record.
 
 Acceptance checks a characterisation against declared criteria
-(defaults in ``declarations``, overridable per call); the bad-pixel
+(defaults in ``declarations_engineering``, overridable per call); the bad-pixel
 check is unknown — not failed — when the array size was not recorded.
 Drift compares against the previous accepted characterisation of the
 same instrument in exact basis points. The SNR wrapper feeds the

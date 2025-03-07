@@ -28,7 +28,7 @@ from astrovault.cli_common import (
     show_command,
     text_arg,
 )
-from astrovault.declarations import (
+from astrovault.declarations_operations import (
     CREDIT_KINDS,
     CREDIT_MANUAL_KINDS,
     INVOICE_LINE_KINDS,

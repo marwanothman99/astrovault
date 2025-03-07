@@ -19,7 +19,11 @@ from astrovault.coordinates import (
     parse_dec_sexagesimal,
     parse_ra_sexagesimal,
 )
-from astrovault.declarations import TARGET_OBJECT_TYPES, TARGET_STATUSES, TARGET_TRANSITIONS
+from astrovault.declarations_registry import (
+    TARGET_OBJECT_TYPES,
+    TARGET_STATUSES,
+    TARGET_TRANSITIONS,
+)
 from astrovault.errors import conflict, refuse
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store

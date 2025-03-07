@@ -23,7 +23,14 @@ from dataclasses import dataclass
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import CONFIG_KINDS, CONFIG_STATUSES, EXPOSURE_FILTERS, READOUT_MODES
+from astrovault.declarations_coordination import (
+    CONFIG_KINDS,
+    CONFIG_STATUSES,
+)
+from astrovault.declarations_registry import (
+    EXPOSURE_FILTERS,
+    READOUT_MODES,
+)
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store

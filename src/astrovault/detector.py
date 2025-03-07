@@ -5,7 +5,7 @@ gain and read noise in milli-electrons (per ADU / rms), dark current
 in micro-electrons per second, full well in electrons, linearity
 deviation and bad-pixel fraction in basis points. Records start
 ``draft``; acceptance evaluates declared criteria (defaults in
-``declarations``, overridable per call) and only a passing draft may
+``declarations_engineering``, overridable per call) and only a passing draft may
 be accepted. The drift report compares a record against the previous
 accepted characterisation of the same instrument, metric by metric in
 basis points, exact round-half-even integer arithmetic.
@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
+from astrovault.declarations_engineering import (
     DETECTOR_MAX_BAD_PIXEL_BPS,
     DETECTOR_MAX_DARK_CURRENT_MICRO,
     DETECTOR_MAX_LINEARITY_BPS,

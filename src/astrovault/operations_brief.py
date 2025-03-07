@@ -16,7 +16,11 @@ from astrovault import handovers, nightlog, oncall, roster_reports, staffing
 from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault import validation as v
-from astrovault.declarations import CERTIFICATIONS, SHIFT_KINDS, STAFF_ROLES
+from astrovault.declarations_coordination import (
+    CERTIFICATIONS,
+    SHIFT_KINDS,
+    STAFF_ROLES,
+)
 from astrovault.errors import refuse
 from astrovault.store import Row, Store
 

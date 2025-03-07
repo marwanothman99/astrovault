@@ -24,7 +24,11 @@ from collections.abc import Mapping
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import NOTIFICATION_KINDS, NOTIFICATION_STATUSES, NOTIFICATION_TRANSITIONS
+from astrovault.declarations_coordination import (
+    NOTIFICATION_KINDS,
+    NOTIFICATION_STATUSES,
+    NOTIFICATION_TRANSITIONS,
+)
 from astrovault.errors import conflict
 from astrovault.notification_templates import render_notification
 from astrovault.registry_shapes import child_lister

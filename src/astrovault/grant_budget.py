@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import BUDGET_CATEGORIES
+from astrovault.declarations_funding_releases import BUDGET_CATEGORIES
 from astrovault.errors import conflict, missing
 from astrovault.grants import MAX_TOTAL_CENTS, budget_totals, fetch_live_grant, overhead_expected_cents
 from astrovault.registry_shapes import child_lister

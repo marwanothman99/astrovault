@@ -15,7 +15,7 @@ from typing import Any
 from astrovault import cli_common as cc
 from astrovault import operations_brief, roster_planner, roster_reports, shifts, staff, staffing
 from astrovault.cli_roster import register_roster
-from astrovault.declarations import (
+from astrovault.declarations_coordination import (
     CERTIFICATIONS,
     SHIFT_KINDS,
     SHIFT_STATUSES,

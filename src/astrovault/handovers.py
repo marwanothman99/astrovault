@@ -19,7 +19,7 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault import validation as v
-from astrovault.declarations import HANDOVER_STATUSES
+from astrovault.declarations_coordination import HANDOVER_STATUSES
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.registry_shapes import inserter, like_extra, query_lister
 from astrovault.store import Row, Store

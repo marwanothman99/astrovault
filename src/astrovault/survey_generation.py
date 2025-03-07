@@ -16,7 +16,7 @@ from datetime import timedelta
 from astrovault import registry_common as rc
 from astrovault import safety_common as sc
 from astrovault import validation as v
-from astrovault.declarations import MAINTENANCE_LIVE_STATUSES
+from astrovault.declarations_operations import MAINTENANCE_LIVE_STATUSES
 from astrovault.errors import refuse, state
 from astrovault.store import Row, Store
 from astrovault.survey_programs import MAX_VISITS_PLANNED

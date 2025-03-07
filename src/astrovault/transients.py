@@ -33,7 +33,7 @@ from datetime import datetime
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.coordinates import SkyPosition, enrich_sky_position, resolve_sky_position
-from astrovault.declarations import (
+from astrovault.declarations_engineering import (
     TRANSIENT_CLASSIFICATIONS,
     TRANSIENT_SOURCES,
     TRANSIENT_STATUSES,

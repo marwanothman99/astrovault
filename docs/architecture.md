@@ -2,7 +2,10 @@
 
 Astrovault is layered so each rule has exactly one home:
 
-1. **Declarations** (`declarations.py`) — closed vocabularies: statuses,
+1. **Declarations** (`declarations_registry.py`,
+   `declarations_operations.py`, `declarations_coordination.py`,
+   `declarations_engineering.py`, `declarations_funding_releases.py`) —
+   closed vocabularies split at subsystem seams: statuses,
    kinds, mount types, and allowed state transitions. Domain validation and
    CLI choices both read these tuples, so they cannot drift.
 2. **Store** (`store.py`, `schema.py`, `schema_migrations_*.py`) — SQLite
@@ -83,7 +86,7 @@ Astrovault is layered so each rule has exactly one home:
    arithmetic in `reports_common`; a zero denominator reads 0 bps.
    Unknown filter codes are typed not-found errors; an empty database
    reports zeros. The catalogue is declared in
-   `declarations.REPORT_CATALOGUE` and a guard test compares its filters
+   `declarations_operations.REPORT_CATALOGUE` and a guard test compares its filters
    with the parser, as another compares the generated
    `docs/command-reference.md` with every leaf command and flag.
 6. **Observability** (`structured_log.py`, `metrics.py`, `health.py`) —
@@ -278,7 +281,7 @@ integrity-checks a temporary file, and atomically renames it over the
 target, so the original survives any failure.
 
 Actors and the role-to-permission matrix are declarations
-(`declarations.ROLE_PERMISSIONS`); every `Command` spec declares its
+(`declarations_operations.ROLE_PERMISSIONS`); every `Command` spec declares its
 permission group, and a guard test walks the whole parser asserting none
 is missing. Strict-mode enforcement lives in the CLI layer
 (`actors.authorize` before the handler, with the empty-actors bootstrap

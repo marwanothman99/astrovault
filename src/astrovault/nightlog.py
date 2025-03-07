@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault import validation as v
-from astrovault.declarations import NIGHT_LOG_CATEGORIES
+from astrovault.declarations_coordination import NIGHT_LOG_CATEGORIES
 from astrovault.errors import conflict, missing
 from astrovault.registry_shapes import query_lister
 from astrovault.store import Row, Store

@@ -13,7 +13,10 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.agreements import fetch_agreement
-from astrovault.declarations import INKIND_STATUSES, INKIND_TRANSITIONS
+from astrovault.declarations_funding_releases import (
+    INKIND_STATUSES,
+    INKIND_TRANSITIONS,
+)
 from astrovault.errors import conflict, state
 from astrovault.grants import MAX_TOTAL_CENTS
 from astrovault.registry_shapes import entity_shapes, inserter

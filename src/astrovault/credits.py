@@ -15,7 +15,10 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import CREDIT_KINDS, CREDIT_MANUAL_KINDS
+from astrovault.declarations_operations import (
+    CREDIT_KINDS,
+    CREDIT_MANUAL_KINDS,
+)
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store

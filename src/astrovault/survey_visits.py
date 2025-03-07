@@ -24,7 +24,10 @@ from itertools import pairwise
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import SURVEY_VISIT_STATUSES, SURVEY_VISIT_TRANSITIONS
+from astrovault.declarations_engineering import (
+    SURVEY_VISIT_STATUSES,
+    SURVEY_VISIT_TRANSITIONS,
+)
 from astrovault.errors import conflict
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store

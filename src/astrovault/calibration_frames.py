@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
+from astrovault.declarations_registry import (
     CALIBRATION_FRAME_STATUSES,
     CALIBRATION_FRAME_TRANSITIONS,
     CALIBRATION_KINDS,

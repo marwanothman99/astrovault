@@ -11,7 +11,10 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import CONFIG_KINDS, CONFIG_TRANSITIONS
+from astrovault.declarations_coordination import (
+    CONFIG_KINDS,
+    CONFIG_TRANSITIONS,
+)
 from astrovault.errors import conflict, missing, state
 from astrovault.instrument_configs import enrich_config
 from astrovault.store import Row, Store

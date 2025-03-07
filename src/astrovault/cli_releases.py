@@ -48,7 +48,7 @@ from astrovault import (
     subjects,
 )
 from astrovault import cli_common as cc
-from astrovault.declarations import CLASSIFICATION_PROJECT_STATUSES
+from astrovault.declarations_funding_releases import CLASSIFICATION_PROJECT_STATUSES
 from astrovault.ingest_common import INGEST_FORMATS
 
 _PROJECT = cc.req("--project", "project_code")

@@ -15,7 +15,7 @@ from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.allocations import fetch_allocation
-from astrovault.declarations import RUN_TARGET_PRIORITIES
+from astrovault.declarations_registry import RUN_TARGET_PRIORITIES
 from astrovault.errors import conflict, refuse
 from astrovault.store import Row, Store
 from astrovault.visibility import ObservingConstraints

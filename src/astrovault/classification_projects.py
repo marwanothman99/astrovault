@@ -30,7 +30,7 @@ from collections.abc import Sequence
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
+from astrovault.declarations_funding_releases import (
     CLASSIFICATION_PROJECT_STATUSES,
     CLASSIFICATION_PROJECT_TRANSITIONS,
     SUBJECT_OPEN_STATUSES,

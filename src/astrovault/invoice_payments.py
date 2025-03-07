@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import PAYMENT_METHODS
+from astrovault.declarations_operations import PAYMENT_METHODS
 from astrovault.errors import conflict, refuse, state
 from astrovault.invoices import decorate_invoice
 from astrovault.store import Row, Store

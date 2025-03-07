@@ -22,12 +22,12 @@ import sqlite3
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
+from astrovault.declarations_coordination import (
     PANEL_MEMBER_ROLES,
     PANEL_STATUSES,
     PANEL_TRANSITIONS,
-    SCIENCE_CATEGORIES,
 )
+from astrovault.declarations_registry import SCIENCE_CATEGORIES
 from astrovault.errors import conflict, refuse, state
 from astrovault.people import require_active_investigator
 from astrovault.registry_shapes import child_lister, inserter, read_shapes

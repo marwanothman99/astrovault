@@ -29,7 +29,7 @@ from datetime import timedelta
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import RUN_TRANSITIONS
+from astrovault.declarations_registry import RUN_TRANSITIONS
 from astrovault.errors import conflict, state
 from astrovault.followups import enrich_followup, fetch_request, parse_as_of
 from astrovault.notification_events import notification_detail, notify_run_interrupted

@@ -28,7 +28,10 @@ from functools import partial
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import SUBJECT_STATUSES, SUBJECT_TERMINAL_STATUSES
+from astrovault.declarations_funding_releases import (
+    SUBJECT_STATUSES,
+    SUBJECT_TERMINAL_STATUSES,
+)
 from astrovault.store import Row, Store
 
 

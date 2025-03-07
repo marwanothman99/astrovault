@@ -22,7 +22,7 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.config_activation import fetch_config_for_instrument
-from astrovault.declarations import (
+from astrovault.declarations_engineering import (
     SURVEY_PROGRAM_STATUSES,
     SURVEY_PROGRAM_TRANSITIONS,
 )

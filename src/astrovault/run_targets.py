@@ -15,7 +15,11 @@ from __future__ import annotations
 from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import RUN_TARGET_PRIORITIES, RUN_TARGET_STATUSES, RUN_TARGET_TRANSITIONS
+from astrovault.declarations_registry import (
+    RUN_TARGET_PRIORITIES,
+    RUN_TARGET_STATUSES,
+    RUN_TARGET_TRANSITIONS,
+)
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.runs import fetch_run
 from astrovault.store import Row, Store

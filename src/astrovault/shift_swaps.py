@@ -18,7 +18,7 @@ from astrovault import registry_common as rc
 from astrovault import shifts as shift_domain
 from astrovault import staff as staff_domain
 from astrovault import validation as v
-from astrovault.declarations import SWAP_STATUSES
+from astrovault.declarations_coordination import SWAP_STATUSES
 from astrovault.errors import conflict, denied, refuse, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store

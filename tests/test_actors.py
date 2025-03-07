@@ -5,7 +5,10 @@ from __future__ import annotations
 import pytest
 
 from astrovault import actors
-from astrovault.declarations import PERMISSION_GROUPS, ROLE_PERMISSIONS
+from astrovault.declarations_operations import (
+    PERMISSION_GROUPS,
+    ROLE_PERMISSIONS,
+)
 from astrovault.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
 from astrovault.registry_common import Page
 from astrovault.store import Store

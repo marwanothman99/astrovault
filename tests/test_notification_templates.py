@@ -2,7 +2,7 @@
 
 import pytest
 
-from astrovault.declarations import NOTIFICATION_KINDS
+from astrovault.declarations_coordination import NOTIFICATION_KINDS
 from astrovault.errors import ValidationError
 from astrovault.notification_templates import (
     TEMPLATES,

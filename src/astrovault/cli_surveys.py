@@ -22,7 +22,7 @@ from astrovault import (
     transients,
 )
 from astrovault.coordinates import SkyPosition
-from astrovault.declarations import (
+from astrovault.declarations_engineering import (
     SURVEY_FIELD_STATUSES,
     SURVEY_PROGRAM_STATUSES,
     SURVEY_VISIT_STATUSES,

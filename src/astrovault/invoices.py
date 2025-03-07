@@ -21,7 +21,10 @@ from collections.abc import Mapping
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import INVOICE_STATUSES, INVOICE_TRANSITIONS
+from astrovault.declarations_operations import (
+    INVOICE_STATUSES,
+    INVOICE_TRANSITIONS,
+)
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.notification_events import notification_detail, notify_invoice_issued
 from astrovault.registry_shapes import query_lister

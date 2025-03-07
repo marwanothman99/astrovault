@@ -25,7 +25,7 @@ from functools import partial
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
+from astrovault.declarations_funding_releases import (
     BUDGET_CATEGORIES,
     EXPENDITURE_STATUSES,
     EXPENDITURE_TRANSITIONS,

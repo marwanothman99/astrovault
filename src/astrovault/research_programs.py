@@ -20,7 +20,10 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import RESEARCH_PROGRAM_STATUSES, RESEARCH_PROGRAM_TRANSITIONS
+from astrovault.declarations_coordination import (
+    RESEARCH_PROGRAM_STATUSES,
+    RESEARCH_PROGRAM_TRANSITIONS,
+)
 from astrovault.errors import conflict, state
 from astrovault.people import require_active_pi
 from astrovault.registry_shapes import entity_shapes, inserter

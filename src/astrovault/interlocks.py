@@ -17,7 +17,11 @@ from dataclasses import dataclass
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import ASSET_SCOPES, INTERLOCK_STATUSES, INTERLOCK_TYPES
+from astrovault.declarations_operations import (
+    ASSET_SCOPES,
+    INTERLOCK_STATUSES,
+    INTERLOCK_TYPES,
+)
 from astrovault.errors import conflict, denied, state
 from astrovault.registry_shapes import read_shapes
 from astrovault.safety_common import (

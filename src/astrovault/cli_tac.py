@@ -17,14 +17,14 @@ from astrovault import (
     review_assignments,
     tac_panels,
 )
-from astrovault.declarations import (
+from astrovault.declarations_coordination import (
     ASSIGNMENT_STATUSES,
     EXTENSION_STATUSES,
     PANEL_STATUSES,
     RECOMMENDATION_STATUSES,
     RESEARCH_PROGRAM_STATUSES,
-    SCIENCE_CATEGORIES,
 )
+from astrovault.declarations_registry import SCIENCE_CATEGORIES
 
 _PANEL = cc.req("--panel", "panel_code")
 _PROPOSAL = cc.req("--proposal", "proposal_code")

@@ -29,7 +29,7 @@ import hashlib
 import json
 
 from astrovault import validation as v
-from astrovault.declarations import RELEASE_STATUSES
+from astrovault.declarations_funding_releases import RELEASE_STATUSES
 from astrovault.store import Row, Store
 
 

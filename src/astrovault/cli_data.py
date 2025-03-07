@@ -13,7 +13,7 @@ from typing import Any
 
 from astrovault import archive, archive_reports, exposures, products
 from astrovault import cli_common as cc
-from astrovault.declarations import (
+from astrovault.declarations_registry import (
     ARCHIVE_LOCATION_STATUSES,
     ARCHIVE_MEDIA,
     EXPOSURE_FILTERS,

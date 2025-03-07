@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
+from astrovault.declarations_registry import (
     ARCHIVE_LOCATION_STATUSES,
     ARCHIVE_LOCATION_TRANSITIONS,
     ARCHIVE_MEDIA,

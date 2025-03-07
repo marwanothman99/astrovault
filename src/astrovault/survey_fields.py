@@ -15,7 +15,7 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.coordinates import SkyPosition, enrich_sky_position, resolve_sky_position
-from astrovault.declarations import (
+from astrovault.declarations_engineering import (
     SURVEY_FIELD_PRIORITY_MAX,
     SURVEY_FIELD_PRIORITY_MIN,
     SURVEY_FIELD_STATUSES,

@@ -17,7 +17,7 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault import validation as v
-from astrovault.declarations import (
+from astrovault.declarations_operations import (
     ASSET_SCOPES,
     INCIDENT_SEVERITIES,
     INCIDENT_STATUSES,

@@ -24,7 +24,7 @@ from astrovault import (
     grant_reports,
     grants,
 )
-from astrovault.declarations import (
+from astrovault.declarations_funding_releases import (
     BUDGET_CATEGORIES,
     FUNDING_SOURCE_KINDS,
     FUNDING_SOURCE_STATUSES,

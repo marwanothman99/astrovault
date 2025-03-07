@@ -15,7 +15,10 @@ from typing import Any
 from astrovault import agreements, inkind, milestones
 from astrovault import cli_common as cc
 from astrovault.cli_grants import AS_OF, GRANT_ARG, money_args
-from astrovault.declarations import AGREEMENT_KINDS, AGREEMENT_STATUSES
+from astrovault.declarations_funding_releases import (
+    AGREEMENT_KINDS,
+    AGREEMENT_STATUSES,
+)
 
 
 def register_agreements(subparsers: Any) -> None:

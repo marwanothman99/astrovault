@@ -14,7 +14,10 @@ from datetime import timedelta
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import SHIFT_KINDS, SHIFT_LIVE_STATUSES
+from astrovault.declarations_coordination import (
+    SHIFT_KINDS,
+    SHIFT_LIVE_STATUSES,
+)
 from astrovault.errors import refuse
 from astrovault.registry_shapes import query_lister
 from astrovault.store import Row, Store

@@ -14,7 +14,10 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import CYCLE_STATUSES, CYCLE_TRANSITIONS
+from astrovault.declarations_registry import (
+    CYCLE_STATUSES,
+    CYCLE_TRANSITIONS,
+)
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 

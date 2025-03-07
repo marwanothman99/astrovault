@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import (
+from astrovault.declarations_funding_releases import (
     FUNDING_SOURCE_KINDS,
     FUNDING_SOURCE_STATUSES,
     FUNDING_SOURCE_TRANSITIONS,

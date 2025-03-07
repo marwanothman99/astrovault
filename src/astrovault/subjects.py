@@ -29,7 +29,7 @@ from astrovault import registry_common as rc
 from astrovault import validation as v
 from astrovault.classification_projects import project_options
 from astrovault.consensus import option_tallies
-from astrovault.declarations import SUBJECT_STATUSES
+from astrovault.declarations_funding_releases import SUBJECT_STATUSES
 from astrovault.errors import denied, refuse, state
 from astrovault.registry_shapes import inserter, lister
 from astrovault.store import Row, Store

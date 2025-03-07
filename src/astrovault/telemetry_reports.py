@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import TELEMETRY_QUALITIES
+from astrovault.declarations_engineering import TELEMETRY_QUALITIES
 from astrovault.store import Row, Store
 from astrovault.telemetry import enrich_reading
 

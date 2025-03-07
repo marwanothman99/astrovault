@@ -15,7 +15,11 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import ALERT_SEVERITIES, ALERT_STATUSES, INTERLOCK_TYPES
+from astrovault.declarations_engineering import (
+    ALERT_SEVERITIES,
+    ALERT_STATUSES,
+)
+from astrovault.declarations_operations import INTERLOCK_TYPES
 from astrovault.errors import state
 from astrovault.interlocks import InterlockSpec, insert_interlock
 from astrovault.registry_shapes import read_shapes

@@ -23,7 +23,10 @@ from datetime import date
 from astrovault import registry_common as rc
 from astrovault import tac_panels
 from astrovault import validation as v
-from astrovault.declarations import ASSIGNMENT_STATUSES, ASSIGNMENT_TRANSITIONS
+from astrovault.declarations_coordination import (
+    ASSIGNMENT_STATUSES,
+    ASSIGNMENT_TRANSITIONS,
+)
 from astrovault.errors import conflict, denied, state
 from astrovault.people import require_active_investigator
 from astrovault.registry_shapes import query_lister

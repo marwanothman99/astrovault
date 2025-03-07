@@ -12,7 +12,7 @@ applies. Coverage against accepted frames lives in
 from __future__ import annotations
 
 from astrovault import validation as v
-from astrovault.declarations import (
+from astrovault.declarations_registry import (
     CALIBRATION_CADENCES,
     CALIBRATION_KINDS,
     CALIBRATION_PLAN_STATUSES,

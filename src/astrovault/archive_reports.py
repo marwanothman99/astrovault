@@ -15,7 +15,10 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation as v
-from astrovault.declarations import PRODUCT_STATUSES, PRODUCT_TYPES
+from astrovault.declarations_registry import (
+    PRODUCT_STATUSES,
+    PRODUCT_TYPES,
+)
 from astrovault.reports_archive import embargo_counts
 from astrovault.store import Row, Store
 
