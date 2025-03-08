@@ -19,7 +19,6 @@ completion in basis points of the program's total request, capped at
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_coordination import (
     RESEARCH_PROGRAM_STATUSES,
     RESEARCH_PROGRAM_TRANSITIONS,
@@ -29,6 +28,19 @@ from astrovault.people import require_active_pi
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.runs import DURATION_SQL
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import (
+    parse_hours_to_minutes,
+    require_int,
+    resolve_exact_unit,
+    share_bps,
+)
+from astrovault.validation_text import (
+    optional_code,
+    optional_text,
+    require_actor_code,
+    require_code,
+    require_text,
+)
 
 MAX_PROGRAM_MINUTES = 100_000 * 60
 MAX_CYCLES_SPAN = 20
@@ -49,25 +61,25 @@ def create_research_program(
     total_requested_minutes: int | None = None,
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    pi_code = v.require_code(pi_code, "pi_code")
+    actor, code = require_actor_code(actor, code)
+    pi_code = require_code(pi_code, "pi_code")
     values = rc.coded_values(
         code,
         pi_code=pi_code,
-        title=v.require_text(title, "title", max_length=300),
-        total_requested_minutes=v.require_int(
-            v.resolve_exact_unit(
+        title=require_text(title, "title", max_length=300),
+        total_requested_minutes=require_int(
+            resolve_exact_unit(
                 total_requested_hours,
                 total_requested_minutes,
-                v.parse_hours_to_minutes,
+                parse_hours_to_minutes,
                 "total_requested_hours",
             ),
             "total_requested_minutes",
             minimum=1,
             maximum=MAX_PROGRAM_MINUTES,
         ),
-        cycles_span=v.require_int(cycles_span, "cycles_span", minimum=1, maximum=MAX_CYCLES_SPAN),
-        notes=v.optional_text(notes, "notes"),
+        cycles_span=require_int(cycles_span, "cycles_span", minimum=1, maximum=MAX_CYCLES_SPAN),
+        notes=optional_text(notes, "notes"),
     )
     with store.transaction():
         require_active_pi(store, pi_code, "a long-term program")
@@ -103,8 +115,8 @@ def require_linkable_program(store: Store, program_code: str, *, pi_code: str) -
 
 def link_proposal(store: Store, *, actor: str, proposal_code: str, program_code: str | None) -> Row:
     """Link (or with ``None``, unlink) a live proposal to a program."""
-    actor, proposal_code = v.require_actor_code(actor, proposal_code, "proposal_code")
-    program_code = v.optional_code(program_code, "program_code")
+    actor, proposal_code = require_actor_code(actor, proposal_code, "proposal_code")
+    program_code = optional_code(program_code, "program_code")
     with store.transaction():
         proposal = store.fetch("proposals", proposal_code, "proposal")
         if proposal["status"] not in ("draft", "submitted", "under_review"):
@@ -128,7 +140,7 @@ def link_proposal(store: Store, *, actor: str, proposal_code: str, program_code:
 
 def program_progress(store: Store, code: str) -> dict[str, object]:
     """Allocated/used minutes and completion across every linked cycle."""
-    code = v.require_code(code)
+    code = require_code(code)
     program = store.fetch("research_programs", code, "research_program")
     totals = store.query_one(
         "SELECT COUNT(DISTINCT p.code) AS proposals, "  # noqa: S608 - static duration SQL
@@ -176,8 +188,8 @@ def program_progress(store: Store, code: str) -> dict[str, object]:
         "allocated_minutes": allocated,
         "used_minutes": used,
         "remaining_minutes": max(total_requested - allocated, 0),
-        "allocated_bps": min(10_000, v.share_bps(allocated, total_requested)),
-        "completion_bps": min(10_000, v.share_bps(used, total_requested)),
+        "allocated_bps": min(10_000, share_bps(allocated, total_requested)),
+        "completion_bps": min(10_000, share_bps(used, total_requested)),
         "by_cycle": by_cycle,
         "by_status": {str(row["status"]): int(row["n"]) for row in by_status},
     }

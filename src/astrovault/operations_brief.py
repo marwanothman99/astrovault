@@ -15,7 +15,6 @@ from typing import cast
 from astrovault import handovers, nightlog, oncall, roster_reports, staffing
 from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
-from astrovault import validation as v
 from astrovault.declarations_coordination import (
     CERTIFICATIONS,
     SHIFT_KINDS,
@@ -23,6 +22,17 @@ from astrovault.declarations_coordination import (
 )
 from astrovault.errors import refuse
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    format_datetime,
+    parse_date,
+    parse_range,
+    utc_now,
+)
+from astrovault.validation_text import (
+    optional_choice,
+    optional_code,
+    require_code,
+)
 
 
 def certification_matrix(
@@ -40,8 +50,8 @@ def certification_matrix(
     second a renewal. Departed members are absent; on-leave members
     stay, because their renewals still fall due while they are away.
     """
-    on = v.parse_date(as_of, "as_of") if as_of else v.utc_now().date()
-    role = v.optional_choice(staff_role, STAFF_ROLES, "staff_role")
+    on = parse_date(as_of, "as_of") if as_of else utc_now().date()
+    role = optional_choice(staff_role, STAFF_ROLES, "staff_role")
     limit, offset = _page(limit, offset)
     fragment, params = rc.equals_clauses({"staff_role": role})
     where = "FROM staff_members WHERE status != 'departed' AND " + fragment
@@ -126,18 +136,18 @@ def roster_calendar(
     a cancelled night shift creates the confusion it exists to prevent.
     Text is escaped and lines folded per RFC 5545.
     """
-    span = v.parse_range(from_date, to_date)
+    span = parse_range(from_date, to_date)
     if span.from_date is None or span.to_date is None:
         raise refuse("invalid_date_range", "calendar range needs both dates")
     if (span.to_date - span.from_date).days > 366:
         raise refuse("calendar_range_too_long", "calendar range spans more than a year")
-    site = v.optional_code(site_code, "site_code")
+    site = optional_code(site_code, "site_code")
     if site is not None:
         store.fetch("sites", site, "site")
-    member = v.optional_code(staff_code, "staff_code")
+    member = optional_code(staff_code, "staff_code")
     if member is not None:
         store.fetch("staff_members", member, "staff_member")
-    kind = v.optional_choice(shift_kind, SHIFT_KINDS, "shift_kind")
+    kind = optional_choice(shift_kind, SHIFT_KINDS, "shift_kind")
     fragment, params = rc.equals_clauses(
         {"s.site_code": site, "s.staff_code": member, "s.shift_kind": kind}
     )
@@ -150,7 +160,7 @@ def roster_calendar(
         "ORDER BY s.starts_at, s.code LIMIT 5000",
         {**params, "from_ts": span.from_ts, "to_ts": span.to_ts_exclusive},
     )
-    stamp = _ical_stamp(v.format_datetime(v.utc_now()))
+    stamp = _ical_stamp(format_datetime(utc_now()))
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Astrovault//Roster//EN"]
     for shift in shifts:
         lines.extend(_vevent(shift, stamp))
@@ -226,9 +236,9 @@ def site_brief(store: Store, *, site_code: str, on_date: str | None = None) -> d
     ``needs_attention`` is the partial-answer flag: understaffed, an
     unacknowledged critical item, or nobody on call.
     """
-    site_code = v.require_code(site_code, "site_code")
+    site_code = require_code(site_code, "site_code")
     site = store.fetch("sites", site_code, "site")
-    day = v.parse_date(on_date, "on_date") if on_date else v.utc_now().date()
+    day = parse_date(on_date, "on_date") if on_date else utc_now().date()
     coverage = staffing.coverage_report(store, site_code=site_code, on_date=day.isoformat())
     on_call = oncall.on_call_at(store, site_code=site_code, at=f"{day.isoformat()}T12:00:00Z")
     digest = handovers.open_handover_digest(store, site_code=site_code)

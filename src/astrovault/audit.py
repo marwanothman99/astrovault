@@ -5,14 +5,17 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 
-from astrovault import validation as v
 from astrovault.registry_shapes import query_lister
 from astrovault.store import Row
+from astrovault.validation_dates import (
+    format_datetime,
+    parse_datetime,
+)
 
 
 def _bound(value: str | None, field: str) -> str | None:
     """A validated UTC bound in the stored timestamp format, or None."""
-    return v.format_datetime(v.parse_datetime(value, field)) if value else None
+    return format_datetime(parse_datetime(value, field)) if value else None
 
 
 def _bounds_extra(

@@ -50,7 +50,7 @@ from astrovault.metrics import metrics
 from astrovault.render import render_json, render_report, render_row, render_rows
 from astrovault.store import Row, Store
 from astrovault.structured_log import log_event, logging_enabled
-from astrovault.validation import require_actor
+from astrovault.validation_text import require_actor
 
 # A handler returns (payload, kind) where kind is "row", "rows", "data",
 # "report" (structured payload laid out as text tables), or "text",

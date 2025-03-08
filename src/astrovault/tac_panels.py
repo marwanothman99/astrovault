@@ -21,7 +21,6 @@ from __future__ import annotations
 import sqlite3
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_coordination import (
     PANEL_MEMBER_ROLES,
     PANEL_STATUSES,
@@ -32,6 +31,18 @@ from astrovault.errors import conflict, refuse, state
 from astrovault.people import require_active_investigator
 from astrovault.registry_shapes import child_lister, inserter, read_shapes
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import require_actor_id
+from astrovault.validation_text import (
+    optional_choice,
+    optional_codes,
+    optional_text,
+    require_actor_code,
+    require_actor_codes,
+    require_choice,
+    require_code,
+    require_codes,
+    require_text,
+)
 
 MIN_PANEL_MEMBERS = 2
 
@@ -50,18 +61,16 @@ def create_panel(
     science_category: str | None = None,
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    cycle_code, chair_code = v.require_codes(cycle_code=cycle_code, chair_code=chair_code)
+    actor, code = require_actor_code(actor, code)
+    cycle_code, chair_code = require_codes(cycle_code=cycle_code, chair_code=chair_code)
     values = rc.coded_values(
         code,
         status="forming",
-        name=v.require_text(name, "name"),
+        name=require_text(name, "name"),
         cycle_code=cycle_code,
-        science_category=v.optional_choice(
-            science_category, SCIENCE_CATEGORIES, "science_category"
-        ),
+        science_category=optional_choice(science_category, SCIENCE_CATEGORIES, "science_category"),
         chair_code=chair_code,
-        notes=v.optional_text(notes, "notes"),
+        notes=optional_text(notes, "notes"),
     )
     with store.transaction():
         cycle = store.fetch("observing_cycles", cycle_code, "cycle")
@@ -157,10 +166,10 @@ def add_panel_member(
     investigator_code: str,
     role: str = "member",
 ) -> Row:
-    actor, code, investigator_code = v.require_actor_codes(
+    actor, code, investigator_code = require_actor_codes(
         actor, code=code, investigator_code=investigator_code
     )
-    role = v.require_choice(role, PANEL_MEMBER_ROLES, "role")
+    role = require_choice(role, PANEL_MEMBER_ROLES, "role")
     with store.transaction():
         require_live_panel(store, code)
         person = require_active_investigator(store, investigator_code, "investigator")
@@ -192,7 +201,7 @@ def add_panel_member(
 
 
 def remove_panel_member(store: Store, *, actor: str, code: str, investigator_code: str) -> Row:
-    actor, code, investigator_code = v.require_actor_codes(
+    actor, code, investigator_code = require_actor_codes(
         actor, code=code, investigator_code=investigator_code
     )
     with store.transaction():
@@ -235,7 +244,7 @@ def remove_panel_member(store: Store, *, actor: str, code: str, investigator_cod
 
 
 def list_panel_members(store: Store, code: str) -> tuple[list[Row], int]:
-    code = v.require_code(code, "code")
+    code = require_code(code, "code")
     store.fetch("tac_panels", code, "panel")
     rows = store.query(
         "SELECT m.panel_code, m.investigator_code, i.full_name, i.institution_code, "
@@ -267,14 +276,14 @@ def declare_conflict(
     institution_code: str | None = None,
     proposal_code: str | None = None,
 ) -> Row:
-    actor, code, investigator_code = v.require_actor_codes(
+    actor, code, investigator_code = require_actor_codes(
         actor, code=code, investigator_code=investigator_code
     )
-    institution_code, proposal_code = v.optional_codes(
+    institution_code, proposal_code = optional_codes(
         institution_code=institution_code,
         proposal_code=proposal_code,
     )
-    reason = v.require_text(reason, "reason")
+    reason = require_text(reason, "reason")
     if (institution_code is None) == (proposal_code is None):
         raise refuse(
             "conflict_target_required",
@@ -335,7 +344,7 @@ list_conflicts = child_lister(
 
 
 def remove_conflict(store: Store, *, actor: str, conflict_id: int) -> Row:
-    actor, conflict_id = v.require_actor_id(actor, conflict_id, "conflict_id")
+    actor, conflict_id = require_actor_id(actor, conflict_id, "conflict_id")
     with store.transaction():
         row = rc.fetch_by_id(store, "member_conflicts", conflict_id, "conflict")
         require_live_panel(store, str(row["panel_code"]))

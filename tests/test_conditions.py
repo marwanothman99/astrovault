@@ -122,7 +122,10 @@ def test_ensure_conditions_allow_start(assets: Store) -> None:
     record(assets, recorded_at="2999-01-01T00:00:00Z", wind_speed_ms="30")
     # The far-future reading is not the latest for a start now.
     assert ensure_conditions_allow_start(assets, "cerro-alto")["status"] == "unknown"
-    from astrovault.validation import format_datetime, utc_now
+    from astrovault.validation_dates import (
+        format_datetime,
+        utc_now,
+    )
 
     now = utc_now().replace(second=0, microsecond=0)
     record(assets, recorded_at=format_datetime(now), wind_speed_ms="30")

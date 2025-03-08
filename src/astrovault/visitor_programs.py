@@ -21,7 +21,6 @@ from __future__ import annotations
 from datetime import datetime
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_operations import (
     BOOKING_SEATED_STATUSES,
     BOOKING_STATUSES,
@@ -33,6 +32,26 @@ from astrovault.errors import conflict, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.sites import require_live_site
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    format_datetime,
+    parse_datetime,
+    parse_time_window,
+    utc_now,
+)
+from astrovault.validation_numbers import (
+    format_money,
+    parse_money_cents,
+    require_int,
+    resolve_exact_unit,
+)
+from astrovault.validation_text import (
+    optional_code,
+    optional_text,
+    require_actor_code,
+    require_choice,
+    require_code,
+    require_text,
+)
 
 MAX_PROGRAM_MINUTES = 7 * 24 * 60
 MAX_CAPACITY = 100_000
@@ -40,7 +59,7 @@ MAX_CAPACITY = 100_000
 
 def decorate_program(row: Row) -> Row:
     """Attach the formatted ticket price beside its exact cents."""
-    row["ticket_price"] = v.format_money(int(row["ticket_price_cents"]))
+    row["ticket_price"] = format_money(int(row["ticket_price_cents"]))
     return row
 
 
@@ -63,15 +82,15 @@ def create_program(
     guide_code: str | None = None,
     description: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    site_code = v.require_code(site_code, "site_code")
-    guide_code = v.optional_code(guide_code, "guide_code")
-    starts, ends, _minutes = v.parse_time_window(
+    actor, code = require_actor_code(actor, code)
+    site_code = require_code(site_code, "site_code")
+    guide_code = optional_code(guide_code, "guide_code")
+    starts, ends, _minutes = parse_time_window(
         starts_at, ends_at, max_minutes=MAX_PROGRAM_MINUTES, noun="visitor program"
     )
-    price_cents = v.require_int(
-        v.resolve_exact_unit(
-            ticket_price, ticket_price_cents, v.parse_money_cents, "ticket_price", default=0
+    price_cents = require_int(
+        resolve_exact_unit(
+            ticket_price, ticket_price_cents, parse_money_cents, "ticket_price", default=0
         ),
         "ticket_price_cents",
         minimum=0,
@@ -80,15 +99,15 @@ def create_program(
     values = rc.coded_values(
         code,
         status="draft",
-        name=v.require_text(name, "name"),
+        name=require_text(name, "name"),
         site_code=site_code,
-        kind=v.require_choice(kind, PROGRAM_KINDS, "kind"),
-        starts_at=v.format_datetime(starts),
-        ends_at=v.format_datetime(ends),
-        capacity=v.require_int(capacity, "capacity", minimum=1, maximum=MAX_CAPACITY),
+        kind=require_choice(kind, PROGRAM_KINDS, "kind"),
+        starts_at=format_datetime(starts),
+        ends_at=format_datetime(ends),
+        capacity=require_int(capacity, "capacity", minimum=1, maximum=MAX_CAPACITY),
         ticket_price_cents=price_cents,
         guide_code=guide_code,
-        description=v.optional_text(description, "description"),
+        description=optional_text(description, "description"),
     )
     with store.transaction():
         require_live_site(store, site_code, "it hosts no visitor programs")
@@ -151,10 +170,10 @@ def set_program_status(
     override_reason: str = "",
 ) -> Row:
     """Open, complete, or cancel a program (``full`` is system-maintained)."""
-    actor, code = v.require_actor_code(actor, code)
-    status = v.require_choice(status, PROGRAM_STATUSES, "status")
-    moment = v.parse_datetime(at, "at") if at else v.utc_now()
-    reason = v.optional_text(override_reason, "override_reason", max_length=500)
+    actor, code = require_actor_code(actor, code)
+    status = require_choice(status, PROGRAM_STATUSES, "status")
+    moment = parse_datetime(at, "at") if at else utc_now()
+    reason = optional_text(override_reason, "override_reason", max_length=500)
     with store.transaction():
         program = store.fetch("visitor_programs", code, "program")
         if status == "full":
@@ -188,7 +207,7 @@ def _booking_counts(store: Store, program_code: str) -> dict[str, int]:
 
 
 def _complete_bookings(store: Store, program: Row, moment: datetime, reason: str) -> dict[str, int]:
-    ends = v.parse_datetime(str(program["ends_at"]), "ends_at")
+    ends = parse_datetime(str(program["ends_at"]), "ends_at")
     if moment < ends and not reason:
         raise state(
             "program_not_ended",
@@ -271,7 +290,7 @@ def program_report(store: Store, code: str) -> dict[str, object]:
         "ticket_price": program["ticket_price"],
         "bookings_by_status": by_status,
         "revenue_cents": revenue,
-        "revenue": v.format_money(revenue),
+        "revenue": format_money(revenue),
         "refunded_cents": refunded,
-        "refunded": v.format_money(refunded),
+        "refunded": format_money(refunded),
     }

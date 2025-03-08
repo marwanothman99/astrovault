@@ -14,15 +14,17 @@ from dataclasses import dataclass
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.schema import CODE_TABLES
 from astrovault.store import Row, Store
-from astrovault.validation import (
-    escape_like,
+from astrovault.validation_dates import (
     format_datetime,
+    utc_now,
+)
+from astrovault.validation_numbers import require_int
+from astrovault.validation_text import (
+    escape_like,
     require_actor,
     require_actor_code,
     require_choice,
     require_code,
-    require_int,
-    utc_now,
 )
 
 # A guard re-reads related state inside the write transaction and raises a

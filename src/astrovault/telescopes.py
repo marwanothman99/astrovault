@@ -8,7 +8,6 @@ Allocations and observing runs price their minutes against this rate.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_registry import (
     MOUNT_TYPES,
     TELESCOPE_STATUSES,
@@ -18,6 +17,20 @@ from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.sites import require_live_site
 from astrovault.store import Row, Store
+from astrovault.validation_dates import parse_date
+from astrovault.validation_numbers import (
+    parse_money_cents,
+    require_float,
+    require_int,
+    resolve_exact_unit,
+)
+from astrovault.validation_text import (
+    optional_text,
+    require_actor_code,
+    require_choice,
+    require_code,
+    require_text,
+)
 
 MAX_HOURLY_RATE_CENTS = 10_000_000  # $100,000 per hour
 
@@ -40,29 +53,29 @@ def create_telescope(
     hourly_rate_cents: int | None = None,
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    site_code = v.require_code(site_code, "site_code")
+    actor, code = require_actor_code(actor, code)
+    site_code = require_code(site_code, "site_code")
     commissioned = (
-        v.parse_date(commissioned_on, "commissioned_on").isoformat() if commissioned_on else None
+        parse_date(commissioned_on, "commissioned_on").isoformat() if commissioned_on else None
     )
     values = rc.coded_values(
         code,
         status="operational",
-        name=v.require_text(name, "name"),
+        name=require_text(name, "name"),
         site_code=site_code,
-        aperture_m=v.require_float(aperture_m, "aperture_m", minimum=0.01, maximum=100.0),
-        focal_ratio=v.require_float(focal_ratio, "focal_ratio", minimum=0.5, maximum=100.0),
-        mount_type=v.require_choice(mount_type, MOUNT_TYPES, "mount_type"),
+        aperture_m=require_float(aperture_m, "aperture_m", minimum=0.01, maximum=100.0),
+        focal_ratio=require_float(focal_ratio, "focal_ratio", minimum=0.5, maximum=100.0),
+        mount_type=require_choice(mount_type, MOUNT_TYPES, "mount_type"),
         commissioned_on=commissioned,
-        hourly_rate_cents=v.require_int(
-            v.resolve_exact_unit(
-                hourly_rate, hourly_rate_cents, v.parse_money_cents, "hourly_rate", default=0
+        hourly_rate_cents=require_int(
+            resolve_exact_unit(
+                hourly_rate, hourly_rate_cents, parse_money_cents, "hourly_rate", default=0
             ),
             "hourly_rate_cents",
             minimum=0,
             maximum=MAX_HOURLY_RATE_CENTS,
         ),
-        notes=v.optional_text(notes, "notes"),
+        notes=optional_text(notes, "notes"),
     )
     with store.transaction():
         require_live_site(store, site_code, "it cannot host new telescopes")

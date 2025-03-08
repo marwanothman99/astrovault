@@ -22,7 +22,6 @@ from __future__ import annotations
 import datetime as dt
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_operations import (
     BOOKING_STATUSES,
     BOOKING_TRANSITIONS,
@@ -32,6 +31,21 @@ from astrovault.errors import conflict, state
 from astrovault.notification_events import notification_detail, notify_booking_confirmed
 from astrovault.registry_shapes import read_shapes
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    format_datetime,
+    parse_datetime,
+    utc_now,
+)
+from astrovault.validation_numbers import (
+    format_money,
+    require_int,
+)
+from astrovault.validation_text import (
+    require_actor_code,
+    require_code,
+    require_email,
+    require_text,
+)
 from astrovault.visitor_programs import decorate_program, seated_seats, sync_program_fullness
 
 CHECK_IN_EARLY_MINUTES = 120
@@ -40,8 +54,8 @@ MAX_PARTY_SIZE = 10_000
 
 def decorate_booking(row: Row) -> Row:
     """Attach formatted amounts beside their exact cents."""
-    row["amount"] = v.format_money(int(row["amount_cents"]))
-    row["refund"] = v.format_money(int(row["refund_cents"]))
+    row["amount"] = format_money(int(row["amount_cents"]))
+    row["refund"] = format_money(int(row["refund_cents"]))
     return row
 
 
@@ -56,14 +70,14 @@ def create_booking(
     party_size: int,
     waitlist: bool = False,
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    program_code = v.require_code(program_code, "program_code")
-    party_size = v.require_int(party_size, "party_size", minimum=1, maximum=MAX_PARTY_SIZE)
+    actor, code = require_actor_code(actor, code)
+    program_code = require_code(program_code, "program_code")
+    party_size = require_int(party_size, "party_size", minimum=1, maximum=MAX_PARTY_SIZE)
     values: dict[str, object] = {
         "code": code,
         "program_code": program_code,
-        "visitor_name": v.require_text(visitor_name, "visitor_name", max_length=200),
-        "visitor_email": v.require_email(visitor_email, "visitor_email"),
+        "visitor_name": require_text(visitor_name, "visitor_name", max_length=200),
+        "visitor_email": require_email(visitor_email, "visitor_email"),
         "party_size": party_size,
     }
     with store.transaction():
@@ -131,7 +145,7 @@ get_booking, list_bookings = read_shapes(
 
 def cancel_booking(store: Store, *, actor: str, code: str) -> Row:
     """Cancel a booking, refund a confirmed amount, promote the waitlist."""
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = require_actor_code(actor, code)
     with store.transaction():
         booking = store.fetch("bookings", code, "booking")
         rc.check_transition(str(booking["status"]), "cancelled", BOOKING_TRANSITIONS, "booking")
@@ -178,26 +192,26 @@ def _promote_waitlist(store: Store, actor: str, program_code: str) -> list[str]:
 
 def check_in_booking(store: Store, *, actor: str, code: str, at: str | None = None) -> Row:
     """Check in a confirmed booking inside the program-day window."""
-    actor, code = v.require_actor_code(actor, code)
-    moment = v.parse_datetime(at, "at") if at else v.utc_now()
+    actor, code = require_actor_code(actor, code)
+    moment = parse_datetime(at, "at") if at else utc_now()
     with store.transaction():
         booking = store.fetch("bookings", code, "booking")
         rc.check_transition(str(booking["status"]), "checked-in", BOOKING_TRANSITIONS, "booking")
         program = decorate_program(
             store.fetch("visitor_programs", str(booking["program_code"]), "program")
         )
-        starts = v.parse_datetime(str(program["starts_at"]), "starts_at")
-        ends = v.parse_datetime(str(program["ends_at"]), "ends_at")
+        starts = parse_datetime(str(program["starts_at"]), "starts_at")
+        ends = parse_datetime(str(program["ends_at"]), "ends_at")
         opens = starts - dt.timedelta(minutes=CHECK_IN_EARLY_MINUTES)
         if not opens <= moment <= ends:
             raise state(
                 "outside_check_in_window",
                 f"check-in for program {program['code']} runs "
-                f"{v.format_datetime(opens)} to {program['ends_at']}; "
-                f"{v.format_datetime(moment)} is outside that window",
+                f"{format_datetime(opens)} to {program['ends_at']}; "
+                f"{format_datetime(moment)} is outside that window",
             )
         rc.update_row(
-            store, "bookings", code, status="checked-in", checked_in_at=v.format_datetime(moment)
+            store, "bookings", code, status="checked-in", checked_in_at=format_datetime(moment)
         )
         store.audit_action(actor, "booking.check_in", code, program=program["code"])
         return get_booking(store, code)
@@ -205,13 +219,13 @@ def check_in_booking(store: Store, *, actor: str, code: str, at: str | None = No
 
 def mark_no_show(store: Store, *, actor: str, code: str, at: str | None = None) -> Row:
     """Mark a confirmed booking no-show once the program has ended."""
-    actor, code = v.require_actor_code(actor, code)
-    moment = v.parse_datetime(at, "at") if at else v.utc_now()
+    actor, code = require_actor_code(actor, code)
+    moment = parse_datetime(at, "at") if at else utc_now()
     with store.transaction():
         booking = store.fetch("bookings", code, "booking")
         rc.check_transition(str(booking["status"]), "no-show", BOOKING_TRANSITIONS, "booking")
         program = store.fetch("visitor_programs", str(booking["program_code"]), "program")
-        ends = v.parse_datetime(str(program["ends_at"]), "ends_at")
+        ends = parse_datetime(str(program["ends_at"]), "ends_at")
         if moment <= ends:
             raise state(
                 "program_not_ended",

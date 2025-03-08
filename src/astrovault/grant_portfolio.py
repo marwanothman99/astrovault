@@ -17,11 +17,19 @@ from __future__ import annotations
 from datetime import date
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.funding_sources import funding_summary
 from astrovault.grant_budget import expenditure_sums
 from astrovault.grant_reports import reporting_schedule
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    parse_as_of_date,
+    parse_date,
+)
+from astrovault.validation_numbers import require_int
+from astrovault.validation_text import (
+    optional_code,
+    require_code,
+)
 
 
 def _by_status(store: Store) -> list[Row]:
@@ -98,7 +106,7 @@ def _next_reports(store: Store, as_of: date) -> list[Row]:
 
 def portfolio_summary(store: Store, *, as_of: str | None = None) -> Row:
     """The whole grant book at a glance, as of a date (default today)."""
-    moment = v.parse_as_of_date(as_of)
+    moment = parse_as_of_date(as_of)
     by_status = _by_status(store)
     overdue = _overdue_milestones(store, moment.isoformat())
     return {
@@ -115,9 +123,9 @@ def portfolio_summary(store: Store, *, as_of: str | None = None) -> Row:
 
 def expenditure_summary(store: Store, grant_code: str, *, payee_limit: int = 10) -> Row:
     """One grant's spending by category/status plus its largest payees."""
-    grant_code = v.require_code(grant_code, "grant_code")
+    grant_code = require_code(grant_code, "grant_code")
     store.fetch("grants", grant_code, "grant")
-    payee_limit = v.require_int(payee_limit, "payee_limit", minimum=1, maximum=100)
+    payee_limit = require_int(payee_limit, "payee_limit", minimum=1, maximum=100)
     by_category = store.query(
         "SELECT category, " + expenditure_sums() + ", COALESCE(SUM(CASE WHEN status = 'rejected' "
         "THEN amount_cents END), 0) AS rejected_cents, "
@@ -160,11 +168,11 @@ def pending_expenditures(
     CLI exit code, so a finance queue that stops moving is visible
     to monitoring. Oldest first.
     """
-    moment = v.parse_as_of_date(as_of)
-    grant_code = v.optional_code(grant_code, "grant_code")
+    moment = parse_as_of_date(as_of)
+    grant_code = optional_code(grant_code, "grant_code")
     if grant_code is not None:
         store.fetch("grants", grant_code, "grant")
-    older_than_days = v.require_int(older_than_days, "older_than_days", minimum=0, maximum=3650)
+    older_than_days = require_int(older_than_days, "older_than_days", minimum=0, maximum=3650)
     rows, total = rc.paged_table(
         store,
         "expenditures",
@@ -177,7 +185,7 @@ def pending_expenditures(
     )
     aged: list[Row] = []
     for row in rows:
-        recorded_on = v.parse_date(str(row["created_at"])[:10], "created_at")
+        recorded_on = parse_date(str(row["created_at"])[:10], "created_at")
         age_days = (moment - recorded_on).days
         aged.append({**row, "age_days": age_days, "stale": age_days > older_than_days})
     stale = store.query_one(

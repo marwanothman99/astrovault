@@ -14,7 +14,6 @@ from __future__ import annotations
 
 from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_registry import (
     RUN_TARGET_PRIORITIES,
     RUN_TARGET_STATUSES,
@@ -23,6 +22,13 @@ from astrovault.declarations_registry import (
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.runs import fetch_run
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import require_int
+from astrovault.validation_text import (
+    require_actor_code,
+    require_actor_codes,
+    require_choice,
+    require_code,
+)
 
 MAX_PLANNED_MINUTES = 24 * 60
 
@@ -64,14 +70,14 @@ def add_run_target(
     priority: str = "normal",
     enforce_visibility: bool = False,
 ) -> Row:
-    actor, run_code, target_code = v.require_actor_codes(
+    actor, run_code, target_code = require_actor_codes(
         actor, run_code=run_code, target_code=target_code
     )
-    sequence = v.require_int(sequence, "sequence", minimum=1, maximum=10_000)
-    planned_minutes = v.require_int(
+    sequence = require_int(sequence, "sequence", minimum=1, maximum=10_000)
+    planned_minutes = require_int(
         planned_minutes, "planned_minutes", minimum=1, maximum=MAX_PLANNED_MINUTES
     )
-    priority = v.require_choice(priority, RUN_TARGET_PRIORITIES, "priority")
+    priority = require_choice(priority, RUN_TARGET_PRIORITIES, "priority")
     with store.transaction():
         run = _require_scheduled(store, run_code)
         target = store.fetch("targets", target_code, "target")
@@ -131,7 +137,7 @@ def add_run_target(
 
 
 def remove_run_target(store: Store, *, actor: str, run_code: str, target_code: str) -> Row:
-    actor, run_code, target_code = v.require_actor_codes(
+    actor, run_code, target_code = require_actor_codes(
         actor, run_code=run_code, target_code=target_code
     )
     with store.transaction():
@@ -146,7 +152,7 @@ def remove_run_target(store: Store, *, actor: str, run_code: str, target_code: s
 
 
 def list_run_targets(store: Store, run_code: str) -> tuple[list[Row], int]:
-    run_code = v.require_code(run_code, "run_code")
+    run_code = require_code(run_code, "run_code")
     fetch_run(store, run_code)
     rows = store.query(_SELECT + "WHERE rt.run_code = ? ORDER BY rt.sequence", (run_code,))
     return rows, len(rows)
@@ -161,9 +167,9 @@ def reorder_run_targets(
     padded list is refused rather than silently dropping or inventing plan
     entries.
     """
-    actor, run_code = v.require_actor_code(actor, run_code, "run_code")
+    actor, run_code = require_actor_code(actor, run_code, "run_code")
     wanted = [
-        v.require_code(part.strip(), "target_code") for part in order.split(",") if part.strip()
+        require_code(part.strip(), "target_code") for part in order.split(",") if part.strip()
     ]
     if not wanted or len(set(wanted)) != len(wanted):
         raise refuse("invalid_reorder", "order must list each planned target exactly once")
@@ -200,10 +206,10 @@ def reorder_run_targets(
 def mark_run_target(
     store: Store, *, actor: str, run_code: str, target_code: str, status: str
 ) -> Row:
-    actor, run_code, target_code = v.require_actor_codes(
+    actor, run_code, target_code = require_actor_codes(
         actor, run_code=run_code, target_code=target_code
     )
-    status = v.require_choice(status, RUN_TARGET_STATUSES, "status")
+    status = require_choice(status, RUN_TARGET_STATUSES, "status")
     with store.transaction():
         run = fetch_run(store, run_code)
         if run["status"] != "in_progress":

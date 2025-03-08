@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_registry import (
     INSTITUTION_STATUSES,
     INSTITUTION_TRANSITIONS,
@@ -14,6 +13,14 @@ from astrovault.declarations_registry import (
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
+from astrovault.validation_text import (
+    optional_text,
+    require_actor_code,
+    require_choice,
+    require_code,
+    require_email,
+    require_text,
+)
 
 _insert_institution = inserter("institutions", "institution")
 _insert_investigator = inserter("investigators", "investigator", unique_email=True)
@@ -22,12 +29,12 @@ _insert_investigator = inserter("investigators", "investigator", unique_email=Tr
 def create_institution(
     store: Store, *, actor: str, code: str, name: str, country: str = "", contact_email: str = ""
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    email = v.require_email(contact_email, "contact_email") if contact_email else ""
+    actor, code = require_actor_code(actor, code)
+    email = require_email(contact_email, "contact_email") if contact_email else ""
     values = rc.coded_values(
         code,
-        name=v.require_text(name, "name"),
-        country=v.optional_text(country, "country", max_length=100),
+        name=require_text(name, "name"),
+        country=optional_text(country, "country", max_length=100),
         contact_email=email,
     )
     return _insert_institution(store, values, actor, name=values["name"])
@@ -52,14 +59,14 @@ def create_investigator(
     email: str,
     role: str = "co-investigator",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    institution_code = v.require_code(institution_code, "institution_code")
+    actor, code = require_actor_code(actor, code)
+    institution_code = require_code(institution_code, "institution_code")
     values = rc.coded_values(
         code,
         institution_code=institution_code,
-        full_name=v.require_text(full_name, "full_name", max_length=200),
-        email=v.require_email(email),
-        role=v.require_choice(role, INVESTIGATOR_ROLES, "role"),
+        full_name=require_text(full_name, "full_name", max_length=200),
+        email=require_email(email),
+        role=require_choice(role, INVESTIGATOR_ROLES, "role"),
     )
     with store.transaction():
         institution = store.fetch("institutions", institution_code, "institution")

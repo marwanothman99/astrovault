@@ -18,11 +18,21 @@ observations always produce the same figure.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_engineering import POINTING_MODEL_STATUSES
 from astrovault.errors import conflict, missing, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import (
+    format_micro,
+    optional_int,
+    parse_decimal_micro,
+    parse_exact_bounded,
+)
+from astrovault.validation_text import (
+    optional_text,
+    require_actor_code,
+    require_code,
+)
 
 MAX_COEFFICIENT_MICRODEG = 10_000_000  # 10 degrees: beyond this is a typo
 _TERMS = (
@@ -35,10 +45,10 @@ _TERMS = (
 
 
 def microdeg_value(text: str | int | None, exact: int | None, field: str, maximum: int) -> int:
-    return v.parse_exact_bounded(
+    return parse_exact_bounded(
         text,
         exact,
-        v.parse_decimal_micro,
+        parse_decimal_micro,
         field,
         minimum=-maximum,
         maximum=maximum,
@@ -49,7 +59,7 @@ def microdeg_value(text: str | int | None, exact: int | None, field: str, maximu
 def enrich_model(row: Row) -> Row:
     """Attach exact decimal-degree text beside every stored term."""
     for term in _TERMS:
-        row[f"{term}_deg"] = v.format_micro(int(row[f"{term}_microdeg"]))
+        row[f"{term}_deg"] = format_micro(int(row[f"{term}_microdeg"]))
     return row
 
 
@@ -75,8 +85,8 @@ def create_model(
     flexure_cos_microdeg: int | None = None,
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    telescope_code = v.require_code(telescope_code, "telescope_code")
+    actor, code = require_actor_code(actor, code)
+    telescope_code = require_code(telescope_code, "telescope_code")
     given = {
         "azimuth_offset": (azimuth_offset, azimuth_offset_microdeg),
         "altitude_offset": (altitude_offset, altitude_offset_microdeg),
@@ -88,13 +98,13 @@ def create_model(
         code,
         status="draft",
         telescope_code=telescope_code,
-        notes=v.optional_text(notes, "notes"),
+        notes=optional_text(notes, "notes"),
         **{
             f"{term}_microdeg": microdeg_value(text, exact, term, MAX_COEFFICIENT_MICRODEG)
             for term, (text, exact) in given.items()
         },
     )
-    explicit = v.optional_int(version, "version", minimum=1, maximum=1_000_000)
+    explicit = optional_int(version, "version", minimum=1, maximum=1_000_000)
     with store.transaction():
         store.fetch("telescopes", telescope_code, "telescope")
         row = store.query_one(
@@ -125,7 +135,7 @@ get_model, list_models = read_shapes(
 
 def activate_model(store: Store, *, actor: str, code: str) -> Row:
     """Activate a draft/superseded model, superseding the incumbent."""
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = require_actor_code(actor, code)
     with store.transaction():
         model = store.fetch("pointing_models", code, "pointing_model")
         if model["status"] == "active":
@@ -159,7 +169,7 @@ def activate_model(store: Store, *, actor: str, code: str) -> Row:
 
 def supersede_model(store: Store, *, actor: str, code: str) -> Row:
     """Retire a draft/active model without activating a replacement."""
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = require_actor_code(actor, code)
     with store.transaction():
         model = store.fetch("pointing_models", code, "pointing_model")
         if model["status"] == "superseded":
@@ -171,7 +181,7 @@ def supersede_model(store: Store, *, actor: str, code: str) -> Row:
 
 def active_model(store: Store, telescope_code: str) -> Row:
     """The active model for a telescope, or a typed not-found."""
-    telescope_code = v.require_code(telescope_code, "telescope_code")
+    telescope_code = require_code(telescope_code, "telescope_code")
     store.fetch("telescopes", telescope_code, "telescope")
     row = store.query_one(
         "SELECT * FROM pointing_models WHERE telescope_code = ? AND status = 'active'",

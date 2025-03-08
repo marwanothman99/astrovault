@@ -50,8 +50,9 @@ Astrovault is layered so each rule has exactly one home:
    through one `registry_common.set_status` helper driven by the declared
    transition tables, with guard callbacks for cross-entity vetoes
    (decommissioning a site that still hosts telescopes, and so on).
-   Domain modules import `registry_common` as `rc` and `validation` as
-   `v`; creators insert through `rc.insert_row` (allowlisted table and
+   Domain modules import `registry_common` as `rc` and the validators
+   they use by name from `validation_text`, `validation_numbers`, or
+   `validation_dates`; creators insert through `rc.insert_row` (allowlisted table and
    columns, bound values, timestamp stamping) with named column dicts,
    and set-based lists share `rc.paged_rows` / `rc.paged_table` /
    `rc.list_child_rows` / `rc.list_entities`; single-row writes share
@@ -79,7 +80,7 @@ Astrovault is layered so each rule has exactly one home:
    cumulative growth) assembled into one envelope: `report`, `filters`,
    `totals`, and named sections, each section paged with its full
    `total`. The shared `ReportWindow` carries the inclusive `--from`/
-   `--to` dates and paging; `validation.DateRange` (also used by archive
+   `--to` dates and paging; `validation_dates.DateRange` (also used by archive
    search and calibration coverage) turns dates into bound timestamp/date
    predicates, so boundary semantics exist once. Rates are basis points
    and review means exact tenths, both round-half-even integer
@@ -467,9 +468,9 @@ the category, and each refusal names the remaining cents. The
 overhead line is checked against
 `round_half_even(total_amount_cents * overhead_bps / 10000)` on every
 budget write. Segregation (expenditure approval/rejection, in-kind
-verification) shares `validation.require_segregated` with follow-up
+verification) shares `validation_text.require_segregated` with follow-up
 approval and data-rights extensions; date windows share
-`validation.parse_date_window` with cycles and survey programs.
+`validation_dates.parse_date_window` with cycles and survey programs.
 Derived state follows the invoice-overdue pattern: agreement expiry
 and milestone overdue are computed against an `as_of` date in reads
 (`effective_status`), never stored or swept, and the overdue list is
@@ -510,7 +511,7 @@ by `release verify` from current product rows. The DOI is
 shape-validated only, never registered. Consensus is derived in
 `consensus.recompute_subject` inside the recording transaction:
 retirement at the project's count, unique top answer, weighted share
-in floored basis points (`validation.share_bps`, shared with grant
+in floored basis points (`validation_numbers.share_bps`, shared with grant
 and milestone shares) meeting the threshold. Subject status, count,
 and consensus fields are stored for set-based progress/metrics;
 classifier agreement (consensus subjects only) and gold accuracy are

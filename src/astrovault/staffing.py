@@ -13,7 +13,6 @@ from __future__ import annotations
 from datetime import timedelta
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_coordination import (
     SHIFT_KINDS,
     SHIFT_LIVE_STATUSES,
@@ -21,6 +20,17 @@ from astrovault.declarations_coordination import (
 from astrovault.errors import refuse
 from astrovault.registry_shapes import query_lister
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    parse_date,
+    parse_range,
+)
+from astrovault.validation_numbers import require_int
+from astrovault.validation_text import (
+    optional_choice,
+    require_actor_code,
+    require_choice,
+    require_code,
+)
 
 _LIVE_SQL = ", ".join(f"'{status}'" for status in SHIFT_LIVE_STATUSES)
 
@@ -29,9 +39,9 @@ def set_staffing_requirement(
     store: Store, *, actor: str, site_code: str, shift_kind: str, min_staff: int
 ) -> Row:
     """Configure one site's minimum roster for a shift kind (upsert)."""
-    actor, site_code = v.require_actor_code(actor, site_code, "site_code")
-    shift_kind = v.require_choice(shift_kind, SHIFT_KINDS, "shift_kind")
-    min_staff = v.require_int(min_staff, "min_staff", minimum=0, maximum=100)
+    actor, site_code = require_actor_code(actor, site_code, "site_code")
+    shift_kind = require_choice(shift_kind, SHIFT_KINDS, "shift_kind")
+    min_staff = require_int(min_staff, "min_staff", minimum=0, maximum=100)
     with store.transaction():
         store.fetch("sites", site_code, "site")
         stamp = rc.now_text()
@@ -70,10 +80,10 @@ def coverage_report(
     store: Store, *, site_code: str, on_date: str, shift_kind: str | None = None
 ) -> dict[str, object]:
     """Rostered distinct staff vs configured minimum, per kind, one date."""
-    site_code = v.require_code(site_code, "site_code")
+    site_code = require_code(site_code, "site_code")
     store.fetch("sites", site_code, "site")
-    day = v.parse_date(on_date, "on_date")
-    kind_filter = v.optional_choice(shift_kind, SHIFT_KINDS, "shift_kind")
+    day = parse_date(on_date, "on_date")
+    kind_filter = optional_choice(shift_kind, SHIFT_KINDS, "shift_kind")
     day_start = f"{day.isoformat()}T00:00:00Z"
     day_end = f"{(day + timedelta(days=1)).isoformat()}T00:00:00Z"
     requirements = {
@@ -127,9 +137,9 @@ def coverage_range_report(
     dates with any deficit; ``worst_deficit`` is the largest single
     shortfall, the number a coordinator staffs against first.
     """
-    site_code = v.require_code(site_code, "site_code")
+    site_code = require_code(site_code, "site_code")
     store.fetch("sites", site_code, "site")
-    span = v.parse_range(from_date, to_date)
+    span = parse_range(from_date, to_date)
     assert span.from_date is not None and span.to_date is not None  # noqa: S101
     days = (span.to_date - span.from_date).days + 1
     if days > 62:
@@ -137,7 +147,7 @@ def coverage_range_report(
             "coverage_range_too_long",
             f"coverage range spans {days} days; at most 62 are reported at once",
         )
-    kind_filter = v.optional_choice(shift_kind, SHIFT_KINDS, "shift_kind")
+    kind_filter = optional_choice(shift_kind, SHIFT_KINDS, "shift_kind")
     kinds_sql = ", ".join(f"('{kind}')" for kind in SHIFT_KINDS)
     rows = store.query(
         "WITH RECURSIVE calendar(day) AS ("  # noqa: S608

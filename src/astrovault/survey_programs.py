@@ -20,7 +20,6 @@ of the schedule still commits.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.config_activation import fetch_config_for_instrument
 from astrovault.declarations_engineering import (
     SURVEY_PROGRAM_STATUSES,
@@ -31,6 +30,17 @@ from astrovault.instruments import require_mounted_instrument
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
+from astrovault.validation_dates import (
+    parse_date,
+    parse_date_window,
+)
+from astrovault.validation_numbers import require_int
+from astrovault.validation_text import (
+    optional_codes,
+    optional_text,
+    require_actor_code,
+    require_codes,
+)
 
 MAX_CADENCE_HOURS = 8760
 MAX_VISITS_PLANNED = 10_000
@@ -38,8 +48,8 @@ MAX_VISIT_MINUTES = 1440
 
 
 def enrich_program(row: Row) -> Row:
-    starts = v.parse_date(str(row["starts_on"]), "starts_on")
-    ends = v.parse_date(str(row["ends_on"]), "ends_on")
+    starts = parse_date(str(row["starts_on"]), "starts_on")
+    ends = parse_date(str(row["ends_on"]), "ends_on")
     row["window_days"] = (ends - starts).days + 1
     row["cadence_minutes"] = int(row["cadence_hours"]) * 60
     return row
@@ -64,12 +74,12 @@ def create_survey_program(
     visit_minutes: int = 60,
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    field_code, telescope_code = v.require_codes(
+    actor, code = require_actor_code(actor, code)
+    field_code, telescope_code = require_codes(
         field_code=field_code,
         telescope_code=telescope_code,
     )
-    instrument_code, config_code = v.optional_codes(
+    instrument_code, config_code = optional_codes(
         instrument_code=instrument_code,
         config_code=config_code,
     )
@@ -78,7 +88,7 @@ def create_survey_program(
             "config_without_instrument",
             "an exposure config reference requires the program instrument",
         )
-    starts, ends = v.parse_date_window(starts_on, ends_on)
+    starts, ends = parse_date_window(starts_on, ends_on)
     values = rc.coded_values(
         code,
         status="draft",
@@ -86,19 +96,19 @@ def create_survey_program(
         telescope_code=telescope_code,
         instrument_code=instrument_code,
         config_code=config_code,
-        cadence_hours=v.require_int(
+        cadence_hours=require_int(
             cadence_hours, "cadence_hours", minimum=1, maximum=MAX_CADENCE_HOURS
         ),
-        visits_planned=v.require_int(
+        visits_planned=require_int(
             visits_planned, "visits_planned", minimum=1, maximum=MAX_VISITS_PLANNED
         ),
-        visit_minutes=v.require_int(
+        visit_minutes=require_int(
             visit_minutes, "visit_minutes", minimum=1, maximum=MAX_VISIT_MINUTES
         ),
         starts_on=starts.isoformat(),
         ends_on=ends.isoformat(),
         schedule_anchor_at=None,
-        notes=v.optional_text(notes, "notes"),
+        notes=optional_text(notes, "notes"),
     )
     with store.transaction():
         field = store.fetch("survey_fields", field_code, "survey_field")

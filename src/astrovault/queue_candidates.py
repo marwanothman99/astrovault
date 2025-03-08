@@ -13,11 +13,15 @@ from dataclasses import dataclass
 
 from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.allocations import fetch_allocation
 from astrovault.declarations_registry import RUN_TARGET_PRIORITIES
 from astrovault.errors import conflict, refuse
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import require_int
+from astrovault.validation_text import (
+    require_choice,
+    require_code,
+)
 from astrovault.visibility import ObservingConstraints
 
 
@@ -37,15 +41,15 @@ def parse_candidate_spec(spec: str) -> tuple[str, int, str]:
     parts = spec.split(":")
     if len(parts) not in (2, 3):
         raise refuse("invalid_candidate", f"candidate must be CODE:MINUTES[:PRIORITY]: {spec!r}")
-    code = v.require_code(parts[0], "candidate target_code")
+    code = require_code(parts[0], "candidate target_code")
     try:
         minutes = int(parts[1], 10)
     except ValueError:
         raise refuse(
             "invalid_candidate", f"candidate minutes must be an integer: {spec!r}"
         ) from None
-    minutes = v.require_int(minutes, "candidate planned_minutes", minimum=1, maximum=1440)
-    priority = v.require_choice(
+    minutes = require_int(minutes, "candidate planned_minutes", minimum=1, maximum=1440)
+    priority = require_choice(
         parts[2] if len(parts) == 3 else "normal", RUN_TARGET_PRIORITIES, "candidate priority"
     )
     return code, minutes, priority

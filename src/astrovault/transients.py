@@ -31,7 +31,6 @@ from __future__ import annotations
 from datetime import datetime
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.coordinates import SkyPosition, enrich_sky_position, resolve_sky_position
 from astrovault.declarations_engineering import (
     TRANSIENT_CLASSIFICATIONS,
@@ -42,6 +41,24 @@ from astrovault.declarations_engineering import (
 from astrovault.errors import state
 from astrovault.registry_shapes import inserter, lister, status_setter
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    format_datetime,
+    parse_datetime,
+    utc_now,
+)
+from astrovault.validation_numbers import (
+    format_milli,
+    format_tenths,
+    parse_decimal_milli,
+    parse_decimal_tenths,
+    parse_exact_bounded,
+)
+from astrovault.validation_text import (
+    optional_text,
+    require_actor_code,
+    require_choice,
+    require_code,
+)
 
 MAX_UNCERTAINTY_ARCMIN_TENTHS = 108_000
 UNKNOWN_MAGNITUDE_POINTS = 100
@@ -72,20 +89,20 @@ def priority_components(
 
 def _as_of_moment(as_of: str | None) -> datetime:
     if as_of is None:
-        return v.utc_now().replace(microsecond=0)
-    return v.parse_datetime(as_of, "as_of")
+        return utc_now().replace(microsecond=0)
+    return parse_datetime(as_of, "as_of")
 
 
 def enrich_event(row: Row, as_of: datetime) -> Row:
     enrich_sky_position(row)
-    discovered = v.parse_datetime(str(row["discovered_at"]), "discovered_at")
+    discovered = parse_datetime(str(row["discovered_at"]), "discovered_at")
     age_minutes = int((as_of - discovered).total_seconds()) // 60
     row["magnitude"] = (
-        v.format_milli(int(row["magnitude_milli"])) if row["magnitude_milli"] is not None else None
+        format_milli(int(row["magnitude_milli"])) if row["magnitude_milli"] is not None else None
     )
-    row["uncertainty_arcmin"] = v.format_tenths(int(row["uncertainty_arcmin_tenths"]))
+    row["uncertainty_arcmin"] = format_tenths(int(row["uncertainty_arcmin_tenths"]))
     row["age_minutes"] = age_minutes
-    row["score_as_of"] = v.format_datetime(as_of)
+    row["score_as_of"] = format_datetime(as_of)
     row.update(
         priority_components(
             magnitude_milli=row["magnitude_milli"],
@@ -114,14 +131,14 @@ def create_transient(
     classification: str = "unclassified",
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    discovered = v.parse_datetime(discovered_at, "discovered_at")
+    actor, code = require_actor_code(actor, code)
+    discovered = parse_datetime(discovered_at, "discovered_at")
     magnitude_value: int | None = None
     if magnitude is not None or magnitude_milli is not None:
-        magnitude_value = v.parse_exact_bounded(
+        magnitude_value = parse_exact_bounded(
             magnitude,
             magnitude_milli,
-            v.parse_decimal_milli,
+            parse_decimal_milli,
             "magnitude",
             minimum=-30_000,
             maximum=40_000,
@@ -129,23 +146,21 @@ def create_transient(
     values = rc.coded_values(
         code,
         status="new",
-        source=v.require_choice(source, TRANSIENT_SOURCES, "source"),
-        discovered_at=v.format_datetime(discovered),
+        source=require_choice(source, TRANSIENT_SOURCES, "source"),
+        discovered_at=format_datetime(discovered),
         **resolve_sky_position(position),
         magnitude_milli=magnitude_value,
-        uncertainty_arcmin_tenths=v.parse_exact_bounded(
+        uncertainty_arcmin_tenths=parse_exact_bounded(
             uncertainty_arcmin,
             uncertainty_arcmin_tenths,
-            v.parse_decimal_tenths,
+            parse_decimal_tenths,
             "uncertainty_arcmin",
             minimum=0,
             maximum=MAX_UNCERTAINTY_ARCMIN_TENTHS,
             default=0,
         ),
-        classification=v.require_choice(
-            classification, TRANSIENT_CLASSIFICATIONS, "classification"
-        ),
-        notes=v.optional_text(notes, "notes"),
+        classification=require_choice(classification, TRANSIENT_CLASSIFICATIONS, "classification"),
+        notes=optional_text(notes, "notes"),
     )
     with store.transaction():
         row = _insert(
@@ -159,7 +174,7 @@ def create_transient(
 
 
 def get_transient(store: Store, code: str, *, as_of: str | None = None) -> Row:
-    row = store.fetch("transient_events", v.require_code(code), "transient_event")
+    row = store.fetch("transient_events", require_code(code), "transient_event")
     return enrich_event(row, _as_of_moment(as_of))
 
 
@@ -199,8 +214,8 @@ def classify_transient(
     store: Store, *, actor: str, code: str, classification: str, as_of: str | None = None
 ) -> Row:
     """Set the classification; closed/rejected events are history."""
-    actor, code = v.require_actor_code(actor, code)
-    classification = v.require_choice(classification, TRANSIENT_CLASSIFICATIONS, "classification")
+    actor, code = require_actor_code(actor, code)
+    classification = require_choice(classification, TRANSIENT_CLASSIFICATIONS, "classification")
     with store.transaction():
         event = store.fetch("transient_events", code, "transient_event")
         if event["status"] in ("closed", "rejected"):

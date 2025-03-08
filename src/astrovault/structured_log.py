@@ -13,7 +13,10 @@ import os
 import sys
 from typing import Any
 
-from astrovault.validation import format_datetime, utc_now
+from astrovault.validation_dates import (
+    format_datetime,
+    utc_now,
+)
 
 ENV_VAR = "ASTROVAULT_LOG_JSON"
 

@@ -6,7 +6,10 @@ from astrovault.maintenance import set_maintenance_status
 from astrovault.run_lifecycle import start_run
 from astrovault.runs import get_run
 from astrovault.store import Store
-from astrovault.validation import format_datetime, utc_now
+from astrovault.validation_dates import (
+    format_datetime,
+    utc_now,
+)
 from tests.conftest import ACTOR, raises_code
 from tests.test_conditions import record
 from tests.test_interlocks import engage

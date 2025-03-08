@@ -15,12 +15,23 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.errors import conflict, refuse
 from astrovault.registry_common import Page, StatusGuard
 from astrovault.schema import CODE_TABLES
 from astrovault.store import Row, Store
-from astrovault.validation import require_code
+from astrovault.validation_dates import optional_date
+from astrovault.validation_numbers import (
+    optional_id,
+    optional_int,
+)
+from astrovault.validation_text import (
+    escape_like,
+    optional_choice,
+    optional_code,
+    require_code,
+    require_email,
+    require_text,
+)
 
 Getter = Callable[[Store, str], Row]
 StatusSetter = Callable[..., Row]
@@ -98,21 +109,21 @@ def _validated_filters(
 def _validated_value(column: str, raw: object, vocabulary: FilterVocab) -> object:
     """Validate one declared list-filter value against its vocabulary."""
     if vocabulary == "int":
-        return v.optional_id(raw, column)  # type: ignore[arg-type]
+        return optional_id(raw, column)  # type: ignore[arg-type]
     if vocabulary == "flag":
-        return v.optional_int(raw, column, minimum=0, maximum=1)  # type: ignore[arg-type]
+        return optional_int(raw, column, minimum=0, maximum=1)  # type: ignore[arg-type]
     if raw is not None and not isinstance(raw, str):
         raise refuse("invalid_filter", f"{column} must be text")
     if isinstance(vocabulary, str) and vocabulary.startswith("text"):
         limit = int(vocabulary[4:]) if vocabulary[4:].isdigit() else 200
-        return v.require_text(raw, column, max_length=limit) if raw else None
+        return require_text(raw, column, max_length=limit) if raw else None
     if vocabulary == "email":
-        return v.require_email(raw, column).lower() if raw else None
+        return require_email(raw, column).lower() if raw else None
     if vocabulary == "date":
-        return v.optional_date(raw, column)
+        return optional_date(raw, column)
     if vocabulary is not None:
-        return v.optional_choice(raw, vocabulary, column)  # type: ignore[arg-type]
-    return v.optional_code(raw, column)
+        return optional_choice(raw, vocabulary, column)  # type: ignore[arg-type]
+    return optional_code(raw, column)
 
 
 def lister(
@@ -399,7 +410,7 @@ def like_extra(*columns: str) -> QueryExtra:
         given: Mapping[str, object],
     ) -> tuple[str, dict[str, object], frozenset[str], dict[str, object]]:
         search = given.get("search")
-        pattern = f"%{v.escape_like(str(search))}%" if search else None
+        pattern = f"%{escape_like(str(search))}%" if search else None
         return f"(:pattern IS NULL OR {clauses})", {"pattern": pattern}, frozenset({"search"}), {}
 
     return extra

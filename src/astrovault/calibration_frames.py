@@ -18,7 +18,6 @@ answer, not an error: the report still prints in full).
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_registry import (
     CALIBRATION_FRAME_STATUSES,
     CALIBRATION_FRAME_TRANSITIONS,
@@ -27,6 +26,24 @@ from astrovault.declarations_registry import (
 from astrovault.errors import conflict, refuse
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    format_datetime,
+    parse_date,
+    parse_datetime,
+    parse_range,
+)
+from astrovault.validation_numbers import (
+    require_actor_id,
+    require_id,
+)
+from astrovault.validation_text import (
+    optional_choice,
+    optional_code,
+    optional_text,
+    require_actor_code,
+    require_sha256,
+    require_text,
+)
 
 MAX_COVERAGE_DAYS = 3660
 
@@ -42,12 +59,12 @@ def record_calibration_frame(
     run_code: str | None = None,
     quality_notes: str = "",
 ) -> Row:
-    actor, plan_code = v.require_actor_code(actor, plan_code, "plan_code")
-    run_code = v.optional_code(run_code, "run_code")
-    captured = v.parse_datetime(captured_at, "captured_at")
-    file_path = v.require_text(file_path, "file_path", max_length=1000)
-    checksum = v.require_sha256(checksum_sha256)
-    quality_notes = v.optional_text(quality_notes, "quality_notes")
+    actor, plan_code = require_actor_code(actor, plan_code, "plan_code")
+    run_code = optional_code(run_code, "run_code")
+    captured = parse_datetime(captured_at, "captured_at")
+    file_path = require_text(file_path, "file_path", max_length=1000)
+    checksum = require_sha256(checksum_sha256)
+    quality_notes = optional_text(quality_notes, "quality_notes")
     with store.transaction():
         plan = store.fetch("calibration_plans", plan_code, "calibration_plan")
         if plan["status"] != "active":
@@ -92,7 +109,7 @@ def record_calibration_frame(
             {
                 "plan_code": plan_code,
                 "run_code": run_code,
-                "captured_at": v.format_datetime(captured),
+                "captured_at": format_datetime(captured),
                 "file_path": file_path,
                 "checksum_sha256": checksum,
                 "status": "captured",
@@ -106,7 +123,7 @@ def record_calibration_frame(
 
 
 def get_calibration_frame(store: Store, frame_id: int) -> Row:
-    frame_id = v.require_id(frame_id, "frame_id")
+    frame_id = require_id(frame_id, "frame_id")
     return rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
 
 
@@ -120,10 +137,10 @@ list_calibration_frames = child_lister(
 def _decide_frame(
     store: Store, *, actor: str, frame_id: int, status: str, reason: str, notes: str
 ) -> Row:
-    actor, frame_id = v.require_actor_id(actor, frame_id, "frame_id")
+    actor, frame_id = require_actor_id(actor, frame_id, "frame_id")
     if status == "rejected":
-        reason = v.require_text(reason, "rejection_reason")
-    notes = v.optional_text(notes, "quality_notes")
+        reason = require_text(reason, "rejection_reason")
+    notes = optional_text(notes, "quality_notes")
     with store.transaction():
         frame = rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
         rc.check_transition(
@@ -175,9 +192,9 @@ def calibration_coverage(
     plan with fewer accepted frames than required is a deficit; the caller
     (CLI) exits 1 while any deficit stands.
     """
-    start = v.parse_date(from_date, "from_date")
-    end = v.parse_date(to_date, "to_date")
-    span = v.parse_range(start.isoformat(), end.isoformat())
+    start = parse_date(from_date, "from_date")
+    end = parse_date(to_date, "to_date")
+    span = parse_range(start.isoformat(), end.isoformat())
     if (end - start).days > MAX_COVERAGE_DAYS:
         raise refuse(
             "date_range_too_wide",
@@ -186,8 +203,8 @@ def calibration_coverage(
         )
     fragment, params = rc.equals_clauses(
         {
-            "p.instrument_code": v.optional_code(instrument_code, "instrument_code"),
-            "p.kind": v.optional_choice(kind, CALIBRATION_KINDS, "kind"),
+            "p.instrument_code": optional_code(instrument_code, "instrument_code"),
+            "p.kind": optional_choice(kind, CALIBRATION_KINDS, "kind"),
         }
     )
     rows = store.query(

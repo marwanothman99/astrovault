@@ -11,7 +11,6 @@ agreement period.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.agreements import fetch_agreement
 from astrovault.declarations_funding_releases import (
     INKIND_STATUSES,
@@ -21,6 +20,18 @@ from astrovault.errors import conflict, state
 from astrovault.grants import MAX_TOTAL_CENTS
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
+from astrovault.validation_dates import parse_date
+from astrovault.validation_numbers import (
+    parse_exact_bounded,
+    parse_money_cents,
+)
+from astrovault.validation_text import (
+    optional_text,
+    require_actor_code,
+    require_code,
+    require_segregated,
+    require_text,
+)
 
 _insert = inserter("inkind_contributions", "inkind_contribution")
 
@@ -37,25 +48,25 @@ def create_inkind_contribution(
     valued_cents: int | None = None,
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    agreement_code = v.require_code(agreement_code, "agreement_code")
-    contributed = v.parse_date(contributed_on, "contributed_on")
+    actor, code = require_actor_code(actor, code)
+    agreement_code = require_code(agreement_code, "agreement_code")
+    contributed = parse_date(contributed_on, "contributed_on")
     values = rc.coded_values(
         code,
         status="pledged",
         agreement_code=agreement_code,
-        description=v.require_text(description, "description"),
-        valued_cents=v.parse_exact_bounded(
+        description=require_text(description, "description"),
+        valued_cents=parse_exact_bounded(
             valued,
             valued_cents,
-            v.parse_money_cents,
+            parse_money_cents,
             "valued",
             minimum=1,
             maximum=MAX_TOTAL_CENTS,
         ),
         contributed_on=contributed.isoformat(),
         recorded_by=actor,
-        notes=v.optional_text(notes, "notes"),
+        notes=optional_text(notes, "notes"),
     )
     with store.transaction():
         agreement = fetch_agreement(store, agreement_code)
@@ -118,7 +129,7 @@ def receive_inkind_contribution(store: Store, *, actor: str, code: str) -> Row:
 
 def verify_inkind_contribution(store: Store, *, actor: str, code: str) -> Row:
     def check(row: Row, deciding: str) -> tuple[dict[str, object], dict[str, object]]:
-        v.require_segregated(
+        require_segregated(
             deciding,
             row["recorded_by"],
             "inkind_segregation",

@@ -16,7 +16,6 @@ from dataclasses import dataclass
 
 from astrovault import registry_common as rc
 from astrovault import safety_common as sc
-from astrovault import validation as v
 from astrovault.declarations_operations import (
     ASSET_SCOPES,
     MAINTENANCE_KINDS,
@@ -28,6 +27,16 @@ from astrovault.errors import conflict
 from astrovault.notification_events import notification_ids, notify_maintenance_scheduled
 from astrovault.registry_shapes import read_shapes
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    format_datetime,
+    parse_time_window,
+)
+from astrovault.validation_text import (
+    optional_code,
+    optional_text,
+    require_actor_code,
+    require_choice,
+)
 
 MAX_WINDOW_MINUTES = 366 * 24 * 60
 
@@ -123,16 +132,16 @@ def create_maintenance_window(
     assigned_to: str | None = None,
     blocks_scheduling: bool = True,
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    kind = v.require_choice(kind, MAINTENANCE_KINDS, "kind")
-    starts, ends, _minutes = v.parse_time_window(
+    actor, code = require_actor_code(actor, code)
+    kind = require_choice(kind, MAINTENANCE_KINDS, "kind")
+    starts, ends, _minutes = parse_time_window(
         starts_at,
         ends_at,
         max_minutes=MAX_WINDOW_MINUTES,
         noun="maintenance window",
         too_long_code="maintenance_window_too_long",
     )
-    assigned_to = v.optional_code(assigned_to, "assigned_to")
+    assigned_to = optional_code(assigned_to, "assigned_to")
     with store.transaction():
         window = insert_maintenance_window(
             store,
@@ -141,9 +150,9 @@ def create_maintenance_window(
                 code=code,
                 scope=scope,
                 kind=kind,
-                starts_text=v.format_datetime(starts),
-                ends_text=v.format_datetime(ends),
-                description=v.optional_text(description, "description"),
+                starts_text=format_datetime(starts),
+                ends_text=format_datetime(ends),
+                description=optional_text(description, "description"),
                 assigned_to=assigned_to,
                 blocks_scheduling=blocks_scheduling,
             ),
@@ -183,8 +192,8 @@ get_maintenance_window, list_maintenance_windows = read_shapes(
 
 def set_maintenance_status(store: Store, *, actor: str, code: str, status: str) -> Row:
     """Move a window through its lifecycle; completion stamps completed_at."""
-    actor, code = v.require_actor_code(actor, code)
-    status = v.require_choice(status, MAINTENANCE_STATUSES, "status")
+    actor, code = require_actor_code(actor, code)
+    status = require_choice(status, MAINTENANCE_STATUSES, "status")
     with store.transaction():
         window = store.fetch("maintenance_windows", code, "maintenance_window")
         rc.check_transition(str(window["status"]), status, MAINTENANCE_TRANSITIONS, "maintenance")

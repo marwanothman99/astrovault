@@ -21,7 +21,7 @@ from astrovault.declarations_registry import (
     PRODUCT_TYPES,
     READOUT_MODES,
 )
-from astrovault.validation import utc_now
+from astrovault.validation_dates import utc_now
 
 
 def _on_date(args: argparse.Namespace) -> str:

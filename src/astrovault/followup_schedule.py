@@ -28,13 +28,29 @@ from __future__ import annotations
 from datetime import timedelta
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_registry import RUN_TRANSITIONS
 from astrovault.errors import conflict, state
 from astrovault.followups import enrich_followup, fetch_request, parse_as_of
 from astrovault.notification_events import notification_detail, notify_run_interrupted
 from astrovault.runs import create_run, fetch_run
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    format_datetime,
+    parse_datetime,
+    require_minute_aligned,
+)
+from astrovault.validation_numbers import (
+    optional_id,
+    require_int,
+    round_half_even_div,
+)
+from astrovault.validation_text import (
+    optional_code,
+    require_actor_code,
+    require_code,
+    require_codes,
+    require_text,
+)
 
 
 def schedule_followup(
@@ -48,11 +64,11 @@ def schedule_followup(
     allocation_id: int | None = None,
     instrument_code: str | None = None,
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    run_code, observer_code = v.require_codes(run_code=run_code, observer_code=observer_code)
-    instrument_code = v.optional_code(instrument_code, "instrument_code")
-    allocation_id = v.optional_id(allocation_id, "allocation_id")
-    starts = v.require_minute_aligned(v.parse_datetime(starts_at, "starts_at"), "starts_at")
+    actor, code = require_actor_code(actor, code)
+    run_code, observer_code = require_codes(run_code=run_code, observer_code=observer_code)
+    instrument_code = optional_code(instrument_code, "instrument_code")
+    allocation_id = optional_id(allocation_id, "allocation_id")
+    starts = require_minute_aligned(parse_datetime(starts_at, "starts_at"), "starts_at")
     with store.transaction():
         request = fetch_request(store, code)
         if request["status"] != "approved":
@@ -60,11 +76,11 @@ def schedule_followup(
                 "followup_not_approved",
                 f"follow-up {code} is {request['status']}; only approved follow-ups schedule",
             )
-        if starts >= v.parse_datetime(str(request["expires_at"]), "expires_at"):
+        if starts >= parse_datetime(str(request["expires_at"]), "expires_at"):
             raise state(
                 "followup_expired",
                 f"follow-up {code} expires at {request['expires_at']}; "
-                f"it cannot start at {v.format_datetime(starts)}",
+                f"it cannot start at {format_datetime(starts)}",
             )
         allocation = allocation_id if allocation_id is not None else request["allocation_id"]
         if allocation is None:
@@ -82,8 +98,8 @@ def schedule_followup(
             telescope_code=str(request["telescope_code"]),
             instrument_code=instrument_code or request["instrument_code"],
             observer_code=observer_code,
-            starts_at=v.format_datetime(starts),
-            ends_at=v.format_datetime(ends),
+            starts_at=format_datetime(starts),
+            ends_at=format_datetime(ends),
             notes=f"Transient follow-up {code} for event {request['event_code']}",
         )
         rc.update_row(
@@ -123,9 +139,9 @@ def interrupt_run(
     at: str | None = None,
 ) -> Row:
     """Interrupt ``run_code`` for approved follow-up ``code`` (module doc)."""
-    actor, code = v.require_actor_code(actor, code)
-    run_code = v.require_code(run_code, "run_code")
-    reason = v.require_text(reason, "reason")
+    actor, code = require_actor_code(actor, code)
+    run_code = require_code(run_code, "run_code")
+    reason = require_text(reason, "reason")
     moment = parse_as_of(at)
     with store.transaction():
         request = fetch_request(store, code)
@@ -141,7 +157,7 @@ def interrupt_run(
                 f"follow-up {code} already interrupted run "
                 f"{request['interrupted_run_code']}; one override per follow-up",
             )
-        if moment >= v.parse_datetime(str(request["expires_at"]), "expires_at"):
+        if moment >= parse_datetime(str(request["expires_at"]), "expires_at"):
             raise state("followup_expired", f'follow-up {code} expired at {request['expires_at']}')
         run = fetch_run(store, run_code)
         rc.check_transition(str(run["status"]), "interrupted", RUN_TRANSITIONS, "run")
@@ -151,13 +167,13 @@ def interrupt_run(
                 f"run {run_code} is on telescope {run['telescope_code']}, "
                 f"not the follow-up telescope {request['telescope_code']}",
             )
-        actual = v.require_int(
+        actual = require_int(
             actual_minutes,
             "actual_minutes",
             minimum=0,
             maximum=int(run["duration_minutes"]) + 60,
         )
-        interrupted_at = v.format_datetime(moment)
+        interrupted_at = format_datetime(moment)
         rc.update_row(
             store,
             "observing_runs",
@@ -207,7 +223,7 @@ def response_report(
     """
     moment = parse_as_of(as_of)
     limit, offset = rc.page_bounds(limit, offset)
-    params = {"as_of": v.format_datetime(moment), "limit": limit, "offset": offset}
+    params = {"as_of": format_datetime(moment), "limit": limit, "offset": offset}
     rows = store.query(
         "SELECT e.code AS event_code, e.source, e.status, e.discovered_at, "
         "COUNT(f.code) AS followups, "
@@ -227,8 +243,8 @@ def response_report(
     for row in rows:
         response_minutes: int | None = None
         if row["first_completed_at"]:
-            discovered = v.parse_datetime(str(row["discovered_at"]), "discovered_at")
-            completed = v.parse_datetime(str(row["first_completed_at"]), "completed_at")
+            discovered = parse_datetime(str(row["discovered_at"]), "discovered_at")
+            completed = parse_datetime(str(row["first_completed_at"]), "completed_at")
             response_minutes = int((completed - discovered).total_seconds()) // 60
         events.append({**row, "response_minutes": response_minutes})
     totals = store.query_one(
@@ -240,17 +256,17 @@ def response_report(
         "AS expired_pending, "
         "(SELECT COUNT(*) FROM followup_requests WHERE status = 'requested' "
         "AND expires_at > :as_of) AS pending_followups",
-        {"as_of": v.format_datetime(moment)},
+        {"as_of": format_datetime(moment)},
     )
     assert totals is not None  # noqa: S101 - aggregate always returns one row
     responded = [m for e in events if isinstance((m := e["response_minutes"]), int)]
     return {
-        "as_of": v.format_datetime(moment),
+        "as_of": format_datetime(moment),
         "events": events,
         "event_count": len(events),
         "responded_count": len(responded),
         "mean_response_minutes": (
-            v.round_half_even_div(sum(responded), len(responded)) if responded else None
+            round_half_even_div(sum(responded), len(responded)) if responded else None
         ),
         "expired_pending": int(totals["expired_pending"]),
         "pending_followups": int(totals["pending_followups"]),

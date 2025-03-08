@@ -18,11 +18,17 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
-from astrovault import validation as v
 from astrovault.declarations_coordination import HANDOVER_STATUSES
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.registry_shapes import inserter, like_extra, query_lister
 from astrovault.store import Row, Store
+from astrovault.validation_text import (
+    optional_code,
+    require_actor_code,
+    require_code,
+    require_codes,
+    require_text,
+)
 
 _COUNTS_SQL = (
     "(SELECT COUNT(*) FROM handover_items i WHERE i.handover_code = h.code) AS item_count, "
@@ -77,8 +83,8 @@ def create_handover(
     outgoing_shift_code: str | None = None,
     incoming_shift_code: str | None = None,
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    site_code, outgoing_staff_code, incoming_staff_code = v.require_codes(
+    actor, code = require_actor_code(actor, code)
+    site_code, outgoing_staff_code, incoming_staff_code = require_codes(
         site_code=site_code,
         outgoing_staff_code=outgoing_staff_code,
         incoming_staff_code=incoming_staff_code,
@@ -91,9 +97,9 @@ def create_handover(
         site_code=site_code,
         outgoing_staff_code=outgoing_staff_code,
         incoming_staff_code=incoming_staff_code,
-        outgoing_shift_code=v.optional_code(outgoing_shift_code, "outgoing_shift_code"),
-        incoming_shift_code=v.optional_code(incoming_shift_code, "incoming_shift_code"),
-        summary=v.require_text(summary, "summary", max_length=2000),
+        outgoing_shift_code=optional_code(outgoing_shift_code, "outgoing_shift_code"),
+        incoming_shift_code=optional_code(incoming_shift_code, "incoming_shift_code"),
+        summary=require_text(summary, "summary", max_length=2000),
     )
     with store.transaction():
         store.fetch("sites", site_code, "site")
@@ -125,7 +131,7 @@ def create_handover(
 
 
 def get_handover(store: Store, code: str) -> Row:
-    return _fetch(store, v.require_code(code))
+    return _fetch(store, require_code(code))
 
 
 list_handovers = query_lister(
@@ -152,7 +158,7 @@ def open_handover(store: Store, code: str) -> Row:
 
 
 def close_handover(store: Store, *, actor: str, code: str) -> Row:
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = require_actor_code(actor, code)
     with store.transaction():
         open_handover(store, code)
         blockers = store.query(
@@ -182,7 +188,7 @@ def open_handover_digest(store: Store, *, site_code: str | None = None) -> dict[
     needing attention. ``oldest_open_at`` exposes a handover nobody has
     closed since a previous night.
     """
-    site = v.optional_code(site_code, "site_code")
+    site = optional_code(site_code, "site_code")
     if site is not None:
         store.fetch("sites", site, "site")
     fragment, params = rc.equals_clauses({"h.site_code": site})

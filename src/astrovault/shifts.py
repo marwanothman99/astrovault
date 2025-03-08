@@ -22,7 +22,6 @@ from datetime import datetime
 
 from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
-from astrovault import validation as v
 from astrovault.declarations_coordination import (
     CERTIFICATIONS,
     SHIFT_KINDS,
@@ -33,13 +32,25 @@ from astrovault.declarations_coordination import (
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    format_datetime,
+    parse_datetime,
+    parse_time_window,
+)
+from astrovault.validation_text import (
+    optional_choice,
+    optional_text,
+    require_actor_code,
+    require_choice,
+    require_codes,
+)
 
 _LIVE_SQL = ", ".join(f"'{status}'" for status in SHIFT_LIVE_STATUSES)
 
 
 def _enrich(row: Row) -> Row:
-    starts = v.parse_datetime(str(row["starts_at"]), "starts_at")
-    ends = v.parse_datetime(str(row["ends_at"]), "ends_at")
+    starts = parse_datetime(str(row["starts_at"]), "starts_at")
+    ends = parse_datetime(str(row["ends_at"]), "ends_at")
     row["duration_minutes"] = int((ends - starts).total_seconds()) // 60
     return row
 
@@ -60,7 +71,7 @@ def check_staff_availability(
     bounded queries settle it inside the caller's transaction.
     """
     staff_code = str(member["code"])
-    starts_text, ends_text = v.format_datetime(starts), v.format_datetime(ends)
+    starts_text, ends_text = format_datetime(starts), format_datetime(ends)
     clash = store.query_one(
         f"SELECT code, starts_at, ends_at FROM shifts WHERE staff_code = ? "  # noqa: S608
         f"AND status IN ({_LIVE_SQL}) AND starts_at < ? AND ends_at > ? "
@@ -106,7 +117,7 @@ def check_staff_availability(
 
 
 def _edge(row: Row | None, fallback: datetime) -> datetime:
-    return v.parse_datetime(str(row["edge"]), "edge") if row else fallback
+    return parse_datetime(str(row["edge"]), "edge") if row else fallback
 
 
 def check_shift_eligibility(
@@ -175,21 +186,21 @@ def create_shift(
     required_certification: str | None = None,
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    site_code, staff_code = v.require_codes(site_code=site_code, staff_code=staff_code)
-    starts, ends, minutes = v.parse_time_window(starts_at, ends_at, noun="shift")
+    actor, code = require_actor_code(actor, code)
+    site_code, staff_code = require_codes(site_code=site_code, staff_code=staff_code)
+    starts, ends, minutes = parse_time_window(starts_at, ends_at, noun="shift")
     values = rc.coded_values(
         code,
         status="scheduled",
         site_code=site_code,
         staff_code=staff_code,
-        shift_kind=v.require_choice(shift_kind, SHIFT_KINDS, "shift_kind"),
-        starts_at=v.format_datetime(starts),
-        ends_at=v.format_datetime(ends),
-        required_certification=v.optional_choice(
+        shift_kind=require_choice(shift_kind, SHIFT_KINDS, "shift_kind"),
+        starts_at=format_datetime(starts),
+        ends_at=format_datetime(ends),
+        required_certification=optional_choice(
             required_certification, CERTIFICATIONS, "required_certification"
         ),
-        notes=v.optional_text(notes, "notes"),
+        notes=optional_text(notes, "notes"),
     )
     with store.transaction():
         require_rosterable(
@@ -237,12 +248,12 @@ def require_duty_operator(
         f"SELECT code FROM shifts WHERE staff_code = ? AND site_code = ? "  # noqa: S608
         f"AND shift_kind = 'night' AND status IN ({_LIVE_SQL}) "
         "AND starts_at <= ? AND ends_at >= ? ORDER BY starts_at LIMIT 1",
-        (staff_code, site_code, v.format_datetime(starts), v.format_datetime(ends)),
+        (staff_code, site_code, format_datetime(starts), format_datetime(ends)),
     )
     if covering is None:
         raise conflict(
             "duty_operator_not_on_shift",
             f"duty operator {staff_code} holds no night shift at {site_code} covering "
-            f"{v.format_datetime(starts)} to {v.format_datetime(ends)}",
+            f"{format_datetime(starts)} to {format_datetime(ends)}",
         )
     return member

@@ -28,9 +28,9 @@ from __future__ import annotations
 import hashlib
 import json
 
-from astrovault import validation as v
 from astrovault.declarations_funding_releases import RELEASE_STATUSES
 from astrovault.store import Row, Store
+from astrovault.validation_text import require_code
 
 
 def release_item_rows(store: Store, release_code: str) -> list[Row]:
@@ -73,7 +73,7 @@ def manifest_digest(store: Store, release: Row) -> tuple[list[Row], str]:
 
 def release_manifest(store: Store, code: str) -> dict[str, object]:
     """The deterministic manifest for a release in any status."""
-    release = store.fetch("data_releases", v.require_code(code), "release")
+    release = store.fetch("data_releases", require_code(code), "release")
     items, text, digest = _manifest(store, release)
     stored = release["manifest_sha256"]
     return {

@@ -16,8 +16,8 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import reports_common as rp
-from astrovault import validation as v
 from astrovault.store import Row, Store
+from astrovault.validation_dates import parse_date
 
 _FIELDS = (
     "products",
@@ -61,7 +61,7 @@ def embargo_counts(store: Store, *, on_date: str) -> dict[str, int]:
     Shared with ``archive embargo`` so the two surfaces cannot disagree
     about what embargoed means.
     """
-    on = v.parse_date(on_date, "on_date").isoformat()
+    on = parse_date(on_date, "on_date").isoformat()
     row = store.query_one(
         f"SELECT {_AGGREGATES} FROM data_products p",  # noqa: S608
         {"as_of": on, "from_ts": None, "to_ts": None},

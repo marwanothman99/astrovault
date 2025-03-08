@@ -15,18 +15,29 @@ from __future__ import annotations
 import math
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.astro import angular_separation_degrees
 from astrovault.errors import refuse, state
 from astrovault.pointing import microdeg_value
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    format_datetime,
+    parse_datetime,
+)
+from astrovault.validation_numbers import (
+    format_micro,
+    format_milli,
+)
+from astrovault.validation_text import (
+    optional_code,
+    require_actor_code,
+)
 
 
 def enrich_observation(row: Row) -> Row:
-    row["residual_arcsec"] = v.format_milli(int(row["residual_milli_arcsec"]))
+    row["residual_arcsec"] = format_milli(int(row["residual_milli_arcsec"]))
     for field in ("commanded_alt", "commanded_az", "measured_alt", "measured_az"):
-        row[f"{field}_deg"] = v.format_micro(int(row[f"{field}_microdeg"]))
+        row[f"{field}_deg"] = format_micro(int(row[f"{field}_microdeg"]))
     return row
 
 
@@ -52,8 +63,8 @@ def corrected_pointing(model: Row, *, altitude_microdeg: int, azimuth_microdeg: 
         "commanded_az_microdeg": azimuth_microdeg,
         "corrected_alt_microdeg": corrected_alt,
         "corrected_az_microdeg": corrected_az,
-        "corrected_alt_deg": v.format_micro(corrected_alt),
-        "corrected_az_deg": v.format_micro(corrected_az),
+        "corrected_alt_deg": format_micro(corrected_alt),
+        "corrected_az_deg": format_micro(corrected_az),
     }
 
 
@@ -100,15 +111,15 @@ def record_observation(
     measured_az_microdeg: int | None = None,
     target_code: str | None = None,
 ) -> Row:
-    actor, model_code = v.require_actor_code(actor, model_code, "model_code")
-    recorded = v.format_datetime(v.parse_datetime(recorded_at, "recorded_at"))
+    actor, model_code = require_actor_code(actor, model_code, "model_code")
+    recorded = format_datetime(parse_datetime(recorded_at, "recorded_at"))
     angles = {
         "commanded_alt": _angle(commanded_alt, commanded_alt_microdeg, "commanded_alt", 90_000_000),
         "commanded_az": _angle(commanded_az, commanded_az_microdeg, "commanded_az", 359_999_999),
         "measured_alt": _angle(measured_alt, measured_alt_microdeg, "measured_alt", 90_000_000),
         "measured_az": _angle(measured_az, measured_az_microdeg, "measured_az", 359_999_999),
     }
-    target = v.optional_code(target_code, "target_code")
+    target = optional_code(target_code, "target_code")
     with store.transaction():
         model = store.fetch("pointing_models", model_code, "pointing_model")
         if model["status"] == "superseded":

@@ -16,7 +16,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_operations import (
     ASSET_SCOPES,
     INTERLOCK_STATUSES,
@@ -32,6 +31,12 @@ from astrovault.safety_common import (
     scope_match_sql,
 )
 from astrovault.store import Row, Store
+from astrovault.validation_text import (
+    optional_text,
+    require_actor_code,
+    require_choice,
+    require_text,
+)
 
 
 @dataclass(frozen=True)
@@ -89,12 +94,12 @@ def insert_interlock(store: Store, *, actor: str, spec: InterlockSpec) -> Row:
 def engage_interlock(
     store: Store, *, actor: str, code: str, scope: AssetScope, interlock_type: str, reason: str
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = require_actor_code(actor, code)
     spec = InterlockSpec(
         code=code,
         scope=scope,
-        interlock_type=v.require_choice(interlock_type, INTERLOCK_TYPES, "interlock_type"),
-        reason=v.require_text(reason, "reason"),
+        interlock_type=require_choice(interlock_type, INTERLOCK_TYPES, "interlock_type"),
+        reason=require_text(reason, "reason"),
     )
     with store.transaction():
         interlock = insert_interlock(store, actor=actor, spec=spec)
@@ -107,8 +112,8 @@ def engage_interlock(
 
 def release_interlock(store: Store, *, actor: str, code: str, reason: str = "") -> Row:
     """Release an engaged interlock; the engager may not release their own."""
-    actor, code = v.require_actor_code(actor, code)
-    release_reason = v.optional_text(reason, "reason")
+    actor, code = require_actor_code(actor, code)
+    release_reason = optional_text(reason, "reason")
     with store.transaction():
         interlock = store.fetch("safety_interlocks", code, "safety_interlock")
         if interlock["status"] != "engaged":

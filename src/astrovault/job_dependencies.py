@@ -16,10 +16,19 @@ from __future__ import annotations
 import datetime as dt
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.errors import conflict, missing, state
 from astrovault.pipeline_jobs import enrich_job, job_blockers
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    format_datetime,
+    parse_datetime,
+    utc_now,
+)
+from astrovault.validation_numbers import require_int
+from astrovault.validation_text import (
+    require_actor_code,
+    require_code,
+)
 
 MAX_GRAPH_NODES = 5000
 
@@ -57,8 +66,8 @@ def _require_queued(store: Store, code: str) -> Row:
 
 
 def _edge_args(actor: str, code: str, depends_on_code: str) -> tuple[str, str, str]:
-    actor, code = v.require_actor_code(actor, code)
-    return actor, code, v.require_code(depends_on_code, "depends_on_code")
+    actor, code = require_actor_code(actor, code)
+    return actor, code, require_code(depends_on_code, "depends_on_code")
 
 
 def _edge_report(store: Store, code: str, depends_on_code: str, **extra: object) -> Row:
@@ -118,7 +127,7 @@ def remove_dependency(store: Store, *, actor: str, code: str, depends_on_code: s
 
 def list_dependencies(store: Store, code: str) -> dict[str, object]:
     """One job's prerequisites with statuses, plus its current blockers."""
-    code = v.require_code(code)
+    code = require_code(code)
     job = store.fetch("pipeline_jobs", code, "job")
     rows = store.query(
         "SELECT d.depends_on_code AS code, j.status, j.priority, "
@@ -146,10 +155,10 @@ def dependency_graph(
     store: Store, *, root_code: str | None = None, limit: int = 500
 ) -> dict[str, object]:
     """Nodes, edges, roots, leaves, and blocked jobs for the job graph."""
-    limit = v.require_int(limit, "limit", minimum=1, maximum=MAX_GRAPH_NODES)
+    limit = require_int(limit, "limit", minimum=1, maximum=MAX_GRAPH_NODES)
     keep: set[str] | None = None
     if root_code is not None:
-        root_code = v.require_code(root_code, "root_code")
+        root_code = require_code(root_code, "root_code")
         store.fetch("pipeline_jobs", root_code, "job")
         keep = _prerequisite_closure(store, [root_code])
     nodes = store.query(
@@ -199,12 +208,12 @@ def stale_jobs(
     store: Store, *, as_of: str | None = None, older_than_minutes: int = 30, limit: int = 100
 ) -> dict[str, object]:
     """Running jobs with no heartbeat inside the threshold window."""
-    moment = v.parse_datetime(as_of, "as_of") if as_of else v.utc_now().replace(microsecond=0)
-    older_than_minutes = v.require_int(
+    moment = parse_datetime(as_of, "as_of") if as_of else utc_now().replace(microsecond=0)
+    older_than_minutes = require_int(
         older_than_minutes, "older_than_minutes", minimum=1, maximum=100_000
     )
-    limit = v.require_int(limit, "limit", minimum=1, maximum=500)
-    cutoff = v.format_datetime(moment - dt.timedelta(minutes=older_than_minutes))
+    limit = require_int(limit, "limit", minimum=1, maximum=500)
+    cutoff = format_datetime(moment - dt.timedelta(minutes=older_than_minutes))
     rows = store.query(
         "SELECT * FROM pipeline_jobs WHERE status = 'running' "
         "AND COALESCE(heartbeat_at, started_at) < ? "
@@ -217,11 +226,11 @@ def stale_jobs(
         enriched = enrich_job(row)
         enriched["last_seen_at"] = last_seen
         enriched["stale_seconds"] = int(
-            (moment - v.parse_datetime(last_seen, "last_seen_at")).total_seconds()
+            (moment - parse_datetime(last_seen, "last_seen_at")).total_seconds()
         )
         jobs.append(enriched)
     return {
-        "as_of": v.format_datetime(moment),
+        "as_of": format_datetime(moment),
         "older_than_minutes": older_than_minutes,
         "stale": jobs,
         "stale_count": len(jobs),

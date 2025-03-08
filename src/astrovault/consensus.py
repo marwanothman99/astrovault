@@ -31,8 +31,8 @@ Worked boundaries, all with floored basis points:
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import share_bps
 
 
 def option_tallies(store: Store, subject: Row) -> list[Row]:
@@ -55,7 +55,7 @@ def option_tallies(store: Store, subject: Row) -> list[Row]:
     )
     total_weight = sum(int(row["weight"]) for row in rows)
     for row in rows:
-        row["share_bps"] = v.share_bps(int(row["weight"]), total_weight)
+        row["share_bps"] = share_bps(int(row["weight"]), total_weight)
     return rows
 
 

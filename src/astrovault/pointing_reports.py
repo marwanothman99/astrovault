@@ -11,10 +11,15 @@ from __future__ import annotations
 
 from decimal import Decimal, getcontext
 
-from astrovault import validation as v
 from astrovault.declarations_engineering import POINTING_ACCEPTANCE_RMS_MILLI_ARCSEC
 from astrovault.errors import refuse
 from astrovault.store import Store
+from astrovault.validation_numbers import (
+    format_milli,
+    require_int,
+    round_half_even_div,
+)
+from astrovault.validation_text import require_code
 
 
 def rms_milli_arcsec(residuals: list[int]) -> int:
@@ -37,8 +42,8 @@ def pointing_report(
     acceptance_rms_milli_arcsec: int = POINTING_ACCEPTANCE_RMS_MILLI_ARCSEC,
 ) -> dict[str, object]:
     """RMS/max/mean residual for a model against an acceptance threshold."""
-    model_code = v.require_code(model_code, "model_code")
-    threshold = v.require_int(
+    model_code = require_code(model_code, "model_code")
+    threshold = require_int(
         acceptance_rms_milli_arcsec,
         "acceptance_rms_milli_arcsec",
         minimum=1,
@@ -79,8 +84,8 @@ def pointing_report(
         "status": model["status"],
         "observation_count": count,
         "rms_milli_arcsec": rms,
-        "rms_arcsec": v.format_milli(rms),
-        "mean_milli_arcsec": v.round_half_even_div(int(row["total"]), count),
+        "rms_arcsec": format_milli(rms),
+        "mean_milli_arcsec": round_half_even_div(int(row["total"]), count),
         "max_milli_arcsec": int(row["worst"]),
         "acceptance_rms_milli_arcsec": threshold,
         "accepted": rms <= threshold,

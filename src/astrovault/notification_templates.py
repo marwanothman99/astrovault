@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 from astrovault.declarations_coordination import NOTIFICATION_KINDS
 from astrovault.errors import refuse
-from astrovault.validation import require_choice
+from astrovault.validation_text import require_choice
 
 
 @dataclass(frozen=True)

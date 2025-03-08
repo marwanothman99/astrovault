@@ -14,12 +14,20 @@ its category.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_funding_releases import BUDGET_CATEGORIES
 from astrovault.errors import conflict, missing
 from astrovault.grants import MAX_TOTAL_CENTS, budget_totals, fetch_live_grant, overhead_expected_cents
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import (
+    parse_exact_bounded,
+    parse_money_cents,
+)
+from astrovault.validation_text import (
+    optional_text,
+    require_actor_code,
+    require_choice,
+)
 
 
 def expenditure_sums(alias: str = "") -> str:
@@ -79,11 +87,11 @@ def _budget_values(
     category: str, allocated: str | int | None, allocated_cents: int | None
 ) -> tuple[str, int]:
     return (
-        v.require_choice(category, BUDGET_CATEGORIES, "category"),
-        v.parse_exact_bounded(
+        require_choice(category, BUDGET_CATEGORIES, "category"),
+        parse_exact_bounded(
             allocated,
             allocated_cents,
-            v.parse_money_cents,
+            parse_money_cents,
             "allocated",
             minimum=0,
             maximum=MAX_TOTAL_CENTS,
@@ -109,9 +117,9 @@ def write_budget_line(
     Both paths run the over-allocation and overhead checks re-read
     inside the write transaction.
     """
-    actor, grant_code = v.require_actor_code(actor, grant_code, "grant_code")
+    actor, grant_code = require_actor_code(actor, grant_code, "grant_code")
     category, cents = _budget_values(category, allocated, allocated_cents)
-    notes = v.optional_text(notes, "notes")
+    notes = optional_text(notes, "notes")
     with store.transaction():
         grant = fetch_live_grant(store, grant_code)
         line = store.query_one(

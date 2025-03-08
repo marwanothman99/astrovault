@@ -22,9 +22,19 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Sequence
 
-from astrovault import validation as v
 from astrovault.notifications import enqueue_in_transaction
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    format_datetime,
+    parse_date,
+    parse_datetime,
+    utc_now,
+)
+from astrovault.validation_numbers import (
+    format_money,
+    require_int,
+)
+from astrovault.validation_text import require_actor
 
 _STAFF_FALLBACK_ROLES = ("safety-officer", "manager")
 
@@ -159,7 +169,7 @@ def notify_invoice_issued(store: Store, invoice: Row) -> Row | None:
         institution_code=invoice["institution_code"],
         issued_on=invoice["issued_on"],
         due_on=invoice["due_on"],
-        total=v.format_money(int(invoice["total_cents"])),
+        total=format_money(int(invoice["total_cents"])),
     )
 
 
@@ -206,8 +216,8 @@ def scan_overdue_invoices(
     store: Store, *, actor: str, as_of: str | None = None
 ) -> dict[str, object]:
     """Enqueue invoice-overdue notices for issued, past-due, unpaid bills."""
-    actor = v.require_actor(actor)
-    day = v.parse_date(as_of, "as_of") if as_of else v.utc_now().date()
+    actor = require_actor(actor)
+    day = parse_date(as_of, "as_of") if as_of else utc_now().date()
     with store.transaction():
         rows = store.query(
             "SELECT i.*, i.total_cents - COALESCE(p.paid_cents, 0) "
@@ -234,7 +244,7 @@ def scan_overdue_invoices(
                         invoice_code=invoice["code"],
                         institution_code=invoice["institution_code"],
                         due_on=invoice["due_on"],
-                        outstanding=v.format_money(int(invoice["outstanding_cents"])),
+                        outstanding=format_money(int(invoice["outstanding_cents"])),
                         as_of=day.isoformat(),
                     )
                     if contact
@@ -254,9 +264,9 @@ def scan_run_reminders(
     store: Store, *, actor: str, as_of: str | None = None, within_hours: int = 24
 ) -> dict[str, object]:
     """Enqueue run-reminder notices for scheduled runs starting soon."""
-    actor = v.require_actor(actor)
-    moment = v.parse_datetime(as_of, "as_of") if as_of else v.utc_now().replace(microsecond=0)
-    within_hours = v.require_int(within_hours, "within_hours", minimum=1, maximum=24 * 30)
+    actor = require_actor(actor)
+    moment = parse_datetime(as_of, "as_of") if as_of else utc_now().replace(microsecond=0)
+    within_hours = require_int(within_hours, "within_hours", minimum=1, maximum=24 * 30)
     horizon = moment + dt.timedelta(hours=within_hours)
     with store.transaction():
         rows = store.query(
@@ -264,7 +274,7 @@ def scan_run_reminders(
             "JOIN investigators i ON i.code = r.observer_code "
             "WHERE r.status = 'scheduled' AND r.starts_at >= ? "
             "AND r.starts_at <= ? ORDER BY r.starts_at, r.code",
-            (v.format_datetime(moment), v.format_datetime(horizon)),
+            (format_datetime(moment), format_datetime(horizon)),
         )
         candidates = [
             (
@@ -286,7 +296,7 @@ def scan_run_reminders(
             store,
             actor=actor,
             action="notification.scan_run_reminders",
-            summary={"as_of": v.format_datetime(moment), "within_hours": within_hours},
+            summary={"as_of": format_datetime(moment), "within_hours": within_hours},
             candidates=candidates,
         )
 

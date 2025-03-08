@@ -29,13 +29,17 @@ from __future__ import annotations
 import sqlite3
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.consensus import recompute_subject
 from astrovault.declarations_funding_releases import SUBJECT_OPEN_STATUSES
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 from astrovault.subjects import require_option
+from astrovault.validation_numbers import require_int
+from astrovault.validation_text import (
+    require_actor_codes,
+    require_classifier_id,
+)
 
 MAX_WEIGHT = 100
 
@@ -49,9 +53,9 @@ def record_classification(
     answer: str,
     weight: int = 1,
 ) -> Row:
-    actor, subject_code = v.require_actor_codes(actor, subject_code=subject_code)
-    classifier_id = v.require_classifier_id(classifier_id)
-    weight = v.require_int(weight, "weight", minimum=1, maximum=MAX_WEIGHT)
+    actor, subject_code = require_actor_codes(actor, subject_code=subject_code)
+    classifier_id = require_classifier_id(classifier_id)
+    weight = require_int(weight, "weight", minimum=1, maximum=MAX_WEIGHT)
     with store.transaction():
         subject = store.fetch("classification_subjects", subject_code, "subject")
         project = store.fetch("classification_projects", str(subject["project_code"]), "project")

@@ -1,22 +1,26 @@
 import pytest
 
 from astrovault.errors import AstrovaultError, ValidationError
-from astrovault.validation import (
-    escape_like,
-    estimated_cost_cents,
+from astrovault.validation_dates import (
     format_datetime,
-    format_money,
-    optional_text,
     parse_date,
     parse_datetime,
+)
+from astrovault.validation_numbers import (
+    estimated_cost_cents,
+    format_money,
     parse_hours_to_minutes,
     parse_money_cents,
+    require_float,
+    require_int,
+)
+from astrovault.validation_text import (
+    escape_like,
+    optional_text,
     require_actor,
     require_choice,
     require_code,
     require_email,
-    require_float,
-    require_int,
     require_text,
 )
 from tests.conftest import raises_code
@@ -113,7 +117,11 @@ def test_estimated_cost_rounds_half_even() -> None:
 
 
 def test_seconds_and_milli_parse_exactly() -> None:
-    from astrovault.validation import format_milli, parse_decimal_milli, parse_seconds_to_milliseconds
+    from astrovault.validation_numbers import (
+        format_milli,
+        parse_decimal_milli,
+        parse_seconds_to_milliseconds,
+    )
 
     assert parse_seconds_to_milliseconds("30") == 30_000
     assert parse_seconds_to_milliseconds("0.5") == 500
@@ -136,7 +144,10 @@ def test_seconds_and_milli_parse_exactly() -> None:
 
 
 def test_sha256_validation() -> None:
-    from astrovault.validation import is_sha256, require_sha256
+    from astrovault.validation_text import (
+        is_sha256,
+        require_sha256,
+    )
 
     digest = "a" * 64
     assert require_sha256(digest.upper()) == digest  # normalised to lowercase
@@ -151,7 +162,10 @@ def test_sha256_validation() -> None:
 
 
 def test_decimal_tenths_exact() -> None:
-    from astrovault.validation import format_tenths, parse_decimal_tenths
+    from astrovault.validation_numbers import (
+        format_tenths,
+        parse_decimal_tenths,
+    )
 
     assert parse_decimal_tenths("12.5", "wind") == 125
     assert parse_decimal_tenths("-3", "temperature") == -30
@@ -168,7 +182,10 @@ def test_decimal_tenths_exact() -> None:
 
 
 def test_tax_cents_rounds_half_even() -> None:
-    from astrovault.validation import round_half_even_div, tax_cents
+    from astrovault.validation_numbers import (
+        round_half_even_div,
+        tax_cents,
+    )
 
     assert tax_cents(10_000, 825) == 825  # 8.25% of $100.00 exactly
     assert tax_cents(0, 2000) == 0
@@ -179,7 +196,10 @@ def test_tax_cents_rounds_half_even() -> None:
 
 
 def test_resolve_exact_unit_spellings() -> None:
-    from astrovault.validation import parse_hours_to_minutes, resolve_exact_unit
+    from astrovault.validation_numbers import (
+        parse_hours_to_minutes,
+        resolve_exact_unit,
+    )
 
     assert resolve_exact_unit("1.5", None, parse_hours_to_minutes, "hours") == 90
     assert resolve_exact_unit(None, 61, parse_hours_to_minutes, "hours") == 61
@@ -208,7 +228,10 @@ def test_compact_error_helpers_carry_code_and_exit() -> None:
 
 
 def test_require_codes_names_fields_once() -> None:
-    from astrovault.validation import optional_codes, require_codes
+    from astrovault.validation_text import (
+        optional_codes,
+        require_codes,
+    )
 
     assert require_codes(site_code="cerro-alto", telescope_code="tel-1") == (
         "cerro-alto",
@@ -231,7 +254,11 @@ def test_require_codes_names_fields_once() -> None:
 
 
 def test_require_id_bounds() -> None:
-    from astrovault.validation import MAX_ID, optional_id, require_id
+    from astrovault.validation_numbers import (
+        MAX_ID,
+        optional_id,
+        require_id,
+    )
 
     assert require_id(1, "allocation_id") == 1
     assert require_id(MAX_ID, "allocation_id") == MAX_ID
@@ -249,10 +276,10 @@ def test_require_id_bounds() -> None:
 
 
 def test_actor_pair_helpers() -> None:
-    from astrovault.validation import (
+    from astrovault.validation_numbers import require_actor_id
+    from astrovault.validation_text import (
         require_actor_code,
         require_actor_codes,
-        require_actor_id,
     )
 
     assert require_actor_code(" ops ", "grant-1") == ("ops", "grant-1")
@@ -279,7 +306,10 @@ def test_actor_pair_helpers() -> None:
 
 
 def test_decimal_micro_exactness() -> None:
-    from astrovault.validation import format_micro, parse_decimal_micro
+    from astrovault.validation_numbers import (
+        format_micro,
+        parse_decimal_micro,
+    )
 
     assert parse_decimal_micro("0.001", "ra_deg") == 1000
     assert parse_decimal_micro("12.5", "dec_deg") == 12_500_000
@@ -299,7 +329,8 @@ def test_decimal_micro_exactness() -> None:
 
 def test_date_window_and_segregation_helpers() -> None:
     from astrovault.errors import PermissionDeniedError
-    from astrovault.validation import parse_date_window, require_segregated
+    from astrovault.validation_dates import parse_date_window
+    from astrovault.validation_text import require_segregated
 
     starts, ends = parse_date_window("2027-01-01", "2027-12-31")
     assert starts.isoformat() == "2027-01-01"
@@ -319,7 +350,10 @@ def test_date_window_and_segregation_helpers() -> None:
 def test_derive_effective_status_and_as_of() -> None:
     from datetime import date
 
-    from astrovault.validation import derive_effective_status, parse_as_of_date
+    from astrovault.validation_dates import (
+        derive_effective_status,
+        parse_as_of_date,
+    )
 
     row = {"code": "ms-1", "status": "pending", "due_on": "2027-03-31"}
     shape = {
@@ -346,11 +380,11 @@ def test_derive_effective_status_and_as_of() -> None:
 
 
 def test_doi_classifier_version_and_share_bps() -> None:
-    from astrovault.validation import (
+    from astrovault.validation_numbers import share_bps
+    from astrovault.validation_text import (
         optional_doi,
         require_classifier_id,
         require_version_label,
-        share_bps,
     )
 
     assert optional_doi(None) is None and optional_doi("") is None

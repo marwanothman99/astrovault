@@ -14,7 +14,6 @@ allocation cap with the actual figure replacing the planned duration.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.allocations import fetch_allocation
 from astrovault.declarations_registry import RUN_TRANSITIONS
 from astrovault.errors import conflict
@@ -24,6 +23,8 @@ from astrovault.runs import consumed_minutes, fetch_run
 from astrovault.safety_common import RunAssets
 from astrovault.site_thresholds import ensure_conditions_allow_start
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import require_int
+from astrovault.validation_text import require_actor_code
 
 # A completed run may overrun its window by up to an hour of actual time.
 ACTUAL_TOLERANCE_MINUTES = 60
@@ -38,7 +39,7 @@ def _transition(
     actual_minutes: int | None = None,
     override_conditions: str | None = None,
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = require_actor_code(actor, code)
     with store.transaction():
         run = fetch_run(store, code)
         rc.check_transition(str(run["status"]), target, RUN_TRANSITIONS, "run")
@@ -64,7 +65,7 @@ def _transition(
         if target == "completed":
             duration = int(run["duration_minutes"])
             actual = duration if actual_minutes is None else actual_minutes
-            actual = v.require_int(
+            actual = require_int(
                 actual, "actual_minutes", minimum=0, maximum=duration + ACTUAL_TOLERANCE_MINUTES
             )
             allocation = fetch_allocation(store, int(run["allocation_id"]))

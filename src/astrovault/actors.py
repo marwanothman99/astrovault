@@ -19,7 +19,6 @@ mode will lock actor management until the database is edited by hand.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_operations import (
     ACTOR_ROLES,
     ACTOR_STATUSES,
@@ -30,16 +29,21 @@ from astrovault.declarations_operations import (
 from astrovault.errors import conflict, denied
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
+from astrovault.validation_text import (
+    require_actor_code,
+    require_choice,
+    require_text,
+)
 
 _insert = inserter("actors", "actor")
 
 
 def create_actor(store: Store, *, actor: str, code: str, name: str, role: str = "operator") -> Row:
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = require_actor_code(actor, code)
     values = rc.coded_values(
         code,
-        name=v.require_text(name, "name", max_length=200),
-        role=v.require_choice(role, ACTOR_ROLES, "role"),
+        name=require_text(name, "name", max_length=200),
+        role=require_choice(role, ACTOR_ROLES, "role"),
     )
     with store.transaction():
         clash = store.query_one("SELECT code FROM actors WHERE name = ?", (values["name"],))
@@ -70,8 +74,8 @@ get_actor, list_actors, set_actor_status = entity_shapes(
 
 
 def set_actor_role(store: Store, *, actor: str, code: str, role: str) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    role = v.require_choice(role, ACTOR_ROLES, "role")
+    actor, code = require_actor_code(actor, code)
+    role = require_choice(role, ACTOR_ROLES, "role")
     with store.transaction():
         current = store.fetch("actors", code, "actor")
         if current["role"] == role:

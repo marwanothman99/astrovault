@@ -26,7 +26,6 @@ from __future__ import annotations
 import datetime as dt
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.config_activation import require_usable_config
 from astrovault.declarations_registry import (
     EXPOSURE_FILTERS,
@@ -37,6 +36,23 @@ from astrovault.declarations_registry import (
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    format_datetime,
+    parse_datetime,
+)
+from astrovault.validation_numbers import (
+    format_milli,
+    parse_decimal_milli,
+    require_actor_id,
+    require_id,
+    require_int,
+)
+from astrovault.validation_text import (
+    optional_code,
+    optional_text,
+    require_actor_codes,
+    require_choice,
+)
 
 MAX_DURATION_SECONDS = 24 * 60 * 60
 MAX_SEEING_MILLI_ARCSEC = 60_000
@@ -45,19 +61,19 @@ MAX_AIRMASS_MILLI = 10_000
 
 
 def enrich_exposure(row: Row) -> Row:
-    started = v.parse_datetime(str(row["started_at"]), "started_at")
-    row["ends_at"] = v.format_datetime(started + dt.timedelta(seconds=int(row["duration_seconds"])))
+    started = parse_datetime(str(row["started_at"]), "started_at")
+    row["ends_at"] = format_datetime(started + dt.timedelta(seconds=int(row["duration_seconds"])))
     seeing = row["seeing_milli_arcsec"]
-    row["seeing_arcsec"] = v.format_milli(int(seeing)) if seeing is not None else None
+    row["seeing_arcsec"] = format_milli(int(seeing)) if seeing is not None else None
     airmass = row["airmass_milli"]
-    row["airmass"] = v.format_milli(int(airmass)) if airmass is not None else None
+    row["airmass"] = format_milli(int(airmass)) if airmass is not None else None
     return row
 
 
 def _seeing(value: str | int | None) -> int | None:
     if value is None:
         return None
-    milli = v.parse_decimal_milli(value, "seeing_arcsec")
+    milli = parse_decimal_milli(value, "seeing_arcsec")
     if not 1 <= milli <= MAX_SEEING_MILLI_ARCSEC:
         raise refuse("out_of_range", f"seeing_arcsec must be above 0 and at most 60: {value!r}")
     return milli
@@ -66,7 +82,7 @@ def _seeing(value: str | int | None) -> int | None:
 def _airmass(value: str | int | None) -> int | None:
     if value is None:
         return None
-    milli = v.parse_decimal_milli(value, "airmass")
+    milli = parse_decimal_milli(value, "airmass")
     if not MIN_AIRMASS_MILLI <= milli <= MAX_AIRMASS_MILLI:
         raise refuse("out_of_range", f"airmass must be between 1 and 10: {value!r}")
     return milli
@@ -143,25 +159,25 @@ def create_exposure(
     airmass: str | int | None = None,
     notes: str = "",
 ) -> Row:
-    actor, run_code, target_code, instrument_code = v.require_actor_codes(
+    actor, run_code, target_code, instrument_code = require_actor_codes(
         actor,
         run_code=run_code,
         target_code=target_code,
         instrument_code=instrument_code,
     )
-    started = v.parse_datetime(started_at, "started_at")
-    config_code = v.optional_code(config_code, "config_code")
+    started = parse_datetime(started_at, "started_at")
+    config_code = optional_code(config_code, "config_code")
     if duration_seconds is not None:
-        duration_seconds = v.require_int(
+        duration_seconds = require_int(
             duration_seconds, "duration_seconds", minimum=1, maximum=MAX_DURATION_SECONDS
         )
     if filter_name is not None:
-        filter_name = v.require_choice(filter_name, EXPOSURE_FILTERS, "filter")
+        filter_name = require_choice(filter_name, EXPOSURE_FILTERS, "filter")
     if readout_mode is not None:
-        readout_mode = v.require_choice(readout_mode, READOUT_MODES, "readout_mode")
+        readout_mode = require_choice(readout_mode, READOUT_MODES, "readout_mode")
     seeing = _seeing(seeing_arcsec)
     airmass_milli = _airmass(airmass)
-    notes = v.optional_text(notes, "notes")
+    notes = optional_text(notes, "notes")
     with store.transaction():
         run = store.fetch("observing_runs", run_code, "run")
         if run["status"] in ("cancelled", "weather_lost", "interrupted"):
@@ -193,12 +209,12 @@ def create_exposure(
             raise conflict(
                 "target_not_planned", f"target {target_code} is not on run {run_code}'s target plan"
             )
-        run_start = v.parse_datetime(str(run["starts_at"]), "starts_at")
-        run_end = v.parse_datetime(str(run["ends_at"]), "ends_at")
+        run_start = parse_datetime(str(run["starts_at"]), "starts_at")
+        run_end = parse_datetime(str(run["ends_at"]), "ends_at")
         if started < run_start or ends > run_end:
             raise conflict(
                 "exposure_outside_run_window",
-                f"exposure {v.format_datetime(started)}..{v.format_datetime(ends)} "
+                f"exposure {format_datetime(started)}..{format_datetime(ends)} "
                 f"lies outside run {run_code} window "
                 f"{run['starts_at']}..{run['ends_at']}",
             )
@@ -207,7 +223,7 @@ def create_exposure(
             "AND started_at < ? "
             "AND CAST(strftime('%s', started_at) AS INTEGER) + duration_seconds "
             "> CAST(strftime('%s', ?) AS INTEGER) ORDER BY started_at LIMIT 1",
-            (instrument_code, v.format_datetime(ends), v.format_datetime(started)),
+            (instrument_code, format_datetime(ends), format_datetime(started)),
         )
         if clash is not None:
             raise conflict(
@@ -222,7 +238,7 @@ def create_exposure(
                 "run_code": run_code,
                 "target_code": target_code,
                 "instrument_code": instrument_code,
-                "started_at": v.format_datetime(started),
+                "started_at": format_datetime(started),
                 "duration_seconds": duration_seconds,
                 "filter_name": filter_name,
                 "readout_mode": readout_mode,
@@ -246,7 +262,7 @@ def create_exposure(
 
 
 def get_exposure(store: Store, exposure_id: int) -> Row:
-    exposure_id = v.require_id(exposure_id, "exposure_id")
+    exposure_id = require_id(exposure_id, "exposure_id")
     return enrich_exposure(rc.fetch_by_id(store, "exposures", exposure_id, "exposure"))
 
 
@@ -274,10 +290,10 @@ def _decide_exposure(
     airmass: str | int | None,
     notes: str,
 ) -> Row:
-    actor, exposure_id = v.require_actor_id(actor, exposure_id, "exposure_id")
+    actor, exposure_id = require_actor_id(actor, exposure_id, "exposure_id")
     seeing = _seeing(seeing_arcsec)
     airmass_milli = _airmass(airmass)
-    notes = v.optional_text(notes, "notes")
+    notes = optional_text(notes, "notes")
     with store.transaction():
         exposure = rc.fetch_by_id(store, "exposures", exposure_id, "exposure")
         rc.check_transition(str(exposure["status"]), status, EXPOSURE_TRANSITIONS, "exposure")

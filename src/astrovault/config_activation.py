@@ -10,7 +10,6 @@ in migration 10 backstops the rule under any writer.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_coordination import (
     CONFIG_KINDS,
     CONFIG_TRANSITIONS,
@@ -18,6 +17,11 @@ from astrovault.declarations_coordination import (
 from astrovault.errors import conflict, missing, state
 from astrovault.instrument_configs import enrich_config
 from astrovault.store import Row, Store
+from astrovault.validation_text import (
+    require_actor_code,
+    require_choice,
+    require_code,
+)
 
 
 def _set_status(
@@ -31,7 +35,7 @@ def _set_status(
 
 def activate_config(store: Store, *, actor: str, code: str) -> Row:
     """Activate a config, retiring the incumbent for instrument+kind."""
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = require_actor_code(actor, code)
     with store.transaction():
         config = store.fetch("instrument_configs", code, "config")
         rc.check_transition(str(config["status"]), "active", CONFIG_TRANSITIONS, "config")
@@ -60,7 +64,7 @@ def activate_config(store: Store, *, actor: str, code: str) -> Row:
 
 
 def retire_config(store: Store, *, actor: str, code: str) -> Row:
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = require_actor_code(actor, code)
     with store.transaction():
         config = store.fetch("instrument_configs", code, "config")
         rc.check_transition(str(config["status"]), "retired", CONFIG_TRANSITIONS, "config")
@@ -70,8 +74,8 @@ def retire_config(store: Store, *, actor: str, code: str) -> Row:
 
 def active_config(store: Store, *, instrument_code: str, kind: str) -> Row:
     """The active configuration for an instrument and kind, or NotFound."""
-    instrument_code = v.require_code(instrument_code, "instrument_code")
-    kind = v.require_choice(kind, CONFIG_KINDS, "kind")
+    instrument_code = require_code(instrument_code, "instrument_code")
+    kind = require_choice(kind, CONFIG_KINDS, "kind")
     store.fetch("instruments", instrument_code, "instrument")
     row = store.query_one(
         "SELECT * FROM instrument_configs WHERE instrument_code = ? "
@@ -110,8 +114,8 @@ def require_usable_config(store: Store, config_code: str, instrument_code: str) 
 
 def check_config_for_run(store: Store, *, code: str, run_code: str) -> dict[str, object]:
     """Whether a config is compatible with a run's booked instrument."""
-    code = v.require_code(code)
-    run_code = v.require_code(run_code, "run_code")
+    code = require_code(code)
+    run_code = require_code(run_code, "run_code")
     config = store.fetch("instrument_configs", code, "config")
     run = store.fetch("observing_runs", run_code, "run")
     reasons: list[str] = []

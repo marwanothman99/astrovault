@@ -13,7 +13,6 @@ products currently in ``archived`` status (see the reconciliation in
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_registry import (
     ARCHIVE_LOCATION_STATUSES,
     ARCHIVE_LOCATION_TRANSITIONS,
@@ -23,6 +22,14 @@ from astrovault.declarations_registry import (
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import require_int
+from astrovault.validation_text import (
+    optional_text,
+    require_actor_code,
+    require_choice,
+    require_code,
+    require_text,
+)
 
 MAX_CAPACITY_BYTES = 10**18
 
@@ -45,13 +52,13 @@ def create_archive_location(
     capacity_bytes: int,
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    name = v.require_text(name, "name")
-    medium = v.require_choice(medium, ARCHIVE_MEDIA, "medium")
-    capacity_bytes = v.require_int(
+    actor, code = require_actor_code(actor, code)
+    name = require_text(name, "name")
+    medium = require_choice(medium, ARCHIVE_MEDIA, "medium")
+    capacity_bytes = require_int(
         capacity_bytes, "capacity_bytes", minimum=1, maximum=MAX_CAPACITY_BYTES
     )
-    notes = v.optional_text(notes, "notes")
+    notes = optional_text(notes, "notes")
     return _insert(
         store,
         {
@@ -99,8 +106,8 @@ get_archive_location, list_archive_locations, set_archive_location_status = enti
 
 def archive_product(store: Store, *, actor: str, code: str, location_code: str) -> Row:
     """validated -> archived at a location, capacity checked in-transaction."""
-    actor, code = v.require_actor_code(actor, code)
-    location_code = v.require_code(location_code, "location_code")
+    actor, code = require_actor_code(actor, code)
+    location_code = require_code(location_code, "location_code")
     with store.transaction():
         product = store.fetch("data_products", code, "product")
         rc.check_transition(str(product["status"]), "archived", PRODUCT_TRANSITIONS, "product")
@@ -150,8 +157,8 @@ def archive_product(store: Store, *, actor: str, code: str, location_code: str) 
 
 def withdraw_product(store: Store, *, actor: str, code: str, reason: str = "") -> Row:
     """Withdraw a product; an archived product frees its location bytes."""
-    actor, code = v.require_actor_code(actor, code)
-    reason = v.optional_text(reason, "reason")
+    actor, code = require_actor_code(actor, code)
+    reason = optional_text(reason, "reason")
     with store.transaction():
         product = store.fetch("data_products", code, "product")
         rc.check_transition(str(product["status"]), "withdrawn", PRODUCT_TRANSITIONS, "product")

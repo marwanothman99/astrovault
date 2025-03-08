@@ -22,10 +22,14 @@ import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
-from astrovault import validation as v
 from astrovault.errors import ValidationError, conflict, refuse, unusable
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    format_datetime,
+    utc_now,
+)
+from astrovault.validation_text import require_actor
 
 BACKUP_FORMAT = "astrovault-backup"
 BACKUP_FORMAT_VERSION = 1
@@ -86,7 +90,7 @@ def read_sidecar(backup: Path) -> dict[str, object]:
 def create_backup(
     store: Store, *, actor: str, output: str, force: bool = False
 ) -> dict[str, object]:
-    actor = v.require_actor(actor)
+    actor = require_actor(actor)
     if str(store.path) == ":memory:":
         raise unusable("backup_memory_database", "cannot back up an in-memory database")
     target = Path(output)
@@ -114,7 +118,7 @@ def create_backup(
     metadata: dict[str, object] = {
         "format": BACKUP_FORMAT,
         "format_version": BACKUP_FORMAT_VERSION,
-        "created_at": v.format_datetime(v.utc_now()),
+        "created_at": format_datetime(utc_now()),
         "schema_version": store.schema_version(),
         "size_bytes": target.stat().st_size,
         "sha256": _sha256(target),
@@ -211,7 +215,7 @@ def restore_backup(
     force: bool = False,
     yes: bool = False,
 ) -> dict[str, object]:
-    actor = v.require_actor(actor)
+    actor = require_actor(actor)
     source = Path(backup)
     if not source.exists():
         raise refuse("backup_not_found", f"backup not found: {source}")

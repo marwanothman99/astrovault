@@ -20,7 +20,6 @@ withdrawing live in :mod:`astrovault.archive` because they move capacity.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_registry import (
     PRODUCT_STATUSES,
     PRODUCT_TRANSITIONS,
@@ -30,6 +29,23 @@ from astrovault.errors import conflict, refuse, state
 from astrovault.exposures import resolve_exposure_run
 from astrovault.registry_shapes import read_shapes
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    optional_date,
+    parse_date,
+)
+from astrovault.validation_numbers import (
+    require_id,
+    require_int,
+)
+from astrovault.validation_text import (
+    optional_code,
+    optional_text,
+    require_actor_code,
+    require_choice,
+    require_code,
+    require_sha256,
+    require_text,
+)
 
 MAX_SIZE_BYTES = 10**15
 MAX_LINEAGE_DEPTH = 100
@@ -74,19 +90,19 @@ def create_product(
     derived_from_code: str | None = None,
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    product_type = v.require_choice(product_type, PRODUCT_TYPES, "product_type")
-    pipeline_name = v.require_text(pipeline_name, "pipeline_name", max_length=200)
-    pipeline_version = v.require_text(pipeline_version, "pipeline_version", max_length=64)
-    file_path = v.require_text(file_path, "file_path", max_length=1000)
-    size_bytes = v.require_int(size_bytes, "size_bytes", minimum=0, maximum=MAX_SIZE_BYTES)
-    checksum = v.require_sha256(checksum_sha256)
+    actor, code = require_actor_code(actor, code)
+    product_type = require_choice(product_type, PRODUCT_TYPES, "product_type")
+    pipeline_name = require_text(pipeline_name, "pipeline_name", max_length=200)
+    pipeline_version = require_text(pipeline_version, "pipeline_version", max_length=64)
+    file_path = require_text(file_path, "file_path", max_length=1000)
+    size_bytes = require_int(size_bytes, "size_bytes", minimum=0, maximum=MAX_SIZE_BYTES)
+    checksum = require_sha256(checksum_sha256)
     if exposure_id is not None:
-        exposure_id = v.require_id(exposure_id, "exposure_id")
-    run_code = v.optional_code(run_code, "run_code")
-    embargo = v.optional_date(proprietary_until, "proprietary_until")
-    derived_from_code = v.optional_code(derived_from_code, "derived_from_code")
-    notes = v.optional_text(notes, "notes")
+        exposure_id = require_id(exposure_id, "exposure_id")
+    run_code = optional_code(run_code, "run_code")
+    embargo = optional_date(proprietary_until, "proprietary_until")
+    derived_from_code = optional_code(derived_from_code, "derived_from_code")
+    notes = optional_text(notes, "notes")
     if exposure_id is None and run_code is None:
         raise refuse(
             "provenance_required", "a product needs provenance: give --exposure, --run, or both"
@@ -175,7 +191,7 @@ def validate_product(store: Store, *, actor: str, code: str) -> Row:
 
 def product_lineage(store: Store, code: str) -> dict[str, object]:
     """The product plus its ancestor chain, nearest parent first."""
-    code = v.require_code(code)
+    code = require_code(code)
     product = store.fetch("data_products", code, "product")
     ancestors: list[Row] = []
     seen = {code}
@@ -201,7 +217,7 @@ def product_access(store: Store, code: str, *, on_date: str) -> dict[str, object
     ``proprietary_until``, or there is no embargo). A withdrawn product is
     a negative answer: :class:`StateError` (exit 1), never a quiet row.
     """
-    on = v.parse_date(on_date, "on_date")
+    on = parse_date(on_date, "on_date")
     product = get_product(store, code)
     if product["status"] == "withdrawn":
         raise state("product_withdrawn", f"product {code} is withdrawn")

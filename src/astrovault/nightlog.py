@@ -14,11 +14,24 @@ from collections.abc import Mapping
 
 from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
-from astrovault import validation as v
 from astrovault.declarations_coordination import NIGHT_LOG_CATEGORIES
 from astrovault.errors import conflict, missing
 from astrovault.registry_shapes import query_lister
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    parse_date,
+    parse_range,
+    utc_now,
+)
+from astrovault.validation_numbers import (
+    optional_id,
+    require_id,
+)
+from astrovault.validation_text import (
+    require_actor_codes,
+    require_choice,
+    require_text,
+)
 
 _COLUMNS = (
     "e.*, (SELECT GROUP_CONCAT(c.id) FROM night_log_entries c "
@@ -47,22 +60,22 @@ def add_entry(
     log_date: str | None = None,
     corrects_entry_id: int | None = None,
 ) -> Row:
-    actor, site_code, author_staff_code = v.require_actor_codes(
+    actor, site_code, author_staff_code = require_actor_codes(
         actor,
         site_code=site_code,
         author_staff_code=author_staff_code,
     )
-    corrects = v.optional_id(corrects_entry_id, "corrects_entry_id")
+    corrects = optional_id(corrects_entry_id, "corrects_entry_id")
     values: dict[str, object] = {
         "site_code": site_code,
         "log_date": (
-            v.parse_date(log_date, "log_date").isoformat()
+            parse_date(log_date, "log_date").isoformat()
             if log_date
-            else v.utc_now().date().isoformat()
+            else utc_now().date().isoformat()
         ),
         "author_staff_code": author_staff_code,
-        "category": v.require_choice(category, NIGHT_LOG_CATEGORIES, "category"),
-        "text": v.require_text(text, "text", max_length=4000),
+        "category": require_choice(category, NIGHT_LOG_CATEGORIES, "category"),
+        "text": require_text(text, "text", max_length=4000),
         "corrects_entry_id": corrects,
     }
     with store.transaction():
@@ -90,7 +103,7 @@ def add_entry(
 
 
 def get_entry(store: Store, entry_id: int) -> Row:
-    entry_id = v.require_id(entry_id, "entry_id")
+    entry_id = require_id(entry_id, "entry_id")
     row = store.query_one(f"{_SELECT} WHERE e.id = ?", (entry_id,))
     if row is None:
         raise missing("night_log_entry_not_found", f"night_log_entry not found: {entry_id}")
@@ -137,10 +150,10 @@ def _search_params(
     The substring is escaped for LIKE so a literal ``%`` or ``_`` in an
     operator's query matches itself, never a wildcard.
     """
-    span = v.parse_range(from_date, to_date)
+    span = parse_range(from_date, to_date)
     pattern = None
     if text_query is not None:
-        needle = v.require_text(text_query, "text_query", max_length=200)
+        needle = require_text(text_query, "text_query", max_length=200)
         escaped = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         pattern = f"%{escaped}%"
     return {

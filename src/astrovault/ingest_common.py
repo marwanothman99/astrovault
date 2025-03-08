@@ -30,10 +30,10 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from astrovault import validation as v
 from astrovault.csv_input import parse_csv_rows, read_input_text
 from astrovault.errors import AstrovaultError, refuse
 from astrovault.store import Store
+from astrovault.validation_text import require_actor
 
 INGEST_FORMATS = ("csv", "jsonl")
 
@@ -146,7 +146,7 @@ def ingester(spec: IngestSpec) -> Callable[..., dict[str, object]]:
         skip_invalid: bool = False,
         dry_run: bool = False,
     ) -> dict[str, object]:
-        actor = v.require_actor(actor)
+        actor = require_actor(actor)
         fmt = resolve_format(path, input_format)
         text = read_input_text(path, "ingest")
         rows = _parse_csv(text, spec.header) if fmt == "csv" else _parse_jsonl(text)

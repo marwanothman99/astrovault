@@ -16,7 +16,6 @@ from __future__ import annotations
 
 from astrovault import alerts as alert_domain
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.declarations_engineering import (
     BREACH_LEVELS,
     TELEMETRY_CHANNEL_STATUSES,
@@ -29,6 +28,24 @@ from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import child_lister, entity_shapes, inserter
 from astrovault.safety_common import AssetScope, require_scope_asset
 from astrovault.store import Row, Store
+from astrovault.validation_dates import (
+    format_datetime,
+    parse_datetime,
+)
+from astrovault.validation_numbers import (
+    format_milli,
+    parse_decimal_milli,
+    parse_exact_bounded,
+    require_int,
+)
+from astrovault.validation_text import (
+    optional_text,
+    require_actor,
+    require_actor_code,
+    require_choice,
+    require_code,
+    require_text,
+)
 
 MAX_VALUE_MILLI = 10**15
 _THRESHOLD_FIELDS = ("crit_low", "warn_low", "warn_high", "crit_high")
@@ -38,10 +55,10 @@ def _milli(text: str | int | None, exact: int | None, field: str) -> int | None:
     """One optional milli quantity as decimal text or exact milli-units."""
     if text is None and exact is None:
         return None
-    return v.parse_exact_bounded(
+    return parse_exact_bounded(
         text,
         exact,
-        v.parse_decimal_milli,
+        parse_decimal_milli,
         field,
         minimum=-MAX_VALUE_MILLI,
         maximum=MAX_VALUE_MILLI,
@@ -52,12 +69,12 @@ def enrich_channel(row: Row) -> Row:
     """Attach exact decimal text beside every stored milli quantity."""
     for field in ("min_value", "max_value", *_THRESHOLD_FIELDS):
         stored = row[f"{field}_milli"]
-        row[field] = v.format_milli(int(stored)) if stored is not None else None
+        row[field] = format_milli(int(stored)) if stored is not None else None
     return row
 
 
 def enrich_reading(row: Row) -> Row:
-    row["value"] = v.format_milli(int(row["value_milli"]))
+    row["value"] = format_milli(int(row["value_milli"]))
     return row
 
 
@@ -87,7 +104,7 @@ def create_channel(
     sampling_seconds: int = 60,
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = require_actor_code(actor, code)
     low = _milli(min_value, min_value_milli, "min_value")
     high = _milli(max_value, max_value_milli, "max_value")
     if low is None or high is None:
@@ -110,15 +127,15 @@ def create_channel(
         code,
         scope_type=scope.scope_type,
         scope_code=scope.scope_code,
-        name=v.require_text(name, "name", max_length=200),
-        unit=v.require_choice(unit, TELEMETRY_UNITS, "unit"),
+        name=require_text(name, "name", max_length=200),
+        unit=require_choice(unit, TELEMETRY_UNITS, "unit"),
         min_value_milli=low,
         max_value_milli=high,
         **{f"{field}_milli": thresholds[field] for field in _THRESHOLD_FIELDS},  # type: ignore[arg-type]
-        sampling_seconds=v.require_int(
+        sampling_seconds=require_int(
             sampling_seconds, "sampling_seconds", minimum=1, maximum=86_400
         ),
-        notes=v.optional_text(notes, "notes"),
+        notes=optional_text(notes, "notes"),
     )
     with store.transaction():
         require_scope_asset(store, scope)
@@ -166,14 +183,14 @@ def record_reading(
     quality: str = "good",
 ) -> Row:
     """Record one reading inside the caller's transaction (bulk ingest)."""
-    actor = v.require_actor(actor)
+    actor = require_actor(actor)
     with store.transaction():
-        channel_code = v.require_code(channel_code, "channel_code")
-        recorded = v.format_datetime(v.parse_datetime(recorded_at, "recorded_at"))
+        channel_code = require_code(channel_code, "channel_code")
+        recorded = format_datetime(parse_datetime(recorded_at, "recorded_at"))
         milli = _milli(value, value_milli, "value")
         if milli is None:
             raise refuse("blank_field", "value is required")
-        quality = v.require_choice(quality, TELEMETRY_QUALITIES, "quality")
+        quality = require_choice(quality, TELEMETRY_QUALITIES, "quality")
         channel = store.fetch("telemetry_channels", channel_code, "telemetry_channel")
         if channel["status"] != "active":
             raise state(
@@ -183,9 +200,9 @@ def record_reading(
         if milli < int(channel["min_value_milli"]) or milli > int(channel["max_value_milli"]):
             raise refuse(
                 "telemetry_value_out_of_range",
-                f"value {v.format_milli(milli)} is outside channel {channel_code} valid range "
-                f"{v.format_milli(int(channel['min_value_milli']))}.."
-                f"{v.format_milli(int(channel['max_value_milli']))} {channel['unit']}",
+                f"value {format_milli(milli)} is outside channel {channel_code} valid range "
+                f"{format_milli(int(channel['min_value_milli']))}.."
+                f"{format_milli(int(channel['max_value_milli']))} {channel['unit']}",
             )
         duplicate = store.query_one(
             "SELECT id FROM telemetry_readings WHERE channel_code = ? AND recorded_at = ?",

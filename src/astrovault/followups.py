@@ -25,7 +25,6 @@ from datetime import datetime
 from functools import partial
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.allocations import fetch_allocation, require_allocation_telescope
 from astrovault.declarations_engineering import (
     FOLLOWUP_EXPIRABLE_STATUSES,
@@ -36,14 +35,34 @@ from astrovault.instruments import require_mounted_instrument
 from astrovault.registry_shapes import inserter, lister
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
+from astrovault.validation_dates import (
+    format_datetime,
+    parse_datetime,
+    require_minute_aligned,
+    utc_now,
+)
+from astrovault.validation_numbers import (
+    optional_id,
+    require_int,
+)
+from astrovault.validation_text import (
+    optional_codes,
+    optional_text,
+    require_actor_code,
+    require_choice,
+    require_code,
+    require_codes,
+    require_segregated,
+    require_text,
+)
 
 MAX_REQUESTED_MINUTES = 1440
 
 
 def parse_as_of(as_of: str | None) -> datetime:
     if as_of is None:
-        return v.utc_now().replace(second=0, microsecond=0)
-    return v.parse_datetime(as_of, "as_of")
+        return utc_now().replace(second=0, microsecond=0)
+    return parse_datetime(as_of, "as_of")
 
 
 def fetch_request(store: Store, code: str) -> Row:
@@ -52,9 +71,9 @@ def fetch_request(store: Store, code: str) -> Row:
 
 
 def enrich_followup(row: Row, as_of: datetime) -> Row:
-    expires = v.parse_datetime(str(row["expires_at"]), "expires_at")
+    expires = parse_datetime(str(row["expires_at"]), "expires_at")
     row["is_expired"] = row["status"] in FOLLOWUP_EXPIRABLE_STATUSES and expires <= as_of
-    row["expired_as_of"] = v.format_datetime(as_of)
+    row["expired_as_of"] = format_datetime(as_of)
     return row
 
 
@@ -75,17 +94,17 @@ def create_followup(
     instrument_code: str | None = None,
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    event_code, telescope_code = v.require_codes(
+    actor, code = require_actor_code(actor, code)
+    event_code, telescope_code = require_codes(
         event_code=event_code,
         telescope_code=telescope_code,
     )
-    proposal_code, instrument_code = v.optional_codes(
+    proposal_code, instrument_code = optional_codes(
         proposal_code=proposal_code,
         instrument_code=instrument_code,
     )
-    allocation_id = v.optional_id(allocation_id, "allocation_id")
-    expires = v.require_minute_aligned(v.parse_datetime(expires_at, "expires_at"), "expires_at")
+    allocation_id = optional_id(allocation_id, "allocation_id")
+    expires = require_minute_aligned(parse_datetime(expires_at, "expires_at"), "expires_at")
     values = rc.coded_values(
         code,
         status="requested",
@@ -94,12 +113,12 @@ def create_followup(
         allocation_id=allocation_id,
         telescope_code=telescope_code,
         instrument_code=instrument_code,
-        requested_minutes=v.require_int(
+        requested_minutes=require_int(
             requested_minutes, "requested_minutes", minimum=1, maximum=MAX_REQUESTED_MINUTES
         ),
         requested_by=actor,
-        expires_at=v.format_datetime(expires),
-        notes=v.optional_text(notes, "notes"),
+        expires_at=format_datetime(expires),
+        notes=optional_text(notes, "notes"),
     )
     with store.transaction():
         event = store.fetch("transient_events", event_code, "transient_event")
@@ -109,7 +128,7 @@ def create_followup(
                 f"transient event {event_code} is {event['status']}; "
                 "it takes no follow-up requests",
             )
-        discovered = v.parse_datetime(str(event["discovered_at"]), "discovered_at")
+        discovered = parse_datetime(str(event["discovered_at"]), "discovered_at")
         if expires <= discovered:
             raise conflict(
                 "followup_expiry_before_discovery",
@@ -144,7 +163,7 @@ def create_followup(
 
 
 def get_followup(store: Store, code: str, *, as_of: str | None = None) -> Row:
-    row = fetch_request(store, v.require_code(code))
+    row = fetch_request(store, require_code(code))
     return enrich_followup(row, parse_as_of(as_of))
 
 
@@ -162,7 +181,7 @@ def list_followups(
         # Derived-expiry filter as a set-based query, not a page filter.
         status = page.status if page else None
         if status is not None:
-            status = v.require_choice(status, FOLLOWUP_STATUSES, "status")
+            status = require_choice(status, FOLLOWUP_STATUSES, "status")
         limit, offset = rc.page_bounds(page.limit if page else 100, page.offset if page else 0)
         rows, total = rc.paged_table(
             store,
@@ -171,7 +190,7 @@ def list_followups(
                 "WHERE status IN ('requested', 'approved') AND expires_at <= :as_of "
                 "AND (:status IS NULL OR status = :status)"
             ),
-            params={"as_of": v.format_datetime(moment), "status": status},
+            params={"as_of": format_datetime(moment), "status": status},
             order_by="expires_at, code",
             page=(limit, offset),
         )
@@ -204,7 +223,7 @@ def _decide(
     at: str | None,
     reason: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = require_actor_code(actor, code)
     moment = parse_as_of(at)
     with store.transaction():
         request = fetch_request(store, code)
@@ -214,14 +233,14 @@ def _decide(
                 f"followup request {code} is {request['status']}; "
                 f"only a requested follow-up can be {target}",
             )
-        v.require_segregated(
+        require_segregated(
             actor,
             request["requested_by"],
             "followup_segregation",
             f"actor {actor} requested follow-up {code}; "
             "approval/decline must come from a different actor",
         )
-        if v.parse_datetime(str(request["expires_at"]), "expires_at") <= moment:
+        if parse_datetime(str(request["expires_at"]), "expires_at") <= moment:
             raise state(
                 "followup_expired",
                 f"follow-up {code} expired at {request['expires_at']}; "
@@ -229,12 +248,12 @@ def _decide(
             )
         values: dict[str, object] = {
             "status": target,
-            "decided_at": v.format_datetime(moment),
+            "decided_at": format_datetime(moment),
         }
         if target == "approved":
             values["approved_by"] = actor
         else:
-            values["decline_reason"] = v.require_text(reason, "reason")
+            values["decline_reason"] = require_text(reason, "reason")
         return enrich_followup(
             _apply(
                 store,
@@ -264,7 +283,7 @@ def decline_followup(
 
 def expire_followup(store: Store, *, actor: str, code: str, at: str | None = None) -> Row:
     """Store ``expired`` for a requested/approved request past expiry."""
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = require_actor_code(actor, code)
     moment = parse_as_of(at)
     with store.transaction():
         request = fetch_request(store, code)
@@ -273,11 +292,11 @@ def expire_followup(store: Store, *, actor: str, code: str, at: str | None = Non
                 "invalid_transition",
                 f"followup request {code} is {request['status']}; it cannot expire",
             )
-        if v.parse_datetime(str(request["expires_at"]), "expires_at") > moment:
+        if parse_datetime(str(request["expires_at"]), "expires_at") > moment:
             raise state(
                 "followup_not_expired",
                 f"follow-up {code} expires at {request['expires_at']}, "
-                f"after {v.format_datetime(moment)}",
+                f"after {format_datetime(moment)}",
             )
         detail = {"from": request["status"], "expires_at": request["expires_at"]}
         return enrich_followup(
@@ -290,7 +309,7 @@ def complete_followup(
     store: Store, *, actor: str, code: str, completed_at: str | None = None
 ) -> Row:
     """Mark a scheduled follow-up completed at an explicit instant."""
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = require_actor_code(actor, code)
     moment = parse_as_of(completed_at)
     with store.transaction():
         request = fetch_request(store, code)
@@ -301,13 +320,13 @@ def complete_followup(
                 "only a scheduled follow-up can complete",
             )
         run = store.fetch("observing_runs", str(request["run_code"]), "run")
-        if moment < v.parse_datetime(str(run["starts_at"]), "starts_at"):
+        if moment < parse_datetime(str(run["starts_at"]), "starts_at"):
             raise conflict(
                 "followup_completed_before_run",
-                f"completed_at {v.format_datetime(moment)} is before run "
+                f"completed_at {format_datetime(moment)} is before run "
                 f"{run['code']} starts at {run['starts_at']}",
             )
-        stamp = v.format_datetime(moment)
+        stamp = format_datetime(moment)
         values = {"status": "completed", "completed_at": stamp}
         detail = {"run": request["run_code"], "completed_at": stamp}
         return enrich_followup(
