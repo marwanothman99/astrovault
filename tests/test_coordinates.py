@@ -1,5 +1,7 @@
 """Exact sky-coordinate parsing/formatting (micro-arcseconds)."""
 
+import pytest
+
 from astrovault.coordinates import (
     SkyPosition,
     format_dec_microarcsec,
@@ -77,6 +79,10 @@ def test_decimal_degrees_refusals() -> None:
             parse_degrees_microarcsec(bad, "dec_deg")
     with raises_code(ValidationError, "fractional_microarcsec", 2):
         parse_degrees_microarcsec("0.000000001", "ra_deg")
+    # A programming error is not disguised as a validation refusal:
+    # only Decimal's InvalidOperation is narrowed to ValidationError.
+    with pytest.raises(AttributeError):
+        parse_degrees_microarcsec(["1.5"], "ra_deg")  # type: ignore[arg-type]
 
 
 def test_sexagesimal_refusals() -> None:
