@@ -61,6 +61,7 @@ _ID_TABLES = frozenset(
         "grant_budget_lines",
         "classification_options",
         "classifications",
+        "product_copies",
     }
 )
 
@@ -108,6 +109,7 @@ _INSERT_TABLES = (
         "pointing_observations",
         "focus_records",
         "release_items",
+        "product_copies",
     }
 )
 
@@ -168,6 +170,7 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "grant_budget_lines": "id",
     "classification_options": "id",
     "classifications": "id",
+    "product_copies": "id",
 }
 
 
@@ -638,6 +641,12 @@ _EQUALITY_COLUMNS = frozenset(
         "subject_code",
         "classifier_id",
         "answer_option",
+        "archive_location_code",
+        "copy_role",
+        "fixity_status",
+        "policy_code",
+        "from_location_code",
+        "to_location_code",
         "is_gold",
     }
 )

@@ -199,3 +199,46 @@ ARCHIVE_LOCATION_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "full": ("active", "retired"),
     "retired": (),
 }
+
+
+# --- Preservation: policies, copies, fixity, and media migration ---
+#
+# An archived product holds exactly one primary copy at its archive
+# location; those bytes are the ones archiving charged to the
+# location. Replica and offsite copies charge their own location the
+# product's size again, so a location's used_bytes is always its
+# archived primary bytes plus its non-primary copy bytes. A policy's
+# copies_required counts every copy including the primary; an offsite
+# copy is required only when copies_required is at least two (a
+# one-copy policy cannot also demand an offsite second copy). Media
+# age is the archive location's age since creation; a location is due
+# for refresh when its age reaches the policy's media_refresh_years.
+# Fixity audits and media migrations are segregated where it matters:
+# a migration's executor must differ from its planner.
+
+PRESERVATION_POLICY_STATUSES = ("active", "retired")
+PRESERVATION_POLICY_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "active": ("retired",),
+    "retired": ("active",),
+}
+
+COPY_ROLES = ("primary", "replica", "offsite")
+FIXITY_STATUSES = ("unknown", "ok", "mismatch", "missing")
+
+FIXITY_AUDIT_STATUSES = ("running", "completed", "failed")
+FIXITY_AUDIT_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "running": ("completed", "failed"),
+    "completed": (),
+    "failed": (),
+}
+
+MEDIA_MIGRATION_STATUSES = ("planned", "running", "completed", "failed", "cancelled")
+MEDIA_MIGRATION_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "planned": ("running", "cancelled"),
+    "running": ("completed", "failed"),
+    "failed": ("running", "cancelled"),
+    "completed": (),
+    "cancelled": (),
+}
+# Migrations still owing work, for metrics and health.
+MEDIA_MIGRATION_OPEN_STATUSES = ("planned", "running", "failed")
