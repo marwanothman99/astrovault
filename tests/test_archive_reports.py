@@ -83,7 +83,12 @@ def test_archive_verify_clean_reconciliation(store: Store) -> None:
     seed_archive(store)
     report = archive_verify(store)
     assert report["ok"] is True and report["problem_count"] == 0
-    assert report["checked"] == {"products": 4, "calibration_frames": 0, "archive_locations": 1}
+    assert report["checked"] == {
+        "products": 4,
+        "calibration_frames": 0,
+        "archive_locations": 1,
+        "product_copies": 2,
+    }
     (entry,) = report["reconciliation"]  # type: ignore[union-attr]
     assert entry["used_bytes"] == 3000 == entry["archived_bytes"]
     assert entry["archived_count"] == 2 and entry["reconciled"] is True

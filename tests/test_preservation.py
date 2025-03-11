@@ -63,3 +63,57 @@ def test_migration_16_upgrade_backfills_primary_copies(tmp_path, monkeypatch) ->
             "SELECT preservation_policy_code FROM data_products WHERE code = 'raw-1'"
         )
         assert product is not None and product["preservation_policy_code"] is None
+
+
+def seed_archived(store, code="raw-1", size=1000, capacity=100_000):  # type: ignore[no-untyped-def]
+    """One archived product at tape-1 plus spare locations disk-1/off-1."""
+    from astrovault.archive import archive_product, create_archive_location
+    from astrovault.products import validate_product
+    from tests.conftest import ACTOR
+    from tests.test_products import product
+
+    for loc, medium in (("tape-1", "tape"), ("disk-1", "disk"), ("off-1", "cloud")):
+        create_archive_location(
+            store, actor=ACTOR, code=loc, name=loc, medium=medium, capacity_bytes=capacity
+        )
+    product(store, code, size_bytes=size, checksum_sha256=sha(code))
+    validate_product(store, actor=ACTOR, code=code)
+    archive_product(store, actor=ACTOR, code=code, location_code="tape-1")
+    return code
+
+
+def test_archiving_writes_primary_copy_and_withdraw_removes_it(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.archive import get_archive_location, withdraw_product
+    from astrovault.archive_reports import archive_verify
+    from tests.conftest import ACTOR
+
+    seed_archived(store, size=1000)
+    copies = store.query("SELECT * FROM product_copies")
+    assert len(copies) == 1
+    assert copies[0]["copy_role"] == "primary"
+    assert copies[0]["archive_location_code"] == "tape-1"
+    assert copies[0]["created_by"] == ACTOR
+    assert get_archive_location(store, "tape-1")["used_bytes"] == 1000  # charged once
+    report = archive_verify(store)
+    assert report["ok"] is True
+    (entry,) = [e for e in report["reconciliation"] if e["location_code"] == "tape-1"]  # type: ignore[union-attr]
+    assert entry["copy_bytes"] == 0 and entry["copy_count"] == 1
+    withdraw_product(store, actor=ACTOR, code="raw-1")
+    assert store.query("SELECT * FROM product_copies") == []
+    assert get_archive_location(store, "tape-1")["used_bytes"] == 0
+
+
+def test_archive_verify_flags_copy_ledger_drift(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.archive_reports import archive_verify
+
+    seed_archived(store, size=1000)
+    with store.transaction():
+        store.conn.execute("UPDATE product_copies SET size_bytes = 999")
+    report = archive_verify(store)
+    kinds = {(p["kind"], p["subject"]) for p in report["problems"]}  # type: ignore[union-attr]
+    assert ("copy_snapshot_mismatch", "raw-1") in kinds
+    with store.transaction():
+        store.conn.execute("DELETE FROM product_copies")
+    report = archive_verify(store)
+    kinds = {(p["kind"], p["subject"]) for p in report["problems"]}  # type: ignore[union-attr]
+    assert ("copy_missing_primary", "raw-1") in kinds

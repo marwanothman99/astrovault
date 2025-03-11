@@ -6,9 +6,11 @@ withdrawn products and bytes as of a date. Verification reconciles what
 the database claims against itself — files are references only, so there
 are no bytes to re-hash; instead it checks checksum format, size and
 status consistency, lineage integrity (missing parents, cycles), product
-provenance agreement, and per-location capacity accounting against the
-sum of archived product sizes. Any problem makes ``ok`` false and the CLI
-exits 1 with the full report still printed.
+provenance agreement, copy-ledger consistency (every archived product
+holds a primary copy at its location, snapshots agree with the product
+row, no copies outlive archival), and per-location capacity accounting
+against archived primary bytes plus non-primary copy bytes. Any
+problem makes ``ok`` false and the CLI exits 1 with the full report still printed.
 """
 
 from __future__ import annotations
@@ -143,11 +145,43 @@ def archive_verify(store: Store) -> dict[str, object]:
             flag("lineage_missing_parent", code, f"parent {parent} does not exist")
     for code in _lineage_cycles(parents):
         flag("lineage_cycle", code, "product sits on a derived_from cycle")
+    copy_problems = store.query(
+        "SELECT 'copy_missing_primary' AS kind, p.code AS subject, "
+        "'archived product has no primary copy' AS detail FROM data_products p "
+        "WHERE p.status = 'archived' AND NOT EXISTS (SELECT 1 FROM product_copies c "
+        "WHERE c.product_code = p.code AND c.copy_role = 'primary') "
+        "UNION ALL "
+        "SELECT 'copy_location_mismatch', c.product_code, "
+        "'primary copy at ' || c.archive_location_code || ' but product archived at ' "
+        "|| COALESCE(p.archive_location_code, 'nowhere') "
+        "FROM product_copies c JOIN data_products p ON p.code = c.product_code "
+        "WHERE c.copy_role = 'primary' "
+        "AND c.archive_location_code IS NOT p.archive_location_code "
+        "UNION ALL "
+        "SELECT 'copy_snapshot_mismatch', c.product_code, "
+        "'copy at ' || c.archive_location_code || ' snapshots ' || c.size_bytes "
+        "|| ' bytes but the product records ' || p.size_bytes "
+        "FROM product_copies c JOIN data_products p ON p.code = c.product_code "
+        "WHERE c.size_bytes != p.size_bytes OR c.checksum_sha256 != p.checksum_sha256 "
+        "UNION ALL "
+        "SELECT 'copy_not_archived', c.product_code, "
+        "'copy at ' || c.archive_location_code || ' for a ' || p.status || ' product' "
+        "FROM product_copies c JOIN data_products p ON p.code = c.product_code "
+        "WHERE p.status != 'archived' "
+        "ORDER BY kind, subject"
+    )
+    for row in copy_problems:
+        flag(str(row["kind"]), str(row["subject"]), str(row["detail"]))
     locations = store.query(
         "SELECT l.code, l.capacity_bytes, l.used_bytes, "
         "COALESCE(SUM(CASE WHEN p.status = 'archived' THEN p.size_bytes ELSE 0 END), 0) "
         "AS archived_bytes, "
-        "SUM(CASE WHEN p.status = 'archived' THEN 1 ELSE 0 END) AS archived_count "
+        "SUM(CASE WHEN p.status = 'archived' THEN 1 ELSE 0 END) AS archived_count, "
+        "(SELECT COALESCE(SUM(size_bytes), 0) FROM product_copies c "
+        "WHERE c.archive_location_code = l.code AND c.copy_role != 'primary') "
+        "AS copy_bytes, "
+        "(SELECT COUNT(*) FROM product_copies c "
+        "WHERE c.archive_location_code = l.code) AS copy_count "
         "FROM archive_locations l "
         "LEFT JOIN data_products p ON p.archive_location_code = l.code "
         "GROUP BY l.code, l.capacity_bytes, l.used_bytes ORDER BY l.code"
@@ -156,14 +190,17 @@ def archive_verify(store: Store) -> dict[str, object]:
     for row in locations:
         used = int(row["used_bytes"])
         archived_bytes = int(row["archived_bytes"])
+        copy_bytes = int(row["copy_bytes"])
         capacity = int(row["capacity_bytes"])
-        reconciled = used == archived_bytes and used <= capacity
+        reconciled = used == archived_bytes + copy_bytes and used <= capacity
         reconciliation.append(
             {
                 "location_code": row["code"],
                 "capacity_bytes": capacity,
                 "used_bytes": used,
                 "archived_bytes": archived_bytes,
+                "copy_bytes": copy_bytes,
+                "copy_count": int(row["copy_count"]),
                 "archived_count": int(row["archived_count"] or 0),
                 "reconciled": reconciled,
             }
@@ -172,12 +209,14 @@ def archive_verify(store: Store) -> dict[str, object]:
             flag(
                 "capacity_accounting",
                 str(row["code"]),
-                f"used_bytes {used} != archived sum {archived_bytes} (capacity {capacity})",
+                f"used_bytes {used} != archived {archived_bytes} + copy {copy_bytes} "
+                f"(capacity {capacity})",
             )
     counts = store.query_one(
         "SELECT (SELECT COUNT(*) FROM data_products) AS products, "
         "(SELECT COUNT(*) FROM calibration_frames) AS frames, "
-        "(SELECT COUNT(*) FROM archive_locations) AS locations"
+        "(SELECT COUNT(*) FROM archive_locations) AS locations, "
+        "(SELECT COUNT(*) FROM product_copies) AS copies"
     )
     return {
         "ok": not problems,
@@ -188,5 +227,6 @@ def archive_verify(store: Store) -> dict[str, object]:
             "products": int(counts["products"]) if counts else 0,
             "calibration_frames": int(counts["frames"]) if counts else 0,
             "archive_locations": int(counts["locations"]) if counts else 0,
+            "product_copies": int(counts["copies"]) if counts else 0,
         },
     }
