@@ -117,3 +117,192 @@ def test_archive_verify_flags_copy_ledger_drift(store, run_with_target) -> None:
     report = archive_verify(store)
     kinds = {(p["kind"], p["subject"]) for p in report["problems"]}  # type: ignore[union-attr]
     assert ("copy_missing_primary", "raw-1") in kinds
+
+
+def make_policy(store, code="pol-1", **overrides):  # type: ignore[no-untyped-def]
+    from astrovault.preservation import create_policy
+    from tests.conftest import call_with
+
+    defaults = {
+        "code": code,
+        "name": "Standard preservation",
+        "fixity_interval_days": 30,
+        "media_refresh_years": 5,
+        "copies_required": 3,
+    }
+    return call_with(store, create_policy, defaults, overrides)
+
+
+def test_policy_lifecycle_and_assignment(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.errors import ConflictError, NotFoundError, ValidationError
+    from astrovault.preservation import (
+        assign_policy,
+        get_policy,
+        list_policies,
+        set_policy_status,
+    )
+    from tests.conftest import ACTOR, raises_code
+
+    seed_archived(store)
+    created = make_policy(store)
+    assert created["status"] == "active" and created["copies_required"] == 3
+    with raises_code(ValidationError, "out_of_range"):
+        make_policy(store, "pol-bad", copies_required=0)
+    with raises_code(ConflictError, "preservation_policy_exists"):
+        make_policy(store)
+    rows, total = list_policies(store)
+    assert total == 1 and rows[0]["code"] == "pol-1"
+    assigned = assign_policy(store, actor=ACTOR, product_code="raw-1", policy_code="pol-1")
+    assert assigned["preservation_policy_code"] == "pol-1"
+    with raises_code(NotFoundError, "preservation_policy_not_found"):
+        assign_policy(store, actor=ACTOR, product_code="raw-1", policy_code="ghost")
+    set_policy_status(store, actor=ACTOR, code="pol-1", status="retired")
+    assert get_policy(store, "pol-1")["status"] == "retired"
+    with raises_code(ConflictError, "preservation_policy_not_active"):
+        assign_policy(store, actor=ACTOR, product_code="raw-1", policy_code="pol-1")
+    unassigned = assign_policy(store, actor=ACTOR, product_code="raw-1", policy_code=None)
+    assert unassigned["preservation_policy_code"] is None
+
+
+def test_copy_registration_charges_capacity(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.archive import get_archive_location
+    from astrovault.copies import get_copy, list_copies, register_copy, remove_copy
+    from astrovault.errors import ConflictError, NotFoundError
+    from tests.conftest import ACTOR, raises_code
+
+    seed_archived(store, size=1000)
+    replica = register_copy(
+        store, actor=ACTOR, product_code="raw-1", location_code="disk-1", copy_role="replica"
+    )
+    assert replica["fixity_status"] == "unknown" and replica["size_bytes"] == 1000
+    assert get_archive_location(store, "disk-1")["used_bytes"] == 1000
+    assert get_archive_location(store, "tape-1")["used_bytes"] == 1000
+    register_copy(
+        store, actor=ACTOR, product_code="raw-1", location_code="off-1", copy_role="offsite"
+    )
+    assert get_archive_location(store, "off-1")["used_bytes"] == 1000
+    rows, total = list_copies(store, product_code="raw-1")
+    assert total == 3
+    rows, total = list_copies(store, copy_role="offsite")
+    assert total == 1 and rows[0]["archive_location_code"] == "off-1"
+    assert get_copy(store, product_code="raw-1", location_code="disk-1")["copy_role"] == "replica"
+    with raises_code(ConflictError, "copy_exists"):
+        register_copy(
+            store, actor=ACTOR, product_code="raw-1", location_code="disk-1", copy_role="offsite"
+        )
+    removed = remove_copy(store, actor=ACTOR, product_code="raw-1", location_code="disk-1")
+    with raises_code(ConflictError, "copy_primary_exists"):
+        register_copy(
+            store, actor=ACTOR, product_code="raw-1", location_code="disk-1", copy_role="primary"
+        )
+    assert removed["freed_bytes"] == 1000
+    assert get_archive_location(store, "disk-1")["used_bytes"] == 0
+    with raises_code(ConflictError, "copy_primary_removal"):
+        remove_copy(store, actor=ACTOR, product_code="raw-1", location_code="tape-1")
+    with raises_code(NotFoundError, "copy_not_found"):
+        remove_copy(store, actor=ACTOR, product_code="raw-1", location_code="disk-1")
+
+
+def test_copy_registration_refusals(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.archive import set_archive_location_status
+    from astrovault.copies import register_copy
+    from astrovault.errors import ConflictError
+    from astrovault.products import validate_product
+    from tests.conftest import ACTOR, raises_code
+    from tests.test_products import product
+
+    seed_archived(store, size=60_000, capacity=150_000)
+    # Shrink disk-1 to 100_000: one 60_000 replica fits, a second does not.
+    with store.transaction():
+        store.conn.execute(
+            "UPDATE archive_locations SET capacity_bytes = 100000 WHERE code = 'disk-1'"
+        )
+    register_copy(
+        store, actor=ACTOR, product_code="raw-1", location_code="disk-1", copy_role="replica"
+    )
+    product(store, "raw-2", size_bytes=60_000, checksum_sha256=sha("raw-2"))
+    validate_product(store, actor=ACTOR, code="raw-2")
+    with raises_code(ConflictError, "product_not_archived"):
+        register_copy(
+            store, actor=ACTOR, product_code="raw-2", location_code="off-1", copy_role="replica"
+        )
+    from astrovault.archive import archive_product
+
+    archive_product(store, actor=ACTOR, code="raw-2", location_code="tape-1")
+    with raises_code(ConflictError, "archive_capacity_exceeded"):
+        register_copy(
+            store, actor=ACTOR, product_code="raw-2", location_code="disk-1", copy_role="replica"
+        )
+    set_archive_location_status(store, actor=ACTOR, code="off-1", status="full")
+    with raises_code(ConflictError, "archive_location_not_active"):
+        register_copy(
+            store, actor=ACTOR, product_code="raw-2", location_code="off-1", copy_role="offsite"
+        )
+
+
+def test_primary_copy_reregistration_recovers_ledger(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.archive import get_archive_location
+    from astrovault.copies import register_copy
+    from astrovault.errors import ConflictError
+    from tests.conftest import ACTOR, raises_code
+
+    seed_archived(store, size=1000)
+    with store.transaction():
+        store.conn.execute("DELETE FROM product_copies WHERE copy_role = 'primary'")
+    with raises_code(ConflictError, "copy_primary_location"):
+        register_copy(
+            store, actor=ACTOR, product_code="raw-1", location_code="disk-1", copy_role="primary"
+        )
+    recovered = register_copy(
+        store, actor=ACTOR, product_code="raw-1", location_code="tape-1", copy_role="primary"
+    )
+    assert recovered["copy_role"] == "primary"
+    # No double charge: archiving already counted these bytes.
+    assert get_archive_location(store, "tape-1")["used_bytes"] == 1000
+
+
+def test_compliance_report_exit_semantics(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.copies import register_copy
+    from astrovault.preservation import assign_policy, compliance_report
+    from tests.conftest import ACTOR
+
+    seed_archived(store, size=1000)
+    make_policy(store)  # requires 3 copies incl. offsite
+    report = compliance_report(store)
+    assert report["ok"] is True and report["checked_products"] == 0
+    assert report["unassigned_archived_count"] == 1
+    assert report["unassigned_archived"] == ["raw-1"]
+    assign_policy(store, actor=ACTOR, product_code="raw-1", policy_code="pol-1")
+    report = compliance_report(store)
+    assert report["ok"] is False
+    assert report["under_replicated_count"] == 1 and report["without_offsite_count"] == 1
+    (row,) = report["non_compliant"]  # type: ignore[union-attr]
+    assert row["copies"] == 1 and row["reasons"] == ["under_replicated", "no_offsite_copy"]
+    register_copy(
+        store, actor=ACTOR, product_code="raw-1", location_code="disk-1", copy_role="replica"
+    )
+    register_copy(
+        store, actor=ACTOR, product_code="raw-1", location_code="off-1", copy_role="offsite"
+    )
+    report = compliance_report(store, policy_code="pol-1")
+    assert report["ok"] is True and report["compliant_products"] == 1
+
+
+def test_refresh_due_report(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.preservation import refresh_due_report
+
+    seed_archived(store, size=1000)
+    make_policy(store, media_refresh_years=5)
+    with store.transaction():
+        store.conn.execute(
+            "UPDATE archive_locations SET created_at = '2020-02-29T00:00:00Z' "
+            "WHERE code = 'tape-1'"
+        )
+    report = refresh_due_report(store, policy_code="pol-1", as_of="2025-02-27")
+    assert report["ok"] is True and report["refresh_due_count"] == 0
+    # Leap-day creation clamps: due 2025-02-28, not 2025-03-01.
+    report = refresh_due_report(store, policy_code="pol-1", as_of="2025-02-28")
+    assert report["ok"] is False and report["refresh_due_holding_copies"] == 1
+    (row,) = report["refresh_due"]  # type: ignore[union-attr]
+    assert row["location_code"] == "tape-1" and row["refresh_due_on"] == "2025-02-28"
+    assert row["copies"] == 1
