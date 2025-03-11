@@ -306,3 +306,161 @@ def test_refresh_due_report(store, run_with_target) -> None:  # type: ignore[no-
     (row,) = report["refresh_due"]  # type: ignore[union-attr]
     assert row["location_code"] == "tape-1" and row["refresh_due_on"] == "2025-02-28"
     assert row["copies"] == 1
+
+
+def seed_assigned(store, size=1000):  # type: ignore[no-untyped-def]
+    from astrovault.preservation import assign_policy
+    from tests.conftest import ACTOR
+
+    seed_archived(store, size=size)
+    make_policy(store)
+    assign_policy(store, actor=ACTOR, product_code="raw-1", policy_code="pol-1")
+
+
+def test_fixity_metadata_audit_and_due_window(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.copies import register_copy
+    from astrovault.fixity import get_audit, list_audits, run_fixity_audit
+    from tests.conftest import ACTOR
+
+    seed_assigned(store)
+    register_copy(
+        store, actor=ACTOR, product_code="raw-1", location_code="disk-1", copy_role="replica"
+    )
+    result = run_fixity_audit(
+        store, actor=ACTOR, code="audit-1", policy_code="pol-1", at="2027-01-01T00:00:00Z"
+    )
+    assert result["ok"] is True and result["mode"] == "metadata"
+    assert result["checked_count"] == 2 and result["ok_count"] == 2
+    assert get_audit(store, "audit-1")["status"] == "completed"
+    rows, total = list_audits(store, policy_code="pol-1")
+    assert total == 1 and rows[0]["code"] == "audit-1"
+    # Exactly one interval later the copies are not yet due (older than
+    # the interval is the rule); one second past it they are.
+    result = run_fixity_audit(
+        store, actor=ACTOR, code="audit-2", policy_code="pol-1", at="2027-01-31T00:00:00Z"
+    )
+    assert result["checked_count"] == 0 and result["ok"] is True
+    result = run_fixity_audit(
+        store, actor=ACTOR, code="audit-3", policy_code="pol-1", at="2027-01-31T00:00:01Z"
+    )
+    assert result["checked_count"] == 2
+    # --all ignores the due window.
+    result = run_fixity_audit(
+        store,
+        actor=ACTOR,
+        code="audit-4",
+        policy_code="pol-1",
+        at="2027-01-31T00:00:02Z",
+        check_all=True,
+    )
+    assert result["checked_count"] == 2
+
+
+def test_fixity_metadata_mismatch(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.fixity import run_fixity_audit
+    from tests.conftest import ACTOR
+
+    seed_assigned(store)
+    with store.transaction():
+        store.conn.execute("UPDATE data_products SET size_bytes = 999 WHERE code = 'raw-1'")
+    result = run_fixity_audit(store, actor=ACTOR, code="audit-1", policy_code="pol-1")
+    assert result["ok"] is False and result["mismatch_count"] == 1
+    (row,) = result["results"]  # type: ignore[union-attr]
+    assert row["fixity_status"] == "mismatch"
+    copy = store.query_one("SELECT fixity_status FROM product_copies")
+    assert copy is not None and copy["fixity_status"] == "mismatch"
+
+
+def test_fixity_file_audit_match_mismatch_missing(store, run_with_target, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.archive import archive_product
+    from astrovault.copies import register_copy
+    from astrovault.errors import EnvironmentProblemError
+    from astrovault.fixity import run_fixity_audit
+    from astrovault.preservation import assign_policy
+    from astrovault.products import validate_product
+    from tests.conftest import ACTOR, raises_code
+    from tests.test_products import product
+
+    # raw-1 content is exactly its file bytes; checksum/size agree.
+    content = b"fits-bytes-for-raw-1"
+    seed_archived(store, size=len(content))
+    # Rewrite the product/copy snapshot to the real content digest.
+    with store.transaction():
+        store.conn.execute(
+            "UPDATE data_products SET checksum_sha256 = ? WHERE code = 'raw-1'",
+            (sha(content.decode()),),
+        )
+        store.conn.execute(
+            "UPDATE product_copies SET checksum_sha256 = ?", (sha(content.decode()),)
+        )
+    make_policy(store)
+    assign_policy(store, actor=ACTOR, product_code="raw-1", policy_code="pol-1")
+    register_copy(
+        store, actor=ACTOR, product_code="raw-1", location_code="disk-1", copy_role="replica"
+    )
+    root = Path(tmp_path) / "archive-root"
+    (root / "data").mkdir(parents=True)
+    (root / "data" / "raw-1.fits").write_bytes(content)
+    result = run_fixity_audit(
+        store, actor=ACTOR, code="audit-1", policy_code="pol-1", root=str(root)
+    )
+    assert result["ok"] is True and result["mode"] == "files" and result["ok_count"] == 2
+    # Corrupt the file: same size, different bytes.
+    (root / "data" / "raw-1.fits").write_bytes(b"X" * len(content))
+    result = run_fixity_audit(
+        store, actor=ACTOR, code="audit-2", policy_code="pol-1", root=str(root), check_all=True
+    )
+    assert result["ok"] is False and result["mismatch_count"] == 2
+    # Remove the file: missing, not mismatch.
+    (root / "data" / "raw-1.fits").unlink()
+    result = run_fixity_audit(
+        store, actor=ACTOR, code="audit-3", policy_code="pol-1", root=str(root), check_all=True
+    )
+    assert result["ok"] is False and result["missing_count"] == 2
+    with raises_code(EnvironmentProblemError, "fixity_root_unusable", 2):
+        run_fixity_audit(
+            store, actor=ACTOR, code="audit-4", policy_code="pol-1", root=str(root / "ghost")
+        )
+    # A product path escaping the root is a mismatch, never followed.
+    product(
+        store,
+        "raw-2",
+        size_bytes=4,
+        checksum_sha256=sha("raw-2"),
+        file_path="../outside.fits",
+    )
+    validate_product(store, actor=ACTOR, code="raw-2")
+    archive_product(store, actor=ACTOR, code="raw-2", location_code="tape-1")
+    assign_policy(store, actor=ACTOR, product_code="raw-2", policy_code="pol-1")
+    (Path(tmp_path) / "outside.fits").write_bytes(b"data")
+    result = run_fixity_audit(
+        store, actor=ACTOR, code="audit-5", policy_code="pol-1", root=str(root), check_all=True
+    )
+    escape = [r for r in result["results"] if r["product_code"] == "raw-2"]  # type: ignore[union-attr]
+    assert escape[0]["fixity_status"] == "mismatch"
+    assert "escapes" in escape[0]["detail"]
+
+
+def test_fixity_audit_unreadable_file_fails_audit(
+    store, run_with_target, tmp_path, monkeypatch
+) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.errors import EnvironmentProblemError
+    from astrovault.fixity import get_audit, run_fixity_audit
+    from tests.conftest import ACTOR, raises_code
+
+    seed_assigned(store, size=4)
+    root = Path(tmp_path) / "root"
+    (root / "data").mkdir(parents=True)
+    (root / "data" / "raw-1.fits").write_bytes(b"data")
+    real_open = Path.open
+
+    def failing_open(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+        if self.suffix == ".fits":
+            raise PermissionError("injected read failure")
+        return real_open(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", failing_open)
+    with raises_code(EnvironmentProblemError, "fixity_read_failed", 2):
+        run_fixity_audit(store, actor=ACTOR, code="audit-1", policy_code="pol-1", root=str(root))
+    audit = get_audit(store, "audit-1")
+    assert audit["status"] == "failed" and audit["checked_count"] == 0
