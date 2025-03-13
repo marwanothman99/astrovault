@@ -696,3 +696,39 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault classification stats` | `classifier_id` — required; `--project` PROJECT_CODE | One classifier's agreement, gold accuracy, suggested weight. |
 | `astrovault classification leaderboard` | `--project` PROJECT_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Classifiers ranked by votes. |
 | `astrovault classification weight-suggestions` | `--project` PROJECT_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Classifiers ranked by gold accuracy with suggested weights. |
+## preservation
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault preservation create` | `code` — required; `--name` NAME — required; `--fixity-interval-days` FIXITY_INTERVAL_DAYS — required; `--media-refresh-years` MEDIA_REFRESH_YEARS — required; `--copies-required` COPIES_REQUIRED — required; `--notes` NOTES | Create a preservation policy. |
+| `astrovault preservation show` | `code` — required | Show one preservation policy. |
+| `astrovault preservation list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS | List preservation policies. |
+| `astrovault preservation status` | `code` — required; `status` — required; one of: `active`, `retired` | Change a preservation policy status. |
+| `astrovault preservation assign` | `--product` PRODUCT_CODE — required; `--policy` POLICY_CODE — required | Assign a product to a preservation policy. |
+| `astrovault preservation unassign` | `--product` PRODUCT_CODE — required | Remove a product's preservation policy assignment. |
+| `astrovault preservation compliance` | `--policy` POLICY_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Replication compliance (exit 1 while non-compliant). Partial answer: exits 1 while any assigned product is non-compliant. |
+| `astrovault preservation refresh-due` | `--policy` POLICY_CODE — required; `--as-of` AS_OF; `--limit` LIMIT — default `100`; `--offset` OFFSET | Locations due for media refresh (exit 1 while holding copies). Partial answer: exits 1 while a due location holds copies. |
+## copy
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault copy register` | `--product` PRODUCT_CODE — required; `--location` LOCATION_CODE — required; `--role` COPY_ROLE — required; one of: `primary`, `replica`, `offsite`; `--notes` NOTES | Register a replica/offsite copy (charges destination capacity). |
+| `astrovault copy show` | `--product` PRODUCT_CODE — required; `--location` LOCATION_CODE — required | Show one product copy. |
+| `astrovault copy list` | `--product` PRODUCT_CODE; `--location` LOCATION_CODE; `--role` COPY_ROLE — one of: `primary`, `replica`, `offsite`; `--fixity-status` FIXITY_STATUS — one of: `unknown`, `ok`, `mismatch`, `missing`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List product copies. |
+| `astrovault copy remove` | `--product` PRODUCT_CODE — required; `--location` LOCATION_CODE — required; `--reason` REASON | Remove a replica/offsite copy (frees its bytes). |
+## fixity
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault fixity audit` | `code` — required; `--policy` POLICY_CODE — required; `--root` ROOT; `--all`; `--at` AT; `--limit` LIMIT — default `100`; `--notes` NOTES | Run a fixity audit (exit 1 on any mismatch/missing). Partial answer: exits 1 on any mismatch or missing copy. |
+| `astrovault fixity show` | `code` — required | Show one fixity audit. |
+| `astrovault fixity list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--policy` POLICY_CODE | List fixity audits. |
+## media-migration
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault media-migration plan` | `code` — required; `--from` FROM_LOCATION_CODE — required; `--to` TO_LOCATION_CODE — required; `--policy` POLICY_CODE; `--force`; `--notes` NOTES | Plan a media migration from one location to another. |
+| `astrovault media-migration execute` | `code` — required; `--batch-size` BATCH_SIZE — default `100` | Execute or resume a media migration (exit 1 if it fails part-way). Partial answer: exits 1 when execution fails part-way (resumable). |
+| `astrovault media-migration cancel` | `code` — required; `--reason` REASON | Cancel a planned or failed media migration. |
+| `astrovault media-migration show` | `code` — required | Show one media migration. |
+| `astrovault media-migration list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--from` FROM_LOCATION_CODE; `--to` TO_LOCATION_CODE; `--policy` POLICY_CODE | List media migrations. |
