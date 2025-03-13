@@ -464,3 +464,153 @@ def test_fixity_audit_unreadable_file_fails_audit(
         run_fixity_audit(store, actor=ACTOR, code="audit-1", policy_code="pol-1", root=str(root))
     audit = get_audit(store, "audit-1")
     assert audit["status"] == "failed" and audit["checked_count"] == 0
+
+
+def seed_two_archived(store, size=1000, capacity=100_000):  # type: ignore[no-untyped-def]
+    from astrovault.archive import archive_product
+    from astrovault.products import validate_product
+    from tests.conftest import ACTOR
+    from tests.test_products import product
+
+    seed_archived(store, size=size, capacity=capacity)
+    product(store, "raw-2", size_bytes=size, checksum_sha256=sha("raw-2"))
+    validate_product(store, actor=ACTOR, code="raw-2")
+    archive_product(store, actor=ACTOR, code="raw-2", location_code="tape-1")
+
+
+def test_media_migration_plan_execute_segregation(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.archive import get_archive_location
+    from astrovault.errors import ConflictError, PermissionDeniedError, ValidationError
+    from astrovault.media_migrations import (
+        execute_migration,
+        get_migration,
+        list_migrations,
+        plan_migration,
+    )
+    from astrovault.products import get_product
+    from tests.conftest import ACTOR, raises_code
+
+    seed_two_archived(store, size=1000)
+    with raises_code(ValidationError, "same_location"):
+        plan_migration(
+            store,
+            actor=ACTOR,
+            code="mig-x",
+            from_location_code="tape-1",
+            to_location_code="tape-1",
+        )
+    planned = plan_migration(
+        store,
+        actor="planner",
+        code="mig-1",
+        from_location_code="tape-1",
+        to_location_code="disk-1",
+    )
+    assert planned["status"] == "planned"
+    assert planned["planned_copies"] == 2 and planned["planned_bytes"] == 2000
+    with raises_code(ConflictError, "media_migration_open_exists"):
+        plan_migration(
+            store,
+            actor="planner",
+            code="mig-2",
+            from_location_code="tape-1",
+            to_location_code="off-1",
+        )
+    with raises_code(PermissionDeniedError, "media_migration_segregation"):
+        execute_migration(store, actor="planner", code="mig-1")
+    result = execute_migration(store, actor="executor", code="mig-1", batch_size=1)
+    assert result["ok"] is True and result["status"] == "completed"
+    assert result["products_moved"] == 2 and result["bytes_moved"] == 2000
+    assert get_archive_location(store, "tape-1")["used_bytes"] == 0
+    assert get_archive_location(store, "disk-1")["used_bytes"] == 2000
+    # Primary copies moved: the products' archive location followed.
+    assert get_product(store, "raw-1")["archive_location_code"] == "disk-1"
+    assert get_migration(store, "mig-1")["executed_by"] == "executor"
+    rows, total = list_migrations(store, from_location_code="tape-1")
+    assert total == 1 and rows[0]["code"] == "mig-1"
+
+
+def test_media_migration_resumable_capacity_failure(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.archive import get_archive_location
+    from astrovault.copies import register_copy, remove_copy
+    from astrovault.media_migrations import execute_migration, plan_migration
+    from tests.conftest import ACTOR
+
+    seed_two_archived(store, size=1000, capacity=100_000)
+    # Fill disk-1 so only one of the two 1000-byte copies fits: register
+    # a replica there, then shrink capacity to leave 1000 free.
+    register_copy(
+        store, actor=ACTOR, product_code="raw-1", location_code="disk-1", copy_role="replica"
+    )
+    remove_copy(store, actor=ACTOR, product_code="raw-1", location_code="disk-1")
+    register_copy(
+        store, actor=ACTOR, product_code="raw-2", location_code="off-1", copy_role="offsite"
+    )
+    with store.transaction():
+        store.conn.execute(
+            "UPDATE archive_locations SET capacity_bytes = 1000, used_bytes = 0 "
+            "WHERE code = 'disk-1'"
+        )
+    plan_migration(
+        store,
+        actor="planner",
+        code="mig-1",
+        from_location_code="tape-1",
+        to_location_code="disk-1",
+    )
+    result = execute_migration(store, actor="executor", code="mig-1", batch_size=10)
+    assert result["ok"] is False and result["status"] == "failed"
+    assert result["products_moved"] == 1 and result["bytes_moved"] == 1000
+    assert "bytes free" in str(result["failure_reason"])
+    assert get_archive_location(store, "tape-1")["used_bytes"] == 1000
+    # Free destination space (operator expands the location) and resume:
+    # only the remaining copy moves, progress is not double-counted.
+    with store.transaction():
+        store.conn.execute(
+            "UPDATE archive_locations SET capacity_bytes = 100000, status = 'active' "
+            "WHERE code = 'disk-1'"
+        )
+    result = execute_migration(store, actor="executor", code="mig-1")
+    assert result["ok"] is True and result["status"] == "completed"
+    assert result["products_moved"] == 2 and result["bytes_moved"] == 2000
+    assert get_archive_location(store, "tape-1")["used_bytes"] == 0
+    assert get_archive_location(store, "disk-1")["used_bytes"] == 2000
+
+
+def test_media_migration_clash_cancel_and_refresh_gate(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.copies import register_copy
+    from astrovault.errors import ConflictError, StateError
+    from astrovault.media_migrations import cancel_migration, execute_migration, plan_migration
+    from tests.conftest import ACTOR, raises_code
+
+    seed_archived(store, size=1000)
+    make_policy(store, media_refresh_years=5)
+    # tape-1 was created today: not due for refresh under the policy.
+    with raises_code(ConflictError, "media_not_due_for_refresh"):
+        plan_migration(
+            store,
+            actor="planner",
+            code="mig-1",
+            from_location_code="tape-1",
+            to_location_code="disk-1",
+            policy_code="pol-1",
+        )
+    register_copy(
+        store, actor=ACTOR, product_code="raw-1", location_code="disk-1", copy_role="replica"
+    )
+    plan_migration(
+        store,
+        actor="planner",
+        code="mig-1",
+        from_location_code="tape-1",
+        to_location_code="disk-1",
+        policy_code="pol-1",
+        force=True,
+    )
+    result = execute_migration(store, actor="executor", code="mig-1")
+    assert result["ok"] is False and result["status"] == "failed"
+    assert "already has a replica copy" in str(result["failure_reason"])
+    cancelled = cancel_migration(store, actor="planner", code="mig-1", reason="rethink")
+    assert cancelled["status"] == "cancelled"
+    with raises_code(StateError, "invalid_transition"):
+        execute_migration(store, actor="executor", code="mig-1")
