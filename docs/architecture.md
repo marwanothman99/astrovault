@@ -43,7 +43,8 @@ Astrovault is layered so each rule has exactly one home:
    `detector.py`, `detector_reports.py`, `detector_snr.py`,
    `survey_fields.py`, `survey_programs.py`, `survey_generation.py`,
    `survey_visits.py`, `transients.py`, `followups.py`,
-   `followup_schedule.py`) —
+   `followup_schedule.py`, `preservation.py`, `copies.py`,
+   `fixity.py`, `media_migrations.py`) —
    validation, cross-entity rules, conflict detection, and state
    transitions. Domain functions take the store and a required actor for
    mutations, and return plain row dictionaries. Status changes all flow
@@ -199,7 +200,10 @@ pins that concurrent archiving cannot jointly overrun. Withdrawing an
 archived product frees its bytes in the same transaction. Archive
 verification reconciles checksum format, status/location consistency,
 provenance agreement, lineage missing parents and cycles, and each
-location's `used_bytes` against the sum of its archived product sizes.
+location's `used_bytes` against archived primary bytes plus
+non-primary copy bytes, and the copy ledger itself (primary present
+at the product's location, snapshots agreeing, no copies for
+unarchived products).
 
 ## Maintenance, interlock, incident, and conditions rules
 
@@ -524,3 +528,39 @@ operational history and do not travel in import/export bundles;
 backup/restore is the full-fidelity path. Metrics and health share
 one `release_counts` query. Release/classification mutations declare
 `registry-write`; bulk import declares `import`.
+
+## Preservation, fixity, and media migration rules
+
+Migration 16 adds preservation policies, the `product_copies` ledger,
+fixity audits, media migrations, and a per-product policy assignment.
+Archiving writes the primary copy in the same transaction and charges
+its bytes once; replica/offsite registration charges the destination
+again through the one `archive.adjust_used_bytes` accounting write,
+which also owns the `full`/`active` edge. Withdrawing deletes every
+copy and frees every charged location. Each copy snapshots size and
+checksum at registration. Compliance is one set-based tally over
+archived, assigned products (`preservation._TALLY`, shared with the
+metrics counts): under-replicated means fewer copies than required,
+offsite-less is judged only when at least two copies are required,
+and unassigned archived products are reported, never judged. Media
+age is location age since creation, refresh due at calendar years
+(day clamped). A fixity audit writes its `running` row before reading
+anything, checks due copies (never checked, or older than the policy
+interval; `--all` overrides), and stamps each verdict: metadata mode
+compares the snapshot with the product row and checksum format, file
+mode hashes real files under `--root` against the snapshot (missing
+is `missing`, an escaping path is a mismatch and is never followed).
+Media migration plans snapshot the source, refuse a second open
+migration per source, and execute segregated in per-batch
+transactions that charge the destination, free the source, repoint
+copies (and primary products), and persist progress; failure leaves
+a `failed` migration that re-execution resumes. These records are
+operational history and do not travel in import/export bundles.
+Preservation mutations declare `registry-write`.
+
+Accepted limits, recorded rather than churned: the dependency date
+cap and zero-runtime-dependency policy (SECURITY.md), actor
+attribution rather than authentication with opt-in strict mode
+(SECURITY.md), CLI-shaped observability (structured logs, metrics,
+health — no server or exporter), and the single-file SQLite ceiling
+(one writer-serialised database per network; see README).

@@ -45,7 +45,9 @@ partner agreements with guaranteed-time compliance and in-kind
 contributions, grant milestones with derived overdue reporting,
 data releases with embargo-gated publication and checksum manifests,
 citizen-science classification projects with weighted consensus,
-gold-standard accuracy tracking, and expert review, and opt-in
+gold-standard accuracy tracking, and expert review, preservation
+policies with a product copy ledger, fixity audits (metadata and
+real-file), and resumable media migration, and opt-in
 structured JSON logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
@@ -812,6 +814,21 @@ never the actor, database path, or record contents.
   same row-error semantics as telemetry ingest. Classification
   mutations need the `registry-write` permission group in strict
   mode, bulk import the `import` group.
+- **Preservation and fixity**: a policy states the fixity interval,
+  media refresh age, and copies required; products are assigned
+  explicitly. Every archived product holds one `primary` copy at its
+  archive location (backfilled for products archived before migration
+  16); `replica`/`offsite` copies charge their own location's
+  capacity in full, so `used_bytes` is always primary bytes plus
+  non-primary copy bytes. `preservation compliance` **exits 1** while
+  an assigned product is under-replicated or (when at least two
+  copies are required) has no offsite copy; unassigned archived
+  products are listed separately. `fixity audit` checks due copies —
+  metadata-only against the copy snapshot by default, or hashing real
+  files under `--root` (missing file = `missing`) — and **exits 1**
+  on any mismatch/missing. `media-migration plan|execute` moves every
+  copy off an aging location in persisted batches, segregated
+  (executor != planner) and resumable after a capacity failure.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -835,7 +852,10 @@ never the actor, database path, or record contents.
   agreements, unverified in-kind cents), and a `releases` summary
   (published/frozen releases, release items, active classification
   projects, consensus/retired/expert-resolved subjects, pending
-  classifications), informational in health — neither degrades database health.
+  classifications), and a `preservation` summary (active policies,
+  copies by fixity status, under-replicated/offsite-less products,
+  open/failed media migrations), informational in health — neither
+  degrades database health.
 
 ## Commands
 
@@ -899,6 +919,10 @@ never the actor, database path, or record contents.
 | `classify-project` | `create` (`--option` repeated), `show`, `list`, `status`, `add-option` (draft only), `progress` |
 | `subject` | `create` (`--gold --gold-answer`), `show`, `list` (`--gold`/`--no-gold`), `consensus`, `expert-queue`, `expert-verdict` (segregated) |
 | `classification` | `record`, `list`, `import` (exit 1 on row failures), `stats`, `leaderboard`, `weight-suggestions` |
+| `preservation` | `create`, `show`, `list`, `status`, `assign`, `unassign`, `compliance` (exit 1 while non-compliant), `refresh-due` (exit 1 while due locations hold copies) |
+| `copy` | `register`, `show`, `list`, `remove` |
+| `fixity` | `audit` (exit 1 on mismatch/missing), `show`, `list` |
+| `media-migration` | `plan`, `execute` (segregated, resumable; exit 1 if failed part-way), `cancel`, `show`, `list` |
 | `notify` | `enqueue`, `show`, `list`, `dispatch` (dry run unless `--mark-sent`), `fail`, `requeue`, `suppress`, `unsuppress`, `suppressed`, `templates`, `scan-overdue`, `scan-run-reminders` |
 | (top level) | `health`, `metrics`, `export`, `import` |
 
