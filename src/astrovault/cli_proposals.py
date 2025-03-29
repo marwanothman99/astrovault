@@ -7,10 +7,7 @@ from typing import Any
 from astrovault import cli_common as cc
 from astrovault import constraints, cycles, proposals, research_programs
 from astrovault.declarations_operations import TWILIGHT_LEVELS
-from astrovault.declarations_registry import (
-    CYCLE_STATUSES,
-    SCIENCE_CATEGORIES,
-)
+from astrovault.declarations_registry import CYCLE_STATUSES, SCIENCE_CATEGORIES
 from astrovault.proposals import DECISIONS
 
 _CONSTRAINT_ARGS = (

@@ -22,12 +22,7 @@ from astrovault.errors import conflict, denied, refuse, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_datetime
-from astrovault.validation_text import (
-    optional_text,
-    require_actor_code,
-    require_codes,
-    require_text,
-)
+from astrovault.validation_text import optional_text, require_actor_code, require_codes, require_text
 
 _insert = inserter("swap_requests", "swap_request")
 

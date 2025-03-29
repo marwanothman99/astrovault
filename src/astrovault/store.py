@@ -19,10 +19,7 @@ from typing import Any
 
 from astrovault.errors import missing, unusable
 from astrovault.schema import CODE_TABLES, LATEST_VERSION, MIGRATIONS
-from astrovault.validation_dates import (
-    format_datetime,
-    utc_now,
-)
+from astrovault.validation_dates import format_datetime, utc_now
 from astrovault.validation_text import require_actor
 
 Row = dict[str, Any]

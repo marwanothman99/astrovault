@@ -27,16 +27,8 @@ from astrovault.errors import conflict
 from astrovault.notification_events import notification_ids, notify_maintenance_scheduled
 from astrovault.registry_shapes import read_shapes
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_time_window,
-)
-from astrovault.validation_text import (
-    optional_code,
-    optional_text,
-    require_actor_code,
-    require_choice,
-)
+from astrovault.validation_dates import format_datetime, parse_time_window
+from astrovault.validation_text import optional_code, optional_text, require_actor_code, require_choice
 
 MAX_WINDOW_MINUTES = 366 * 24 * 60
 

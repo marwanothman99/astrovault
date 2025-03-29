@@ -23,6 +23,7 @@ import sqlite3
 
 from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
+from astrovault import validation_text as vt
 from astrovault.declarations_registry import (
     PROPOSAL_STATUSES,
     PROPOSAL_TRANSITIONS,
@@ -33,21 +34,7 @@ from astrovault.notification_events import notification_detail, notify_proposal_
 from astrovault.people import require_active_pi
 from astrovault.registry_shapes import getter
 from astrovault.store import Row, Store
-from astrovault.validation_numbers import (
-    parse_hours_to_minutes,
-    require_int,
-    resolve_exact_unit,
-)
-from astrovault.validation_text import (
-    optional_code,
-    optional_text,
-    require_actor_code,
-    require_actor_codes,
-    require_choice,
-    require_code,
-    require_codes,
-    require_text,
-)
+from astrovault.validation_numbers import parse_hours_to_minutes, require_int, resolve_exact_unit
 
 MAX_REQUESTED_MINUTES = 100_000 * 60
 DECISIONS = ("accepted", "rejected")
@@ -75,9 +62,9 @@ def create_proposal(
     min_moon_separation_deg: str | int | None = None,
     min_moon_separation_tenths: int | None = None,
 ) -> Row:
-    actor, code = require_actor_code(actor, code)
-    cycle_code, pi_code = require_codes(cycle_code=cycle_code, pi_code=pi_code)
-    program_code = optional_code(program_code, "program_code")
+    actor, code = vt.require_actor_code(actor, code)
+    cycle_code, pi_code = vt.require_codes(cycle_code=cycle_code, pi_code=pi_code)
+    program_code = vt.optional_code(program_code, "program_code")
     minutes = require_int(
         resolve_exact_unit(
             requested_hours, requested_minutes, parse_hours_to_minutes, "requested_hours"
@@ -91,9 +78,11 @@ def create_proposal(
         status="draft",
         cycle_code=cycle_code,
         pi_code=pi_code,
-        title=require_text(title, "title", max_length=300),
-        abstract=optional_text(abstract, "abstract", max_length=10_000),
-        science_category=require_choice(science_category, SCIENCE_CATEGORIES, "science_category"),
+        title=vt.require_text(title, "title", max_length=300),
+        abstract=vt.optional_text(abstract, "abstract", max_length=10_000),
+        science_category=vt.require_choice(
+            science_category, SCIENCE_CATEGORIES, "science_category"
+        ),
         requested_minutes=minutes,
         program_code=program_code,
         **constraint_profiles.resolve_constraint_columns(
@@ -162,7 +151,7 @@ def list_proposals(
 def add_co_investigator(
     store: Store, *, actor: str, proposal_code: str, investigator_code: str
 ) -> Row:
-    actor, proposal_code, investigator_code = require_actor_codes(
+    actor, proposal_code, investigator_code = vt.require_actor_codes(
         actor,
         proposal_code=proposal_code,
         investigator_code=investigator_code,
@@ -211,7 +200,7 @@ def add_co_investigator(
 
 
 def list_co_investigators(store: Store, proposal_code: str) -> tuple[list[Row], int]:
-    proposal_code = require_code(proposal_code, "proposal_code")
+    proposal_code = vt.require_code(proposal_code, "proposal_code")
     store.fetch("proposals", proposal_code, "proposal")
     rows = store.query(
         "SELECT c.proposal_code, c.investigator_code, i.full_name, i.email, i.role, "
@@ -224,7 +213,7 @@ def list_co_investigators(store: Store, proposal_code: str) -> tuple[list[Row], 
 
 
 def submit_proposal(store: Store, *, actor: str, code: str) -> Row:
-    actor, code = require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
         proposal = store.fetch("proposals", code, "proposal")
         rc.check_transition(str(proposal["status"]), "submitted", PROPOSAL_TRANSITIONS, "proposal")
@@ -244,7 +233,7 @@ def submit_proposal(store: Store, *, actor: str, code: str) -> Row:
 
 
 def withdraw_proposal(store: Store, *, actor: str, code: str) -> Row:
-    actor, code = require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
         proposal = store.fetch("proposals", code, "proposal")
         rc.check_transition(str(proposal["status"]), "withdrawn", PROPOSAL_TRANSITIONS, "proposal")
@@ -256,9 +245,9 @@ def withdraw_proposal(store: Store, *, actor: str, code: str) -> Row:
 def decide_proposal(
     store: Store, *, actor: str, code: str, decision: str, panel_code: str | None = None
 ) -> Row:
-    actor, code = require_actor_code(actor, code)
-    decision = require_choice(decision, DECISIONS, "decision")
-    panel_code = optional_code(panel_code, "panel_code")
+    actor, code = vt.require_actor_code(actor, code)
+    decision = vt.require_choice(decision, DECISIONS, "decision")
+    panel_code = vt.optional_code(panel_code, "panel_code")
     with store.transaction():
         proposal = store.fetch("proposals", code, "proposal")
         rc.check_transition(str(proposal["status"]), decision, PROPOSAL_TRANSITIONS, "proposal")

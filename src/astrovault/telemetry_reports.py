@@ -12,20 +12,9 @@ from astrovault import registry_common as rc
 from astrovault.declarations_engineering import TELEMETRY_QUALITIES
 from astrovault.store import Row, Store
 from astrovault.telemetry import enrich_reading
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_datetime,
-    parse_range,
-    utc_now,
-)
-from astrovault.validation_numbers import (
-    format_milli,
-    round_half_even_div,
-)
-from astrovault.validation_text import (
-    optional_code,
-    require_code,
-)
+from astrovault.validation_dates import format_datetime, parse_datetime, parse_range, utc_now
+from astrovault.validation_numbers import format_milli, round_half_even_div
+from astrovault.validation_text import optional_code, require_code
 
 
 def latest_readings(store: Store, channel_code: str | None = None) -> tuple[list[Row], int]:

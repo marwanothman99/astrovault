@@ -23,10 +23,7 @@ from pathlib import Path as _Path
 from astrovault.errors import refuse, unusable
 from astrovault.portability_specs import ENTITIES, ENTITY_MAP, EntitySpec
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    utc_now,
-)
+from astrovault.validation_dates import format_datetime, utc_now
 from astrovault.validation_text import require_actor
 
 BUNDLE_FORMAT = "astrovault-bundle"

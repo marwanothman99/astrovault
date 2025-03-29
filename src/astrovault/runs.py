@@ -36,11 +36,9 @@ from datetime import datetime
 
 from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
+from astrovault import validation_text as vt
 from astrovault.allocations import fetch_allocation, require_allocation_telescope, with_cost
-from astrovault.declarations_registry import (
-    RUN_BLOCKING_STATUSES,
-    RUN_STATUSES,
-)
+from astrovault.declarations_registry import RUN_BLOCKING_STATUSES, RUN_STATUSES
 from astrovault.errors import conflict, missing, state
 from astrovault.instruments import require_mounted_instrument
 from astrovault.interlocks import engaged_interlocks_for_run
@@ -50,19 +48,8 @@ from astrovault.safety_common import RunAssets
 from astrovault.shifts import require_duty_operator
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_datetime,
-    parse_time_window,
-)
+from astrovault.validation_dates import format_datetime, parse_datetime, parse_time_window
 from astrovault.validation_numbers import require_id
-from astrovault.validation_text import (
-    optional_code,
-    optional_text,
-    require_actor_code,
-    require_code,
-    require_codes,
-)
 
 MAX_RUN_MINUTES = 24 * 60
 # SQL duration of a stored run window, in whole minutes (windows are
@@ -144,17 +131,19 @@ def create_run(
     enforce_visibility: bool = False,
     duty_operator_code: str | None = None,
 ) -> Row:
-    actor, code = require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     allocation_id = require_id(allocation_id, "allocation_id")
-    telescope_code, observer_code = require_codes(
+    telescope_code, observer_code = vt.require_codes(
         telescope_code=telescope_code,
         observer_code=observer_code,
     )
-    instrument_code = require_code(instrument_code, "instrument_code") if instrument_code else None
+    instrument_code = (
+        vt.require_code(instrument_code, "instrument_code") if instrument_code else None
+    )
     starts, ends, minutes = parse_window(starts_at, ends_at)
     starts_text, ends_text = format_datetime(starts), format_datetime(ends)
-    notes = optional_text(notes, "notes")
-    duty_operator_code = optional_code(duty_operator_code, "duty_operator_code")
+    notes = vt.optional_text(notes, "notes")
+    duty_operator_code = vt.optional_code(duty_operator_code, "duty_operator_code")
     with store.transaction():
         rc.ensure_absent(store, "observing_runs", code, "run")
         allocation = fetch_allocation(store, allocation_id)
@@ -248,7 +237,7 @@ def create_run(
 
 
 def get_run(store: Store, code: str) -> Row:
-    return fetch_run(store, require_code(code))
+    return fetch_run(store, vt.require_code(code))
 
 
 list_runs = query_lister(

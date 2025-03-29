@@ -31,21 +31,9 @@ from astrovault.errors import conflict, state
 from astrovault.notification_events import notification_detail, notify_booking_confirmed
 from astrovault.registry_shapes import read_shapes
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_datetime,
-    utc_now,
-)
-from astrovault.validation_numbers import (
-    format_money,
-    require_int,
-)
-from astrovault.validation_text import (
-    require_actor_code,
-    require_code,
-    require_email,
-    require_text,
-)
+from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
+from astrovault.validation_numbers import format_money, require_int
+from astrovault.validation_text import require_actor_code, require_code, require_email, require_text
 from astrovault.visitor_programs import decorate_program, seated_seats, sync_program_fullness
 
 CHECK_IN_EARLY_MINUTES = 120

@@ -12,23 +12,12 @@ totals always equal the sum of the lines plus tax.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
+from astrovault import validation_numbers as vn
 from astrovault.declarations_operations import INVOICE_LINE_KINDS
 from astrovault.errors import missing, refuse, state
 from astrovault.invoices import recompute_totals
 from astrovault.store import Row, Store
-from astrovault.validation_numbers import (
-    estimated_cost_cents,
-    format_money,
-    parse_money_cents,
-    require_id,
-    require_int,
-)
-from astrovault.validation_text import (
-    optional_code,
-    require_actor_code,
-    require_choice,
-    require_text,
-)
+from astrovault.validation_text import optional_code, require_actor_code, require_choice, require_text
 
 MAX_LINE_QUANTITY = 1_000_000
 MAX_LINE_MINUTES = 100_000 * 60
@@ -50,8 +39,11 @@ def add_invoice_line(
 ) -> Row:
     actor, invoice_code = require_actor_code(actor, invoice_code, "invoice_code")
     line_kind = require_choice(line_kind, INVOICE_LINE_KINDS, "line_kind")
-    unit_price_cents = require_int(
-        parse_money_cents(unit_price, "unit_price"), "unit_price_cents", minimum=0, maximum=10**12
+    unit_price_cents = vn.require_int(
+        vn.parse_money_cents(unit_price, "unit_price"),
+        "unit_price_cents",
+        minimum=0,
+        maximum=10**12,
     )
     amount_cents, quantity, quantity_minutes = _line_amount(
         line_kind, quantity, quantity_minutes, unit_price_cents
@@ -90,8 +82,8 @@ def add_invoice_line(
             total_cents=totals[2],
         )
         line = rc.fetch_by_id(store, "invoice_lines", line_id, "invoice_line")
-        line["amount"] = format_money(amount_cents)
-        line["unit_price"] = format_money(unit_price_cents)
+        line["amount"] = vn.format_money(amount_cents)
+        line["unit_price"] = vn.format_money(unit_price_cents)
         line["invoice_total_cents"] = totals[2]
         return line
 
@@ -104,14 +96,14 @@ def _line_amount(
             raise refuse(
                 "line_kind_mismatch", "a quantity line takes --quantity, not --quantity-minutes"
             )
-        units = require_int(quantity, "quantity", minimum=1, maximum=MAX_LINE_QUANTITY)
+        units = vn.require_int(quantity, "quantity", minimum=1, maximum=MAX_LINE_QUANTITY)
         return units * unit_price_cents, units, None
     if quantity is not None:
         raise refuse(
             "line_kind_mismatch", "a minutes line takes --quantity-minutes, not --quantity"
         )
-    mins = require_int(minutes, "quantity_minutes", minimum=1, maximum=MAX_LINE_MINUTES)
-    return estimated_cost_cents(mins, unit_price_cents), None, mins
+    mins = vn.require_int(minutes, "quantity_minutes", minimum=1, maximum=MAX_LINE_MINUTES)
+    return vn.estimated_cost_cents(mins, unit_price_cents), None, mins
 
 
 def _line_source(
@@ -128,7 +120,7 @@ def _line_source(
             "line_source_ambiguous", "a line cites at most one source (allocation, run, or program)"
         )
     if allocation_id is not None:
-        require_id(allocation_id, "source_allocation_id")
+        vn.require_id(allocation_id, "source_allocation_id")
     return chosen[0] if chosen else (None, None)
 
 
@@ -148,6 +140,6 @@ def list_invoice_lines(
 ) -> tuple[list[Row], int]:
     rows, total = rc.list_child_rows(store, "invoice_lines", invoice_code, page=(limit, offset))
     for row in rows:
-        row["amount"] = format_money(int(row["amount_cents"]))
-        row["unit_price"] = format_money(int(row["unit_price_cents"]))
+        row["amount"] = vn.format_money(int(row["amount_cents"]))
+        row["unit_price"] = vn.format_money(int(row["unit_price_cents"]))
     return rows, total

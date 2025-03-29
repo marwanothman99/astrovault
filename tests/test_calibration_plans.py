@@ -5,10 +5,7 @@ from astrovault.calibration_plans import (
     list_calibration_plans,
     set_calibration_plan_status,
 )
-from astrovault.declarations_registry import (
-    INSTRUMENT_STATUSES,
-    INSTRUMENT_TRANSITIONS,
-)
+from astrovault.declarations_registry import INSTRUMENT_STATUSES, INSTRUMENT_TRANSITIONS
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.registry_common import Page, set_status
 from astrovault.store import Store

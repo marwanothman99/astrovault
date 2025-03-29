@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from astrovault.validation_dates import format_datetime, utc_now
 from tests.conftest import json_cmd, run_cmd, run_json
 
 
@@ -89,10 +90,6 @@ def test_conditions_cli_and_run_override(db: Path, capsys) -> None:  # type: ign
             "--max-humidity 70 --min-temperature-c -5 --max-temperature-c 25",
         )
         == 0
-    )
-    from astrovault.validation_dates import (
-        format_datetime,
-        utc_now,
     )
 
     now = format_datetime(utc_now().replace(second=0, microsecond=0))

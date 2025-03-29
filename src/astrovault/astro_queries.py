@@ -14,11 +14,7 @@ from astrovault import astro, astro_bodies, visibility
 from astrovault.coordinates import format_ra_sexagesimal
 from astrovault.errors import refuse
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    parse_date,
-    parse_datetime,
-    utc_now,
-)
+from astrovault.validation_dates import parse_date, parse_datetime, utc_now
 from astrovault.validation_numbers import require_float
 from astrovault.validation_text import require_code
 

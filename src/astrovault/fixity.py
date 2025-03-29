@@ -36,12 +36,7 @@ from astrovault.errors import unusable
 from astrovault.registry_shapes import read_shapes
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
-from astrovault.validation_text import (
-    is_sha256,
-    optional_text,
-    require_actor_code,
-    require_code,
-)
+from astrovault.validation_text import is_sha256, optional_text, require_actor_code, require_code
 
 _CHUNK = 1024 * 1024
 
@@ -85,11 +80,11 @@ def _file_verdict(copy: Row, root: Path) -> tuple[str, str]:
     return "ok", "file sha256 and size match the copy snapshot"
 
 
-def _finish(
+def _close_audit(
     store: Store,
+    code: str,
     *,
     actor: str,
-    code: str,
     status: str,
     stamp: str,
     verdicts: list[tuple[Row, str, str]],
@@ -196,12 +191,12 @@ def run_fixity_audit(
             )
             verdicts.append((copy, verdict, detail))
     except OSError as exc:
-        _finish(store, actor=actor, code=code, status="failed", stamp=stamp, verdicts=verdicts)
+        _close_audit(store, code, actor=actor, status="failed", stamp=stamp, verdicts=verdicts)
         raise unusable(
             "fixity_read_failed", f"fixity audit {code} could not read a file: {exc}"
         ) from exc
-    counts = _finish(
-        store, actor=actor, code=code, status="completed", stamp=stamp, verdicts=verdicts
+    counts = _close_audit(
+        store, code, actor=actor, status="completed", stamp=stamp, verdicts=verdicts
     )
     audit = get_audit(store, code)
     results = [

@@ -36,10 +36,7 @@ from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 from astrovault.subjects import require_option
 from astrovault.validation_numbers import require_int
-from astrovault.validation_text import (
-    require_actor_codes,
-    require_classifier_id,
-)
+from astrovault.validation_text import require_actor_codes, require_classifier_id
 
 MAX_WEIGHT = 100
 

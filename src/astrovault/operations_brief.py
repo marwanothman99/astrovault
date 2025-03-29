@@ -15,24 +15,11 @@ from typing import cast
 from astrovault import handovers, nightlog, oncall, roster_reports, staffing
 from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
-from astrovault.declarations_coordination import (
-    CERTIFICATIONS,
-    SHIFT_KINDS,
-    STAFF_ROLES,
-)
+from astrovault.declarations_coordination import CERTIFICATIONS, SHIFT_KINDS, STAFF_ROLES
 from astrovault.errors import refuse
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_date,
-    parse_range,
-    utc_now,
-)
-from astrovault.validation_text import (
-    optional_choice,
-    optional_code,
-    require_code,
-)
+from astrovault.validation_dates import format_datetime, parse_date, parse_range, utc_now
+from astrovault.validation_text import optional_choice, optional_code, require_code
 
 
 def certification_matrix(

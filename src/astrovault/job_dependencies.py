@@ -19,16 +19,9 @@ from astrovault import registry_common as rc
 from astrovault.errors import conflict, missing, state
 from astrovault.pipeline_jobs import enrich_job, job_blockers
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_datetime,
-    utc_now,
-)
+from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
 from astrovault.validation_numbers import require_int
-from astrovault.validation_text import (
-    require_actor_code,
-    require_code,
-)
+from astrovault.validation_text import require_actor_code, require_code
 
 MAX_GRAPH_NODES = 5000
 

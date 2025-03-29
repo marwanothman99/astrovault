@@ -10,6 +10,10 @@ def sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def cmd(db: Path, capsys, command: str, actor: str = "ops") -> None:  # type: ignore[no-untyped-def]
+    assert run_cmd(db, command, actor=actor, capsys=capsys) == 0, command
+
+
 def seed_archived_cli(db: Path, capsys) -> None:  # type: ignore[no-untyped-def]
     for command in (
         "archive location-create tape-1 --name Tape --medium tape --capacity-bytes 100000",
@@ -23,7 +27,7 @@ def seed_archived_cli(db: Path, capsys) -> None:  # type: ignore[no-untyped-def]
         "--media-refresh-years 5 --copies-required 3",
         "preservation assign --product raw-1 --policy pol-1",
     ):
-        assert run_cmd(db, command, capsys=capsys) == 0, command
+        cmd(db, capsys, command)
 
 
 def test_preservation_cli_flow(db: Path, capsys) -> None:  # type: ignore[no-untyped-def]
@@ -32,14 +36,8 @@ def test_preservation_cli_flow(db: Path, capsys) -> None:  # type: ignore[no-unt
     code, payload = json_cmd(db, capsys, "preservation compliance")
     assert code == 1 and payload["ok"] is False
     assert payload["under_replicated_count"] == 1
-    assert (
-        run_cmd(db, "copy register --product raw-1 --location disk-1 --role replica", capsys=capsys)
-        == 0
-    )
-    assert (
-        run_cmd(db, "copy register --product raw-1 --location off-1 --role offsite", capsys=capsys)
-        == 0
-    )
+    cmd(db, capsys, "copy register --product raw-1 --location disk-1 --role replica")
+    cmd(db, capsys, "copy register --product raw-1 --location off-1 --role offsite")
     code, payload = json_cmd(db, capsys, "preservation compliance --policy pol-1")
     assert code == 0 and payload["ok"] is True
     copies = run_json(db, capsys, "copy list --product raw-1")
@@ -69,15 +67,7 @@ def test_preservation_cli_flow(db: Path, capsys) -> None:  # type: ignore[no-unt
 
 def test_media_migration_cli_flow(db: Path, capsys) -> None:  # type: ignore[no-untyped-def]
     seed_archived_cli(db, capsys)
-    assert (
-        run_cmd(
-            db,
-            "media-migration plan mig-1 --from tape-1 --to disk-1",
-            actor="planner",
-            capsys=capsys,
-        )
-        == 0
-    )
+    cmd(db, capsys, "media-migration plan mig-1 --from tape-1 --to disk-1", actor="planner")
     # The planner cannot execute their own migration.
     assert run_cmd(db, "media-migration execute mig-1", actor="planner", capsys=capsys) == 1
     code, payload = json_cmd(db, capsys, "media-migration execute mig-1", actor="executor")
@@ -87,13 +77,10 @@ def test_media_migration_cli_flow(db: Path, capsys) -> None:  # type: ignore[no-
     location = run_json(db, capsys, "archive location-show disk-1")
     assert location["used_bytes"] == 1000
     # Copy removal through the CLI frees bytes; policy status lifecycle.
-    assert (
-        run_cmd(db, "copy register --product raw-1 --location off-1 --role offsite", capsys=capsys)
-        == 0
-    )
-    assert run_cmd(db, "copy remove --product raw-1 --location off-1", capsys=capsys) == 0
+    cmd(db, capsys, "copy register --product raw-1 --location off-1 --role offsite")
+    cmd(db, capsys, "copy remove --product raw-1 --location off-1")
     assert run_json(db, capsys, "archive location-show off-1")["used_bytes"] == 0
-    assert run_cmd(db, "preservation status pol-1 retired", capsys=capsys) == 0
-    assert run_cmd(db, "preservation unassign --product raw-1", capsys=capsys) == 0
+    cmd(db, capsys, "preservation status pol-1 retired")
+    cmd(db, capsys, "preservation unassign --product raw-1")
     code, payload = json_cmd(db, capsys, "preservation compliance")
     assert code == 0 and payload["unassigned_archived_count"] == 1

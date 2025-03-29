@@ -13,6 +13,7 @@ field definition mid-program.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
+from astrovault import validation_numbers as vn
 from astrovault.coordinates import SkyPosition, enrich_sky_position, resolve_sky_position
 from astrovault.declarations_engineering import (
     SURVEY_FIELD_PRIORITY_MAX,
@@ -23,24 +24,14 @@ from astrovault.declarations_engineering import (
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
-from astrovault.validation_numbers import (
-    format_tenths,
-    parse_decimal_tenths,
-    parse_exact_bounded,
-    require_int,
-)
-from astrovault.validation_text import (
-    optional_text,
-    require_actor_code,
-    require_text,
-)
+from astrovault.validation_text import optional_text, require_actor_code, require_text
 
 MAX_RADIUS_ARCMIN_TENTHS = 108_000  # 180 degrees
 
 
 def enrich_field(row: Row) -> Row:
     enrich_sky_position(row)
-    row["radius_arcmin"] = format_tenths(int(row["radius_arcmin_tenths"]))
+    row["radius_arcmin"] = vn.format_tenths(int(row["radius_arcmin_tenths"]))
     return row
 
 
@@ -64,15 +55,15 @@ def create_survey_field(
         code,
         name=require_text(name, "name", max_length=200),
         **resolve_sky_position(position),  # type: ignore[arg-type]
-        radius_arcmin_tenths=parse_exact_bounded(
+        radius_arcmin_tenths=vn.parse_exact_bounded(
             radius_arcmin,
             radius_arcmin_tenths,
-            parse_decimal_tenths,
+            vn.parse_decimal_tenths,
             "radius_arcmin",
             minimum=1,
             maximum=MAX_RADIUS_ARCMIN_TENTHS,
         ),
-        priority=require_int(
+        priority=vn.require_int(
             priority,
             "priority",
             minimum=SURVEY_FIELD_PRIORITY_MIN,

@@ -10,6 +10,7 @@ allowed (a closed source may fund again).
 from __future__ import annotations
 
 from astrovault import registry_common as rc
+from astrovault import validation_text as vt
 from astrovault.declarations_funding_releases import (
     FUNDING_SOURCE_KINDS,
     FUNDING_SOURCE_STATUSES,
@@ -20,13 +21,6 @@ from astrovault.errors import state
 from astrovault.grant_budget import expenditure_sums
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
-from astrovault.validation_text import (
-    optional_text,
-    require_actor_code,
-    require_choice,
-    require_email,
-    require_text,
-)
 
 _insert = inserter("funding_sources", "funding_source")
 
@@ -41,13 +35,13 @@ def create_funding_source(
     kind: str,
     notes: str = "",
 ) -> Row:
-    actor, code = require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     values = rc.coded_values(
         code,
-        contact_email=require_email(contact_email, "contact_email").lower(),
-        name=require_text(name, "name"),
-        kind=require_choice(kind, FUNDING_SOURCE_KINDS, "kind"),
-        notes=optional_text(notes, "notes"),
+        contact_email=vt.require_email(contact_email, "contact_email").lower(),
+        name=vt.require_text(name, "name"),
+        kind=vt.require_choice(kind, FUNDING_SOURCE_KINDS, "kind"),
+        notes=vt.optional_text(notes, "notes"),
     )
     return _insert(store, values, actor, kind=values["kind"], name=values["name"])
 

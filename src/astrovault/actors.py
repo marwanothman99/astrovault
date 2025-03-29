@@ -29,11 +29,7 @@ from astrovault.declarations_operations import (
 from astrovault.errors import conflict, denied
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
-from astrovault.validation_text import (
-    require_actor_code,
-    require_choice,
-    require_text,
-)
+from astrovault.validation_text import require_actor_code, require_choice, require_text
 
 _insert = inserter("actors", "actor")
 

@@ -10,18 +10,11 @@ in migration 10 backstops the rule under any writer.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault.declarations_coordination import (
-    CONFIG_KINDS,
-    CONFIG_TRANSITIONS,
-)
+from astrovault.declarations_coordination import CONFIG_KINDS, CONFIG_TRANSITIONS
 from astrovault.errors import conflict, missing, state
 from astrovault.instrument_configs import enrich_config
 from astrovault.store import Row, Store
-from astrovault.validation_text import (
-    require_actor_code,
-    require_choice,
-    require_code,
-)
+from astrovault.validation_text import require_actor_code, require_choice, require_code
 
 
 def _set_status(

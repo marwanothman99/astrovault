@@ -23,30 +23,13 @@ from __future__ import annotations
 from datetime import timedelta
 
 from astrovault import registry_common as rc
-from astrovault.declarations_coordination import (
-    EXTENSION_STATUSES,
-    EXTENSION_TRANSITIONS,
-)
+from astrovault import validation_text as vt
+from astrovault.declarations_coordination import EXTENSION_STATUSES, EXTENSION_TRANSITIONS
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    add_months,
-    parse_date,
-)
-from astrovault.validation_numbers import (
-    require_actor_id,
-    require_id,
-    require_int,
-)
-from astrovault.validation_text import (
-    optional_text,
-    require_actor_code,
-    require_segregated,
-    require_text,
-)
-
-add_months = add_months
+from astrovault.validation_dates import add_months, parse_date
+from astrovault.validation_numbers import require_actor_id, require_id, require_int
 
 MAX_PROPRIETARY_MONTHS = 120
 MAX_EXTENSION_MONTHS = 60
@@ -56,7 +39,7 @@ def set_cycle_proprietary_months(
     store: Store, *, actor: str, cycle_code: str, proprietary_months: int
 ) -> Row:
     """Change a cycle's default proprietary period (future products)."""
-    actor, cycle_code = require_actor_code(actor, cycle_code, "cycle_code")
+    actor, cycle_code = vt.require_actor_code(actor, cycle_code, "cycle_code")
     months = require_int(
         proprietary_months,
         "proprietary_months",
@@ -108,11 +91,11 @@ def computed_embargo(store: Store, *, run_code: str | None, exposure: Row | None
 def request_extension(
     store: Store, *, actor: str, product_code: str, extension_months: int, reason: str
 ) -> Row:
-    actor, product_code = require_actor_code(actor, product_code, "product_code")
+    actor, product_code = vt.require_actor_code(actor, product_code, "product_code")
     months = require_int(
         extension_months, "extension_months", minimum=1, maximum=MAX_EXTENSION_MONTHS
     )
-    reason = require_text(reason, "reason")
+    reason = vt.require_text(reason, "reason")
     with store.transaction():
         product = store.fetch("data_products", product_code, "product")
         if product["status"] == "withdrawn":
@@ -149,13 +132,13 @@ def _decide_extension(
     store: Store, *, actor: str, extension_id: int, decision: str, reason: str
 ) -> Row:
     actor, extension_id = require_actor_id(actor, extension_id, "extension_id")
-    reason = optional_text(reason, "reason")
+    reason = vt.optional_text(reason, "reason")
     if decision == "rejected" and not reason:
-        reason = require_text(reason, "reason")
+        reason = vt.require_text(reason, "reason")
     with store.transaction():
         row = rc.fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
         rc.check_transition(str(row["status"]), decision, EXTENSION_TRANSITIONS, "extension")
-        require_segregated(
+        vt.require_segregated(
             actor,
             row["requested_by"],
             "extension_segregation",

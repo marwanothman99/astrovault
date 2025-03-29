@@ -15,21 +15,12 @@ from datetime import datetime, timedelta
 
 from astrovault import astro, astro_bodies, visibility
 from astrovault import registry_common as rc
+from astrovault import validation_numbers as vn
 from astrovault.declarations_operations import TWILIGHT_LEVELS
 from astrovault.errors import conflict, refuse, state
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_datetime
-from astrovault.validation_numbers import (
-    format_tenths,
-    parse_decimal_tenths,
-    require_int,
-    resolve_exact_unit,
-)
-from astrovault.validation_text import (
-    require_actor_code,
-    require_choice,
-    require_code,
-)
+from astrovault.validation_text import require_actor_code, require_choice, require_code
 from astrovault.visibility import ObservingConstraints
 
 # Column -> (minimum, maximum, network default) in stored units.
@@ -48,14 +39,14 @@ def _resolve_tenths(
     minimum, maximum, default = _TENTHS_FIELDS[column]
     if text is None and exact is None and not with_default:
         return None
-    value = resolve_exact_unit(
+    value = vn.resolve_exact_unit(
         text,
         exact,
-        parse_decimal_tenths,
+        vn.parse_decimal_tenths,
         column.removesuffix("_tenths"),
         default=default if with_default else None,
     )
-    return require_int(value, column, minimum=minimum, maximum=maximum)
+    return vn.require_int(value, column, minimum=minimum, maximum=maximum)
 
 
 def resolve_constraint_columns(
@@ -85,7 +76,7 @@ def resolve_constraint_columns(
         if value is not None:
             columns[column] = value
     if max_moon_illumination_percent is not None or with_defaults:
-        columns["max_moon_illumination_percent"] = require_int(
+        columns["max_moon_illumination_percent"] = vn.require_int(
             max_moon_illumination_percent
             if max_moon_illumination_percent is not None
             else DEFAULT_MAX_MOON_ILLUMINATION_PERCENT,
@@ -115,9 +106,9 @@ def profile_from_row(row: Row) -> ObservingConstraints:
 
 def enrich_proposal(row: Row) -> Row:
     """Attach formatted constraint fields beside the stored exact units."""
-    row["min_altitude_deg"] = format_tenths(int(row["min_altitude_tenths"]))
-    row["max_airmass"] = format_tenths(int(row["max_airmass_tenths"]))
-    row["min_moon_separation_deg"] = format_tenths(int(row["min_moon_separation_tenths"]))
+    row["min_altitude_deg"] = vn.format_tenths(int(row["min_altitude_tenths"]))
+    row["max_airmass"] = vn.format_tenths(int(row["max_airmass_tenths"]))
+    row["min_moon_separation_deg"] = vn.format_tenths(int(row["min_moon_separation_tenths"]))
     return row
 
 

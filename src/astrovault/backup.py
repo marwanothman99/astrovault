@@ -25,10 +25,7 @@ from pathlib import Path
 from astrovault.errors import ValidationError, conflict, refuse, unusable
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    utc_now,
-)
+from astrovault.validation_dates import format_datetime, utc_now
 from astrovault.validation_text import require_actor
 
 BACKUP_FORMAT = "astrovault-backup"

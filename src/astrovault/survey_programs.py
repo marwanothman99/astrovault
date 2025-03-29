@@ -21,26 +21,15 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault.config_activation import fetch_config_for_instrument
-from astrovault.declarations_engineering import (
-    SURVEY_PROGRAM_STATUSES,
-    SURVEY_PROGRAM_TRANSITIONS,
-)
+from astrovault.declarations_engineering import SURVEY_PROGRAM_STATUSES, SURVEY_PROGRAM_TRANSITIONS
 from astrovault.errors import refuse, state
 from astrovault.instruments import require_mounted_instrument
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
-from astrovault.validation_dates import (
-    parse_date,
-    parse_date_window,
-)
+from astrovault.validation_dates import parse_date, parse_date_window
 from astrovault.validation_numbers import require_int
-from astrovault.validation_text import (
-    optional_codes,
-    optional_text,
-    require_actor_code,
-    require_codes,
-)
+from astrovault.validation_text import optional_codes, optional_text, require_actor_code, require_codes
 
 MAX_CADENCE_HOURS = 8760
 MAX_VISITS_PLANNED = 10_000

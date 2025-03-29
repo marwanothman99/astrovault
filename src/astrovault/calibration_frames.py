@@ -18,6 +18,7 @@ answer, not an error: the report still prints in full).
 from __future__ import annotations
 
 from astrovault import registry_common as rc
+from astrovault import validation_text as vt
 from astrovault.declarations_registry import (
     CALIBRATION_FRAME_STATUSES,
     CALIBRATION_FRAME_TRANSITIONS,
@@ -26,24 +27,8 @@ from astrovault.declarations_registry import (
 from astrovault.errors import conflict, refuse
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_date,
-    parse_datetime,
-    parse_range,
-)
-from astrovault.validation_numbers import (
-    require_actor_id,
-    require_id,
-)
-from astrovault.validation_text import (
-    optional_choice,
-    optional_code,
-    optional_text,
-    require_actor_code,
-    require_sha256,
-    require_text,
-)
+from astrovault.validation_dates import format_datetime, parse_date, parse_datetime, parse_range
+from astrovault.validation_numbers import require_actor_id, require_id
 
 MAX_COVERAGE_DAYS = 3660
 
@@ -59,12 +44,12 @@ def record_calibration_frame(
     run_code: str | None = None,
     quality_notes: str = "",
 ) -> Row:
-    actor, plan_code = require_actor_code(actor, plan_code, "plan_code")
-    run_code = optional_code(run_code, "run_code")
+    actor, plan_code = vt.require_actor_code(actor, plan_code, "plan_code")
+    run_code = vt.optional_code(run_code, "run_code")
     captured = parse_datetime(captured_at, "captured_at")
-    file_path = require_text(file_path, "file_path", max_length=1000)
-    checksum = require_sha256(checksum_sha256)
-    quality_notes = optional_text(quality_notes, "quality_notes")
+    file_path = vt.require_text(file_path, "file_path", max_length=1000)
+    checksum = vt.require_sha256(checksum_sha256)
+    quality_notes = vt.optional_text(quality_notes, "quality_notes")
     with store.transaction():
         plan = store.fetch("calibration_plans", plan_code, "calibration_plan")
         if plan["status"] != "active":
@@ -139,8 +124,8 @@ def _decide_frame(
 ) -> Row:
     actor, frame_id = require_actor_id(actor, frame_id, "frame_id")
     if status == "rejected":
-        reason = require_text(reason, "rejection_reason")
-    notes = optional_text(notes, "quality_notes")
+        reason = vt.require_text(reason, "rejection_reason")
+    notes = vt.optional_text(notes, "quality_notes")
     with store.transaction():
         frame = rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
         rc.check_transition(
@@ -203,8 +188,8 @@ def calibration_coverage(
         )
     fragment, params = rc.equals_clauses(
         {
-            "p.instrument_code": optional_code(instrument_code, "instrument_code"),
-            "p.kind": optional_choice(kind, CALIBRATION_KINDS, "kind"),
+            "p.instrument_code": vt.optional_code(instrument_code, "instrument_code"),
+            "p.kind": vt.optional_choice(kind, CALIBRATION_KINDS, "kind"),
         }
     )
     rows = store.query(

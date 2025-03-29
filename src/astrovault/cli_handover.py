@@ -12,10 +12,7 @@ from typing import Any
 
 from astrovault import cli_common as cc
 from astrovault import handover_items, handovers, nightlog
-from astrovault.declarations_coordination import (
-    HANDOVER_SEVERITIES,
-    NIGHT_LOG_CATEGORIES,
-)
+from astrovault.declarations_coordination import HANDOVER_SEVERITIES, NIGHT_LOG_CATEGORIES
 
 
 def register_handover(subparsers: Any) -> None:

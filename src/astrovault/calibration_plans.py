@@ -11,6 +11,7 @@ applies. Coverage against accepted frames lives in
 
 from __future__ import annotations
 
+from astrovault import validation_numbers as vn
 from astrovault.declarations_registry import (
     CALIBRATION_CADENCES,
     CALIBRATION_KINDS,
@@ -21,18 +22,7 @@ from astrovault.errors import conflict, refuse
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 from astrovault.validation_dates import optional_date
-from astrovault.validation_numbers import (
-    format_milli,
-    parse_seconds_to_milliseconds,
-    require_int,
-    resolve_exact_unit,
-)
-from astrovault.validation_text import (
-    optional_text,
-    require_actor_code,
-    require_choice,
-    require_code,
-)
+from astrovault.validation_text import optional_text, require_actor_code, require_choice, require_code
 
 MAX_REQUIRED_COUNT = 10_000
 MAX_EXPOSURE_MS = 24 * 60 * 60 * 1000
@@ -40,7 +30,7 @@ MAX_EXPOSURE_MS = 24 * 60 * 60 * 1000
 
 def enrich_plan(row: Row) -> Row:
     """Report the exact exposure in decimal seconds beside integer ms."""
-    row["exposure_seconds"] = format_milli(int(row["exposure_ms"]))
+    row["exposure_seconds"] = vn.format_milli(int(row["exposure_ms"]))
     return row
 
 
@@ -74,12 +64,12 @@ def create_calibration_plan(
     instrument_code = require_code(instrument_code, "instrument_code")
     kind = require_choice(kind, CALIBRATION_KINDS, "kind")
     cadence = require_choice(cadence, CALIBRATION_CADENCES, "cadence")
-    required_count = require_int(
+    required_count = vn.require_int(
         required_count, "required_count", minimum=1, maximum=MAX_REQUIRED_COUNT
     )
-    exposure_ms = require_int(
-        resolve_exact_unit(
-            exposure_seconds, exposure_ms, parse_seconds_to_milliseconds, "exposure_seconds"
+    exposure_ms = vn.require_int(
+        vn.resolve_exact_unit(
+            exposure_seconds, exposure_ms, vn.parse_seconds_to_milliseconds, "exposure_seconds"
         ),
         "exposure_ms",
         minimum=1,

@@ -21,15 +21,9 @@ from astrovault.funding_sources import funding_summary
 from astrovault.grant_budget import expenditure_sums
 from astrovault.grant_reports import reporting_schedule
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    parse_as_of_date,
-    parse_date,
-)
+from astrovault.validation_dates import parse_as_of_date, parse_date
 from astrovault.validation_numbers import require_int
-from astrovault.validation_text import (
-    optional_code,
-    require_code,
-)
+from astrovault.validation_text import optional_code, require_code
 
 
 def _by_status(store: Store) -> list[Row]:

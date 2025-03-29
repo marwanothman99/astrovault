@@ -32,16 +32,8 @@ from astrovault.errors import conflict
 from astrovault.notification_templates import render_notification
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
-from astrovault.validation_numbers import (
-    require_actor_id,
-    require_id,
-)
-from astrovault.validation_text import (
-    require_actor,
-    require_choice,
-    require_email,
-    require_text,
-)
+from astrovault.validation_numbers import require_actor_id, require_id
+from astrovault.validation_text import require_actor, require_choice, require_email, require_text
 
 
 def normalize_email(value: str | None, field: str = "recipient_email") -> str:

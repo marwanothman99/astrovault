@@ -10,11 +10,7 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import safety_common as sc
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_datetime,
-    utc_now,
-)
+from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
 from astrovault.validation_numbers import require_int
 from astrovault.validation_text import require_actor
 

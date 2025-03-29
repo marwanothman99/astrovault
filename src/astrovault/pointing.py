@@ -18,21 +18,12 @@ observations always produce the same figure.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
+from astrovault import validation_numbers as vn
 from astrovault.declarations_engineering import POINTING_MODEL_STATUSES
 from astrovault.errors import conflict, missing, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
-from astrovault.validation_numbers import (
-    format_micro,
-    optional_int,
-    parse_decimal_micro,
-    parse_exact_bounded,
-)
-from astrovault.validation_text import (
-    optional_text,
-    require_actor_code,
-    require_code,
-)
+from astrovault.validation_text import optional_text, require_actor_code, require_code
 
 MAX_COEFFICIENT_MICRODEG = 10_000_000  # 10 degrees: beyond this is a typo
 _TERMS = (
@@ -45,10 +36,10 @@ _TERMS = (
 
 
 def microdeg_value(text: str | int | None, exact: int | None, field: str, maximum: int) -> int:
-    return parse_exact_bounded(
+    return vn.parse_exact_bounded(
         text,
         exact,
-        parse_decimal_micro,
+        vn.parse_decimal_micro,
         field,
         minimum=-maximum,
         maximum=maximum,
@@ -59,7 +50,7 @@ def microdeg_value(text: str | int | None, exact: int | None, field: str, maximu
 def enrich_model(row: Row) -> Row:
     """Attach exact decimal-degree text beside every stored term."""
     for term in _TERMS:
-        row[f"{term}_deg"] = format_micro(int(row[f"{term}_microdeg"]))
+        row[f"{term}_deg"] = vn.format_micro(int(row[f"{term}_microdeg"]))
     return row
 
 
@@ -104,7 +95,7 @@ def create_model(
             for term, (text, exact) in given.items()
         },
     )
-    explicit = optional_int(version, "version", minimum=1, maximum=1_000_000)
+    explicit = vn.optional_int(version, "version", minimum=1, maximum=1_000_000)
     with store.transaction():
         store.fetch("telescopes", telescope_code, "telescope")
         row = store.query_one(

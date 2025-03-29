@@ -23,10 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from astrovault.declarations_coordination import (
-    STAFF_ROLES,
-    STAFF_TRANSITIONS,
-)
+from astrovault.declarations_coordination import STAFF_ROLES, STAFF_TRANSITIONS
 from astrovault.declarations_operations import (
     ACTOR_ROLES,
     ACTOR_TRANSITIONS,

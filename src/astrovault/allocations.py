@@ -23,22 +23,13 @@ from __future__ import annotations
 
 from astrovault import credits
 from astrovault import registry_common as rc
-from astrovault.declarations_registry import (
-    ALLOCATION_STATUSES,
-    ALLOCATION_TRANSITIONS,
-)
+from astrovault import validation_numbers as vn
+from astrovault.declarations_registry import ALLOCATION_STATUSES, ALLOCATION_TRANSITIONS
 from astrovault.errors import conflict, missing, state
 from astrovault.notification_events import notification_detail, notify_allocation_awarded
 from astrovault.registry_shapes import query_lister
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
-from astrovault.validation_numbers import (
-    estimated_cost_cents,
-    format_money,
-    parse_hours_to_minutes,
-    require_actor_id,
-    require_int,
-)
 from astrovault.validation_text import require_actor_codes
 
 MAX_ALLOCATED_MINUTES = 100_000 * 60
@@ -47,9 +38,9 @@ MAX_ALLOCATED_MINUTES = 100_000 * 60
 def with_cost(row: Row) -> Row:
     """Attach exact estimated cost fields to a row carrying minutes + rate."""
     minutes = int(row.get("allocated_minutes") or row.get("duration_minutes") or 0)
-    cents = estimated_cost_cents(minutes, int(row["hourly_rate_cents"]))
+    cents = vn.estimated_cost_cents(minutes, int(row["hourly_rate_cents"]))
     row["estimated_cost_cents"] = cents
-    row["estimated_cost"] = format_money(cents)
+    row["estimated_cost"] = vn.format_money(cents)
     row["charge_unfunded"] = bool(row.get("charge_unfunded"))
     row["credit_refunded"] = bool(row.get("credit_refunded"))
     return row
@@ -70,8 +61,8 @@ def award_allocation(
         proposal_code=proposal_code,
         telescope_code=telescope_code,
     )
-    allocated_minutes = require_int(
-        parse_hours_to_minutes(allocated_hours, "allocated_hours"),
+    allocated_minutes = vn.require_int(
+        vn.parse_hours_to_minutes(allocated_hours, "allocated_hours"),
         "allocated_minutes",
         minimum=1,
         maximum=MAX_ALLOCATED_MINUTES,
@@ -193,7 +184,7 @@ def expire_allocation(store: Store, *, actor: str, allocation_id: int) -> Row:
 
 
 def _set_allocation_status(store: Store, *, actor: str, allocation_id: int, status: str) -> Row:
-    actor, allocation_id = require_actor_id(actor, allocation_id, "allocation_id")
+    actor, allocation_id = vn.require_actor_id(actor, allocation_id, "allocation_id")
     with store.transaction():
         allocation = fetch_allocation(store, allocation_id)
         rc.check_transition(str(allocation["status"]), status, ALLOCATION_TRANSITIONS, "allocation")

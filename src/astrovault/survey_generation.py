@@ -15,16 +15,11 @@ from datetime import timedelta
 
 from astrovault import registry_common as rc
 from astrovault import safety_common as sc
+from astrovault import validation_dates as vd
 from astrovault.declarations_operations import MAINTENANCE_LIVE_STATUSES
 from astrovault.errors import refuse, state
 from astrovault.store import Row, Store
 from astrovault.survey_programs import MAX_VISITS_PLANNED
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_date,
-    parse_datetime,
-    require_minute_aligned,
-)
 from astrovault.validation_numbers import require_int
 from astrovault.validation_text import require_actor_code
 
@@ -62,7 +57,7 @@ def generate_visits(
 ) -> dict[str, object]:
     """Create cadence slots from ``starts_at``; see module docstring."""
     actor, code = require_actor_code(actor, code)
-    start = require_minute_aligned(parse_datetime(starts_at, "starts_at"), "starts_at")
+    start = vd.require_minute_aligned(vd.parse_datetime(starts_at, "starts_at"), "starts_at")
     with store.transaction():
         program = store.fetch("survey_programs", code, "survey_program")
         if program["status"] not in ("draft", "active"):
@@ -79,16 +74,16 @@ def generate_visits(
         )
         anchor_text = program["schedule_anchor_at"]
         if anchor_text:
-            anchor = parse_datetime(str(anchor_text), "schedule_anchor_at")
+            anchor = vd.parse_datetime(str(anchor_text), "schedule_anchor_at")
             offset = start - anchor
             if offset < timedelta(0) or offset % cadence != timedelta(0):
                 raise refuse(
                     "schedule_anchor_mismatch",
-                    f"starts_at {format_datetime(start)} is not on the cadence grid "
+                    f"starts_at {vd.format_datetime(start)} is not on the cadence grid "
                     f"anchored at {anchor_text} every {program['cadence_hours']}h",
                 )
         slots = [start + cadence * index for index in range(total)]
-        slot_texts = [format_datetime(slot) for slot in slots]
+        slot_texts = [vd.format_datetime(slot) for slot in slots]
         existing = {
             str(row["scheduled_at"])
             for row in store.query(
@@ -99,11 +94,11 @@ def generate_visits(
         }
         visit_span = timedelta(minutes=int(program["visit_minutes"]))
         windows = _blocking_windows(
-            store, program, slot_texts[0], format_datetime(slots[-1] + visit_span)
+            store, program, slot_texts[0], vd.format_datetime(slots[-1] + visit_span)
         )
-        window_starts = parse_date(str(program["starts_on"]), "starts_on").isoformat()
+        window_starts = vd.parse_date(str(program["starts_on"]), "starts_on").isoformat()
         window_end = (
-            parse_date(str(program["ends_on"]), "ends_on") + timedelta(days=1)
+            vd.parse_date(str(program["ends_on"]), "ends_on") + timedelta(days=1)
         ).isoformat()
         created: list[dict[str, object]] = []
         skipped: list[str] = []
@@ -115,7 +110,7 @@ def generate_visits(
             if not f"{window_starts}T00:00:00Z" <= slot_text < f"{window_end}T00:00:00Z":
                 conflicts.append({"scheduled_at": slot_text, "reason": "outside_program_window"})
                 continue
-            slot_end = format_datetime(slot + visit_span)
+            slot_end = vd.format_datetime(slot + visit_span)
             blocking = next(
                 (
                     window

@@ -24,16 +24,8 @@ from collections.abc import Sequence
 
 from astrovault.notifications import enqueue_in_transaction
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_date,
-    parse_datetime,
-    utc_now,
-)
-from astrovault.validation_numbers import (
-    format_money,
-    require_int,
-)
+from astrovault.validation_dates import format_datetime, parse_date, parse_datetime, utc_now
+from astrovault.validation_numbers import format_money, require_int
 from astrovault.validation_text import require_actor
 
 _STAFF_FALLBACK_ROLES = ("safety-officer", "manager")

@@ -13,21 +13,9 @@ from astrovault import registry_common as rc
 from astrovault.conditions import enrich_reading
 from astrovault.errors import conflict, refuse
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_datetime,
-    utc_now,
-)
-from astrovault.validation_numbers import (
-    format_tenths,
-    parse_decimal_tenths,
-    require_int,
-)
-from astrovault.validation_text import (
-    require_actor_code,
-    require_code,
-    require_text,
-)
+from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
+from astrovault.validation_numbers import format_tenths, parse_decimal_tenths, require_int
+from astrovault.validation_text import require_actor_code, require_code, require_text
 
 DEFAULT_MAX_WIND_TENTHS = 150  # 15.0 m/s
 DEFAULT_MAX_HUMIDITY_PERCENT = 85

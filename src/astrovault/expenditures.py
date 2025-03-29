@@ -24,6 +24,7 @@ from __future__ import annotations
 from functools import partial
 
 from astrovault import registry_common as rc
+from astrovault import validation_text as vt
 from astrovault.declarations_funding_releases import (
     BUDGET_CATEGORIES,
     EXPENDITURE_STATUSES,
@@ -35,18 +36,7 @@ from astrovault.grants import MAX_TOTAL_CENTS
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date
-from astrovault.validation_numbers import (
-    parse_exact_bounded,
-    parse_money_cents,
-)
-from astrovault.validation_text import (
-    optional_text,
-    require_actor_code,
-    require_choice,
-    require_code,
-    require_segregated,
-    require_text,
-)
+from astrovault.validation_numbers import parse_exact_bounded, parse_money_cents
 
 _insert = inserter("expenditures", "expenditure")
 _apply = partial(rc.apply_update, table="expenditures", label="expenditure")
@@ -67,15 +57,15 @@ def create_expenditure(
     period_override_reason: str = "",
     notes: str = "",
 ) -> Row:
-    actor, code = require_actor_code(actor, code)
-    grant_code = require_code(grant_code, "grant_code")
+    actor, code = vt.require_actor_code(actor, code)
+    grant_code = vt.require_code(grant_code, "grant_code")
     spent = parse_date(spent_on, "spent_on")
-    override = optional_text(period_override_reason, "period_override_reason")
+    override = vt.optional_text(period_override_reason, "period_override_reason")
     values = rc.coded_values(
         code,
         status="recorded",
         grant_code=grant_code,
-        category=require_choice(category, BUDGET_CATEGORIES, "category"),
+        category=vt.require_choice(category, BUDGET_CATEGORIES, "category"),
         amount_cents=parse_exact_bounded(
             amount,
             amount_cents,
@@ -85,11 +75,11 @@ def create_expenditure(
             maximum=MAX_TOTAL_CENTS,
         ),
         spent_on=spent.isoformat(),
-        payee=require_text(payee, "payee"),
-        description=require_text(description, "description"),
+        payee=vt.require_text(payee, "payee"),
+        description=vt.require_text(description, "description"),
         recorded_by=actor,
         period_override_reason=override,
-        notes=optional_text(notes, "notes"),
+        notes=vt.optional_text(notes, "notes"),
     )
     with store.transaction():
         grant = store.fetch("grants", grant_code, "grant")
@@ -143,14 +133,14 @@ get_expenditure, list_expenditures, _set_status = entity_shapes(
 
 
 def _decide(store: Store, *, actor: str, code: str, decision: str, reason: str = "") -> Row:
-    actor, code = require_actor_code(actor, code)
-    reason = optional_text(reason, "reason")
+    actor, code = vt.require_actor_code(actor, code)
+    reason = vt.optional_text(reason, "reason")
     if decision == "rejected":
-        reason = require_text(reason, "reason")
+        reason = vt.require_text(reason, "reason")
     with store.transaction():
         row = store.fetch("expenditures", code, "expenditure")
         rc.check_transition(str(row["status"]), decision, EXPENDITURE_TRANSITIONS, "expenditure")
-        require_segregated(
+        vt.require_segregated(
             actor,
             row["recorded_by"],
             "expenditure_segregation",

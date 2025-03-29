@@ -22,6 +22,7 @@ from datetime import datetime
 
 from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
+from astrovault import validation_text as vt
 from astrovault.declarations_coordination import (
     CERTIFICATIONS,
     SHIFT_KINDS,
@@ -32,18 +33,7 @@ from astrovault.declarations_coordination import (
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_datetime,
-    parse_time_window,
-)
-from astrovault.validation_text import (
-    optional_choice,
-    optional_text,
-    require_actor_code,
-    require_choice,
-    require_codes,
-)
+from astrovault.validation_dates import format_datetime, parse_datetime, parse_time_window
 
 _LIVE_SQL = ", ".join(f"'{status}'" for status in SHIFT_LIVE_STATUSES)
 
@@ -186,21 +176,21 @@ def create_shift(
     required_certification: str | None = None,
     notes: str = "",
 ) -> Row:
-    actor, code = require_actor_code(actor, code)
-    site_code, staff_code = require_codes(site_code=site_code, staff_code=staff_code)
+    actor, code = vt.require_actor_code(actor, code)
+    site_code, staff_code = vt.require_codes(site_code=site_code, staff_code=staff_code)
     starts, ends, minutes = parse_time_window(starts_at, ends_at, noun="shift")
     values = rc.coded_values(
         code,
         status="scheduled",
         site_code=site_code,
         staff_code=staff_code,
-        shift_kind=require_choice(shift_kind, SHIFT_KINDS, "shift_kind"),
+        shift_kind=vt.require_choice(shift_kind, SHIFT_KINDS, "shift_kind"),
         starts_at=format_datetime(starts),
         ends_at=format_datetime(ends),
-        required_certification=optional_choice(
+        required_certification=vt.optional_choice(
             required_certification, CERTIFICATIONS, "required_certification"
         ),
-        notes=optional_text(notes, "notes"),
+        notes=vt.optional_text(notes, "notes"),
     )
     with store.transaction():
         require_rosterable(

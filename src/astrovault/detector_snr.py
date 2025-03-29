@@ -27,10 +27,7 @@ from __future__ import annotations
 import math
 
 from astrovault.errors import refuse
-from astrovault.validation_numbers import (
-    format_milli,
-    require_int,
-)
+from astrovault.validation_numbers import format_milli, require_int
 
 DEFAULT_REFERENCE_FLUX_E_PER_S = 100_000_000
 

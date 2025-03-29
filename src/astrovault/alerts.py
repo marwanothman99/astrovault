@@ -14,10 +14,8 @@ channel's asset scope in the same transaction and links it here.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault.declarations_engineering import (
-    ALERT_SEVERITIES,
-    ALERT_STATUSES,
-)
+from astrovault import validation_text as vt
+from astrovault.declarations_engineering import ALERT_SEVERITIES, ALERT_STATUSES
 from astrovault.declarations_operations import INTERLOCK_TYPES
 from astrovault.errors import state
 from astrovault.interlocks import InterlockSpec, insert_interlock
@@ -25,13 +23,6 @@ from astrovault.registry_shapes import read_shapes
 from astrovault.safety_common import AssetScope
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import format_milli
-from astrovault.validation_text import (
-    optional_text,
-    require_actor_code,
-    require_choice,
-    require_code,
-    require_text,
-)
 
 
 def enrich_alert(row: Row) -> Row:
@@ -126,7 +117,7 @@ def _unresolved(store: Store, code: str, action: str) -> Row:
 
 def acknowledge_alert(store: Store, *, actor: str, code: str) -> Row:
     """Acknowledge an open alert, recording who took it."""
-    actor, code = require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
         alert = _unresolved(store, code, "acknowledged")
         if alert["status"] == "acknowledged":
@@ -149,8 +140,8 @@ def acknowledge_alert(store: Store, *, actor: str, code: str) -> Row:
 
 def resolve_alert(store: Store, *, actor: str, code: str, resolution: str) -> Row:
     """Resolve an open/acknowledged alert with a stated resolution."""
-    actor, code = require_actor_code(actor, code)
-    resolution = require_text(resolution, "resolution")
+    actor, code = vt.require_actor_code(actor, code)
+    resolution = vt.require_text(resolution, "resolution")
     with store.transaction():
         alert = _unresolved(store, code, "resolved")
         rc.update_row(
@@ -187,8 +178,8 @@ def engage_interlock_for_alert(
     resolved alerts refuse: stopping an asset is a critical-only,
     deliberate act, never a side effect of ingest.
     """
-    actor, code = require_actor_code(actor, code)
-    interlock_code = require_code(interlock_code, "interlock_code")
+    actor, code = vt.require_actor_code(actor, code)
+    interlock_code = vt.require_code(interlock_code, "interlock_code")
     with store.transaction():
         alert = _unresolved(store, code, "used to engage an interlock")
         if alert["severity"] != "crit":
@@ -201,8 +192,8 @@ def engage_interlock_for_alert(
         spec = InterlockSpec(
             code=interlock_code,
             scope=scope,
-            interlock_type=require_choice(interlock_type, INTERLOCK_TYPES, "interlock_type"),
-            reason=optional_text(reason, "reason")
+            interlock_type=vt.require_choice(interlock_type, INTERLOCK_TYPES, "interlock_type"),
+            reason=vt.optional_text(reason, "reason")
             or f"critical telemetry alert {code} on channel {alert['channel_code']}",
         )
         interlock = insert_interlock(store, actor=actor, spec=spec)

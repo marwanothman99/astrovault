@@ -22,31 +22,14 @@ from __future__ import annotations
 import datetime as dt
 
 from astrovault import registry_common as rc
-from astrovault.declarations_coordination import (
-    JOB_PRIORITIES,
-    JOB_STATUSES,
-)
+from astrovault import validation_text as vt
+from astrovault.declarations_coordination import JOB_PRIORITIES, JOB_STATUSES
 from astrovault.errors import conflict, refuse
 from astrovault.exposures import resolve_exposure_run
 from astrovault.registry_shapes import child_lister, inserter
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_datetime,
-    utc_now,
-)
-from astrovault.validation_numbers import (
-    require_id,
-    require_int,
-)
-from astrovault.validation_text import (
-    optional_codes,
-    optional_text,
-    require_actor_code,
-    require_choice,
-    require_code,
-    require_text,
-)
+from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
+from astrovault.validation_numbers import require_id, require_int
 
 MAX_ATTEMPTS = 100
 
@@ -132,22 +115,22 @@ def create_job(
     depends_on: tuple[str, ...] = (),
     notes: str = "",
 ) -> Row:
-    actor, code = require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     values = rc.coded_values(
         code,
         status="queued",
-        pipeline_name=require_text(pipeline_name, "pipeline_name", max_length=200),
-        pipeline_version=require_text(pipeline_version, "pipeline_version", max_length=64),
-        priority=require_choice(priority, JOB_PRIORITIES, "priority"),
+        pipeline_name=vt.require_text(pipeline_name, "pipeline_name", max_length=200),
+        pipeline_version=vt.require_text(pipeline_version, "pipeline_version", max_length=64),
+        priority=vt.require_choice(priority, JOB_PRIORITIES, "priority"),
         queued_at=format_datetime(_moment(queued_at, "queued_at")),
         attempt_count=1,
         max_attempts=require_int(max_attempts, "max_attempts", minimum=1, maximum=MAX_ATTEMPTS),
-        notes=optional_text(notes, "notes"),
+        notes=vt.optional_text(notes, "notes"),
     )
-    product_code, run_code = optional_codes(product_code=product_code, run_code=run_code)
+    product_code, run_code = vt.optional_codes(product_code=product_code, run_code=run_code)
     if exposure_id is not None:
         exposure_id = require_id(exposure_id, "exposure_id")
-    dependencies = tuple(dict.fromkeys(require_code(item, "depends_on") for item in depends_on))
+    dependencies = tuple(dict.fromkeys(vt.require_code(item, "depends_on") for item in depends_on))
     if code in dependencies:
         raise refuse("job_dependency_self", f"job {code} cannot depend on itself")
     with store.transaction():
@@ -179,7 +162,7 @@ def create_job(
 
 
 def get_job(store: Store, code: str) -> Row:
-    return enrich_job(store.fetch("pipeline_jobs", require_code(code), "job"))
+    return enrich_job(store.fetch("pipeline_jobs", vt.require_code(code), "job"))
 
 
 # Jobs in queue order: priority first, then oldest queued.

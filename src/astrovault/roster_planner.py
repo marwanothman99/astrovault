@@ -14,24 +14,12 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta, timezone
 
 from astrovault import shifts as shifts_domain
-from astrovault.declarations_coordination import (
-    CERTIFICATIONS,
-    SHIFT_KINDS,
-    STAFF_ROLES,
-)
+from astrovault.declarations_coordination import CERTIFICATIONS, SHIFT_KINDS, STAFF_ROLES
 from astrovault.errors import ConflictError, refuse
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_range,
-)
+from astrovault.validation_dates import format_datetime, parse_range
 from astrovault.validation_numbers import require_int
-from astrovault.validation_text import (
-    optional_choice,
-    require_actor,
-    require_choice,
-    require_code,
-)
+from astrovault.validation_text import optional_choice, require_actor, require_choice, require_code
 
 # Default UTC window per kind, as (start hour, duration minutes). A
 # night shift starts in the evening and crosses midnight; on-call is a

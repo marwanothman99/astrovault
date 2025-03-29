@@ -17,6 +17,7 @@ from __future__ import annotations
 from datetime import date
 
 from astrovault import registry_common as rc
+from astrovault import validation_text as vt
 from astrovault.declarations_funding_releases import (
     MILESTONE_OPEN_STATUSES,
     MILESTONE_STORED_STATUSES,
@@ -26,21 +27,8 @@ from astrovault.errors import refuse
 from astrovault.grants import fetch_live_grant
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    derive_effective_status,
-    parse_as_of_date,
-    parse_date,
-    utc_now,
-)
+from astrovault.validation_dates import derive_effective_status, parse_as_of_date, parse_date, utc_now
 from astrovault.validation_numbers import share_bps
-from astrovault.validation_text import (
-    optional_code,
-    optional_text,
-    require_actor_code,
-    require_choice,
-    require_code,
-    require_text,
-)
 
 _insert = inserter("grant_milestones", "grant_milestone")
 
@@ -72,17 +60,17 @@ def create_milestone(
     evidence_reference: str = "",
     notes: str = "",
 ) -> Row:
-    actor, code = require_actor_code(actor, code)
-    grant_code = require_code(grant_code, "grant_code")
+    actor, code = vt.require_actor_code(actor, code)
+    grant_code = vt.require_code(grant_code, "grant_code")
     due = parse_date(due_on, "due_on")
     values = rc.coded_values(
         code,
         status="pending",
         grant_code=grant_code,
-        title=require_text(title, "title"),
+        title=vt.require_text(title, "title"),
         due_on=due.isoformat(),
-        evidence_reference=optional_text(evidence_reference, "evidence_reference"),
-        notes=optional_text(notes, "notes"),
+        evidence_reference=vt.optional_text(evidence_reference, "evidence_reference"),
+        notes=vt.optional_text(notes, "notes"),
     )
     with store.transaction():
         fetch_live_grant(store, grant_code)
@@ -118,8 +106,8 @@ def list_milestones(
         # Derived-overdue filter as a set-based query, not a page filter.
         status = page.status if page else None
         if status is not None:
-            status = require_choice(status, MILESTONE_STORED_STATUSES, "status")
-        grant_code = optional_code(given.get("grant_code"), "grant_code")  # type: ignore[arg-type]
+            status = vt.require_choice(status, MILESTONE_STORED_STATUSES, "status")
+        grant_code = vt.optional_code(given.get("grant_code"), "grant_code")  # type: ignore[arg-type]
         if set(given) - {"grant_code"}:
             unknown = ", ".join(sorted(set(given) - {"grant_code"}))
             raise refuse("unknown_filter", f"unknown list filter(s): {unknown}")
@@ -162,10 +150,10 @@ def _milestone_transition(
 
 
 def submit_milestone(store: Store, *, actor: str, code: str, evidence_reference: str = "") -> Row:
-    evidence = optional_text(evidence_reference, "evidence_reference")
+    evidence = vt.optional_text(evidence_reference, "evidence_reference")
 
     def check(row: Row, _actor: str) -> tuple[dict[str, object], dict[str, object]]:
-        resolved = require_text(evidence or str(row["evidence_reference"]), "evidence_reference")
+        resolved = vt.require_text(evidence or str(row["evidence_reference"]), "evidence_reference")
         return (
             {"evidence_reference": resolved, "submitted_at": rc.now_text()},
             {"grant": row["grant_code"], "evidence_reference": resolved},
@@ -235,7 +223,7 @@ def milestone_summary(
     earliest open milestone not yet overdue.
     """
     moment = parse_as_of_date(as_of)
-    grant_code = optional_code(grant_code, "grant_code")
+    grant_code = vt.optional_code(grant_code, "grant_code")
     if grant_code is not None:
         store.fetch("grants", grant_code, "grant")
     row = store.query_one(

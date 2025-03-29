@@ -28,29 +28,15 @@ from __future__ import annotations
 from datetime import timedelta
 
 from astrovault import registry_common as rc
+from astrovault import validation_text as vt
 from astrovault.declarations_registry import RUN_TRANSITIONS
 from astrovault.errors import conflict, state
 from astrovault.followups import enrich_followup, fetch_request, parse_as_of
 from astrovault.notification_events import notification_detail, notify_run_interrupted
 from astrovault.runs import create_run, fetch_run
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_datetime,
-    require_minute_aligned,
-)
-from astrovault.validation_numbers import (
-    optional_id,
-    require_int,
-    round_half_even_div,
-)
-from astrovault.validation_text import (
-    optional_code,
-    require_actor_code,
-    require_code,
-    require_codes,
-    require_text,
-)
+from astrovault.validation_dates import format_datetime, parse_datetime, require_minute_aligned
+from astrovault.validation_numbers import optional_id, require_int, round_half_even_div
 
 
 def schedule_followup(
@@ -64,9 +50,9 @@ def schedule_followup(
     allocation_id: int | None = None,
     instrument_code: str | None = None,
 ) -> Row:
-    actor, code = require_actor_code(actor, code)
-    run_code, observer_code = require_codes(run_code=run_code, observer_code=observer_code)
-    instrument_code = optional_code(instrument_code, "instrument_code")
+    actor, code = vt.require_actor_code(actor, code)
+    run_code, observer_code = vt.require_codes(run_code=run_code, observer_code=observer_code)
+    instrument_code = vt.optional_code(instrument_code, "instrument_code")
     allocation_id = optional_id(allocation_id, "allocation_id")
     starts = require_minute_aligned(parse_datetime(starts_at, "starts_at"), "starts_at")
     with store.transaction():
@@ -139,9 +125,9 @@ def interrupt_run(
     at: str | None = None,
 ) -> Row:
     """Interrupt ``run_code`` for approved follow-up ``code`` (module doc)."""
-    actor, code = require_actor_code(actor, code)
-    run_code = require_code(run_code, "run_code")
-    reason = require_text(reason, "reason")
+    actor, code = vt.require_actor_code(actor, code)
+    run_code = vt.require_code(run_code, "run_code")
+    reason = vt.require_text(reason, "reason")
     moment = parse_as_of(at)
     with store.transaction():
         request = fetch_request(store, code)

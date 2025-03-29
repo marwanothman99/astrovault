@@ -12,26 +12,12 @@ from __future__ import annotations
 
 import math
 
+from astrovault import validation_text as vt
 from astrovault.errors import ValidationError, conflict, refuse
 from astrovault.portability_specs import EntitySpec, Field
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_date,
-    parse_datetime,
-    parse_time_window,
-)
-from astrovault.validation_numbers import (
-    require_float,
-    require_int,
-)
-from astrovault.validation_text import (
-    optional_text,
-    require_choice,
-    require_code,
-    require_email,
-    require_text,
-)
+from astrovault.validation_dates import format_datetime, parse_date, parse_datetime, parse_time_window
+from astrovault.validation_numbers import require_float, require_int
 
 _TEXT_KINDS = (
     "text",
@@ -97,20 +83,20 @@ def validate_value(field: Field, value: object) -> object:
     if field.kind not in _TEXT_KINDS or not isinstance(value, str):
         raise _type_error(field, value)
     if field.kind in ("code", "opt_code"):
-        return require_code(value, field.name)
+        return vt.require_code(value, field.name)
     if field.kind == "email":
-        return require_email(value, field.name)
+        return vt.require_email(value, field.name)
     if field.kind == "opt_email":
-        return require_email(value, field.name) if value.strip() else ""
+        return vt.require_email(value, field.name) if value.strip() else ""
     if field.kind in ("choice", "status"):
-        return require_choice(value, field.choices, field.name)
+        return vt.require_choice(value, field.choices, field.name)
     if field.kind in ("date", "opt_date"):
         return parse_date(value, field.name).isoformat()
     if field.kind == "datetime":
         return format_datetime(parse_datetime(value, field.name))
     if field.kind == "opt_text":
-        return optional_text(value, field.name, max_length=field.max_length)
-    return require_text(value, field.name, max_length=field.max_length)
+        return vt.optional_text(value, field.name, max_length=field.max_length)
+    return vt.require_text(value, field.name, max_length=field.max_length)
 
 
 def _absent(field: Field) -> object:

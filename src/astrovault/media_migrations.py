@@ -20,7 +20,8 @@ resume it, do not cancel it.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault.archive import adjust_used_bytes
+from astrovault import validation_text as vt
+from astrovault.archive import adjust_used_bytes, require_active_location
 from astrovault.declarations_registry import (
     MEDIA_MIGRATION_OPEN_STATUSES,
     MEDIA_MIGRATION_STATUSES,
@@ -31,13 +32,6 @@ from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
 from astrovault.validation_dates import add_months, parse_date, utc_now
 from astrovault.validation_numbers import require_int
-from astrovault.validation_text import (
-    optional_code,
-    optional_text,
-    require_actor_code,
-    require_code,
-    require_segregated,
-)
 
 _insert = inserter("media_migrations", "media_migration")
 
@@ -65,11 +59,11 @@ def plan_migration(
     force: bool = False,
     notes: str = "",
 ) -> Row:
-    actor, code = require_actor_code(actor, code)
-    from_location_code = require_code(from_location_code, "from_location_code")
-    to_location_code = require_code(to_location_code, "to_location_code")
-    policy_code = optional_code(policy_code, "policy_code")
-    notes = optional_text(notes, "notes")
+    actor, code = vt.require_actor_code(actor, code)
+    from_location_code = vt.require_code(from_location_code, "from_location_code")
+    to_location_code = vt.require_code(to_location_code, "to_location_code")
+    policy_code = vt.optional_code(policy_code, "policy_code")
+    notes = vt.optional_text(notes, "notes")
     if from_location_code == to_location_code:
         raise refuse(
             "same_location",
@@ -78,12 +72,7 @@ def plan_migration(
     with store.transaction():
         store.fetch("archive_locations", from_location_code, "archive_location")
         destination = store.fetch("archive_locations", to_location_code, "archive_location")
-        if destination["status"] != "active":
-            raise conflict(
-                "archive_location_not_active",
-                f"destination {to_location_code} is {destination['status']}; "
-                "media migrates only to active locations",
-            )
+        require_active_location(destination, "media migrates only to active locations")
         open_row = store.query_one(
             "SELECT code FROM media_migrations WHERE from_location_code = ? "  # noqa: S608
             f"AND status IN ({', '.join('?' for _ in MEDIA_MIGRATION_OPEN_STATUSES)})",
@@ -137,27 +126,37 @@ def plan_migration(
         )
 
 
+def _set_migration(
+    store: Store,
+    code: str,
+    actor: str,
+    action: str,
+    values: dict[str, object],
+    detail: dict[str, object] | None = None,
+) -> Row:
+    """Update a migration row and audit the transition, returning it fresh."""
+    rc.update_row(store, "media_migrations", code, values)
+    store.audit_action(actor, action, code, detail or {})
+    return store.fetch("media_migrations", code, "media_migration")
+
+
 def _fail(store: Store, *, actor: str, code: str, reason: str) -> dict[str, object]:
     """Persist a failed execution (progress kept) and report partially."""
     with store.transaction():
         migration = store.fetch("media_migrations", code, "media_migration")
-        rc.update_row(
+        row = _set_migration(
             store,
-            "media_migrations",
             code,
-            status="failed",
-            failure_reason=reason,
-            executed_by=actor,
-            started_at=migration["started_at"] or rc.now_text(),
-        )
-        store.audit_action(
             actor,
             "media_migration.failed",
-            code,
-            reason=reason,
-            products_moved=int(migration["products_moved"]),
+            {
+                "status": "failed",
+                "failure_reason": reason,
+                "executed_by": actor,
+                "started_at": migration["started_at"] or rc.now_text(),
+            },
+            {"reason": reason, "products_moved": int(migration["products_moved"])},
         )
-        row = store.fetch("media_migrations", code, "media_migration")
     return {**row, "ok": False}
 
 
@@ -165,11 +164,11 @@ def execute_migration(
     store: Store, *, actor: str, code: str, batch_size: int = 100
 ) -> dict[str, object]:
     """Execute or resume a media migration in persisted batches."""
-    actor, code = require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     batch_size = require_int(batch_size, "batch_size", minimum=1, maximum=10_000)
     with store.transaction():
         migration = store.fetch("media_migrations", code, "media_migration")
-        require_segregated(
+        vt.require_segregated(
             actor,
             migration["planned_by"],
             "media_migration_segregation",
@@ -286,15 +285,18 @@ def _execute_batch(
 
 
 def cancel_migration(store: Store, *, actor: str, code: str, reason: str = "") -> Row:
-    actor, code = require_actor_code(actor, code)
-    reason = optional_text(reason, "reason")
+    actor, code = vt.require_actor_code(actor, code)
+    reason = vt.optional_text(reason, "reason")
     with store.transaction():
         migration = store.fetch("media_migrations", code, "media_migration")
         rc.check_transition(
             str(migration["status"]), "cancelled", MEDIA_MIGRATION_TRANSITIONS, "media migration"
         )
-        rc.update_row(store, "media_migrations", code, status="cancelled")
-        store.audit_action(
-            actor, "media_migration.cancel", code, **{"from": migration["status"]}, reason=reason
+        return _set_migration(
+            store,
+            code,
+            actor,
+            "media_migration.cancel",
+            {"status": "cancelled"},
+            {"from": migration["status"], "reason": reason},
         )
-        return store.fetch("media_migrations", code, "media_migration")

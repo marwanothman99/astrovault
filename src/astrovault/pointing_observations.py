@@ -20,18 +20,9 @@ from astrovault.errors import refuse, state
 from astrovault.pointing import microdeg_value
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_datetime,
-)
-from astrovault.validation_numbers import (
-    format_micro,
-    format_milli,
-)
-from astrovault.validation_text import (
-    optional_code,
-    require_actor_code,
-)
+from astrovault.validation_dates import format_datetime, parse_datetime
+from astrovault.validation_numbers import format_micro, format_milli
+from astrovault.validation_text import optional_code, require_actor_code
 
 
 def enrich_observation(row: Row) -> Row:

@@ -23,6 +23,8 @@ from __future__ import annotations
 from datetime import date
 
 from astrovault import registry_common as rc
+from astrovault import validation_dates as vd
+from astrovault import validation_text as vt
 from astrovault.declarations_funding_releases import (
     AGREEMENT_KINDS,
     AGREEMENT_STATUSES,
@@ -31,21 +33,7 @@ from astrovault.declarations_funding_releases import (
 from astrovault.errors import state
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    derive_effective_status,
-    parse_as_of_date,
-    parse_date,
-    parse_date_window,
-    utc_now,
-)
 from astrovault.validation_numbers import require_int
-from astrovault.validation_text import (
-    optional_code,
-    optional_text,
-    require_actor_code,
-    require_choice,
-    require_code,
-)
 
 MAX_GUARANTEED_MINUTES = 100_000 * 60
 
@@ -65,7 +53,7 @@ _insert = inserter("partner_agreements", "partner_agreement")
 
 
 def enrich_agreement(row: Row, as_of: date | None = None) -> Row:
-    enriched = derive_effective_status(
+    enriched = vd.derive_effective_status(
         row,
         flag="is_expired",
         derived_status="expired",
@@ -73,8 +61,8 @@ def enrich_agreement(row: Row, as_of: date | None = None) -> Row:
         open_statuses=("active",),
         as_of=as_of,
     )
-    moment = as_of or utc_now().date()
-    ends = parse_date(str(row["ends_on"]), "ends_on")
+    moment = as_of or vd.utc_now().date()
+    ends = vd.parse_date(str(row["ends_on"]), "ends_on")
     enriched["days_until_expiry"] = (ends - moment).days if not enriched["is_expired"] else 0
     enriched["days_expired"] = (moment - ends).days if enriched["is_expired"] else 0
     return enriched
@@ -93,14 +81,14 @@ def create_agreement(
     credit_terms: str = "",
     notes: str = "",
 ) -> Row:
-    actor, code = require_actor_code(actor, code)
-    institution_code = require_code(institution_code, "institution_code")
-    starts, ends = parse_date_window(starts_on, ends_on)
+    actor, code = vt.require_actor_code(actor, code)
+    institution_code = vt.require_code(institution_code, "institution_code")
+    starts, ends = vd.parse_date_window(starts_on, ends_on)
     values = rc.coded_values(
         code,
         status="draft",
         institution_code=institution_code,
-        kind=require_choice(kind, AGREEMENT_KINDS, "kind"),
+        kind=vt.require_choice(kind, AGREEMENT_KINDS, "kind"),
         starts_on=starts.isoformat(),
         ends_on=ends.isoformat(),
         guaranteed_minutes_per_cycle=require_int(
@@ -109,8 +97,8 @@ def create_agreement(
             minimum=0,
             maximum=MAX_GUARANTEED_MINUTES,
         ),
-        credit_terms=optional_text(credit_terms, "credit_terms"),
-        notes=optional_text(notes, "notes"),
+        credit_terms=vt.optional_text(credit_terms, "credit_terms"),
+        notes=vt.optional_text(notes, "notes"),
     )
     with store.transaction():
         institution = store.fetch("institutions", institution_code, "institution")
@@ -145,13 +133,13 @@ _get, _list, _set_status = entity_shapes(
 
 
 def get_agreement(store: Store, code: str, *, as_of: str | None = None) -> Row:
-    return enrich_agreement(_get(store, code), parse_as_of_date(as_of))
+    return enrich_agreement(_get(store, code), vd.parse_as_of_date(as_of))
 
 
 def list_agreements(
     store: Store, page: rc.Page | None = None, *, as_of: str | None = None, **given: object
 ) -> tuple[list[Row], int]:
-    moment = parse_as_of_date(as_of)
+    moment = vd.parse_as_of_date(as_of)
     rows, total = _list(store, page, **given)
     return [enrich_agreement(row, moment) for row in rows], total
 
@@ -170,9 +158,9 @@ def compliance_report(
 ) -> Row:
     """Guaranteed vs awarded minutes per cycle for the partner institution."""
     agreement = enrich_agreement(
-        fetch_agreement(store, require_code(code)), parse_as_of_date(as_of)
+        fetch_agreement(store, vt.require_code(code)), vd.parse_as_of_date(as_of)
     )
-    cycle_code = optional_code(cycle_code, "cycle_code")
+    cycle_code = vt.optional_code(cycle_code, "cycle_code")
     if cycle_code is not None:
         store.fetch("observing_cycles", cycle_code, "cycle")
     rows = store.query(
@@ -251,7 +239,7 @@ def agreement_summary(store: Store, *, as_of: str | None = None) -> Row:
     ``shortfall_cycles`` is not computed here — per-cycle compliance
     is :func:`compliance_report` — this is the portfolio glance.
     """
-    moment = parse_as_of_date(as_of)
+    moment = vd.parse_as_of_date(as_of)
     rows = store.query(
         "SELECT a.*, "  # noqa: S608 - static fragments, values bound
         "COALESCE(aw.allocated_minutes, 0) AS allocated_minutes_total, "
@@ -296,7 +284,7 @@ def expiring_agreements(store: Store, *, as_of: str | None = None, within_days: 
     """
     from datetime import timedelta
 
-    moment = parse_as_of_date(as_of)
+    moment = vd.parse_as_of_date(as_of)
     within_days = require_int(within_days, "within_days", minimum=0, maximum=3650)
     horizon = moment + timedelta(days=within_days)
     rows = store.query(

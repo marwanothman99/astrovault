@@ -27,17 +27,10 @@ from __future__ import annotations
 from functools import partial
 
 from astrovault import registry_common as rc
-from astrovault.declarations_funding_releases import (
-    SUBJECT_STATUSES,
-    SUBJECT_TERMINAL_STATUSES,
-)
+from astrovault.declarations_funding_releases import SUBJECT_STATUSES, SUBJECT_TERMINAL_STATUSES
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import share_bps
-from astrovault.validation_text import (
-    optional_code,
-    require_classifier_id,
-    require_code,
-)
+from astrovault.validation_text import optional_code, require_classifier_id, require_code
 
 
 def _bps_or_none(part: int, total: int) -> int | None:

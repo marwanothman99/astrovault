@@ -26,27 +26,20 @@ and should not name them recognisably in image references.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
+from astrovault import validation_text as vt
 from astrovault.classification_projects import project_options
 from astrovault.consensus import option_tallies
 from astrovault.declarations_funding_releases import SUBJECT_STATUSES
 from astrovault.errors import denied, refuse, state
 from astrovault.registry_shapes import inserter, lister
 from astrovault.store import Row, Store
-from astrovault.validation_text import (
-    optional_code,
-    optional_text,
-    require_actor_code,
-    require_actor_codes,
-    require_code,
-    require_text,
-)
 
 _insert = inserter("classification_subjects", "subject")
 
 
 def require_option(store: Store, project_code: str, answer: str | None, field: str) -> str:
     """Validate an answer against the project's declared vocabulary."""
-    answer_code = require_code(answer, field)
+    answer_code = vt.require_code(answer, field)
     options = [str(row["option_code"]) for row in project_options(store, project_code)]
     if answer_code not in options:
         raise refuse(
@@ -69,8 +62,8 @@ def create_subject(
     gold_answer: str | None = None,
     notes: str = "",
 ) -> Row:
-    actor, code, project_code = require_actor_codes(actor, code=code, project_code=project_code)
-    product_code = optional_code(product_code, "product_code")
+    actor, code, project_code = vt.require_actor_codes(actor, code=code, project_code=project_code)
+    product_code = vt.optional_code(product_code, "product_code")
     if not isinstance(is_gold, bool):
         raise refuse("invalid_boolean", "is_gold must be true or false")
     if is_gold and not gold_answer:
@@ -85,11 +78,11 @@ def create_subject(
         status="unclassified",
         project_code=project_code,
         product_code=product_code,
-        image_reference=require_text(image_reference, "image_reference", max_length=1000),
+        image_reference=vt.require_text(image_reference, "image_reference", max_length=1000),
         is_gold=1 if is_gold else 0,
         gold_answer=None,
         created_by=actor,
-        notes=optional_text(notes, "notes"),
+        notes=vt.optional_text(notes, "notes"),
     )
     with store.transaction():
         project = store.fetch("classification_projects", project_code, "project")
@@ -108,7 +101,7 @@ def create_subject(
 
 
 def get_subject(store: Store, code: str) -> Row:
-    return store.fetch("classification_subjects", require_code(code), "subject")
+    return store.fetch("classification_subjects", vt.require_code(code), "subject")
 
 
 list_subjects = lister(
@@ -149,7 +142,7 @@ def expert_queue(
     offset: int = 0,
 ) -> tuple[list[Row], int]:
     """Subjects retired without consensus, oldest first, paged."""
-    project_code = optional_code(project_code, "project_code")
+    project_code = vt.optional_code(project_code, "project_code")
     if project_code is not None:
         store.fetch("classification_projects", project_code, "project")
     return rc.paged_table(
@@ -167,7 +160,7 @@ def expert_verdict(store: Store, *, actor: str, code: str, answer: str) -> Row:
     Segregated: the actor must not be among the subject's classifiers,
     so nobody who voted on a subject also settles it.
     """
-    actor, code = require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
         subject = store.fetch("classification_subjects", code, "subject")
         if subject["status"] != "retired-no-consensus":

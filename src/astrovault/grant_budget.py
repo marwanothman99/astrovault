@@ -19,15 +19,8 @@ from astrovault.errors import conflict, missing
 from astrovault.grants import MAX_TOTAL_CENTS, budget_totals, fetch_live_grant, overhead_expected_cents
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
-from astrovault.validation_numbers import (
-    parse_exact_bounded,
-    parse_money_cents,
-)
-from astrovault.validation_text import (
-    optional_text,
-    require_actor_code,
-    require_choice,
-)
+from astrovault.validation_numbers import parse_exact_bounded, parse_money_cents
+from astrovault.validation_text import optional_text, require_actor_code, require_choice
 
 
 def expenditure_sums(alias: str = "") -> str:

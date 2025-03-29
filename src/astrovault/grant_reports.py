@@ -32,11 +32,7 @@ from datetime import date, timedelta
 from astrovault.grant_budget import expenditure_sums
 from astrovault.grants import enrich_grant
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    add_months,
-    parse_date,
-    utc_now,
-)
+from astrovault.validation_dates import add_months, parse_date, utc_now
 from astrovault.validation_numbers import share_bps
 from astrovault.validation_text import require_code
 

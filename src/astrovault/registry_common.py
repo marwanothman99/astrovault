@@ -11,21 +11,12 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+from astrovault import validation_text as vt
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.schema import CODE_TABLES
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    utc_now,
-)
+from astrovault.validation_dates import format_datetime, utc_now
 from astrovault.validation_numbers import require_int
-from astrovault.validation_text import (
-    escape_like,
-    require_actor,
-    require_actor_code,
-    require_choice,
-    require_code,
-)
 
 # A guard re-reads related state inside the write transaction and raises a
 # typed error to veto a status change (for example, live child records).
@@ -272,7 +263,7 @@ def transition(
     through :func:`apply_update`. The audit action defaults to
     ``<label>.<target>``.
     """
-    actor, code = require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
         row = store.fetch(table, code, label)
         check_transition(str(row["status"]), target, transitions, noun)
@@ -308,9 +299,9 @@ def set_status(
     re-read inside the write transaction, check the declared transition, run
     the optional cross-entity guard, update, and audit — atomically.
     """
-    actor = require_actor(actor)
-    code = require_code(code)
-    status = require_choice(status, statuses, "status")
+    actor = vt.require_actor(actor)
+    code = vt.require_code(code)
+    status = vt.require_choice(status, statuses, "status")
     with store.transaction():
         row = store.fetch(table, code, label)
         check_transition(str(row["status"]), status, transitions, label)
@@ -376,7 +367,7 @@ def list_rows(
         if column not in _EQUALITY_COLUMNS:
             raise refuse("unknown_column", f"cannot filter by {column!r}")
     limit, offset = page_bounds(limit, offset)
-    pattern = f"%{escape_like(search)}%" if search else None
+    pattern = f"%{vt.escape_like(search)}%" if search else None
     search_sql = " OR ".join(f"{column} LIKE :pattern ESCAPE '\\'" for column in search_columns)
     fragment, params = equals_clauses({"status": status, **dict(pairs)})
     where = f"WHERE {fragment} AND (:pattern IS NULL OR ({search_sql}))"
@@ -490,7 +481,7 @@ def list_child_rows(
     if parent is None:
         raise refuse("unknown_table", f"cannot list children from {table!r}")
     parent_table, parent_label, parent_column = parent
-    parent_code = require_code(parent_code, parent_column)
+    parent_code = vt.require_code(parent_code, parent_column)
     store.fetch(parent_table, parent_code, parent_label)
     return paged_rows(
         store,
@@ -527,7 +518,7 @@ def list_entities(
     page = page or Page()
     status = page.status
     if status is not None:
-        status = require_choice(status, statuses, "status")
+        status = vt.require_choice(status, statuses, "status")
     return list_rows(
         store,
         table,

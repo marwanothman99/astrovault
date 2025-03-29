@@ -17,6 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from astrovault import registry_common as rc
+from astrovault import validation_numbers as vn
 from astrovault.declarations_engineering import (
     DETECTOR_MAX_BAD_PIXEL_BPS,
     DETECTOR_MAX_DARK_CURRENT_MICRO,
@@ -29,21 +30,7 @@ from astrovault.errors import refuse, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date
-from astrovault.validation_numbers import (
-    format_micro,
-    format_milli,
-    optional_id,
-    parse_decimal_micro,
-    parse_decimal_milli,
-    parse_exact_bounded,
-    require_int,
-    round_half_even_div,
-)
-from astrovault.validation_text import (
-    optional_text,
-    require_actor_code,
-    require_code,
-)
+from astrovault.validation_text import optional_text, require_actor_code, require_code
 
 
 @dataclass(frozen=True)
@@ -57,13 +44,13 @@ class AcceptanceCriteria:
     min_full_well_electrons: int = DETECTOR_MIN_FULL_WELL_ELECTRONS
 
     def validate(self) -> AcceptanceCriteria:
-        require_int(self.max_read_noise_milli, "max_read_noise_milli", minimum=0, maximum=10**9)
-        require_int(
+        vn.require_int(self.max_read_noise_milli, "max_read_noise_milli", minimum=0, maximum=10**9)
+        vn.require_int(
             self.max_dark_current_micro, "max_dark_current_micro", minimum=0, maximum=10**12
         )
-        require_int(self.max_linearity_bps, "max_linearity_bps", minimum=0, maximum=10_000)
-        require_int(self.max_bad_pixel_bps, "max_bad_pixel_bps", minimum=0, maximum=10_000)
-        require_int(
+        vn.require_int(self.max_linearity_bps, "max_linearity_bps", minimum=0, maximum=10_000)
+        vn.require_int(self.max_bad_pixel_bps, "max_bad_pixel_bps", minimum=0, maximum=10_000)
+        vn.require_int(
             self.min_full_well_electrons, "min_full_well_electrons", minimum=0, maximum=10**12
         )
         return self
@@ -74,13 +61,13 @@ def bad_pixel_bps(row: Row) -> int | None:
     total = row["total_pixel_count"]
     if total is None:
         return None
-    return round_half_even_div(int(row["bad_pixel_count"]) * 10_000, int(total))
+    return vn.round_half_even_div(int(row["bad_pixel_count"]) * 10_000, int(total))
 
 
 def enrich_detector(row: Row) -> Row:
-    row["gain"] = format_milli(int(row["gain_milli"]))
-    row["read_noise"] = format_milli(int(row["read_noise_milli"]))
-    row["dark_current"] = format_micro(int(row["dark_current_micro"]))
+    row["gain"] = vn.format_milli(int(row["gain_milli"]))
+    row["read_noise"] = vn.format_milli(int(row["read_noise_milli"]))
+    row["dark_current"] = vn.format_micro(int(row["dark_current_micro"]))
     row["bad_pixel_bps"] = bad_pixel_bps(row)
     return row
 
@@ -93,7 +80,7 @@ def _exact(
     minimum: int,
     maximum: int,
 ) -> int:
-    return parse_exact_bounded(
+    return vn.parse_exact_bounded(
         text,
         exact,
         parser,
@@ -129,8 +116,8 @@ def create_characterisation(
 ) -> Row:
     actor, code = require_actor_code(actor, code)
     instrument_code = require_code(instrument_code, "instrument_code")
-    bad = require_int(bad_pixel_count, "bad_pixel_count", minimum=0, maximum=10**12)
-    total = optional_id(total_pixel_count, "total_pixel_count")
+    bad = vn.require_int(bad_pixel_count, "bad_pixel_count", minimum=0, maximum=10**12)
+    total = vn.optional_id(total_pixel_count, "total_pixel_count")
     if total is not None and bad > total:
         raise refuse(
             "bad_pixels_exceed_total",
@@ -141,17 +128,17 @@ def create_characterisation(
         status="draft",
         instrument_code=instrument_code,
         measured_on=parse_date(measured_on, "measured_on").isoformat(),
-        gain_milli=_exact(gain, gain_milli, parse_decimal_milli, "gain", 1, 1_000_000),
+        gain_milli=_exact(gain, gain_milli, vn.parse_decimal_milli, "gain", 1, 1_000_000),
         read_noise_milli=_exact(
-            read_noise, read_noise_milli, parse_decimal_milli, "read_noise", 0, 1_000_000
+            read_noise, read_noise_milli, vn.parse_decimal_milli, "read_noise", 0, 1_000_000
         ),
         dark_current_micro=_exact(
-            dark_current, dark_current_micro, parse_decimal_micro, "dark_current", 0, 10**9
+            dark_current, dark_current_micro, vn.parse_decimal_micro, "dark_current", 0, 10**9
         ),
-        full_well_electrons=require_int(
+        full_well_electrons=vn.require_int(
             full_well_electrons, "full_well_electrons", minimum=1, maximum=10**9
         ),
-        linearity_deviation_bps=require_int(
+        linearity_deviation_bps=vn.require_int(
             linearity_deviation_bps, "linearity_deviation_bps", minimum=0, maximum=10_000
         ),
         bad_pixel_count=bad,

@@ -22,31 +22,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from astrovault import registry_common as rc
-from astrovault.declarations_coordination import (
-    CONFIG_KINDS,
-    CONFIG_STATUSES,
-)
-from astrovault.declarations_registry import (
-    EXPOSURE_FILTERS,
-    READOUT_MODES,
-)
+from astrovault import validation_numbers as vn
+from astrovault import validation_text as vt
+from astrovault.declarations_coordination import CONFIG_KINDS, CONFIG_STATUSES
+from astrovault.declarations_registry import EXPOSURE_FILTERS, READOUT_MODES
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
-from astrovault.validation_numbers import (
-    format_milli,
-    optional_int,
-    parse_decimal_milli,
-    require_int,
-    resolve_exact_unit,
-)
-from astrovault.validation_text import (
-    optional_text,
-    require_actor_code,
-    require_choice,
-    require_code,
-    require_text,
-)
 
 MAX_GAIN_MILLI = 1_000_000
 MAX_VERSION = 1_000_000
@@ -54,14 +36,14 @@ MAX_VERSION = 1_000_000
 
 def enrich_config(row: Row) -> Row:
     """Attach exact gain text and binning label beside the integers."""
-    row["gain"] = format_milli(int(row["gain_milli"]))
+    row["gain"] = vn.format_milli(int(row["gain_milli"]))
     row["binning"] = f"{row['binning_x']}x{row['binning_y']}"
     return row
 
 
 def _gain(gain: str | int | None, gain_milli: int | None) -> int:
-    milli = resolve_exact_unit(gain, gain_milli, parse_decimal_milli, "gain", default=1000)
-    return require_int(milli, "gain_milli", minimum=1, maximum=MAX_GAIN_MILLI)
+    milli = vn.resolve_exact_unit(gain, gain_milli, vn.parse_decimal_milli, "gain", default=1000)
+    return vn.require_int(milli, "gain_milli", minimum=1, maximum=MAX_GAIN_MILLI)
 
 
 @dataclass(frozen=True)
@@ -97,26 +79,30 @@ def _resolve(changes: ConfigChanges, base: Row | None) -> dict[str, object]:
     take(
         "filter_name",
         changes.filter_name,
-        lambda raw: None if raw == "" else require_choice(str(raw), EXPOSURE_FILTERS, "filter"),
+        lambda raw: None if raw == "" else vt.require_choice(str(raw), EXPOSURE_FILTERS, "filter"),
     )
-    take("grating", changes.grating, lambda raw: optional_text(str(raw), "grating", max_length=100))
+    take(
+        "grating",
+        changes.grating,
+        lambda raw: vt.optional_text(str(raw), "grating", max_length=100),
+    )
     take(
         "readout_mode",
         changes.readout_mode,
-        lambda raw: require_choice(str(raw), READOUT_MODES, "readout_mode"),
+        lambda raw: vt.require_choice(str(raw), READOUT_MODES, "readout_mode"),
     )
     for field in ("binning_x", "binning_y"):
         take(
             field,
             getattr(changes, field),
-            lambda raw, f=field: require_int(raw, f, minimum=1, maximum=8),
+            lambda raw, f=field: vn.require_int(raw, f, minimum=1, maximum=8),
         )
     take(
         "default_exposure_seconds",
         changes.default_exposure_seconds,
-        lambda raw: require_int(raw, "default_exposure_seconds", minimum=1, maximum=86_400),
+        lambda raw: vn.require_int(raw, "default_exposure_seconds", minimum=1, maximum=86_400),
     )
-    take("notes", changes.notes, lambda raw: optional_text(str(raw), "notes"))
+    take("notes", changes.notes, lambda raw: vt.optional_text(str(raw), "notes"))
     if changes.gain is not None or changes.gain_milli is not None:
         values["gain_milli"] = _gain(changes.gain, changes.gain_milli)
     elif base is not None and "gain_milli" in base:
@@ -155,14 +141,14 @@ def create_config(
     version: int | None = None,
     notes: str = "",
 ) -> Row:
-    actor, code = require_actor_code(actor, code)
-    instrument_code = require_code(instrument_code, "instrument_code")
+    actor, code = vt.require_actor_code(actor, code)
+    instrument_code = vt.require_code(instrument_code, "instrument_code")
     values = rc.coded_values(
         code,
         status="draft",
         instrument_code=instrument_code,
-        name=require_text(name, "name", max_length=200),
-        kind=require_choice(kind, CONFIG_KINDS, "kind"),
+        name=vt.require_text(name, "name", max_length=200),
+        kind=vt.require_choice(kind, CONFIG_KINDS, "kind"),
         **_resolve(
             ConfigChanges(
                 filter_name=filter_name,
@@ -178,7 +164,7 @@ def create_config(
             {"filter_name": None, "default_exposure_seconds": None},
         ),
     )
-    explicit = optional_int(version, "version", minimum=1, maximum=MAX_VERSION)
+    explicit = vn.optional_int(version, "version", minimum=1, maximum=MAX_VERSION)
     with store.transaction():
         return _insert_config(store, actor=actor, values=values, explicit_version=explicit)
 
@@ -230,7 +216,7 @@ get_config, list_configs = read_shapes(
 
 def update_config(store: Store, *, actor: str, code: str, changes: ConfigChanges) -> Row:
     """Edit a draft configuration; active/retired rows are immutable."""
-    actor, code = require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     values = _resolve(changes, None)
     if not values:
         raise refuse("no_changes", "nothing to update")
@@ -251,8 +237,8 @@ def new_config_version(
     store: Store, *, actor: str, code: str, new_code: str, changes: ConfigChanges | None = None
 ) -> Row:
     """Clone a configuration as the next draft version of its name."""
-    actor, code = require_actor_code(actor, code)
-    new_code = require_code(new_code, "new_code")
+    actor, code = vt.require_actor_code(actor, code)
+    new_code = vt.require_code(new_code, "new_code")
     with store.transaction():
         source = store.fetch("instrument_configs", code, "config")
         values = rc.coded_values(

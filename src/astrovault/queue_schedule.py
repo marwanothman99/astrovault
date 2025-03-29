@@ -29,10 +29,7 @@ from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 from astrovault.validation_dates import parse_date
 from astrovault.validation_numbers import optional_id
-from astrovault.validation_text import (
-    require_actor_code,
-    require_code,
-)
+from astrovault.validation_text import require_actor_code, require_code
 
 PRIORITY_POINTS = {"critical": 100.0, "high": 60.0, "normal": 30.0, "low": 10.0}
 _STEP = timedelta(minutes=5)

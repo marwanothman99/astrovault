@@ -17,7 +17,9 @@ from __future__ import annotations
 from datetime import date
 
 from astrovault import registry_common as rc
+from astrovault import validation_text as vt
 from astrovault.declarations_registry import (
+    FIXITY_STATUSES,
     PRESERVATION_POLICY_STATUSES,
     PRESERVATION_POLICY_TRANSITIONS,
 )
@@ -26,14 +28,6 @@ from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 from astrovault.validation_dates import add_months, parse_as_of_date, parse_date
 from astrovault.validation_numbers import require_int
-from astrovault.validation_text import (
-    optional_code,
-    optional_text,
-    require_actor,
-    require_actor_code,
-    require_code,
-    require_text,
-)
 
 _insert = inserter("preservation_policies", "preservation_policy")
 
@@ -49,8 +43,8 @@ def create_policy(
     copies_required: int,
     notes: str = "",
 ) -> Row:
-    actor, code = require_actor_code(actor, code)
-    name = require_text(name, "name")
+    actor, code = vt.require_actor_code(actor, code)
+    name = vt.require_text(name, "name")
     fixity_interval_days = require_int(
         fixity_interval_days, "fixity_interval_days", minimum=1, maximum=3650
     )
@@ -58,22 +52,16 @@ def create_policy(
         media_refresh_years, "media_refresh_years", minimum=1, maximum=100
     )
     copies_required = require_int(copies_required, "copies_required", minimum=1, maximum=100)
-    notes = optional_text(notes, "notes")
-    return _insert(
-        store,
-        {
-            "code": code,
-            "name": name,
-            "fixity_interval_days": fixity_interval_days,
-            "media_refresh_years": media_refresh_years,
-            "copies_required": copies_required,
-            "status": "active",
-            "notes": notes,
-        },
-        actor,
-        copies_required=copies_required,
-        fixity_interval_days=fixity_interval_days,
-    )
+    values = {
+        "code": code,
+        "name": name,
+        "fixity_interval_days": fixity_interval_days,
+        "media_refresh_years": media_refresh_years,
+        "copies_required": copies_required,
+        "status": "active",
+        "notes": vt.optional_text(notes, "notes"),
+    }
+    return _insert(store, values, actor, copies_required=copies_required)
 
 
 get_policy, list_policies, set_policy_status = entity_shapes(
@@ -92,9 +80,9 @@ def assign_policy(store: Store, *, actor: str, product_code: str, policy_code: s
     moment it lands; a retired policy accepts no new assignments, and
     a withdrawn product holds no copies to preserve.
     """
-    actor = require_actor(actor)
-    product_code = require_code(product_code, "product_code")
-    policy_code = optional_code(policy_code, "policy_code")
+    actor = vt.require_actor(actor)
+    product_code = vt.require_code(product_code, "product_code")
+    policy_code = vt.optional_code(policy_code, "policy_code")
     with store.transaction():
         product = store.fetch("data_products", product_code, "product")
         if product["status"] == "withdrawn":
@@ -140,6 +128,13 @@ _UNDER = "copies < copies_required"
 _NO_OFFSITE = "copies_required >= 2 AND offsite_copies = 0"
 
 
+def _policy_page(store: Store, policy_code: str | None, limit: int, offset: int) -> tuple[int, int]:
+    """Validate an optional policy reference and paging bounds."""
+    if policy_code is not None:
+        store.fetch("preservation_policies", policy_code, "preservation_policy")
+    return rc.page_bounds(limit, offset)
+
+
 def compliance_report(
     store: Store,
     *,
@@ -154,10 +149,8 @@ def compliance_report(
     counted and listed separately; they do not fail the report,
     because no policy was ever chosen for them.
     """
-    policy_code = optional_code(policy_code, "policy_code")
-    if policy_code is not None:
-        store.fetch("preservation_policies", policy_code, "preservation_policy")
-    limit, offset = rc.page_bounds(limit, offset)
+    policy_code = vt.optional_code(policy_code, "policy_code")
+    limit, offset = _policy_page(store, policy_code, limit, offset)
     params = {"policy_code": policy_code}
     summary = store.query_one(
         f"SELECT COUNT(*) AS checked, "  # noqa: S608 - static fragments
@@ -219,7 +212,7 @@ def refresh_due_report(
     judged. ``ok`` is false while a due location still holds copies,
     so the CLI exits 1 until the media is migrated or emptied.
     """
-    policy_code = require_code(policy_code, "policy_code")
+    policy_code = vt.require_code(policy_code, "policy_code")
     policy = store.fetch("preservation_policies", policy_code, "preservation_policy")
     moment: date = parse_as_of_date(as_of)
     limit, offset = rc.page_bounds(limit, offset)
@@ -263,19 +256,17 @@ def preservation_counts(store: Store) -> dict[str, int]:
     offsite-less assigned products, unassigned archived products,
     and open media migrations: the numbers an operator watches.
     """
+    fixity = ", ".join(
+        f"(SELECT COUNT(*) FROM product_copies WHERE fixity_status = '{status}') "  # noqa: S608
+        f"AS fixity_{status}_copies"
+        for status in FIXITY_STATUSES
+    )
     row = store.query_one(
-        "SELECT "
+        "SELECT "  # noqa: S608 - fixity statuses are declared vocabulary
         "(SELECT COUNT(*) FROM preservation_policies WHERE status = 'active') "
         "AS active_preservation_policies, "
         "(SELECT COUNT(*) FROM product_copies) AS product_copies, "
-        "(SELECT COUNT(*) FROM product_copies WHERE fixity_status = 'ok') "
-        "AS fixity_ok_copies, "
-        "(SELECT COUNT(*) FROM product_copies WHERE fixity_status = 'mismatch') "
-        "AS fixity_mismatch_copies, "
-        "(SELECT COUNT(*) FROM product_copies WHERE fixity_status = 'missing') "
-        "AS fixity_missing_copies, "
-        "(SELECT COUNT(*) FROM product_copies WHERE fixity_status = 'unknown') "
-        "AS fixity_unknown_copies, "
+        f"{fixity}, "
         "(SELECT COUNT(*) FROM data_products WHERE status = 'archived' "
         "AND preservation_policy_code IS NULL) AS unassigned_archived_products, "
         "(SELECT COUNT(*) FROM media_migrations "

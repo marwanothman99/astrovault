@@ -9,18 +9,12 @@ to close over an unacknowledged critical item.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
+from astrovault import validation_text as vt
 from astrovault.declarations_coordination import HANDOVER_SEVERITIES
 from astrovault.errors import conflict, state
 from astrovault.handovers import open_handover
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_id
-from astrovault.validation_text import (
-    optional_code,
-    require_actor,
-    require_actor_code,
-    require_choice,
-    require_text,
-)
 
 
 def add_handover_item(
@@ -32,13 +26,13 @@ def add_handover_item(
     severity: str = "minor",
     incident_code: str | None = None,
 ) -> Row:
-    actor, handover_code = require_actor_code(actor, handover_code, "handover_code")
+    actor, handover_code = vt.require_actor_code(actor, handover_code, "handover_code")
     values: dict[str, object] = {
         "handover_code": handover_code,
-        "text": require_text(text, "text", max_length=2000),
-        "severity": require_choice(severity, HANDOVER_SEVERITIES, "severity"),
+        "text": vt.require_text(text, "text", max_length=2000),
+        "severity": vt.require_choice(severity, HANDOVER_SEVERITIES, "severity"),
         "status": "open",
-        "incident_code": optional_code(incident_code, "incident_code"),
+        "incident_code": vt.optional_code(incident_code, "incident_code"),
     }
     with store.transaction():
         open_handover(store, handover_code)
@@ -73,7 +67,7 @@ def acknowledge_handover_item(
     store: Store, *, actor: str, item_id: int, acknowledged_by: str
 ) -> Row:
     """The incoming member acknowledges one open item."""
-    actor, acknowledged_by = require_actor_code(actor, acknowledged_by, "acknowledged_by")
+    actor, acknowledged_by = vt.require_actor_code(actor, acknowledged_by, "acknowledged_by")
     with store.transaction():
         item, handover = _item_and_handover(store, item_id)
         if acknowledged_by != handover["incoming_staff_code"]:
@@ -108,7 +102,7 @@ def acknowledge_handover_item(
 
 
 def resolve_handover_item(store: Store, *, actor: str, item_id: int) -> Row:
-    actor = require_actor(actor)
+    actor = vt.require_actor(actor)
     with store.transaction():
         item, handover = _item_and_handover(store, item_id)
         if item["status"] == "resolved":

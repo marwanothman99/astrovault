@@ -13,22 +13,12 @@ are accepted as decimal text and stored as exact integer minutes.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault.declarations_registry import (
-    CYCLE_STATUSES,
-    CYCLE_TRANSITIONS,
-)
+from astrovault.declarations_registry import CYCLE_STATUSES, CYCLE_TRANSITIONS
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date_window
-from astrovault.validation_numbers import (
-    parse_hours_to_minutes,
-    require_int,
-    resolve_exact_unit,
-)
-from astrovault.validation_text import (
-    require_actor_code,
-    require_text,
-)
+from astrovault.validation_numbers import parse_hours_to_minutes, require_int, resolve_exact_unit
+from astrovault.validation_text import require_actor_code, require_text
 
 MAX_MIN_REVIEWS = 20
 MAX_CYCLE_MINUTES = 100_000 * 60

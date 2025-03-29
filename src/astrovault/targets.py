@@ -18,21 +18,12 @@ from astrovault.coordinates import (
     parse_dec_sexagesimal,
     parse_ra_sexagesimal,
 )
-from astrovault.declarations_registry import (
-    TARGET_OBJECT_TYPES,
-    TARGET_STATUSES,
-    TARGET_TRANSITIONS,
-)
+from astrovault.declarations_registry import TARGET_OBJECT_TYPES, TARGET_STATUSES, TARGET_TRANSITIONS
 from astrovault.errors import conflict, refuse
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_float
-from astrovault.validation_text import (
-    optional_text,
-    require_actor_code,
-    require_choice,
-    require_text,
-)
+from astrovault.validation_text import optional_text, require_actor_code, require_choice, require_text
 
 
 def _coordinate(

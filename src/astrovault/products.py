@@ -20,32 +20,14 @@ withdrawing live in :mod:`astrovault.archive` because they move capacity.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault.declarations_registry import (
-    PRODUCT_STATUSES,
-    PRODUCT_TRANSITIONS,
-    PRODUCT_TYPES,
-)
+from astrovault import validation_text as vt
+from astrovault.declarations_registry import PRODUCT_STATUSES, PRODUCT_TRANSITIONS, PRODUCT_TYPES
 from astrovault.errors import conflict, refuse, state
 from astrovault.exposures import resolve_exposure_run
 from astrovault.registry_shapes import read_shapes
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    optional_date,
-    parse_date,
-)
-from astrovault.validation_numbers import (
-    require_id,
-    require_int,
-)
-from astrovault.validation_text import (
-    optional_code,
-    optional_text,
-    require_actor_code,
-    require_choice,
-    require_code,
-    require_sha256,
-    require_text,
-)
+from astrovault.validation_dates import optional_date, parse_date
+from astrovault.validation_numbers import require_id, require_int
 
 MAX_SIZE_BYTES = 10**15
 MAX_LINEAGE_DEPTH = 100
@@ -90,19 +72,19 @@ def create_product(
     derived_from_code: str | None = None,
     notes: str = "",
 ) -> Row:
-    actor, code = require_actor_code(actor, code)
-    product_type = require_choice(product_type, PRODUCT_TYPES, "product_type")
-    pipeline_name = require_text(pipeline_name, "pipeline_name", max_length=200)
-    pipeline_version = require_text(pipeline_version, "pipeline_version", max_length=64)
-    file_path = require_text(file_path, "file_path", max_length=1000)
+    actor, code = vt.require_actor_code(actor, code)
+    product_type = vt.require_choice(product_type, PRODUCT_TYPES, "product_type")
+    pipeline_name = vt.require_text(pipeline_name, "pipeline_name", max_length=200)
+    pipeline_version = vt.require_text(pipeline_version, "pipeline_version", max_length=64)
+    file_path = vt.require_text(file_path, "file_path", max_length=1000)
     size_bytes = require_int(size_bytes, "size_bytes", minimum=0, maximum=MAX_SIZE_BYTES)
-    checksum = require_sha256(checksum_sha256)
+    checksum = vt.require_sha256(checksum_sha256)
     if exposure_id is not None:
         exposure_id = require_id(exposure_id, "exposure_id")
-    run_code = optional_code(run_code, "run_code")
+    run_code = vt.optional_code(run_code, "run_code")
     embargo = optional_date(proprietary_until, "proprietary_until")
-    derived_from_code = optional_code(derived_from_code, "derived_from_code")
-    notes = optional_text(notes, "notes")
+    derived_from_code = vt.optional_code(derived_from_code, "derived_from_code")
+    notes = vt.optional_text(notes, "notes")
     if exposure_id is None and run_code is None:
         raise refuse(
             "provenance_required", "a product needs provenance: give --exposure, --run, or both"
@@ -191,7 +173,7 @@ def validate_product(store: Store, *, actor: str, code: str) -> Row:
 
 def product_lineage(store: Store, code: str) -> dict[str, object]:
     """The product plus its ancestor chain, nearest parent first."""
-    code = require_code(code)
+    code = vt.require_code(code)
     product = store.fetch("data_products", code, "product")
     ancestors: list[Row] = []
     seen = {code}

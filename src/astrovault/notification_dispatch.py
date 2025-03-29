@@ -20,10 +20,7 @@ from astrovault.notifications import normalize_email
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int
-from astrovault.validation_text import (
-    optional_text,
-    require_actor,
-)
+from astrovault.validation_text import optional_text, require_actor
 
 MAX_DISPATCH = 500
 

@@ -23,15 +23,8 @@ from astrovault.declarations_coordination import RECOMMENDATION_STATUSES
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
-from astrovault.validation_numbers import (
-    require_actor_id,
-    require_id,
-    require_int,
-)
-from astrovault.validation_text import (
-    require_actor_codes,
-    require_text,
-)
+from astrovault.validation_numbers import require_actor_id, require_id, require_int
+from astrovault.validation_text import require_actor_codes, require_text
 
 MAX_RECOMMENDED_MINUTES = 100_000 * 60
 

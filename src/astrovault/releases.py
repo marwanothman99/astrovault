@@ -29,6 +29,7 @@ normally assembled before its products become public.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
+from astrovault import validation_text as vt
 from astrovault.declarations_funding_releases import (
     RELEASE_ITEM_PRODUCT_STATUSES,
     RELEASE_STATUSES,
@@ -38,19 +39,7 @@ from astrovault.errors import conflict, missing, state
 from astrovault.registry_shapes import inserter, lister
 from astrovault.release_manifest import manifest_digest, release_item_rows
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    parse_date,
-    utc_now,
-)
-from astrovault.validation_text import (
-    optional_doi,
-    optional_text,
-    require_actor_code,
-    require_actor_codes,
-    require_code,
-    require_text,
-    require_version_label,
-)
+from astrovault.validation_dates import parse_date, utc_now
 
 _insert = inserter("data_releases", "release")
 
@@ -79,15 +68,15 @@ def create_release(
     doi: str | None = None,
     notes: str = "",
 ) -> Row:
-    actor, code = require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     values = rc.coded_values(
         code,
         status="draft",
-        name=require_text(name, "name"),
-        version_label=require_version_label(version_label),
-        description=optional_text(description, "description"),
-        doi=optional_doi(doi),
-        notes=optional_text(notes, "notes"),
+        name=vt.require_text(name, "name"),
+        version_label=vt.require_version_label(version_label),
+        description=vt.optional_text(description, "description"),
+        doi=vt.optional_doi(doi),
+        notes=vt.optional_text(notes, "notes"),
     )
     with store.transaction():
         row = _insert(
@@ -97,7 +86,7 @@ def create_release(
 
 
 def get_release(store: Store, code: str) -> Row:
-    return _enrich(store, store.fetch("data_releases", require_code(code), "release"))
+    return _enrich(store, store.fetch("data_releases", vt.require_code(code), "release"))
 
 
 list_releases = lister(
@@ -110,7 +99,7 @@ list_releases = lister(
 def list_release_items(
     store: Store, *, code: str, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
-    code = require_code(code)
+    code = vt.require_code(code)
     store.fetch("data_releases", code, "release")
     return rc.paged_rows(
         store,
@@ -136,7 +125,7 @@ def _require_draft(release: Row, verb: str) -> None:
 
 
 def add_release_item(store: Store, *, actor: str, code: str, product_code: str) -> Row:
-    actor, code, product_code = require_actor_codes(actor, code=code, product_code=product_code)
+    actor, code, product_code = vt.require_actor_codes(actor, code=code, product_code=product_code)
     with store.transaction():
         release = store.fetch("data_releases", code, "release")
         _require_draft(release, "added")
@@ -176,7 +165,7 @@ def add_release_item(store: Store, *, actor: str, code: str, product_code: str) 
 
 
 def remove_release_item(store: Store, *, actor: str, code: str, product_code: str) -> Row:
-    actor, code, product_code = require_actor_codes(actor, code=code, product_code=product_code)
+    actor, code, product_code = vt.require_actor_codes(actor, code=code, product_code=product_code)
     with store.transaction():
         release = store.fetch("data_releases", code, "release")
         _require_draft(release, "removed")
@@ -200,7 +189,7 @@ def remove_release_item(store: Store, *, actor: str, code: str, product_code: st
 
 
 def freeze_release(store: Store, *, actor: str, code: str) -> Row:
-    actor, code = require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
         release = store.fetch("data_releases", code, "release")
         rc.check_transition(str(release["status"]), "frozen", RELEASE_TRANSITIONS, "release")
@@ -232,7 +221,7 @@ def publish_release(
     embargoed items named, exit 1 at the CLI), not an exception: the
     operator needs the list, and the release stays frozen untouched.
     """
-    actor, code = require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     publish_date = parse_date(published_on, "published_on") if published_on else utc_now().date()
     with store.transaction():
         release = store.fetch("data_releases", code, "release")
@@ -285,8 +274,8 @@ def publish_release(
 
 
 def withdraw_release(store: Store, *, actor: str, code: str, reason: str = "") -> Row:
-    actor, code = require_actor_code(actor, code)
-    reason = optional_text(reason, "reason")
+    actor, code = vt.require_actor_code(actor, code)
+    reason = vt.optional_text(reason, "reason")
     with store.transaction():
         release = store.fetch("data_releases", code, "release")
         rc.check_transition(str(release["status"]), "withdrawn", RELEASE_TRANSITIONS, "release")

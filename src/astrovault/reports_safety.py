@@ -25,11 +25,7 @@ from astrovault.site_thresholds import (
     DEFAULT_MIN_TEMPERATURE_TENTHS,
 )
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_datetime,
-    utc_now,
-)
+from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
 
 
 def _site_scope(alias: str) -> str:

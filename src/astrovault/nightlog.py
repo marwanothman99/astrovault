@@ -18,20 +18,9 @@ from astrovault.declarations_coordination import NIGHT_LOG_CATEGORIES
 from astrovault.errors import conflict, missing
 from astrovault.registry_shapes import query_lister
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    parse_date,
-    parse_range,
-    utc_now,
-)
-from astrovault.validation_numbers import (
-    optional_id,
-    require_id,
-)
-from astrovault.validation_text import (
-    require_actor_codes,
-    require_choice,
-    require_text,
-)
+from astrovault.validation_dates import parse_date, parse_range, utc_now
+from astrovault.validation_numbers import optional_id, require_id
+from astrovault.validation_text import require_actor_codes, require_choice, require_text
 
 _COLUMNS = (
     "e.*, (SELECT GROUP_CONCAT(c.id) FROM night_log_entries c "

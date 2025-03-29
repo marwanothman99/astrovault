@@ -31,6 +31,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from astrovault import registry_common as rc
+from astrovault import validation_numbers as vn
 from astrovault.coordinates import SkyPosition, enrich_sky_position, resolve_sky_position
 from astrovault.declarations_engineering import (
     TRANSIENT_CLASSIFICATIONS,
@@ -41,24 +42,8 @@ from astrovault.declarations_engineering import (
 from astrovault.errors import state
 from astrovault.registry_shapes import inserter, lister, status_setter
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_datetime,
-    utc_now,
-)
-from astrovault.validation_numbers import (
-    format_milli,
-    format_tenths,
-    parse_decimal_milli,
-    parse_decimal_tenths,
-    parse_exact_bounded,
-)
-from astrovault.validation_text import (
-    optional_text,
-    require_actor_code,
-    require_choice,
-    require_code,
-)
+from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
+from astrovault.validation_text import optional_text, require_actor_code, require_choice, require_code
 
 MAX_UNCERTAINTY_ARCMIN_TENTHS = 108_000
 UNKNOWN_MAGNITUDE_POINTS = 100
@@ -98,9 +83,9 @@ def enrich_event(row: Row, as_of: datetime) -> Row:
     discovered = parse_datetime(str(row["discovered_at"]), "discovered_at")
     age_minutes = int((as_of - discovered).total_seconds()) // 60
     row["magnitude"] = (
-        format_milli(int(row["magnitude_milli"])) if row["magnitude_milli"] is not None else None
+        vn.format_milli(int(row["magnitude_milli"])) if row["magnitude_milli"] is not None else None
     )
-    row["uncertainty_arcmin"] = format_tenths(int(row["uncertainty_arcmin_tenths"]))
+    row["uncertainty_arcmin"] = vn.format_tenths(int(row["uncertainty_arcmin_tenths"]))
     row["age_minutes"] = age_minutes
     row["score_as_of"] = format_datetime(as_of)
     row.update(
@@ -135,10 +120,10 @@ def create_transient(
     discovered = parse_datetime(discovered_at, "discovered_at")
     magnitude_value: int | None = None
     if magnitude is not None or magnitude_milli is not None:
-        magnitude_value = parse_exact_bounded(
+        magnitude_value = vn.parse_exact_bounded(
             magnitude,
             magnitude_milli,
-            parse_decimal_milli,
+            vn.parse_decimal_milli,
             "magnitude",
             minimum=-30_000,
             maximum=40_000,
@@ -150,10 +135,10 @@ def create_transient(
         discovered_at=format_datetime(discovered),
         **resolve_sky_position(position),
         magnitude_milli=magnitude_value,
-        uncertainty_arcmin_tenths=parse_exact_bounded(
+        uncertainty_arcmin_tenths=vn.parse_exact_bounded(
             uncertainty_arcmin,
             uncertainty_arcmin_tenths,
-            parse_decimal_tenths,
+            vn.parse_decimal_tenths,
             "uncertainty_arcmin",
             minimum=0,
             maximum=MAX_UNCERTAINTY_ARCMIN_TENTHS,

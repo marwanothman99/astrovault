@@ -16,20 +16,11 @@ problem makes ``ok`` false and the CLI exits 1 with the full report still printe
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault.declarations_registry import (
-    PRODUCT_STATUSES,
-    PRODUCT_TYPES,
-)
+from astrovault.declarations_registry import PRODUCT_STATUSES, PRODUCT_TYPES
 from astrovault.reports_archive import embargo_counts
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    parse_date,
-    parse_range,
-)
-from astrovault.validation_text import (
-    optional_choice,
-    optional_codes,
-)
+from astrovault.validation_dates import parse_date, parse_range
+from astrovault.validation_text import optional_choice, optional_codes
 
 
 def archive_search(

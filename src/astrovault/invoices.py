@@ -20,29 +20,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from astrovault import registry_common as rc
-from astrovault.declarations_operations import (
-    INVOICE_STATUSES,
-    INVOICE_TRANSITIONS,
-)
+from astrovault.declarations_operations import INVOICE_STATUSES, INVOICE_TRANSITIONS
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.notification_events import notification_detail, notify_invoice_issued
 from astrovault.registry_shapes import query_lister
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    parse_date,
-    utc_now,
-)
-from astrovault.validation_numbers import (
-    format_money,
-    require_int,
-    tax_cents,
-)
-from astrovault.validation_text import (
-    escape_like,
-    optional_text,
-    require_actor_code,
-    require_code,
-)
+from astrovault.validation_dates import parse_date, utc_now
+from astrovault.validation_numbers import format_money, require_int, tax_cents
+from astrovault.validation_text import escape_like, optional_text, require_actor_code, require_code
 
 MAX_TAX_BASIS_POINTS = 10_000
 

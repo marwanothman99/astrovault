@@ -14,11 +14,7 @@ from decimal import Decimal, getcontext
 from astrovault.declarations_engineering import POINTING_ACCEPTANCE_RMS_MILLI_ARCSEC
 from astrovault.errors import refuse
 from astrovault.store import Store
-from astrovault.validation_numbers import (
-    format_milli,
-    require_int,
-    round_half_even_div,
-)
+from astrovault.validation_numbers import format_milli, require_int, round_half_even_div
 from astrovault.validation_text import require_code
 
 

@@ -7,10 +7,7 @@ from collections.abc import Mapping
 
 from astrovault.registry_shapes import query_lister
 from astrovault.store import Row
-from astrovault.validation_dates import (
-    format_datetime,
-    parse_datetime,
-)
+from astrovault.validation_dates import format_datetime, parse_datetime
 
 
 def _bound(value: str | None, field: str) -> str | None:

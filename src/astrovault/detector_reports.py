@@ -12,6 +12,7 @@ calculator and flags full-well saturation.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
+from astrovault import validation_numbers as vn
 from astrovault.detector import (
     AcceptanceCriteria,
     bad_pixel_bps,
@@ -21,11 +22,6 @@ from astrovault.detector import (
 from astrovault.detector_snr import exposure_snr
 from astrovault.errors import state
 from astrovault.store import Row, Store
-from astrovault.validation_numbers import (
-    parse_decimal_milli,
-    parse_seconds_to_milliseconds,
-    round_half_even_div,
-)
 from astrovault.validation_text import require_actor_code
 
 _METRICS = (
@@ -131,7 +127,7 @@ def accept_characterisation(
 def _drift_bps(previous: int, current: int) -> int | None:
     if previous == 0:
         return 0 if current == 0 else None
-    return round_half_even_div((current - previous) * 10_000, previous)
+    return vn.round_half_even_div((current - previous) * 10_000, previous)
 
 
 def drift_report(store: Store, code: str) -> dict[str, object]:
@@ -193,12 +189,12 @@ def snr_for_characterisation(
     """
     row = get_characterisation(store, code)
     kwargs: dict[str, object] = {
-        "magnitude_milli": parse_decimal_milli(magnitude, "magnitude"),
-        "exposure_milliseconds": parse_seconds_to_milliseconds(
+        "magnitude_milli": vn.parse_decimal_milli(magnitude, "magnitude"),
+        "exposure_milliseconds": vn.parse_seconds_to_milliseconds(
             exposure_seconds, "exposure_seconds"
         ),
         "throughput_bps": throughput_bps,
-        "sky_milli_e_per_s_per_pixel": parse_decimal_milli(
+        "sky_milli_e_per_s_per_pixel": vn.parse_decimal_milli(
             sky_e_per_s_per_pixel, "sky_e_per_s_per_pixel"
         ),
         "dark_micro_e_per_s_per_pixel": int(row["dark_current_micro"]),

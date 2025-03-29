@@ -18,6 +18,7 @@ frees every location it charged.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
+from astrovault import validation_text as vt
 from astrovault.declarations_registry import (
     ARCHIVE_LOCATION_STATUSES,
     ARCHIVE_LOCATION_TRANSITIONS,
@@ -28,13 +29,6 @@ from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int
-from astrovault.validation_text import (
-    optional_text,
-    require_actor_code,
-    require_choice,
-    require_code,
-    require_text,
-)
 
 MAX_CAPACITY_BYTES = 10**18
 
@@ -57,13 +51,13 @@ def create_archive_location(
     capacity_bytes: int,
     notes: str = "",
 ) -> Row:
-    actor, code = require_actor_code(actor, code)
-    name = require_text(name, "name")
-    medium = require_choice(medium, ARCHIVE_MEDIA, "medium")
+    actor, code = vt.require_actor_code(actor, code)
+    name = vt.require_text(name, "name")
+    medium = vt.require_choice(medium, ARCHIVE_MEDIA, "medium")
     capacity_bytes = require_int(
         capacity_bytes, "capacity_bytes", minimum=1, maximum=MAX_CAPACITY_BYTES
     )
-    notes = optional_text(notes, "notes")
+    notes = vt.optional_text(notes, "notes")
     return _insert(
         store,
         {
@@ -108,6 +102,27 @@ get_archive_location, list_archive_locations, set_archive_location_status = enti
     guard=_guard_location_retire,
     enrich=enrich_location,
 )
+
+
+def require_active_location(location: Row, purpose: str) -> None:
+    """Refuse a non-active archive location for ``purpose``."""
+    if location["status"] != "active":
+        raise conflict(
+            "archive_location_not_active",
+            f"archive location {location['code']} is {location['status']}; {purpose}",
+        )
+
+
+def require_capacity(location: Row, size: int, subject: str) -> None:
+    """Refuse when charging ``size`` bytes would exceed capacity."""
+    used = int(location["used_bytes"])
+    capacity = int(location["capacity_bytes"])
+    if used + size > capacity:
+        raise conflict(
+            "archive_capacity_exceeded",
+            f"{subject} ({size} bytes) would bring {location['code']} to "
+            f"{used + size} of {capacity} bytes ({capacity - used} free)",
+        )
 
 
 def adjust_used_bytes(store: Store, location: Row, delta: int) -> int:
@@ -173,27 +188,15 @@ def archive_product(store: Store, *, actor: str, code: str, location_code: str) 
     Archiving also writes the product's primary copy row; the bytes
     charged here are that primary copy's, never charged twice.
     """
-    actor, code = require_actor_code(actor, code)
-    location_code = require_code(location_code, "location_code")
+    actor, code = vt.require_actor_code(actor, code)
+    location_code = vt.require_code(location_code, "location_code")
     with store.transaction():
         product = store.fetch("data_products", code, "product")
         rc.check_transition(str(product["status"]), "archived", PRODUCT_TRANSITIONS, "product")
         location = store.fetch("archive_locations", location_code, "archive_location")
-        if location["status"] != "active":
-            raise conflict(
-                "archive_location_not_active",
-                f"archive location {location_code} is {location['status']}; "
-                "products archive only to active locations",
-            )
+        require_active_location(location, "products archive only to active locations")
         size = int(product["size_bytes"])
-        used = int(location["used_bytes"])
-        capacity = int(location["capacity_bytes"])
-        if used + size > capacity:
-            raise conflict(
-                "archive_capacity_exceeded",
-                f"archiving {code} ({size} bytes) would bring {location_code} to "
-                f"{used + size} of {capacity} bytes ({capacity - used} free)",
-            )
+        require_capacity(location, size, f"archiving {code}")
         stamp = rc.now_text()
         rc.update_row(
             store,
@@ -233,8 +236,8 @@ def withdraw_product(store: Store, *, actor: str, code: str, reason: str = "") -
     it preserved. The last archive location stays on the product row
     as history.
     """
-    actor, code = require_actor_code(actor, code)
-    reason = optional_text(reason, "reason")
+    actor, code = vt.require_actor_code(actor, code)
+    reason = vt.optional_text(reason, "reason")
     with store.transaction():
         product = store.fetch("data_products", code, "product")
         rc.check_transition(str(product["status"]), "withdrawn", PRODUCT_TRANSITIONS, "product")

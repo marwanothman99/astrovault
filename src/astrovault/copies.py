@@ -17,18 +17,16 @@ audits verify against.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault.archive import adjust_used_bytes, insert_copy_row
+from astrovault import validation_text as vt
+from astrovault.archive import (
+    adjust_used_bytes,
+    insert_copy_row,
+    require_active_location,
+    require_capacity,
+)
 from astrovault.declarations_registry import COPY_ROLES, FIXITY_STATUSES
 from astrovault.errors import conflict, missing
 from astrovault.store import Row, Store
-from astrovault.validation_text import (
-    optional_choice,
-    optional_code,
-    optional_text,
-    require_actor,
-    require_choice,
-    require_codes,
-)
 
 
 def _fetch_copy(store: Store, product_code: str, location_code: str) -> Row:
@@ -41,11 +39,13 @@ def _fetch_copy(store: Store, product_code: str, location_code: str) -> Row:
     return row
 
 
+def _copy_keys(product_code: str, location_code: str) -> tuple[str, str]:
+    product, location = vt.require_codes(product_code=product_code, location_code=location_code)
+    return product, location
+
+
 def get_copy(store: Store, *, product_code: str, location_code: str) -> Row:
-    product_code, location_code = require_codes(
-        product_code=product_code, location_code=location_code
-    )
-    return _fetch_copy(store, product_code, location_code)
+    return _fetch_copy(store, *_copy_keys(product_code, location_code))
 
 
 def list_copies(
@@ -59,11 +59,11 @@ def list_copies(
     offset: int = 0,
 ) -> tuple[list[Row], int]:
     product_code, location_code = (
-        optional_code(product_code, "product_code"),
-        optional_code(location_code, "location_code"),
+        vt.optional_code(product_code, "product_code"),
+        vt.optional_code(location_code, "location_code"),
     )
-    copy_role = optional_choice(copy_role, COPY_ROLES, "copy_role")
-    fixity_status = optional_choice(fixity_status, FIXITY_STATUSES, "fixity_status")
+    copy_role = vt.optional_choice(copy_role, COPY_ROLES, "copy_role")
+    fixity_status = vt.optional_choice(fixity_status, FIXITY_STATUSES, "fixity_status")
     return rc.paged_table(
         store,
         "product_copies",
@@ -95,12 +95,10 @@ def register_copy(
     already charged those bytes. Replica/offsite copies charge their
     location in full.
     """
-    actor = require_actor(actor)
-    product_code, location_code = require_codes(
-        product_code=product_code, location_code=location_code
-    )
-    copy_role = require_choice(copy_role, COPY_ROLES, "copy_role")
-    notes = optional_text(notes, "notes")
+    actor = vt.require_actor(actor)
+    product_code, location_code = _copy_keys(product_code, location_code)
+    copy_role = vt.require_choice(copy_role, COPY_ROLES, "copy_role")
+    notes = vt.optional_text(notes, "notes")
     with store.transaction():
         product = store.fetch("data_products", product_code, "product")
         if product["status"] != "archived":
@@ -142,21 +140,8 @@ def register_copy(
                     f"location {product['archive_location_code']}, not {location_code}",
                 )
         else:
-            if location["status"] != "active":
-                raise conflict(
-                    "archive_location_not_active",
-                    f"archive location {location_code} is {location['status']}; "
-                    "copies register only to active locations",
-                )
-            used = int(location["used_bytes"])
-            capacity = int(location["capacity_bytes"])
-            if used + size > capacity:
-                raise conflict(
-                    "archive_capacity_exceeded",
-                    f"copying {product_code} ({size} bytes) would bring "
-                    f"{location_code} to {used + size} of {capacity} bytes "
-                    f"({capacity - used} free)",
-                )
+            require_active_location(location, "copies register only to active locations")
+            require_capacity(location, size, f"copying {product_code}")
             adjust_used_bytes(store, location, size)
             charged = size
         stamp = rc.now_text()
@@ -186,11 +171,9 @@ def remove_copy(
     store: Store, *, actor: str, product_code: str, location_code: str, reason: str = ""
 ) -> Row:
     """Remove a replica/offsite copy, freeing its location's bytes."""
-    actor = require_actor(actor)
-    product_code, location_code = require_codes(
-        product_code=product_code, location_code=location_code
-    )
-    reason = optional_text(reason, "reason")
+    actor = vt.require_actor(actor)
+    product_code, location_code = _copy_keys(product_code, location_code)
+    reason = vt.optional_text(reason, "reason")
     with store.transaction():
         copy = _fetch_copy(store, product_code, location_code)
         if copy["copy_role"] == "primary":
