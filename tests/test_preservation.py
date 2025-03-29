@@ -499,3 +499,105 @@ def test_media_migration_clash_cancel_and_refresh_gate(store, run_with_target) -
     assert cancelled["status"] == "cancelled"
     with raises_code(StateError, "invalid_transition"):
         execute(store)
+
+
+def test_withdraw_without_copy_ledger_frees_bytes(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.archive import adjust_used_bytes, get_archive_location, withdraw_product
+
+    seed_archived(store, size=1000)
+    with store.transaction():
+        store.conn.execute("DELETE FROM product_copies")
+    withdraw_product(store, actor=ACTOR, code="raw-1")
+    assert used(store, "tape-1") == 0
+    # The capacity backstop refuses a charge past capacity directly.
+    location = get_archive_location(store, "tape-1")
+    with raises_code(ConflictError, "archive_capacity_exceeded"), store.transaction():
+        adjust_used_bytes(store, location, 100_001)
+
+
+def test_copy_notes_and_assign_withdrawn_refusal(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    from astrovault.archive import withdraw_product
+
+    seed_archived(store, size=1000)
+    copy = register_copy(
+        store,
+        actor=ACTOR,
+        product_code="raw-1",
+        location_code="disk-1",
+        copy_role="replica",
+        notes="second site",
+    )
+    assert copy["notes"] == "second site"
+    make_policy(store)
+    withdraw_product(store, actor=ACTOR, code="raw-1")
+    with raises_code(ConflictError, "product_withdrawn"):
+        assign(store)
+
+
+def test_compliance_reason_combinations(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    seed_archived(store, size=1000)
+    make_policy(store, copies_required=2)
+    assign(store)
+    # Primary + replica meets the count but has no offsite copy.
+    register(store, "disk-1", "replica")
+    report = compliance_report(store)
+    (row,) = report["non_compliant"]  # type: ignore[union-attr]
+    assert row["reasons"] == ["no_offsite_copy"]
+    # Primary + offsite under a three-copy policy is only under-replicated.
+    make_policy(store, "pol-3", copies_required=3)
+    assign(store, "pol-3")
+    register(store, "off-1", "offsite")
+    remove_copy(store, actor=ACTOR, product_code="raw-1", location_code="disk-1")
+    report = compliance_report(store, policy_code="pol-3")
+    (row,) = report["non_compliant"]  # type: ignore[union-attr]
+    assert row["reasons"] == ["under_replicated"]
+
+
+def test_fixity_verdict_variants(store, run_with_target, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    seed_assigned(store, size=4)
+    with store.transaction():
+        store.conn.execute("UPDATE product_copies SET checksum_sha256 = 'ZZZ'")
+    result = audit(store, "audit-fmt")
+    assert result["results"][0]["detail"] == "copy checksum is not lowercase sha256"  # type: ignore[index]
+    with store.transaction():
+        store.conn.execute("UPDATE product_copies SET checksum_sha256 = ?", (sha("different"),))
+    result = audit(store, "audit-snap", check_all=True)
+    assert "checksum snapshot disagrees" in result["results"][0]["detail"]  # type: ignore[index]
+    root = Path(tmp_path) / "root"
+    (root / "data" / "raw-1.fits").mkdir(parents=True)
+    result = audit(store, "audit-dir", root=str(root), check_all=True)
+    assert result["results"][0]["detail"] == "path under the audit root is not a file"  # type: ignore[index]
+    (root / "data" / "raw-1.fits").rmdir()
+    (root / "data" / "raw-1.fits").write_bytes(b"longer-than-four")
+    result = audit(store, "audit-size", root=str(root), check_all=True)
+    assert "file is 16 bytes" in result["results"][0]["detail"]  # type: ignore[index]
+
+
+def test_media_migration_due_policy_and_inactive_destination(store, run_with_target) -> None:  # type: ignore[no-untyped-def]
+    seed_archived(store, size=1000)
+    register(store, "disk-1", "replica")
+    make_policy(store, media_refresh_years=5)
+    with store.transaction():
+        store.conn.execute(
+            "UPDATE archive_locations SET created_at = '2019-01-01T00:00:00Z' "
+            "WHERE code = 'disk-1'"
+        )
+    # Due under the policy: planning the replica's move needs no force,
+    # and moving a non-primary copy leaves the product location alone.
+    planned = plan(
+        store,
+        "mig-replica",
+        from_location_code="disk-1",
+        to_location_code="off-1",
+        policy_code="pol-1",
+    )
+    assert planned["planned_copies"] == 1
+    result = execute(store, "mig-replica")
+    assert result["ok"] is True and used(store, "off-1") == 1000
+    assert get_product(store, "raw-1")["archive_location_code"] == "tape-1"
+    # Destination retired between plan and execute: partial failure.
+    plan(store, "mig-2", to_location_code="disk-1")
+    set_archive_location_status(store, actor=ACTOR, code="disk-1", status="retired")
+    result = execute(store, "mig-2")
+    assert result["ok"] is False and result["status"] == "failed"
+    assert "not active" in str(result["failure_reason"])
