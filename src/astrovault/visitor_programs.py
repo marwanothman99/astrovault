@@ -23,13 +23,7 @@ from datetime import datetime
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
-from astrovault.declarations_operations import (
-    BOOKING_SEATED_STATUSES,
-    BOOKING_STATUSES,
-    PROGRAM_KINDS,
-    PROGRAM_STATUSES,
-    PROGRAM_TRANSITIONS,
-)
+from astrovault import vocab_operations as vo
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.sites import require_live_site
@@ -84,7 +78,7 @@ def create_program(
         status="draft",
         name=vt.require_text(name, "name"),
         site_code=site_code,
-        kind=vt.require_choice(kind, PROGRAM_KINDS, "kind"),
+        kind=vt.require_choice(kind, vo.PROGRAM_KINDS, "kind"),
         starts_at=format_datetime(starts),
         ends_at=format_datetime(ends),
         capacity=vn.require_int(capacity, "capacity", minimum=1, maximum=MAX_CAPACITY),
@@ -109,20 +103,20 @@ def create_program(
 get_program, list_programs = read_shapes(
     "visitor_programs",
     "program",
-    PROGRAM_STATUSES,
+    vo.PROGRAM_STATUSES,
     ("code", "name"),
-    filters=(("site_code", None), ("kind", PROGRAM_KINDS), ("guide_code", None)),
+    filters=(("site_code", None), ("kind", vo.PROGRAM_KINDS), ("guide_code", None)),
     enrich=decorate_program,
 )
 
 
 def seated_seats(store: Store, program_code: str) -> int:
     """Party sizes currently occupying seats (confirmed plus checked-in)."""
-    placeholders = ", ".join("?" for _ in BOOKING_SEATED_STATUSES)
+    placeholders = ", ".join("?" for _ in vo.BOOKING_SEATED_STATUSES)
     row = store.query_one(
         f"SELECT COALESCE(SUM(party_size), 0) AS seats FROM bookings "  # noqa: S608
         f"WHERE program_code = ? AND status IN ({placeholders})",
-        (program_code, *BOOKING_SEATED_STATUSES),
+        (program_code, *vo.BOOKING_SEATED_STATUSES),
     )
     return int(row["seats"]) if row else 0
 
@@ -154,7 +148,7 @@ def set_program_status(
 ) -> Row:
     """Open, complete, or cancel a program (``full`` is system-maintained)."""
     actor, code = vt.require_actor_code(actor, code)
-    status = vt.require_choice(status, PROGRAM_STATUSES, "status")
+    status = vt.require_choice(status, vo.PROGRAM_STATUSES, "status")
     moment = parse_datetime(at, "at") if at else utc_now()
     reason = vt.optional_text(override_reason, "override_reason", max_length=500)
     with store.transaction():
@@ -164,7 +158,7 @@ def set_program_status(
                 "program_full_is_derived",
                 "full is maintained by the booking rules and cannot be set by hand",
             )
-        rc.check_transition(str(program["status"]), status, PROGRAM_TRANSITIONS, "program")
+        rc.check_transition(str(program["status"]), status, vo.PROGRAM_TRANSITIONS, "program")
         detail: dict[str, object] = {"from": program["status"], "to": status}
         extra: dict[str, int] = {}
         if status == "completed":
@@ -245,7 +239,7 @@ def program_report(store: Store, code: str) -> dict[str, object]:
     columns = ", ".join(
         f"SUM(CASE WHEN status = '{status}' THEN 1 ELSE 0 END) AS n_{index}, "
         f"SUM(CASE WHEN status = '{status}' THEN party_size ELSE 0 END) AS p_{index}"
-        for index, status in enumerate(BOOKING_STATUSES)
+        for index, status in enumerate(vo.BOOKING_STATUSES)
     )
     row = store.query_one(
         f"SELECT {columns}, "  # noqa: S608 - static status vocabulary only
@@ -258,9 +252,9 @@ def program_report(store: Store, code: str) -> dict[str, object]:
     assert row is not None  # noqa: S101 - aggregate without GROUP BY always returns a row
     by_status = {
         status: {"bookings": int(row[f"n_{index}"] or 0), "party_size": int(row[f"p_{index}"] or 0)}
-        for index, status in enumerate(BOOKING_STATUSES)
+        for index, status in enumerate(vo.BOOKING_STATUSES)
     }
-    seats = sum(by_status[status]["party_size"] for status in BOOKING_SEATED_STATUSES)
+    seats = sum(by_status[status]["party_size"] for status in vo.BOOKING_SEATED_STATUSES)
     revenue = int(row["revenue_cents"])
     refunded = int(row["refunded_cents"])
     return {

@@ -30,11 +30,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_funding_releases import (
-    RELEASE_ITEM_PRODUCT_STATUSES,
-    RELEASE_STATUSES,
-    RELEASE_TRANSITIONS,
-)
+from astrovault import vocab_funding_releases as vf
 from astrovault.errors import conflict, missing, state
 from astrovault.registry_shapes import inserter, lister
 from astrovault.release_manifest import manifest_digest, release_item_rows
@@ -91,7 +87,7 @@ def get_release(store: Store, code: str) -> Row:
 
 list_releases = lister(
     "data_releases",
-    RELEASE_STATUSES,
+    vf.RELEASE_STATUSES,
     ("code", "name", "version_label", "doi", "description", "notes"),
 )
 
@@ -130,7 +126,7 @@ def add_release_item(store: Store, *, actor: str, code: str, product_code: str) 
         release = store.fetch("data_releases", code, "release")
         _require_draft(release, "added")
         product = store.fetch("data_products", product_code, "product")
-        if product["status"] not in RELEASE_ITEM_PRODUCT_STATUSES:
+        if product["status"] not in vf.RELEASE_ITEM_PRODUCT_STATUSES:
             raise state(
                 "release_item_not_ready",
                 f"product {product_code} is {product['status']}; only validated or "
@@ -192,7 +188,7 @@ def freeze_release(store: Store, *, actor: str, code: str) -> Row:
     actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
         release = store.fetch("data_releases", code, "release")
-        rc.check_transition(str(release["status"]), "frozen", RELEASE_TRANSITIONS, "release")
+        rc.check_transition(str(release["status"]), "frozen", vf.RELEASE_TRANSITIONS, "release")
         if _enrich(store, dict(release))["item_count"] == 0:
             raise state(
                 "release_empty",
@@ -225,7 +221,7 @@ def publish_release(
     publish_date = parse_date(published_on, "published_on") if published_on else utc_now().date()
     with store.transaction():
         release = store.fetch("data_releases", code, "release")
-        rc.check_transition(str(release["status"]), "published", RELEASE_TRANSITIONS, "release")
+        rc.check_transition(str(release["status"]), "published", vf.RELEASE_TRANSITIONS, "release")
         items, digest = manifest_digest(store, release)
         embargoed = [
             {
@@ -278,7 +274,7 @@ def withdraw_release(store: Store, *, actor: str, code: str, reason: str = "") -
     reason = vt.optional_text(reason, "reason")
     with store.transaction():
         release = store.fetch("data_releases", code, "release")
-        rc.check_transition(str(release["status"]), "withdrawn", RELEASE_TRANSITIONS, "release")
+        rc.check_transition(str(release["status"]), "withdrawn", vf.RELEASE_TRANSITIONS, "release")
         row = rc.apply_update(
             store,
             actor,

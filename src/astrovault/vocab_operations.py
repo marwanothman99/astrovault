@@ -3,7 +3,7 @@
 Maintenance, interlocks, incidents, visitor programs and bookings,
 allocation credits and invoicing, actor roles and the permission
 matrix, the report catalogue, and twilight levels. See
-``declarations_registry`` for the core registry vocabularies.
+``vocab_registry`` for the core registry vocabularies.
 """
 
 from __future__ import annotations

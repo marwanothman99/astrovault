@@ -19,11 +19,11 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
-from astrovault.declarations_engineering import POINTING_MODEL_STATUSES
 from astrovault.errors import conflict, missing, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
 from astrovault.validation_text import optional_text, require_actor_code, require_code
+from astrovault.vocab_engineering import POINTING_MODEL_STATUSES
 
 MAX_COEFFICIENT_MICRODEG = 10_000_000  # 10 degrees: beyond this is a typo
 _TERMS = (

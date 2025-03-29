@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault.declarations_registry import SITE_STATUSES, SITE_TRANSITIONS
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_float
 from astrovault.validation_text import optional_text, require_actor_code, require_text
+from astrovault.vocab_registry import SITE_STATUSES, SITE_TRANSITIONS
 
 _insert = inserter("sites", "site")
 

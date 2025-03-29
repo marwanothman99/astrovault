@@ -27,16 +27,16 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_registry import RUN_TRANSITIONS
 from astrovault.errors import conflict, state
 from astrovault.followups import enrich_followup, fetch_request, parse_as_of
 from astrovault.notification_events import notification_detail, notify_run_interrupted
+from astrovault.registry_common import check_transition, page_bounds, update_row
 from astrovault.runs import create_run, fetch_run
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, require_minute_aligned
 from astrovault.validation_numbers import optional_id, require_int, round_half_even_div
+from astrovault.vocab_registry import RUN_TRANSITIONS
 
 
 def schedule_followup(
@@ -88,7 +88,7 @@ def schedule_followup(
             ends_at=format_datetime(ends),
             notes=f"Transient follow-up {code} for event {request['event_code']}",
         )
-        rc.update_row(
+        update_row(
             store,
             "followup_requests",
             code,
@@ -98,7 +98,7 @@ def schedule_followup(
         )
         event = store.fetch("transient_events", str(request["event_code"]), "transient_event")
         if event["status"] in ("new", "triaged"):
-            rc.update_row(store, "transient_events", str(event["code"]), status="following")
+            update_row(store, "transient_events", str(event["code"]), status="following")
         store.audit_action(
             actor,
             "followup_request.scheduled",
@@ -146,7 +146,7 @@ def interrupt_run(
         if moment >= parse_datetime(str(request["expires_at"]), "expires_at"):
             raise state("followup_expired", f'follow-up {code} expired at {request['expires_at']}')
         run = fetch_run(store, run_code)
-        rc.check_transition(str(run["status"]), "interrupted", RUN_TRANSITIONS, "run")
+        check_transition(str(run["status"]), "interrupted", RUN_TRANSITIONS, "run")
         if run["telescope_code"] != request["telescope_code"]:
             raise conflict(
                 "interrupt_telescope_mismatch",
@@ -160,7 +160,7 @@ def interrupt_run(
             maximum=int(run["duration_minutes"]) + 60,
         )
         interrupted_at = format_datetime(moment)
-        rc.update_row(
+        update_row(
             store,
             "observing_runs",
             run_code,
@@ -170,7 +170,7 @@ def interrupt_run(
             interruption_reason=reason,
             interrupted_by_followup_code=code,
         )
-        rc.update_row(store, "followup_requests", code, interrupted_run_code=run_code)
+        update_row(store, "followup_requests", code, interrupted_run_code=run_code)
         notification = notify_run_interrupted(
             store,
             run,
@@ -208,7 +208,7 @@ def response_report(
     report ``response_minutes`` as None and sort last.
     """
     moment = parse_as_of(as_of)
-    limit, offset = rc.page_bounds(limit, offset)
+    limit, offset = page_bounds(limit, offset)
     params = {"as_of": format_datetime(moment), "limit": limit, "offset": offset}
     rows = store.query(
         "SELECT e.code AS event_code, e.source, e.status, e.discovered_at, "

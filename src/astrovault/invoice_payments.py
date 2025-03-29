@@ -14,13 +14,13 @@ and payment sums against totals and status, in one set-based query.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault.declarations_operations import PAYMENT_METHODS
 from astrovault.errors import conflict, refuse, state
 from astrovault.invoices import decorate_invoice
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date, utc_now
 from astrovault.validation_numbers import format_money, parse_money_cents, require_int, tax_cents
 from astrovault.validation_text import optional_text, require_actor_code, require_choice
+from astrovault.vocab_operations import PAYMENT_METHODS
 
 
 def record_payment(

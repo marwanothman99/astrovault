@@ -14,14 +14,8 @@ from typing import Any
 
 from astrovault import cli_common as cc
 from astrovault import operations_brief, roster_planner, roster_reports, shifts, staff, staffing
+from astrovault import vocab_coordination as vc
 from astrovault.cli_roster import register_roster
-from astrovault.declarations_coordination import (
-    CERTIFICATIONS,
-    SHIFT_KINDS,
-    SHIFT_STATUSES,
-    STAFF_ROLES,
-    STAFF_STATUSES,
-)
 
 
 def register_staff(subparsers: Any) -> None:
@@ -43,7 +37,7 @@ def _staff(subparsers: Any) -> None:
                 cc.CODE,
                 cc.req("--name", "full_name"),
                 cc.req("--email"),
-                cc.choice("--role", STAFF_ROLES, required=True, dest="staff_role"),
+                cc.choice("--role", vc.STAFF_ROLES, required=True, dest="staff_role"),
                 cc.opt("--home-site", "home_site_code"),
                 cc.int_arg("--max-shift-minutes", dest="max_shift_minutes", default=720),
                 cc.int_arg("--min-rest-minutes", dest="min_rest_minutes", default=480),
@@ -54,18 +48,18 @@ def _staff(subparsers: Any) -> None:
             "staff members",
             staff.list_staff_members,
             extra_args=(
-                cc.choice("--role", STAFF_ROLES, dest="staff_role"),
+                cc.choice("--role", vc.STAFF_ROLES, dest="staff_role"),
                 cc.opt("--home-site", "home_site_code"),
             ),
         ),
-        cc.status_command("staff member", STAFF_STATUSES, staff.set_staff_status),
+        cc.status_command("staff member", vc.STAFF_STATUSES, staff.set_staff_status),
         cc.mutate(
             "certify",
             "record a dated certification for a staff member",
             staff.add_certification,
             (
                 cc.staff_arg(),
-                cc.choice("--certification", CERTIFICATIONS, required=True),
+                cc.choice("--certification", vc.CERTIFICATIONS, required=True),
                 cc.req("--issued-on", "issued_on"),
                 cc.req("--expires-on", "expires_on"),
             ),
@@ -84,7 +78,7 @@ def _staff(subparsers: Any) -> None:
             "matrix",
             "latest certification status per member, pivoted by kind",
             operations_brief.certification_matrix,
-            (cc.opt("--as-of", "as_of"), cc.choice("--role", STAFF_ROLES, dest="staff_role")),
+            (cc.opt("--as-of", "as_of"), cc.choice("--role", vc.STAFF_ROLES, dest="staff_role")),
         ),
         cc.paged_command(
             "certifications",
@@ -100,9 +94,9 @@ _PLAN_ARGS = (
     cc.site_arg(),
     cc.req("--from", "from_date"),
     cc.req("--to", "to_date"),
-    cc.choice("--kind", SHIFT_KINDS, required=True, dest="shift_kind"),
-    cc.choice("--required-certification", CERTIFICATIONS),
-    cc.choice("--role", STAFF_ROLES, dest="staff_role"),
+    cc.choice("--kind", vc.SHIFT_KINDS, required=True, dest="shift_kind"),
+    cc.choice("--required-certification", vc.CERTIFICATIONS),
+    cc.choice("--role", vc.STAFF_ROLES, dest="staff_role"),
     cc.int_arg("--start-hour", dest="start_hour"),
     cc.int_arg("--duration-minutes", dest="duration_minutes"),
 )
@@ -111,10 +105,10 @@ _PLAN_ARGS = (
 _SHIFT_ARGS = (
     cc.site_arg(),
     cc.staff_arg(),
-    cc.choice("--kind", SHIFT_KINDS, required=True, dest="shift_kind"),
+    cc.choice("--kind", vc.SHIFT_KINDS, required=True, dest="shift_kind"),
     cc.STARTS_AT,
     cc.ENDS_AT,
-    cc.choice("--required-certification", CERTIFICATIONS),
+    cc.choice("--required-certification", vc.CERTIFICATIONS),
 )
 
 
@@ -136,17 +130,17 @@ def _shifts(subparsers: Any) -> None:
             extra_args=(
                 cc.site_arg(required=False),
                 cc.staff_arg(required=False),
-                cc.choice("--kind", SHIFT_KINDS, dest="shift_kind"),
+                cc.choice("--kind", vc.SHIFT_KINDS, dest="shift_kind"),
             ),
         ),
-        cc.status_command("shift", SHIFT_STATUSES, shifts.set_shift_status),
+        cc.status_command("shift", vc.SHIFT_STATUSES, shifts.set_shift_status),
         cc.mutate(
             "set-requirement",
             "set a site's minimum roster for a shift kind",
             staffing.set_staffing_requirement,
             (
                 cc.site_arg(),
-                cc.choice("--kind", SHIFT_KINDS, required=True, dest="shift_kind"),
+                cc.choice("--kind", vc.SHIFT_KINDS, required=True, dest="shift_kind"),
                 cc.int_arg("--min-staff", required=True, dest="min_staff"),
             ),
         ),
@@ -169,11 +163,11 @@ def _shifts(subparsers: Any) -> None:
             roster_reports.available_staff,
             (
                 cc.site_arg(),
-                cc.choice("--kind", SHIFT_KINDS, required=True, dest="shift_kind"),
+                cc.choice("--kind", vc.SHIFT_KINDS, required=True, dest="shift_kind"),
                 cc.STARTS_AT,
                 cc.ENDS_AT,
-                cc.choice("--required-certification", CERTIFICATIONS),
-                cc.choice("--role", STAFF_ROLES, dest="staff_role"),
+                cc.choice("--required-certification", vc.CERTIFICATIONS),
+                cc.choice("--role", vc.STAFF_ROLES, dest="staff_role"),
             ),
             exit_code=cc.exit_unless("available_count"),
         ),
@@ -187,7 +181,7 @@ def _shifts(subparsers: Any) -> None:
             "coverage",
             "rostered vs minimum staff per kind (exit 1 if understaffed)",
             staffing.coverage_report,
-            (cc.site_arg(), cc.date_arg(), cc.choice("--kind", SHIFT_KINDS, dest="shift_kind")),
+            (cc.site_arg(), cc.date_arg(), cc.choice("--kind", vc.SHIFT_KINDS, dest="shift_kind")),
             exit_code=cc.exit_if("understaffed"),
         ),
         cc.read_command(
@@ -198,7 +192,7 @@ def _shifts(subparsers: Any) -> None:
                 cc.site_arg(),
                 cc.req("--from", "from_date"),
                 cc.req("--to", "to_date"),
-                cc.choice("--kind", SHIFT_KINDS, dest="shift_kind"),
+                cc.choice("--kind", vc.SHIFT_KINDS, dest="shift_kind"),
             ),
             exit_code=cc.exit_if("understaffed"),
         ),
@@ -225,7 +219,7 @@ def _shifts(subparsers: Any) -> None:
                 cc.req("--to", "to_date"),
                 cc.site_arg(required=False),
                 cc.staff_arg(required=False),
-                cc.choice("--kind", SHIFT_KINDS, dest="shift_kind"),
+                cc.choice("--kind", vc.SHIFT_KINDS, dest="shift_kind"),
             ),
         ),
     )

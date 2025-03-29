@@ -13,11 +13,11 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
-from astrovault.declarations_operations import INVOICE_LINE_KINDS
 from astrovault.errors import missing, refuse, state
 from astrovault.invoices import recompute_totals
 from astrovault.store import Row, Store
 from astrovault.validation_text import optional_code, require_actor_code, require_choice, require_text
+from astrovault.vocab_operations import INVOICE_LINE_KINDS
 
 MAX_LINE_QUANTITY = 1_000_000
 MAX_LINE_MINUTES = 100_000 * 60

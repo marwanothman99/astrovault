@@ -13,7 +13,7 @@ from typing import Any
 from astrovault import cli_common as cc
 from astrovault import detector, detector_reports, focus, pointing, pointing_reports
 from astrovault import pointing_observations as observations
-from astrovault.declarations_registry import EXPOSURE_FILTERS
+from astrovault.vocab_registry import EXPOSURE_FILTERS
 
 _CRITERIA_FLAGS = (
     "max_read_noise_milli",

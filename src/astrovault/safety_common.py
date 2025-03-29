@@ -12,9 +12,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from astrovault.declarations_operations import ASSET_SCOPES, INCIDENT_OPEN_STATUSES
 from astrovault.store import Row, Store
 from astrovault.validation_text import optional_choice, optional_code, require_choice, require_code
+from astrovault.vocab_operations import ASSET_SCOPES, INCIDENT_OPEN_STATUSES
 
 # scope_type -> (registry table, operator-facing label)
 _SCOPE_TABLES = {

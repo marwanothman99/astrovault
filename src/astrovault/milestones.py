@@ -18,11 +18,7 @@ from datetime import date
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_funding_releases import (
-    MILESTONE_OPEN_STATUSES,
-    MILESTONE_STORED_STATUSES,
-    MILESTONE_TRANSITIONS,
-)
+from astrovault import vocab_funding_releases as vf
 from astrovault.errors import refuse
 from astrovault.grants import fetch_live_grant
 from astrovault.registry_shapes import entity_shapes, inserter
@@ -39,7 +35,7 @@ def enrich_milestone(row: Row, as_of: date | None = None) -> Row:
         flag="is_overdue",
         derived_status="overdue",
         date_field="due_on",
-        open_statuses=MILESTONE_OPEN_STATUSES,
+        open_statuses=vf.MILESTONE_OPEN_STATUSES,
         as_of=as_of,
     )
     moment = as_of or utc_now().date()
@@ -81,8 +77,8 @@ def create_milestone(
 _get, _list, _set_status = entity_shapes(
     "grant_milestones",
     "grant_milestone",
-    MILESTONE_STORED_STATUSES,
-    MILESTONE_TRANSITIONS,
+    vf.MILESTONE_STORED_STATUSES,
+    vf.MILESTONE_TRANSITIONS,
     ("code", "title", "evidence_reference", "notes"),
     filters=(("grant_code", None),),
     parent=("grant_code", "grants", "grant"),
@@ -106,7 +102,7 @@ def list_milestones(
         # Derived-overdue filter as a set-based query, not a page filter.
         status = page.status if page else None
         if status is not None:
-            status = vt.require_choice(status, MILESTONE_STORED_STATUSES, "status")
+            status = vt.require_choice(status, vf.MILESTONE_STORED_STATUSES, "status")
         grant_code = vt.optional_code(given.get("grant_code"), "grant_code")  # type: ignore[arg-type]
         if set(given) - {"grant_code"}:
             unknown = ", ".join(sorted(set(given) - {"grant_code"}))
@@ -142,7 +138,7 @@ def _milestone_transition(
             actor=actor,
             code=code,
             target=target,
-            transitions=MILESTONE_TRANSITIONS,
+            transitions=vf.MILESTONE_TRANSITIONS,
             noun="milestone",
             **kwargs,  # type: ignore[arg-type]
         )

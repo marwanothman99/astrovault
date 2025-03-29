@@ -21,15 +21,11 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
-from astrovault.declarations_funding_releases import (
-    GRANT_LIVE_STATUSES,
-    GRANT_STATUSES,
-    GRANT_TRANSITIONS,
-)
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date, parse_date_window
+from astrovault.vocab_funding_releases import GRANT_LIVE_STATUSES, GRANT_STATUSES, GRANT_TRANSITIONS
 
 MAX_TOTAL_CENTS = 10**14
 MAX_REPORTING_CADENCE_MONTHS = 60

@@ -19,10 +19,10 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault import validation_text as vt
-from astrovault.declarations_coordination import HANDOVER_STATUSES
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.registry_shapes import inserter, like_extra, query_lister
 from astrovault.store import Row, Store
+from astrovault.vocab_coordination import HANDOVER_STATUSES
 
 _COUNTS_SQL = (
     "(SELECT COUNT(*) FROM handover_items i WHERE i.handover_code = h.code) AS item_count, "

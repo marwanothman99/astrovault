@@ -15,7 +15,7 @@ import math
 from datetime import date, datetime, time, timedelta, timezone
 
 from astrovault import astro
-from astrovault.declarations_operations import TWILIGHT_LEVELS
+from astrovault.vocab_operations import TWILIGHT_LEVELS
 
 # Solar depression (degrees below the horizon) defining each twilight.
 TWILIGHT_DEPRESSIONS: dict[str, float] = {"civil": 6.0, "nautical": 12.0, "astronomical": 18.0}

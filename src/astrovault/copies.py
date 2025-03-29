@@ -24,9 +24,9 @@ from astrovault.archive import (
     require_active_location,
     require_capacity,
 )
-from astrovault.declarations_registry import COPY_ROLES, FIXITY_STATUSES
 from astrovault.errors import conflict, missing
 from astrovault.store import Row, Store
+from astrovault.vocab_registry import COPY_ROLES, FIXITY_STATUSES
 
 
 def _fetch_copy(store: Store, product_code: str, location_code: str) -> Row:

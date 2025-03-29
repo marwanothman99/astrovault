@@ -6,7 +6,7 @@ targets and runs, and calibration, exposures, products, and the
 archive. Domain modules validate against these tuples and the CLI
 builds its choices from them, so help text and validation cannot
 drift apart. Later subsystems declare their vocabularies in the
-sibling ``declarations_*`` modules, split at subsystem seams so no
+sibling ``vocab_*`` modules, split at subsystem seams so no
 module grows without bound.
 """
 

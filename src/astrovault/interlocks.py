@@ -16,7 +16,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from astrovault import registry_common as rc
-from astrovault.declarations_operations import ASSET_SCOPES, INTERLOCK_STATUSES, INTERLOCK_TYPES
 from astrovault.errors import conflict, denied, state
 from astrovault.registry_shapes import read_shapes
 from astrovault.safety_common import (
@@ -28,6 +27,7 @@ from astrovault.safety_common import (
 )
 from astrovault.store import Row, Store
 from astrovault.validation_text import optional_text, require_actor_code, require_choice, require_text
+from astrovault.vocab_operations import ASSET_SCOPES, INTERLOCK_STATUSES, INTERLOCK_TYPES
 
 
 @dataclass(frozen=True)

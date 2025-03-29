@@ -21,13 +21,13 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_registry import PRODUCT_STATUSES, PRODUCT_TRANSITIONS, PRODUCT_TYPES
 from astrovault.errors import conflict, refuse, state
 from astrovault.exposures import resolve_exposure_run
 from astrovault.registry_shapes import read_shapes
 from astrovault.store import Row, Store
 from astrovault.validation_dates import optional_date, parse_date
 from astrovault.validation_numbers import require_id, require_int
+from astrovault.vocab_registry import PRODUCT_STATUSES, PRODUCT_TRANSITIONS, PRODUCT_TYPES
 
 MAX_SIZE_BYTES = 10**15
 MAX_LINEAGE_DEPTH = 100

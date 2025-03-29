@@ -28,13 +28,13 @@ from astrovault import registry_common as rc
 from astrovault import validation_dates as vd
 from astrovault import validation_text as vt
 from astrovault.allocations import fetch_allocation, require_allocation_telescope
-from astrovault.declarations_engineering import FOLLOWUP_EXPIRABLE_STATUSES, FOLLOWUP_STATUSES
 from astrovault.errors import conflict, state
 from astrovault.instruments import require_mounted_instrument
 from astrovault.registry_shapes import inserter, lister
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 from astrovault.validation_numbers import optional_id, require_int
+from astrovault.vocab_engineering import FOLLOWUP_EXPIRABLE_STATUSES, FOLLOWUP_STATUSES
 
 MAX_REQUESTED_MINUTES = 1440
 

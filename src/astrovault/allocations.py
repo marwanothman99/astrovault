@@ -24,13 +24,13 @@ from __future__ import annotations
 from astrovault import credits
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
-from astrovault.declarations_registry import ALLOCATION_STATUSES, ALLOCATION_TRANSITIONS
 from astrovault.errors import conflict, missing, state
 from astrovault.notification_events import notification_detail, notify_allocation_awarded
 from astrovault.registry_shapes import query_lister
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 from astrovault.validation_text import require_actor_codes
+from astrovault.vocab_registry import ALLOCATION_STATUSES, ALLOCATION_TRANSITIONS
 
 MAX_ALLOCATED_MINUTES = 100_000 * 60
 

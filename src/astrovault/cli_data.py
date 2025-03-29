@@ -13,14 +13,7 @@ from typing import Any
 
 from astrovault import archive, archive_reports, exposures, products
 from astrovault import cli_common as cc
-from astrovault.declarations_registry import (
-    ARCHIVE_LOCATION_STATUSES,
-    ARCHIVE_MEDIA,
-    EXPOSURE_FILTERS,
-    EXPOSURE_STATUSES,
-    PRODUCT_TYPES,
-    READOUT_MODES,
-)
+from astrovault import vocab_registry as vr
 from astrovault.validation_dates import utc_now
 
 
@@ -50,8 +43,10 @@ def _exposures(subparsers: Any) -> None:
                 cc.instrument_arg(),
                 cc.req("--started-at", "started_at"),
                 cc.int_arg("--duration-seconds", dest="duration_seconds"),
-                cc.choice("--filter", EXPOSURE_FILTERS, dest="filter_name"),
-                cc.arg("--readout-mode", default=None, choices=READOUT_MODES, dest="readout_mode"),
+                cc.choice("--filter", vr.EXPOSURE_FILTERS, dest="filter_name"),
+                cc.arg(
+                    "--readout-mode", default=None, choices=vr.READOUT_MODES, dest="readout_mode"
+                ),
                 cc.opt("--config", "config_code"),
                 cc.opt("--seeing-arcsec", "seeing_arcsec"),
                 cc.opt("--airmass"),
@@ -73,7 +68,7 @@ def _exposures(subparsers: Any) -> None:
                 cc.opt("--run", "run_code"),
                 cc.target_arg(required=False),
                 cc.instrument_arg(required=False),
-                cc.choice("--status", EXPOSURE_STATUSES),
+                cc.choice("--status", vr.EXPOSURE_STATUSES),
                 cc.opt("--config", "config_code"),
             ),
         ),
@@ -105,7 +100,7 @@ def _products(subparsers: Any) -> None:
             products.create_product,
             (
                 cc.CODE,
-                cc.choice("--type", PRODUCT_TYPES, required=True, dest="product_type"),
+                cc.choice("--type", vr.PRODUCT_TYPES, required=True, dest="product_type"),
                 cc.req("--pipeline", "pipeline_name"),
                 cc.req("--pipeline-version", "pipeline_version"),
                 cc.req("--file", "file_path"),
@@ -123,7 +118,7 @@ def _products(subparsers: Any) -> None:
             "products",
             products.list_products,
             extra_args=(
-                cc.choice("--type", PRODUCT_TYPES, dest="product_type"),
+                cc.choice("--type", vr.PRODUCT_TYPES, dest="product_type"),
                 cc.opt("--run", "run_code"),
             ),
         ),
@@ -158,7 +153,7 @@ def _archive(subparsers: Any) -> None:
             (
                 cc.CODE,
                 cc.NAME,
-                cc.choice("--medium", ARCHIVE_MEDIA, required=True),
+                cc.choice("--medium", vr.ARCHIVE_MEDIA, required=True),
                 cc.int_arg("--capacity-bytes", required=True, dest="capacity_bytes"),
                 cc.NOTES,
             ),
@@ -172,14 +167,14 @@ def _archive(subparsers: Any) -> None:
         cc.list_command(
             "archive locations",
             archive.list_archive_locations,
-            extra_args=(cc.choice("--medium", ARCHIVE_MEDIA),),
+            extra_args=(cc.choice("--medium", vr.ARCHIVE_MEDIA),),
             name="location-list",
         ),
         cc.code_mutate(
             "location-status",
             "change an archive location status",
             archive.set_archive_location_status,
-            cc.arg("status", choices=ARCHIVE_LOCATION_STATUSES),
+            cc.arg("status", choices=vr.ARCHIVE_LOCATION_STATUSES),
         ),
         cc.code_mutate(
             "add",
@@ -194,7 +189,7 @@ def _archive(subparsers: Any) -> None:
             (
                 cc.target_arg(required=False),
                 cc.opt("--run", "run_code"),
-                cc.choice("--type", PRODUCT_TYPES, dest="product_type"),
+                cc.choice("--type", vr.PRODUCT_TYPES, dest="product_type"),
                 cc.opt("--status"),
                 cc.opt("--location", "location_code"),
                 cc.opt("--from", "from_date"),

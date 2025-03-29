@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import credits, invoice_lines, invoice_payments, invoices
+from astrovault import vocab_operations as vo
 from astrovault.cli_common import (
     CODE,
     NOTES,
@@ -27,12 +28,6 @@ from astrovault.cli_common import (
     row_command,
     show_command,
     text_arg,
-)
-from astrovault.declarations_operations import (
-    CREDIT_KINDS,
-    CREDIT_MANUAL_KINDS,
-    INVOICE_LINE_KINDS,
-    PAYMENT_METHODS,
 )
 
 
@@ -72,7 +67,7 @@ def _credits(subparsers: Any) -> None:
             args=(
                 institution,
                 int_arg("--delta-minutes", required=True, dest="delta_minutes"),
-                choice("--kind", CREDIT_MANUAL_KINDS, required=True),
+                choice("--kind", vo.CREDIT_MANUAL_KINDS, required=True),
                 text_arg("--reference"),
                 arg("--reason", default="", help="required for adjustments"),
             ),
@@ -81,7 +76,7 @@ def _credits(subparsers: Any) -> None:
             "ledger",
             "list credit ledger entries, newest first",
             credits.list_credit_transactions,
-            args=(opt("--institution", "institution_code"), choice("--kind", CREDIT_KINDS)),
+            args=(opt("--institution", "institution_code"), choice("--kind", vo.CREDIT_KINDS)),
         ),
         _verify(
             "reconcile balances against the ledger (exit 1 on mismatch)", credits.verify_credits
@@ -118,7 +113,7 @@ def _invoices(subparsers: Any) -> None:
             args=(
                 arg("invoice_code", metavar="code"),
                 req("--description"),
-                arg("--kind", default="quantity", choices=INVOICE_LINE_KINDS, dest="line_kind"),
+                arg("--kind", default="quantity", choices=vo.INVOICE_LINE_KINDS, dest="line_kind"),
                 int_arg("--quantity"),
                 int_arg("--quantity-minutes", dest="quantity_minutes"),
                 arg(
@@ -155,7 +150,7 @@ def _invoices(subparsers: Any) -> None:
                 arg("invoice_code", metavar="code"),
                 arg("--amount", required=True, help="decimal USD, exact cents"),
                 req("--paid-on", "paid_on"),
-                choice("--method", PAYMENT_METHODS, required=True),
+                choice("--method", vo.PAYMENT_METHODS, required=True),
                 text_arg("--reference"),
             ),
         ),

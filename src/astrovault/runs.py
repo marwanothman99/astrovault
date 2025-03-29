@@ -38,7 +38,6 @@ from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.allocations import fetch_allocation, require_allocation_telescope, with_cost
-from astrovault.declarations_registry import RUN_BLOCKING_STATUSES, RUN_STATUSES
 from astrovault.errors import conflict, missing, state
 from astrovault.instruments import require_mounted_instrument
 from astrovault.interlocks import engaged_interlocks_for_run
@@ -50,6 +49,7 @@ from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 from astrovault.validation_dates import format_datetime, parse_datetime, parse_time_window
 from astrovault.validation_numbers import require_id
+from astrovault.vocab_registry import RUN_BLOCKING_STATUSES, RUN_STATUSES
 
 MAX_RUN_MINUTES = 24 * 60
 # SQL duration of a stored run window, in whole minutes (windows are

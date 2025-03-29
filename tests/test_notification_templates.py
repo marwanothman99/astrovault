@@ -2,7 +2,6 @@
 
 import pytest
 
-from astrovault.declarations_coordination import NOTIFICATION_KINDS
 from astrovault.errors import ValidationError
 from astrovault.notification_templates import (
     TEMPLATES,
@@ -11,6 +10,7 @@ from astrovault.notification_templates import (
     render_template,
     template_placeholders,
 )
+from astrovault.vocab_coordination import NOTIFICATION_KINDS
 from tests.conftest import raises_code
 
 VALUES = {

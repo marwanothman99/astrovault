@@ -30,13 +30,13 @@ import sqlite3
 
 from astrovault import registry_common as rc
 from astrovault.consensus import recompute_subject
-from astrovault.declarations_funding_releases import SUBJECT_OPEN_STATUSES
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 from astrovault.subjects import require_option
 from astrovault.validation_numbers import require_int
 from astrovault.validation_text import require_actor_codes, require_classifier_id
+from astrovault.vocab_funding_releases import SUBJECT_OPEN_STATUSES
 
 MAX_WEIGHT = 100
 

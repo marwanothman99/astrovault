@@ -10,12 +10,12 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
-from astrovault.declarations_registry import MOUNT_TYPES, TELESCOPE_STATUSES, TELESCOPE_TRANSITIONS
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.sites import require_live_site
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date
+from astrovault.vocab_registry import MOUNT_TYPES, TELESCOPE_STATUSES, TELESCOPE_TRANSITIONS
 
 MAX_HOURLY_RATE_CENTS = 10_000_000  # $100,000 per hour
 

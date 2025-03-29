@@ -14,12 +14,12 @@ from datetime import timedelta
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_coordination import SHIFT_KINDS, SHIFT_LIVE_STATUSES
 from astrovault.errors import refuse
 from astrovault.registry_shapes import query_lister
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date, parse_range
 from astrovault.validation_numbers import require_int
+from astrovault.vocab_coordination import SHIFT_KINDS, SHIFT_LIVE_STATUSES
 
 _LIVE_SQL = ", ".join(f"'{status}'" for status in SHIFT_LIVE_STATUSES)
 

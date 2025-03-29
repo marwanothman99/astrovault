@@ -30,12 +30,7 @@ from collections.abc import Sequence
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_funding_releases import (
-    CLASSIFICATION_PROJECT_STATUSES,
-    CLASSIFICATION_PROJECT_TRANSITIONS,
-    SUBJECT_OPEN_STATUSES,
-    SUBJECT_STATUSES,
-)
+from astrovault import vocab_funding_releases as vf
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import inserter, lister, status_setter
 from astrovault.store import Row, Store
@@ -111,7 +106,9 @@ def _enrich(store: Store, project: Row) -> Row:
             (project["code"],),
         )
     }
-    project["subjects_by_status"] = {status: counts.get(status, 0) for status in SUBJECT_STATUSES}
+    project["subjects_by_status"] = {
+        status: counts.get(status, 0) for status in vf.SUBJECT_STATUSES
+    }
     project["subject_count"] = sum(counts.values())
     return project
 
@@ -168,11 +165,11 @@ def get_project(store: Store, code: str) -> Row:
 def _guard_project_complete(store: Store, project: Row, status: str) -> None:
     if status != "completed":
         return
-    placeholders = ", ".join("?" for _ in SUBJECT_OPEN_STATUSES)
+    placeholders = ", ".join("?" for _ in vf.SUBJECT_OPEN_STATUSES)
     row = store.query_one(
         f"SELECT COUNT(*) AS n FROM classification_subjects "  # noqa: S608
         f"WHERE project_code = ? AND status IN ({placeholders})",
-        (project["code"], *SUBJECT_OPEN_STATUSES),
+        (project["code"], *vf.SUBJECT_OPEN_STATUSES),
     )
     open_subjects = int(row["n"]) if row else 0
     if open_subjects:
@@ -185,7 +182,7 @@ def _guard_project_complete(store: Store, project: Row, status: str) -> None:
 
 list_projects = lister(
     "classification_projects",
-    CLASSIFICATION_PROJECT_STATUSES,
+    vf.CLASSIFICATION_PROJECT_STATUSES,
     ("code", "name", "question", "source_description", "notes"),
     filters=(("release_code", None),),
     parent=("release_code", "data_releases", "release"),
@@ -193,8 +190,8 @@ list_projects = lister(
 set_project_status = status_setter(
     "classification_projects",
     "classification_project",
-    CLASSIFICATION_PROJECT_STATUSES,
-    CLASSIFICATION_PROJECT_TRANSITIONS,
+    vf.CLASSIFICATION_PROJECT_STATUSES,
+    vf.CLASSIFICATION_PROJECT_TRANSITIONS,
     guard=_guard_project_complete,
 )
 

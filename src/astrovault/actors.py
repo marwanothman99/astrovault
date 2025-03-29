@@ -19,13 +19,7 @@ mode will lock actor management until the database is edited by hand.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault.declarations_operations import (
-    ACTOR_ROLES,
-    ACTOR_STATUSES,
-    ACTOR_TRANSITIONS,
-    PERMISSION_GROUPS,
-    ROLE_PERMISSIONS,
-)
+from astrovault import vocab_operations as vo
 from astrovault.errors import conflict, denied
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
@@ -39,7 +33,7 @@ def create_actor(store: Store, *, actor: str, code: str, name: str, role: str = 
     values = rc.coded_values(
         code,
         name=require_text(name, "name", max_length=200),
-        role=require_choice(role, ACTOR_ROLES, "role"),
+        role=require_choice(role, vo.ACTOR_ROLES, "role"),
     )
     with store.transaction():
         clash = store.query_one("SELECT code FROM actors WHERE name = ?", (values["name"],))
@@ -62,16 +56,16 @@ def create_actor(store: Store, *, actor: str, code: str, name: str, role: str = 
 get_actor, list_actors, set_actor_status = entity_shapes(
     "actors",
     "actor",
-    ACTOR_STATUSES,
-    ACTOR_TRANSITIONS,
+    vo.ACTOR_STATUSES,
+    vo.ACTOR_TRANSITIONS,
     ("code", "name"),
-    filters=(("role", ACTOR_ROLES),),
+    filters=(("role", vo.ACTOR_ROLES),),
 )
 
 
 def set_actor_role(store: Store, *, actor: str, code: str, role: str) -> Row:
     actor, code = require_actor_code(actor, code)
-    role = require_choice(role, ACTOR_ROLES, "role")
+    role = require_choice(role, vo.ACTOR_ROLES, "role")
     with store.transaction():
         current = store.fetch("actors", code, "actor")
         if current["role"] == role:
@@ -93,14 +87,14 @@ def authorize(store: Store, actor: str, permission: str) -> Row:
     distinct stable code, so scripts can tell an unregistered actor from a
     disabled one from a role that simply lacks the group.
     """
-    if permission not in PERMISSION_GROUPS:
+    if permission not in vo.PERMISSION_GROUPS:
         raise denied("unknown_permission_group", f"unknown permission group: {permission}")
     row = store.query_one("SELECT * FROM actors WHERE code = ?", (actor,))
     if row is None:
         raise denied("actor_not_registered", f"actor is not registered (strict mode): {actor}")
     if row["status"] != "active":
         raise denied("actor_disabled", f"actor is disabled: {actor}")
-    if permission not in ROLE_PERMISSIONS[str(row["role"])]:
+    if permission not in vo.ROLE_PERMISSIONS[str(row["role"])]:
         raise denied(
             "permission_denied",
             f"actor {actor} with role {row['role']} may not perform {permission}",

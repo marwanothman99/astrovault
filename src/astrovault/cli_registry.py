@@ -6,13 +6,7 @@ from typing import Any
 
 from astrovault import cli_common as cc
 from astrovault import instruments, operations_brief, sites, telescopes
-from astrovault.declarations_registry import (
-    INSTRUMENT_KINDS,
-    INSTRUMENT_STATUSES,
-    MOUNT_TYPES,
-    SITE_STATUSES,
-    TELESCOPE_STATUSES,
-)
+from astrovault import vocab_registry as vr
 
 
 def register_registry(subparsers: Any) -> None:
@@ -45,7 +39,7 @@ def register_registry(subparsers: Any) -> None:
             exit_code=cc.exit_if("needs_attention"),
         ),
         cc.list_command("sites", sites.list_sites),
-        cc.status_command("site", SITE_STATUSES, sites.set_site_status),
+        cc.status_command("site", vr.SITE_STATUSES, sites.set_site_status),
     )
     cc.registry_group(
         subparsers,
@@ -61,7 +55,7 @@ def register_registry(subparsers: Any) -> None:
                 cc.NAME,
                 cc.arg("--aperture-m", type=float, required=True, dest="aperture_m"),
                 cc.arg("--focal-ratio", type=float, required=True, dest="focal_ratio"),
-                cc.choice("--mount", MOUNT_TYPES, required=True, dest="mount_type"),
+                cc.choice("--mount", vr.MOUNT_TYPES, required=True, dest="mount_type"),
                 cc.opt("--commissioned-on", "commissioned_on"),
                 cc.opt("--hourly-rate", "hourly_rate"),
                 cc.NOTES,
@@ -71,7 +65,7 @@ def register_registry(subparsers: Any) -> None:
         cc.list_command(
             "telescopes", telescopes.list_telescopes, extra_args=(cc.site_arg(required=False),)
         ),
-        cc.status_command("telescope", TELESCOPE_STATUSES, telescopes.set_telescope_status),
+        cc.status_command("telescope", vr.TELESCOPE_STATUSES, telescopes.set_telescope_status),
     )
     cc.registry_group(
         subparsers,
@@ -84,7 +78,7 @@ def register_registry(subparsers: Any) -> None:
             (
                 cc.CODE,
                 cc.NAME,
-                cc.choice("--kind", INSTRUMENT_KINDS, required=True),
+                cc.choice("--kind", vr.INSTRUMENT_KINDS, required=True),
                 cc.text_arg("--detector"),
                 cc.arg("--pixel-scale", type=float, default=None, dest="pixel_scale_arcsec"),
                 cc.NOTES,
@@ -102,7 +96,7 @@ def register_registry(subparsers: Any) -> None:
             instruments.mount_instrument,
             (cc.CODE, cc.telescope_arg()),
         ),
-        cc.status_command("instrument", INSTRUMENT_STATUSES, instruments.set_instrument_status),
+        cc.status_command("instrument", vr.INSTRUMENT_STATUSES, instruments.set_instrument_status),
         cc.mutate("unmount", "unmount an instrument", instruments.unmount_instrument, (cc.CODE,)),
         cc.mutate(
             "maintenance",

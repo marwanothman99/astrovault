@@ -16,12 +16,12 @@ from datetime import timedelta
 from astrovault import registry_common as rc
 from astrovault import safety_common as sc
 from astrovault import validation_dates as vd
-from astrovault.declarations_operations import MAINTENANCE_LIVE_STATUSES
 from astrovault.errors import refuse, state
 from astrovault.store import Row, Store
 from astrovault.survey_programs import MAX_VISITS_PLANNED
 from astrovault.validation_numbers import require_int
 from astrovault.validation_text import require_actor_code
+from astrovault.vocab_operations import MAINTENANCE_LIVE_STATUSES
 
 
 def _blocking_windows(store: Store, program: Row, first: str, last: str) -> list[Row]:

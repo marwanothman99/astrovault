@@ -16,12 +16,12 @@ from datetime import datetime, timedelta
 from astrovault import astro, astro_bodies, visibility
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
-from astrovault.declarations_operations import TWILIGHT_LEVELS
 from astrovault.errors import conflict, refuse, state
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_datetime
 from astrovault.validation_text import require_actor_code, require_choice, require_code
 from astrovault.visibility import ObservingConstraints
+from astrovault.vocab_operations import TWILIGHT_LEVELS
 
 # Column -> (minimum, maximum, network default) in stored units.
 _TENTHS_FIELDS = {

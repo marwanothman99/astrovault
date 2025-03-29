@@ -28,13 +28,8 @@ import datetime as dt
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
+from astrovault import vocab_registry as vr
 from astrovault.config_activation import require_usable_config
-from astrovault.declarations_registry import (
-    EXPOSURE_FILTERS,
-    EXPOSURE_STATUSES,
-    EXPOSURE_TRANSITIONS,
-    READOUT_MODES,
-)
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
@@ -158,9 +153,9 @@ def create_exposure(
             duration_seconds, "duration_seconds", minimum=1, maximum=MAX_DURATION_SECONDS
         )
     if filter_name is not None:
-        filter_name = vt.require_choice(filter_name, EXPOSURE_FILTERS, "filter")
+        filter_name = vt.require_choice(filter_name, vr.EXPOSURE_FILTERS, "filter")
     if readout_mode is not None:
-        readout_mode = vt.require_choice(readout_mode, READOUT_MODES, "readout_mode")
+        readout_mode = vt.require_choice(readout_mode, vr.READOUT_MODES, "readout_mode")
     seeing = _seeing(seeing_arcsec)
     airmass_milli = _airmass(airmass)
     notes = vt.optional_text(notes, "notes")
@@ -259,7 +254,7 @@ list_exposures = child_lister(
         ("run_code", None),
         ("target_code", None),
         ("instrument_code", None),
-        ("status", EXPOSURE_STATUSES),
+        ("status", vr.EXPOSURE_STATUSES),
         ("config_code", None),
     ),
     enrich=enrich_exposure,
@@ -282,7 +277,7 @@ def _decide_exposure(
     notes = vt.optional_text(notes, "notes")
     with store.transaction():
         exposure = rc.fetch_by_id(store, "exposures", exposure_id, "exposure")
-        rc.check_transition(str(exposure["status"]), status, EXPOSURE_TRANSITIONS, "exposure")
+        rc.check_transition(str(exposure["status"]), status, vr.EXPOSURE_TRANSITIONS, "exposure")
         run = store.fetch("observing_runs", str(exposure["run_code"]), "run")
         if run["status"] not in ("in_progress", "completed"):
             raise state(

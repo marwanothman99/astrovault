@@ -23,34 +23,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from astrovault.declarations_coordination import STAFF_ROLES, STAFF_TRANSITIONS
-from astrovault.declarations_operations import (
-    ACTOR_ROLES,
-    ACTOR_TRANSITIONS,
-    PROGRAM_KINDS,
-    PROGRAM_TRANSITIONS,
-    TWILIGHT_LEVELS,
-)
-from astrovault.declarations_registry import (
-    ARCHIVE_LOCATION_TRANSITIONS,
-    ARCHIVE_MEDIA,
-    CALIBRATION_CADENCES,
-    CALIBRATION_KINDS,
-    CALIBRATION_PLAN_TRANSITIONS,
-    CYCLE_TRANSITIONS,
-    INSTITUTION_TRANSITIONS,
-    INSTRUMENT_KINDS,
-    INSTRUMENT_TRANSITIONS,
-    INVESTIGATOR_ROLES,
-    INVESTIGATOR_TRANSITIONS,
-    MOUNT_TYPES,
-    PROPOSAL_TRANSITIONS,
-    SCIENCE_CATEGORIES,
-    SITE_TRANSITIONS,
-    TARGET_OBJECT_TYPES,
-    TARGET_TRANSITIONS,
-    TELESCOPE_TRANSITIONS,
-)
+from astrovault.vocab_coordination import STAFF_ROLES, STAFF_TRANSITIONS
+from astrovault import vocab_operations as vo
+from astrovault import vocab_registry as vr
 from astrovault.errors import refuse
 from astrovault import actors, archive, calibration_plans, cycles, instruments, people
 from astrovault import proposals, sites, staff, targets, telescopes, visitor_programs
@@ -142,9 +117,9 @@ class EntitySpec:
 ENTITIES: tuple[EntitySpec, ...] = (
     EntitySpec(
         "actors",
-        (_f("name", max_length=200), _f("role", "choice", choices=ACTOR_ROLES)),
+        (_f("name", max_length=200), _f("role", "choice", choices=vo.ACTOR_ROLES)),
         actors.create_actor,
-        ACTOR_TRANSITIONS,
+        vo.ACTOR_TRANSITIONS,
         actors.set_actor_status,
     ),
     EntitySpec(
@@ -159,7 +134,7 @@ ENTITIES: tuple[EntitySpec, ...] = (
             _f("notes", "opt_text", required=False, max_length=2000),
         ),
         sites.create_site,
-        SITE_TRANSITIONS,
+        vr.SITE_TRANSITIONS,
         sites.set_site_status,
     ),
     EntitySpec(
@@ -170,7 +145,7 @@ ENTITIES: tuple[EntitySpec, ...] = (
             _f("contact_email", "opt_email", required=False),
         ),
         people.create_institution,
-        INSTITUTION_TRANSITIONS,
+        vr.INSTITUTION_TRANSITIONS,
         people.set_institution_status,
     ),
     EntitySpec(
@@ -180,13 +155,13 @@ ENTITIES: tuple[EntitySpec, ...] = (
             _f("name"),
             _f("aperture_m", "float", minimum=0.01, maximum=100.0),
             _f("focal_ratio", "float", minimum=0.5, maximum=100.0),
-            _f("mount_type", "choice", choices=MOUNT_TYPES),
+            _f("mount_type", "choice", choices=vr.MOUNT_TYPES),
             _f("commissioned_on", "opt_date", required=False),
             _f("notes", "opt_text", required=False, max_length=2000),
             _f("hourly_rate_cents", "int", required=False, minimum=0, maximum=10_000_000),
         ),
         telescopes.create_telescope,
-        TELESCOPE_TRANSITIONS,
+        vr.TELESCOPE_TRANSITIONS,
         telescopes.set_telescope_status,
     ),
     EntitySpec(
@@ -200,13 +175,13 @@ ENTITIES: tuple[EntitySpec, ...] = (
                 ref=("telescopes", "telescope"),
             ),
             _f("name"),
-            _f("kind", "choice", choices=INSTRUMENT_KINDS),
+            _f("kind", "choice", choices=vr.INSTRUMENT_KINDS),
             _f("detector", "opt_text", required=False, max_length=200),
             _f("pixel_scale_arcsec", "opt_float", required=False, minimum=0.001, maximum=3600.0),
             _f("notes", "opt_text", required=False, max_length=2000),
         ),
         instruments.create_instrument,
-        INSTRUMENT_TRANSITIONS,
+        vr.INSTRUMENT_TRANSITIONS,
         instruments.set_instrument_status,
     ),
     EntitySpec(
@@ -215,10 +190,10 @@ ENTITIES: tuple[EntitySpec, ...] = (
             _f("institution_code", "code", ref=("institutions", "institution")),
             _f("full_name", max_length=200),
             _f("email", "email"),
-            _f("role", "choice", choices=INVESTIGATOR_ROLES),
+            _f("role", "choice", choices=vr.INVESTIGATOR_ROLES),
         ),
         people.create_investigator,
-        INVESTIGATOR_TRANSITIONS,
+        vr.INVESTIGATOR_TRANSITIONS,
         people.set_investigator_status,
     ),
     EntitySpec(
@@ -246,7 +221,7 @@ ENTITIES: tuple[EntitySpec, ...] = (
             _f("proprietary_months", "int", required=False, minimum=0, maximum=120, default=12),
         ),
         cycles.create_cycle,
-        CYCLE_TRANSITIONS,
+        vr.CYCLE_TRANSITIONS,
         cycles.set_cycle_status,
         table="observing_cycles",
     ),
@@ -257,32 +232,32 @@ ENTITIES: tuple[EntitySpec, ...] = (
             _f("ra_deg", "float", minimum=0.0, maximum=360.0),
             _f("dec_deg", "float", minimum=-90.0, maximum=90.0),
             _f("magnitude", "opt_float", required=False, minimum=-30.0, maximum=40.0),
-            _f("object_type", "choice", choices=TARGET_OBJECT_TYPES),
+            _f("object_type", "choice", choices=vr.TARGET_OBJECT_TYPES),
             _f("catalogue", "opt_text", required=False, max_length=200),
             _f("notes", "opt_text", required=False, max_length=2000),
         ),
         targets.create_target,
-        TARGET_TRANSITIONS,
+        vr.TARGET_TRANSITIONS,
         targets.set_target_status,
     ),
     EntitySpec(
         "archive_locations",
         (
             _f("name"),
-            _f("medium", "choice", choices=ARCHIVE_MEDIA),
+            _f("medium", "choice", choices=vr.ARCHIVE_MEDIA),
             _f("capacity_bytes", "int", minimum=1, maximum=10**18),
             _f("notes", "opt_text", required=False, max_length=2000),
         ),
         archive.create_archive_location,
-        ARCHIVE_LOCATION_TRANSITIONS,
+        vr.ARCHIVE_LOCATION_TRANSITIONS,
         archive.set_archive_location_status,
     ),
     EntitySpec(
         "calibration_plans",
         (
             _f("instrument_code", "code", ref=("instruments", "instrument")),
-            _f("kind", "choice", choices=CALIBRATION_KINDS),
-            _f("cadence", "choice", choices=CALIBRATION_CADENCES),
+            _f("kind", "choice", choices=vr.CALIBRATION_KINDS),
+            _f("cadence", "choice", choices=vr.CALIBRATION_CADENCES),
             _f("required_count", "int", minimum=1, maximum=10_000),
             _f("exposure_ms", "int", minimum=1, maximum=24 * 60 * 60 * 1000),
             _f("valid_from", "opt_date", required=False),
@@ -290,7 +265,7 @@ ENTITIES: tuple[EntitySpec, ...] = (
             _f("notes", "opt_text", required=False, max_length=2000),
         ),
         calibration_plans.create_calibration_plan,
-        CALIBRATION_PLAN_TRANSITIONS,
+        vr.CALIBRATION_PLAN_TRANSITIONS,
         calibration_plans.set_calibration_plan_status,
     ),
     EntitySpec(
@@ -300,7 +275,7 @@ ENTITIES: tuple[EntitySpec, ...] = (
             _f("pi_code", "code", ref=("investigators", "investigator")),
             _f("title", max_length=300),
             _f("abstract", "opt_text", required=False, max_length=10_000),
-            _f("science_category", "choice", choices=SCIENCE_CATEGORIES),
+            _f("science_category", "choice", choices=vr.SCIENCE_CATEGORIES),
             _f("requested_minutes", "int", minimum=1, maximum=100_000 * 60),
             _f("min_altitude_tenths", "int", required=False, minimum=0, maximum=900, default=200),
             _f("max_airmass_tenths", "int", required=False, minimum=10, maximum=400, default=20),
@@ -324,19 +299,19 @@ ENTITIES: tuple[EntitySpec, ...] = (
                 "twilight_level",
                 "choice",
                 required=False,
-                choices=TWILIGHT_LEVELS,
+                choices=vo.TWILIGHT_LEVELS,
                 default="astronomical",
             ),
         ),
         proposals.create_proposal,
-        PROPOSAL_TRANSITIONS,
+        vr.PROPOSAL_TRANSITIONS,
     ),
     EntitySpec(
         "visitor_programs",
         (
             _f("site_code", "code", ref=("sites", "site")),
             _f("name"),
-            _f("kind", "choice", choices=PROGRAM_KINDS),
+            _f("kind", "choice", choices=vo.PROGRAM_KINDS),
             _f("starts_at", "datetime"),
             _f("ends_at", "datetime"),
             _f("capacity", "int", minimum=1, maximum=100_000),
@@ -345,7 +320,7 @@ ENTITIES: tuple[EntitySpec, ...] = (
             _f("description", "opt_text", required=False, max_length=2000),
         ),
         visitor_programs.create_program,
-        PROGRAM_TRANSITIONS,
+        vo.PROGRAM_TRANSITIONS,
         visitor_programs.set_program_status,
         label="program",
     ),

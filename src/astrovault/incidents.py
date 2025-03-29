@@ -18,12 +18,7 @@ from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault import validation_dates as vd
 from astrovault import validation_text as vt
-from astrovault.declarations_operations import (
-    ASSET_SCOPES,
-    INCIDENT_SEVERITIES,
-    INCIDENT_STATUSES,
-    INCIDENT_TRANSITIONS,
-)
+from astrovault import vocab_operations as vo
 from astrovault.errors import conflict, refuse, state
 from astrovault.interlocks import InterlockSpec, insert_interlock
 from astrovault.maintenance import MAX_WINDOW_MINUTES, WindowSpec, insert_maintenance_window
@@ -92,7 +87,7 @@ def create_incident(
         status="open",
         scope_type=scope.scope_type,
         scope_code=scope.scope_code,
-        severity=vt.require_choice(severity, INCIDENT_SEVERITIES, "severity"),
+        severity=vt.require_choice(severity, vo.INCIDENT_SEVERITIES, "severity"),
         title=vt.require_text(title, "title"),
         description=vt.optional_text(description, "description"),
         reported_by=actor,
@@ -132,11 +127,11 @@ def create_incident(
 get_incident, list_incidents = read_shapes(
     "incidents",
     "incident",
-    INCIDENT_STATUSES,
+    vo.INCIDENT_STATUSES,
     ("code", "title", "description", "scope_code"),
     filters=(
-        ("severity", INCIDENT_SEVERITIES),
-        ("scope_type", ASSET_SCOPES),
+        ("severity", vo.INCIDENT_SEVERITIES),
+        ("scope_type", vo.ASSET_SCOPES),
         ("scope_code", None),
         ("assigned_staff_code", None),
     ),
@@ -179,13 +174,13 @@ def set_incident_status(
 ) -> Row:
     """Move an incident through its lifecycle; resolving needs a resolution."""
     actor, code = vt.require_actor_code(actor, code)
-    status = vt.require_choice(status, INCIDENT_STATUSES, "status")
+    status = vt.require_choice(status, vo.INCIDENT_STATUSES, "status")
     resolution = vt.optional_text(resolution, "resolution")
     if status == "resolved" and not resolution:
         raise refuse("resolution_required", "resolving an incident requires a resolution")
     with store.transaction():
         incident = store.fetch("incidents", code, "incident")
-        rc.check_transition(str(incident["status"]), status, INCIDENT_TRANSITIONS, "incident")
+        rc.check_transition(str(incident["status"]), status, vo.INCIDENT_TRANSITIONS, "incident")
         values: dict[str, object] = {"status": status}
         if status == "resolved":
             values.update(resolution=resolution, resolved_at=rc.now_text())

@@ -18,9 +18,9 @@ import string
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from astrovault.declarations_coordination import NOTIFICATION_KINDS
 from astrovault.errors import refuse
 from astrovault.validation_text import require_choice
+from astrovault.vocab_coordination import NOTIFICATION_KINDS
 
 
 @dataclass(frozen=True)

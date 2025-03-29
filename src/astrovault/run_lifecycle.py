@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault.allocations import fetch_allocation
-from astrovault.declarations_registry import RUN_TRANSITIONS
 from astrovault.errors import conflict
 from astrovault.interlocks import ensure_no_engaged_interlock
 from astrovault.maintenance import ensure_no_blocking_window
@@ -25,6 +24,7 @@ from astrovault.site_thresholds import ensure_conditions_allow_start
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int
 from astrovault.validation_text import require_actor_code
+from astrovault.vocab_registry import RUN_TRANSITIONS
 
 # A completed run may overrun its window by up to an hour of actual time.
 ACTUAL_TOLERANCE_MINUTES = 60

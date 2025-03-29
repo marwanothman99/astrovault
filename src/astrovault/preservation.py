@@ -16,14 +16,10 @@ from __future__ import annotations
 
 from datetime import date
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_registry import (
-    FIXITY_STATUSES,
-    PRESERVATION_POLICY_STATUSES,
-    PRESERVATION_POLICY_TRANSITIONS,
-)
+from astrovault import vocab_registry as vr
 from astrovault.errors import conflict
+from astrovault.registry_common import page_bounds, update_row
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 from astrovault.validation_dates import add_months, parse_as_of_date, parse_date
@@ -67,8 +63,8 @@ def create_policy(
 get_policy, list_policies, set_policy_status = entity_shapes(
     "preservation_policies",
     "preservation_policy",
-    PRESERVATION_POLICY_STATUSES,
-    PRESERVATION_POLICY_TRANSITIONS,
+    vr.PRESERVATION_POLICY_STATUSES,
+    vr.PRESERVATION_POLICY_TRANSITIONS,
     ("code", "name"),
 )
 
@@ -98,7 +94,7 @@ def assign_policy(store: Store, *, actor: str, product_code: str, policy_code: s
                     f"preservation policy {policy_code} is {policy['status']}; "
                     "products assign only to active policies",
                 )
-        rc.update_row(store, "data_products", product_code, preservation_policy_code=policy_code)
+        update_row(store, "data_products", product_code, preservation_policy_code=policy_code)
         store.audit_action(
             actor,
             "preservation.assign",
@@ -132,7 +128,7 @@ def _policy_page(store: Store, policy_code: str | None, limit: int, offset: int)
     """Validate an optional policy reference and paging bounds."""
     if policy_code is not None:
         store.fetch("preservation_policies", policy_code, "preservation_policy")
-    return rc.page_bounds(limit, offset)
+    return page_bounds(limit, offset)
 
 
 def compliance_report(
@@ -215,7 +211,7 @@ def refresh_due_report(
     policy_code = vt.require_code(policy_code, "policy_code")
     policy = store.fetch("preservation_policies", policy_code, "preservation_policy")
     moment: date = parse_as_of_date(as_of)
-    limit, offset = rc.page_bounds(limit, offset)
+    limit, offset = page_bounds(limit, offset)
     years = int(policy["media_refresh_years"])
     locations = store.query(
         "SELECT l.code AS location_code, l.medium, l.status, l.created_at, "
@@ -259,7 +255,7 @@ def preservation_counts(store: Store) -> dict[str, int]:
     fixity = ", ".join(
         f"(SELECT COUNT(*) FROM product_copies WHERE fixity_status = '{status}') "  # noqa: S608
         f"AS fixity_{status}_copies"
-        for status in FIXITY_STATUSES
+        for status in vr.FIXITY_STATUSES
     )
     row = store.query_one(
         "SELECT "  # noqa: S608 - fixity statuses are declared vocabulary

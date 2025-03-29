@@ -24,12 +24,12 @@ from datetime import timedelta
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_coordination import EXTENSION_STATUSES, EXTENSION_TRANSITIONS
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 from astrovault.validation_dates import add_months, parse_date
 from astrovault.validation_numbers import require_actor_id, require_id, require_int
+from astrovault.vocab_coordination import EXTENSION_STATUSES, EXTENSION_TRANSITIONS
 
 MAX_PROPRIETARY_MONTHS = 120
 MAX_EXTENSION_MONTHS = 60

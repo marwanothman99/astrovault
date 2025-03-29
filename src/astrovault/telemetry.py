@@ -18,19 +18,13 @@ from astrovault import alerts as alert_domain
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
-from astrovault.declarations_engineering import (
-    BREACH_LEVELS,
-    TELEMETRY_CHANNEL_STATUSES,
-    TELEMETRY_CHANNEL_TRANSITIONS,
-    TELEMETRY_QUALITIES,
-    TELEMETRY_UNITS,
-)
-from astrovault.declarations_operations import ASSET_SCOPES
+from astrovault import vocab_engineering as ve
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import child_lister, entity_shapes, inserter
 from astrovault.safety_common import AssetScope, require_scope_asset
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime
+from astrovault.vocab_operations import ASSET_SCOPES
 
 MAX_VALUE_MILLI = 10**15
 _THRESHOLD_FIELDS = ("crit_low", "warn_low", "warn_high", "crit_high")
@@ -113,7 +107,7 @@ def create_channel(
         scope_type=scope.scope_type,
         scope_code=scope.scope_code,
         name=vt.require_text(name, "name", max_length=200),
-        unit=vt.require_choice(unit, TELEMETRY_UNITS, "unit"),
+        unit=vt.require_choice(unit, ve.TELEMETRY_UNITS, "unit"),
         min_value_milli=low,
         max_value_milli=high,
         **{f"{field}_milli": thresholds[field] for field in _THRESHOLD_FIELDS},  # type: ignore[arg-type]
@@ -130,13 +124,13 @@ def create_channel(
 get_channel, list_channels, set_channel_status = entity_shapes(
     "telemetry_channels",
     "telemetry_channel",
-    TELEMETRY_CHANNEL_STATUSES,
-    TELEMETRY_CHANNEL_TRANSITIONS,
+    ve.TELEMETRY_CHANNEL_STATUSES,
+    ve.TELEMETRY_CHANNEL_TRANSITIONS,
     ("code", "name", "scope_code"),
     filters=(
         ("scope_type", ASSET_SCOPES),
         ("scope_code", None),
-        ("unit", TELEMETRY_UNITS),
+        ("unit", ve.TELEMETRY_UNITS),
     ),
     enrich=enrich_channel,
 )
@@ -175,7 +169,7 @@ def record_reading(
         milli = _milli(value, value_milli, "value")
         if milli is None:
             raise refuse("blank_field", "value is required")
-        quality = vt.require_choice(quality, TELEMETRY_QUALITIES, "quality")
+        quality = vt.require_choice(quality, ve.TELEMETRY_QUALITIES, "quality")
         channel = store.fetch("telemetry_channels", channel_code, "telemetry_channel")
         if channel["status"] != "active":
             raise state(
@@ -248,8 +242,8 @@ list_readings = child_lister(
     "recorded_at DESC, id DESC",
     (
         ("channel_code", None),
-        ("quality", TELEMETRY_QUALITIES),
-        ("breach_level", BREACH_LEVELS),
+        ("quality", ve.TELEMETRY_QUALITIES),
+        ("breach_level", ve.BREACH_LEVELS),
     ),
     parent=("channel_code", "telemetry_channels", "telemetry_channel"),
     enrich=enrich_reading,

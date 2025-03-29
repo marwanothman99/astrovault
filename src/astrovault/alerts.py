@@ -15,14 +15,14 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_engineering import ALERT_SEVERITIES, ALERT_STATUSES
-from astrovault.declarations_operations import INTERLOCK_TYPES
 from astrovault.errors import state
 from astrovault.interlocks import InterlockSpec, insert_interlock
 from astrovault.registry_shapes import read_shapes
 from astrovault.safety_common import AssetScope
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import format_milli
+from astrovault.vocab_engineering import ALERT_SEVERITIES, ALERT_STATUSES
+from astrovault.vocab_operations import INTERLOCK_TYPES
 
 
 def enrich_alert(row: Row) -> Row:

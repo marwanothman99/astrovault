@@ -12,12 +12,7 @@ applies. Coverage against accepted frames lives in
 from __future__ import annotations
 
 from astrovault import validation_numbers as vn
-from astrovault.declarations_registry import (
-    CALIBRATION_CADENCES,
-    CALIBRATION_KINDS,
-    CALIBRATION_PLAN_STATUSES,
-    CALIBRATION_PLAN_TRANSITIONS,
-)
+from astrovault import vocab_registry as vr
 from astrovault.errors import conflict, refuse
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
@@ -62,8 +57,8 @@ def create_calibration_plan(
 ) -> Row:
     actor, code = require_actor_code(actor, code)
     instrument_code = require_code(instrument_code, "instrument_code")
-    kind = require_choice(kind, CALIBRATION_KINDS, "kind")
-    cadence = require_choice(cadence, CALIBRATION_CADENCES, "cadence")
+    kind = require_choice(kind, vr.CALIBRATION_KINDS, "kind")
+    cadence = require_choice(cadence, vr.CALIBRATION_CADENCES, "cadence")
     required_count = vn.require_int(
         required_count, "required_count", minimum=1, maximum=MAX_REQUIRED_COUNT
     )
@@ -108,9 +103,9 @@ def create_calibration_plan(
 get_calibration_plan, list_calibration_plans, set_calibration_plan_status = entity_shapes(
     "calibration_plans",
     "calibration_plan",
-    CALIBRATION_PLAN_STATUSES,
-    CALIBRATION_PLAN_TRANSITIONS,
+    vr.CALIBRATION_PLAN_STATUSES,
+    vr.CALIBRATION_PLAN_TRANSITIONS,
     ("code",),
-    filters=(("instrument_code", None), ("kind", CALIBRATION_KINDS)),
+    filters=(("instrument_code", None), ("kind", vr.CALIBRATION_KINDS)),
     enrich=enrich_plan,
 )

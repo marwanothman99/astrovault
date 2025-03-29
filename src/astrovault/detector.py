@@ -5,7 +5,7 @@ gain and read noise in milli-electrons (per ADU / rms), dark current
 in micro-electrons per second, full well in electrons, linearity
 deviation and bad-pixel fraction in basis points. Records start
 ``draft``; acceptance evaluates declared criteria (defaults in
-``declarations_engineering``, overridable per call) and only a passing draft may
+``vocab_engineering``, overridable per call) and only a passing draft may
 be accepted. The drift report compares a record against the previous
 accepted characterisation of the same instrument, metric by metric in
 basis points, exact round-half-even integer arithmetic.
@@ -18,14 +18,7 @@ from dataclasses import dataclass
 
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
-from astrovault.declarations_engineering import (
-    DETECTOR_MAX_BAD_PIXEL_BPS,
-    DETECTOR_MAX_DARK_CURRENT_MICRO,
-    DETECTOR_MAX_LINEARITY_BPS,
-    DETECTOR_MAX_READ_NOISE_MILLI,
-    DETECTOR_MIN_FULL_WELL_ELECTRONS,
-    DETECTOR_STATUSES,
-)
+from astrovault import vocab_engineering as ve
 from astrovault.errors import refuse, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
@@ -37,11 +30,11 @@ from astrovault.validation_text import optional_text, require_actor_code, requir
 class AcceptanceCriteria:
     """Detector acceptance thresholds; defaults are the declared policy."""
 
-    max_read_noise_milli: int = DETECTOR_MAX_READ_NOISE_MILLI
-    max_dark_current_micro: int = DETECTOR_MAX_DARK_CURRENT_MICRO
-    max_linearity_bps: int = DETECTOR_MAX_LINEARITY_BPS
-    max_bad_pixel_bps: int = DETECTOR_MAX_BAD_PIXEL_BPS
-    min_full_well_electrons: int = DETECTOR_MIN_FULL_WELL_ELECTRONS
+    max_read_noise_milli: int = ve.DETECTOR_MAX_READ_NOISE_MILLI
+    max_dark_current_micro: int = ve.DETECTOR_MAX_DARK_CURRENT_MICRO
+    max_linearity_bps: int = ve.DETECTOR_MAX_LINEARITY_BPS
+    max_bad_pixel_bps: int = ve.DETECTOR_MAX_BAD_PIXEL_BPS
+    min_full_well_electrons: int = ve.DETECTOR_MIN_FULL_WELL_ELECTRONS
 
     def validate(self) -> AcceptanceCriteria:
         vn.require_int(self.max_read_noise_milli, "max_read_noise_milli", minimum=0, maximum=10**9)
@@ -164,7 +157,7 @@ def create_characterisation(
 get_characterisation, list_characterisations = read_shapes(
     "detector_characterisations",
     "detector_characterisation",
-    DETECTOR_STATUSES,
+    ve.DETECTOR_STATUSES,
     ("code", "notes"),
     filters=(("instrument_code", None),),
     enrich=enrich_detector,

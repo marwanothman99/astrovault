@@ -22,7 +22,6 @@ from datetime import date
 
 from astrovault import registry_common as rc
 from astrovault import tac_panels
-from astrovault.declarations_coordination import ASSIGNMENT_STATUSES, ASSIGNMENT_TRANSITIONS
 from astrovault.errors import conflict, denied, state
 from astrovault.people import require_active_investigator
 from astrovault.registry_shapes import query_lister
@@ -30,6 +29,7 @@ from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date, utc_now
 from astrovault.validation_numbers import require_actor_id, require_id, require_int
 from astrovault.validation_text import require_actor_code, require_actor_codes, require_text
+from astrovault.vocab_coordination import ASSIGNMENT_STATUSES, ASSIGNMENT_TRANSITIONS
 
 
 def _enrich(row: Row, as_of: date) -> Row:

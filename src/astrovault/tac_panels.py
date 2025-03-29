@@ -22,13 +22,13 @@ import sqlite3
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_coordination import PANEL_MEMBER_ROLES, PANEL_STATUSES, PANEL_TRANSITIONS
-from astrovault.declarations_registry import SCIENCE_CATEGORIES
 from astrovault.errors import conflict, refuse, state
 from astrovault.people import require_active_investigator
 from astrovault.registry_shapes import child_lister, inserter, read_shapes
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_actor_id
+from astrovault.vocab_coordination import PANEL_MEMBER_ROLES, PANEL_STATUSES, PANEL_TRANSITIONS
+from astrovault.vocab_registry import SCIENCE_CATEGORIES
 
 MIN_PANEL_MEMBERS = 2
 

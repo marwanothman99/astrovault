@@ -19,8 +19,8 @@ from astrovault import (
     job_lifecycle,
     pipeline_jobs,
 )
-from astrovault.declarations_coordination import CONFIG_KINDS, JOB_PRIORITIES, JOB_STATUSES
-from astrovault.declarations_registry import EXPOSURE_FILTERS, READOUT_MODES
+from astrovault.vocab_coordination import CONFIG_KINDS, JOB_PRIORITIES, JOB_STATUSES
+from astrovault.vocab_registry import EXPOSURE_FILTERS, READOUT_MODES
 
 _CONFIG_FIELD_DESTS = tuple(field.name for field in fields(instrument_configs.ConfigChanges))
 

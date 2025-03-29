@@ -24,17 +24,13 @@ import sqlite3
 from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_registry import (
-    PROPOSAL_STATUSES,
-    PROPOSAL_TRANSITIONS,
-    SCIENCE_CATEGORIES,
-)
 from astrovault.errors import conflict, refuse, state
 from astrovault.notification_events import notification_detail, notify_proposal_decided
 from astrovault.people import require_active_pi
 from astrovault.registry_shapes import getter
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import parse_hours_to_minutes, require_int, resolve_exact_unit
+from astrovault.vocab_registry import PROPOSAL_STATUSES, PROPOSAL_TRANSITIONS, SCIENCE_CATEGORIES
 
 MAX_REQUESTED_MINUTES = 100_000 * 60
 DECISIONS = ("accepted", "rejected")

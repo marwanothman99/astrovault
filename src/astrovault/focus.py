@@ -21,12 +21,12 @@ from fractions import Fraction
 
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
-from astrovault.declarations_registry import EXPOSURE_FILTERS
 from astrovault.errors import refuse
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, parse_range
 from astrovault.validation_text import optional_code, require_actor_code, require_choice, require_code
+from astrovault.vocab_registry import EXPOSURE_FILTERS
 
 
 def enrich_focus(row: Row) -> Row:

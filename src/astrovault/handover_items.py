@@ -10,11 +10,11 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_coordination import HANDOVER_SEVERITIES
 from astrovault.errors import conflict, state
 from astrovault.handovers import open_handover
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_id
+from astrovault.vocab_coordination import HANDOVER_SEVERITIES
 
 
 def add_handover_item(

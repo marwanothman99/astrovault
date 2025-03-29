@@ -14,13 +14,8 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
+from astrovault import vocab_engineering as ve
 from astrovault.coordinates import SkyPosition, enrich_sky_position, resolve_sky_position
-from astrovault.declarations_engineering import (
-    SURVEY_FIELD_PRIORITY_MAX,
-    SURVEY_FIELD_PRIORITY_MIN,
-    SURVEY_FIELD_STATUSES,
-    SURVEY_FIELD_TRANSITIONS,
-)
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
@@ -66,8 +61,8 @@ def create_survey_field(
         priority=vn.require_int(
             priority,
             "priority",
-            minimum=SURVEY_FIELD_PRIORITY_MIN,
-            maximum=SURVEY_FIELD_PRIORITY_MAX,
+            minimum=ve.SURVEY_FIELD_PRIORITY_MIN,
+            maximum=ve.SURVEY_FIELD_PRIORITY_MAX,
         ),
         notes=optional_text(notes, "notes"),
     )
@@ -93,8 +88,8 @@ def _guard_field_complete(store: Store, field: Row, status: str) -> None:
 get_survey_field, list_survey_fields, set_survey_field_status = entity_shapes(
     "survey_fields",
     "survey_field",
-    SURVEY_FIELD_STATUSES,
-    SURVEY_FIELD_TRANSITIONS,
+    ve.SURVEY_FIELD_STATUSES,
+    ve.SURVEY_FIELD_TRANSITIONS,
     ("code", "name"),
     guard=_guard_field_complete,
     enrich=enrich_field,

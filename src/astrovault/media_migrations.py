@@ -21,12 +21,8 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
+from astrovault import vocab_registry as vr
 from astrovault.archive import adjust_used_bytes, require_active_location
-from astrovault.declarations_registry import (
-    MEDIA_MIGRATION_OPEN_STATUSES,
-    MEDIA_MIGRATION_STATUSES,
-    MEDIA_MIGRATION_TRANSITIONS,
-)
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
@@ -38,7 +34,7 @@ _insert = inserter("media_migrations", "media_migration")
 get_migration, list_migrations = read_shapes(
     "media_migrations",
     "media_migration",
-    MEDIA_MIGRATION_STATUSES,
+    vr.MEDIA_MIGRATION_STATUSES,
     ("code",),
     filters=(
         ("from_location_code", None),
@@ -75,8 +71,8 @@ def plan_migration(
         require_active_location(destination, "media migrates only to active locations")
         open_row = store.query_one(
             "SELECT code FROM media_migrations WHERE from_location_code = ? "  # noqa: S608
-            f"AND status IN ({', '.join('?' for _ in MEDIA_MIGRATION_OPEN_STATUSES)})",
-            (from_location_code, *MEDIA_MIGRATION_OPEN_STATUSES),
+            f"AND status IN ({', '.join('?' for _ in vr.MEDIA_MIGRATION_OPEN_STATUSES)})",
+            (from_location_code, *vr.MEDIA_MIGRATION_OPEN_STATUSES),
         )
         if open_row is not None:
             raise conflict(
@@ -290,7 +286,7 @@ def cancel_migration(store: Store, *, actor: str, code: str, reason: str = "") -
     with store.transaction():
         migration = store.fetch("media_migrations", code, "media_migration")
         rc.check_transition(
-            str(migration["status"]), "cancelled", MEDIA_MIGRATION_TRANSITIONS, "media migration"
+            str(migration["status"]), "cancelled", vr.MEDIA_MIGRATION_TRANSITIONS, "media migration"
         )
         return _set_migration(
             store,

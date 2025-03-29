@@ -23,13 +23,13 @@ import datetime as dt
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_coordination import JOB_PRIORITIES, JOB_STATUSES
 from astrovault.errors import conflict, refuse
 from astrovault.exposures import resolve_exposure_run
 from astrovault.registry_shapes import child_lister, inserter
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
 from astrovault.validation_numbers import require_id, require_int
+from astrovault.vocab_coordination import JOB_PRIORITIES, JOB_STATUSES
 
 MAX_ATTEMPTS = 100
 

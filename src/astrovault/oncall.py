@@ -13,9 +13,9 @@ from __future__ import annotations
 from datetime import datetime
 
 from astrovault import validation_dates as vd
-from astrovault.declarations_coordination import SHIFT_LIVE_STATUSES
 from astrovault.store import Store
 from astrovault.validation_text import require_code
+from astrovault.vocab_coordination import SHIFT_LIVE_STATUSES
 
 _LIVE_SQL = ", ".join(f"'{status}'" for status in SHIFT_LIVE_STATUSES)
 MAX_GAP_RANGE_MINUTES = 366 * 24 * 60

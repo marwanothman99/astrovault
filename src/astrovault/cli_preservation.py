@@ -16,7 +16,7 @@ from typing import Any
 
 from astrovault import cli_common as cc
 from astrovault import copies, fixity, media_migrations, preservation
-from astrovault.declarations_registry import COPY_ROLES, FIXITY_STATUSES, PRESERVATION_POLICY_STATUSES
+from astrovault.vocab_registry import COPY_ROLES, FIXITY_STATUSES, PRESERVATION_POLICY_STATUSES
 
 _PRODUCT = cc.req("--product", "product_code")
 _PRODUCT_OPT = cc.opt("--product", "product_code")

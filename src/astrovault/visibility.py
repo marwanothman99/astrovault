@@ -14,8 +14,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from astrovault import astro, astro_bodies
-from astrovault.declarations_operations import TWILIGHT_LEVELS
 from astrovault.errors import refuse
+from astrovault.vocab_operations import TWILIGHT_LEVELS
 
 
 @dataclass(frozen=True)

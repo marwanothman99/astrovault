@@ -32,13 +32,8 @@ from datetime import datetime
 
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
+from astrovault import vocab_engineering as ve
 from astrovault.coordinates import SkyPosition, enrich_sky_position, resolve_sky_position
-from astrovault.declarations_engineering import (
-    TRANSIENT_CLASSIFICATIONS,
-    TRANSIENT_SOURCES,
-    TRANSIENT_STATUSES,
-    TRANSIENT_TRANSITIONS,
-)
 from astrovault.errors import state
 from astrovault.registry_shapes import inserter, lister, status_setter
 from astrovault.store import Row, Store
@@ -131,7 +126,7 @@ def create_transient(
     values = rc.coded_values(
         code,
         status="new",
-        source=require_choice(source, TRANSIENT_SOURCES, "source"),
+        source=require_choice(source, ve.TRANSIENT_SOURCES, "source"),
         discovered_at=format_datetime(discovered),
         **resolve_sky_position(position),
         magnitude_milli=magnitude_value,
@@ -144,7 +139,9 @@ def create_transient(
             maximum=MAX_UNCERTAINTY_ARCMIN_TENTHS,
             default=0,
         ),
-        classification=require_choice(classification, TRANSIENT_CLASSIFICATIONS, "classification"),
+        classification=require_choice(
+            classification, ve.TRANSIENT_CLASSIFICATIONS, "classification"
+        ),
         notes=optional_text(notes, "notes"),
     )
     with store.transaction():
@@ -174,9 +171,12 @@ def list_transients(
     moment = _as_of_moment(as_of)
     lister_fn = lister(
         "transient_events",
-        TRANSIENT_STATUSES,
+        ve.TRANSIENT_STATUSES,
         ("code", "notes"),
-        filters=(("source", TRANSIENT_SOURCES), ("classification", TRANSIENT_CLASSIFICATIONS)),
+        filters=(
+            ("source", ve.TRANSIENT_SOURCES),
+            ("classification", ve.TRANSIENT_CLASSIFICATIONS),
+        ),
     )
     rows, total = lister_fn(store, page, **given)
     return [enrich_event(row, moment) for row in rows], total
@@ -189,8 +189,8 @@ def _enrich_now(row: Row) -> Row:
 set_transient_status = status_setter(
     "transient_events",
     "transient_event",
-    TRANSIENT_STATUSES,
-    TRANSIENT_TRANSITIONS,
+    ve.TRANSIENT_STATUSES,
+    ve.TRANSIENT_TRANSITIONS,
     enrich=_enrich_now,
 )
 
@@ -200,7 +200,7 @@ def classify_transient(
 ) -> Row:
     """Set the classification; closed/rejected events are history."""
     actor, code = require_actor_code(actor, code)
-    classification = require_choice(classification, TRANSIENT_CLASSIFICATIONS, "classification")
+    classification = require_choice(classification, ve.TRANSIENT_CLASSIFICATIONS, "classification")
     with store.transaction():
         event = store.fetch("transient_events", code, "transient_event")
         if event["status"] in ("closed", "rejected"):

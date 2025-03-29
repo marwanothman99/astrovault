@@ -11,12 +11,7 @@ from typing import Any
 
 from astrovault import calibration_frames, calibration_plans
 from astrovault import cli_common as cc
-from astrovault.declarations_registry import (
-    CALIBRATION_CADENCES,
-    CALIBRATION_FRAME_STATUSES,
-    CALIBRATION_KINDS,
-    CALIBRATION_PLAN_STATUSES,
-)
+from astrovault import vocab_registry as vr
 
 
 def register_calibration(subparsers: Any) -> None:
@@ -31,8 +26,8 @@ def register_calibration(subparsers: Any) -> None:
             (
                 cc.CODE,
                 cc.instrument_arg(),
-                cc.choice("--kind", CALIBRATION_KINDS, required=True),
-                cc.choice("--cadence", CALIBRATION_CADENCES, required=True),
+                cc.choice("--kind", vr.CALIBRATION_KINDS, required=True),
+                cc.choice("--cadence", vr.CALIBRATION_CADENCES, required=True),
                 cc.int_arg("--required-count", required=True, dest="required_count"),
                 cc.arg(
                     "--exposure-seconds",
@@ -49,11 +44,14 @@ def register_calibration(subparsers: Any) -> None:
         cc.list_command(
             "calibration plans",
             calibration_plans.list_calibration_plans,
-            extra_args=(cc.instrument_arg(required=False), cc.choice("--kind", CALIBRATION_KINDS)),
+            extra_args=(
+                cc.instrument_arg(required=False),
+                cc.choice("--kind", vr.CALIBRATION_KINDS),
+            ),
         ),
         cc.status_command(
             "calibration plan",
-            CALIBRATION_PLAN_STATUSES,
+            vr.CALIBRATION_PLAN_STATUSES,
             calibration_plans.set_calibration_plan_status,
         ),
         cc.read_command(
@@ -64,7 +62,7 @@ def register_calibration(subparsers: Any) -> None:
                 cc.req("--from", "from_date"),
                 cc.req("--to", "to_date"),
                 cc.instrument_arg(required=False),
-                cc.choice("--kind", CALIBRATION_KINDS),
+                cc.choice("--kind", vr.CALIBRATION_KINDS),
             ),
             exit_code=cc.exit_if("deficit_count"),
         ),
@@ -100,7 +98,7 @@ def register_calibration(subparsers: Any) -> None:
             (
                 cc.opt("--plan", "plan_code"),
                 cc.opt("--run", "run_code"),
-                cc.choice("--status", CALIBRATION_FRAME_STATUSES),
+                cc.choice("--status", vr.CALIBRATION_FRAME_STATUSES),
             ),
         ),
         cc.mutate(

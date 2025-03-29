@@ -5,7 +5,7 @@ from datetime import date, datetime, timezone
 import pytest
 
 from astrovault import astro_bodies as bodies
-from astrovault.declarations_operations import TWILIGHT_LEVELS
+from astrovault.vocab_operations import TWILIGHT_LEVELS
 
 UTC = timezone.utc
 

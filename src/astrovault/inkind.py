@@ -13,13 +13,13 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.agreements import fetch_agreement
-from astrovault.declarations_funding_releases import INKIND_STATUSES, INKIND_TRANSITIONS
 from astrovault.errors import conflict, state
 from astrovault.grants import MAX_TOTAL_CENTS
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date
 from astrovault.validation_numbers import parse_exact_bounded, parse_money_cents
+from astrovault.vocab_funding_releases import INKIND_STATUSES, INKIND_TRANSITIONS
 
 _insert = inserter("inkind_contributions", "inkind_contribution")
 

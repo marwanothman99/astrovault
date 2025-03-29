@@ -14,12 +14,12 @@ from dataclasses import dataclass
 from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
 from astrovault.allocations import fetch_allocation
-from astrovault.declarations_registry import RUN_TARGET_PRIORITIES
 from astrovault.errors import conflict, refuse
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int
 from astrovault.validation_text import require_choice, require_code
 from astrovault.visibility import ObservingConstraints
+from astrovault.vocab_registry import RUN_TARGET_PRIORITIES
 
 
 @dataclass(frozen=True)

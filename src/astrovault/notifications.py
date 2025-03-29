@@ -23,11 +23,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from astrovault import registry_common as rc
-from astrovault.declarations_coordination import (
-    NOTIFICATION_KINDS,
-    NOTIFICATION_STATUSES,
-    NOTIFICATION_TRANSITIONS,
-)
+from astrovault import vocab_coordination as vc
 from astrovault.errors import conflict
 from astrovault.notification_templates import render_notification
 from astrovault.registry_shapes import child_lister
@@ -76,7 +72,7 @@ def enqueue_in_transaction(
     triggering mutation; this only renders and inserts, or reports the
     existing row when the dedupe key was already enqueued.
     """
-    kind = require_choice(kind, NOTIFICATION_KINDS, "kind")
+    kind = require_choice(kind, vc.NOTIFICATION_KINDS, "kind")
     recipient = normalize_email(recipient_email)
     dedupe_key = require_text(dedupe_key, "dedupe_key", max_length=200)
     existing = store.query_one("SELECT * FROM notifications WHERE dedupe_key = ?", (dedupe_key,))
@@ -138,7 +134,11 @@ def get_notification(store: Store, notification_id: int) -> Row:
 list_notifications = child_lister(
     "notifications",
     "id",
-    (("status", NOTIFICATION_STATUSES), ("kind", NOTIFICATION_KINDS), ("recipient_email", "email")),
+    (
+        ("status", vc.NOTIFICATION_STATUSES),
+        ("kind", vc.NOTIFICATION_KINDS),
+        ("recipient_email", "email"),
+    ),
 )
 
 
@@ -148,7 +148,9 @@ def mark_notification_failed(store: Store, *, actor: str, notification_id: int, 
     reason = require_text(reason, "reason")
     with store.transaction():
         row = _fetch(store, notification_id)
-        rc.check_transition(str(row["status"]), "failed", NOTIFICATION_TRANSITIONS, "notification")
+        rc.check_transition(
+            str(row["status"]), "failed", vc.NOTIFICATION_TRANSITIONS, "notification"
+        )
         return _transition(
             store,
             actor=actor,
@@ -165,7 +167,9 @@ def requeue_notification(store: Store, *, actor: str, notification_id: int) -> R
     actor, notification_id = require_actor_id(actor, notification_id, "notification_id")
     with store.transaction():
         row = _fetch(store, notification_id)
-        rc.check_transition(str(row["status"]), "pending", NOTIFICATION_TRANSITIONS, "notification")
+        rc.check_transition(
+            str(row["status"]), "pending", vc.NOTIFICATION_TRANSITIONS, "notification"
+        )
         if is_suppressed(store, str(row["recipient_email"])):
             raise conflict(
                 "recipient_suppressed", f"recipient {row['recipient_email']} is still suppressed"

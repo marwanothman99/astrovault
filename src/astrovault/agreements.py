@@ -25,11 +25,7 @@ from datetime import date
 from astrovault import registry_common as rc
 from astrovault import validation_dates as vd
 from astrovault import validation_text as vt
-from astrovault.declarations_funding_releases import (
-    AGREEMENT_KINDS,
-    AGREEMENT_STATUSES,
-    AGREEMENT_TRANSITIONS,
-)
+from astrovault import vocab_funding_releases as vf
 from astrovault.errors import state
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
@@ -88,7 +84,7 @@ def create_agreement(
         code,
         status="draft",
         institution_code=institution_code,
-        kind=vt.require_choice(kind, AGREEMENT_KINDS, "kind"),
+        kind=vt.require_choice(kind, vf.AGREEMENT_KINDS, "kind"),
         starts_on=starts.isoformat(),
         ends_on=ends.isoformat(),
         guaranteed_minutes_per_cycle=require_int(
@@ -121,12 +117,12 @@ def create_agreement(
 _get, _list, _set_status = entity_shapes(
     "partner_agreements",
     "partner_agreement",
-    AGREEMENT_STATUSES,
-    AGREEMENT_TRANSITIONS,
+    vf.AGREEMENT_STATUSES,
+    vf.AGREEMENT_TRANSITIONS,
     ("code", "credit_terms", "notes"),
     filters=(
         ("institution_code", None),
-        ("kind", AGREEMENT_KINDS),
+        ("kind", vf.AGREEMENT_KINDS),
     ),
     parent=("institution_code", "institutions", "institution"),
 )

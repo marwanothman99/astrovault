@@ -15,11 +15,7 @@ from __future__ import annotations
 from astrovault import constraints as constraint_profiles
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_registry import (
-    RUN_TARGET_PRIORITIES,
-    RUN_TARGET_STATUSES,
-    RUN_TARGET_TRANSITIONS,
-)
+from astrovault import vocab_registry as vr
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.runs import fetch_run
 from astrovault.store import Row, Store
@@ -72,7 +68,7 @@ def add_run_target(
     planned_minutes = require_int(
         planned_minutes, "planned_minutes", minimum=1, maximum=MAX_PLANNED_MINUTES
     )
-    priority = vt.require_choice(priority, RUN_TARGET_PRIORITIES, "priority")
+    priority = vt.require_choice(priority, vr.RUN_TARGET_PRIORITIES, "priority")
     with store.transaction():
         run = _require_scheduled(store, run_code)
         target = store.fetch("targets", target_code, "target")
@@ -204,7 +200,7 @@ def mark_run_target(
     actor, run_code, target_code = vt.require_actor_codes(
         actor, run_code=run_code, target_code=target_code
     )
-    status = vt.require_choice(status, RUN_TARGET_STATUSES, "status")
+    status = vt.require_choice(status, vr.RUN_TARGET_STATUSES, "status")
     with store.transaction():
         run = fetch_run(store, run_code)
         if run["status"] != "in_progress":
@@ -214,7 +210,7 @@ def mark_run_target(
                 "while it is in progress",
             )
         entry = _fetch_plan_entry(store, run_code, target_code)
-        rc.check_transition(str(entry["status"]), status, RUN_TARGET_TRANSITIONS, "run target")
+        rc.check_transition(str(entry["status"]), status, vr.RUN_TARGET_TRANSITIONS, "run target")
         store.conn.execute(
             "UPDATE run_targets SET status = ?, updated_at = ? "
             "WHERE run_code = ? AND target_code = ?",

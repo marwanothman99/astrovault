@@ -17,14 +17,8 @@ from astrovault import (
     review_assignments,
     tac_panels,
 )
-from astrovault.declarations_coordination import (
-    ASSIGNMENT_STATUSES,
-    EXTENSION_STATUSES,
-    PANEL_STATUSES,
-    RECOMMENDATION_STATUSES,
-    RESEARCH_PROGRAM_STATUSES,
-)
-from astrovault.declarations_registry import SCIENCE_CATEGORIES
+from astrovault import vocab_coordination as vc
+from astrovault.vocab_registry import SCIENCE_CATEGORIES
 
 _PANEL = cc.req("--panel", "panel_code")
 _PROPOSAL = cc.req("--proposal", "proposal_code")
@@ -59,7 +53,7 @@ def _panel(subparsers: Any) -> None:
                 cc.opt("--chair", "chair_code"),
             ),
         ),
-        cc.status_command("panel", PANEL_STATUSES, tac_panels.set_panel_status),
+        cc.status_command("panel", vc.PANEL_STATUSES, tac_panels.set_panel_status),
         cc.mutate(
             "add-member",
             "add an investigator to a panel",
@@ -145,7 +139,7 @@ def _panel(subparsers: Any) -> None:
             (
                 cc.opt("--panel", "panel_code"),
                 cc.opt("--proposal", "proposal_code"),
-                cc.choice("--status", RECOMMENDATION_STATUSES),
+                cc.choice("--status", vc.RECOMMENDATION_STATUSES),
             ),
         ),
     )
@@ -188,7 +182,7 @@ def _assignment(subparsers: Any) -> None:
                 cc.opt("--panel", "panel_code"),
                 cc.opt("--proposal", "proposal_code"),
                 cc.opt("--reviewer", "reviewer_code"),
-                cc.choice("--status", ASSIGNMENT_STATUSES),
+                cc.choice("--status", vc.ASSIGNMENT_STATUSES),
                 cc.opt("--as-of", "as_of"),
             ),
         ),
@@ -234,7 +228,7 @@ def _ltp(subparsers: Any) -> None:
         ),
         cc.status_command(
             "long-term program",
-            RESEARCH_PROGRAM_STATUSES,
+            vc.RESEARCH_PROGRAM_STATUSES,
             research_programs.set_research_program_status,
         ),
         cc.read_command(
@@ -293,7 +287,7 @@ def _rights(subparsers: Any) -> None:
             "extensions",
             "list extension requests by product or status",
             data_rights.list_extensions,
-            (cc.opt("--product", "product_code"), cc.choice("--status", EXTENSION_STATUSES)),
+            (cc.opt("--product", "product_code"), cc.choice("--status", vc.EXTENSION_STATUSES)),
         ),
         cc.report_command(
             "releases",

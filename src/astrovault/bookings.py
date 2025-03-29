@@ -22,11 +22,7 @@ from __future__ import annotations
 import datetime as dt
 
 from astrovault import registry_common as rc
-from astrovault.declarations_operations import (
-    BOOKING_STATUSES,
-    BOOKING_TRANSITIONS,
-    PROGRAM_BOOKABLE_STATUSES,
-)
+from astrovault import vocab_operations as vo
 from astrovault.errors import conflict, state
 from astrovault.notification_events import notification_detail, notify_booking_confirmed
 from astrovault.registry_shapes import read_shapes
@@ -71,7 +67,7 @@ def create_booking(
     with store.transaction():
         rc.ensure_absent(store, "bookings", code, "booking")
         program = store.fetch("visitor_programs", program_code, "program")
-        if program["status"] not in PROGRAM_BOOKABLE_STATUSES:
+        if program["status"] not in vo.PROGRAM_BOOKABLE_STATUSES:
             raise state(
                 "program_not_open",
                 f"program {program_code} is {program['status']}; "
@@ -123,7 +119,7 @@ def create_booking(
 get_booking, list_bookings = read_shapes(
     "bookings",
     "booking",
-    BOOKING_STATUSES,
+    vo.BOOKING_STATUSES,
     ("code", "visitor_name", "visitor_email"),
     filters=(("program_code", None),),
     parent=("program_code", "visitor_programs", "program"),
@@ -136,7 +132,7 @@ def cancel_booking(store: Store, *, actor: str, code: str) -> Row:
     actor, code = require_actor_code(actor, code)
     with store.transaction():
         booking = store.fetch("bookings", code, "booking")
-        rc.check_transition(str(booking["status"]), "cancelled", BOOKING_TRANSITIONS, "booking")
+        rc.check_transition(str(booking["status"]), "cancelled", vo.BOOKING_TRANSITIONS, "booking")
         refund = int(booking["amount_cents"]) if booking["status"] == "confirmed" else 0
         rc.update_row(store, "bookings", code, status="cancelled", refund_cents=refund)
         promoted: list[str] = []
@@ -153,7 +149,7 @@ def cancel_booking(store: Store, *, actor: str, code: str) -> Row:
 def _promote_waitlist(store: Store, actor: str, program_code: str) -> list[str]:
     """Promote waitlisted parties that fit, in creation order, skipping oversize."""
     program = store.fetch("visitor_programs", program_code, "program")
-    if program["status"] not in PROGRAM_BOOKABLE_STATUSES:
+    if program["status"] not in vo.PROGRAM_BOOKABLE_STATUSES:
         return []
     free = int(program["capacity"]) - seated_seats(store, program_code)
     waiting = store.query(
@@ -184,7 +180,7 @@ def check_in_booking(store: Store, *, actor: str, code: str, at: str | None = No
     moment = parse_datetime(at, "at") if at else utc_now()
     with store.transaction():
         booking = store.fetch("bookings", code, "booking")
-        rc.check_transition(str(booking["status"]), "checked-in", BOOKING_TRANSITIONS, "booking")
+        rc.check_transition(str(booking["status"]), "checked-in", vo.BOOKING_TRANSITIONS, "booking")
         program = decorate_program(
             store.fetch("visitor_programs", str(booking["program_code"]), "program")
         )
@@ -211,7 +207,7 @@ def mark_no_show(store: Store, *, actor: str, code: str, at: str | None = None) 
     moment = parse_datetime(at, "at") if at else utc_now()
     with store.transaction():
         booking = store.fetch("bookings", code, "booking")
-        rc.check_transition(str(booking["status"]), "no-show", BOOKING_TRANSITIONS, "booking")
+        rc.check_transition(str(booking["status"]), "no-show", vo.BOOKING_TRANSITIONS, "booking")
         program = store.fetch("visitor_programs", str(booking["program_code"]), "program")
         ends = parse_datetime(str(program["ends_at"]), "ends_at")
         if moment <= ends:

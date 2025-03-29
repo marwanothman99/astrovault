@@ -21,15 +21,12 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
-from astrovault.declarations_coordination import (
-    RESEARCH_PROGRAM_STATUSES,
-    RESEARCH_PROGRAM_TRANSITIONS,
-)
 from astrovault.errors import conflict, state
 from astrovault.people import require_active_pi
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.runs import DURATION_SQL
 from astrovault.store import Row, Store
+from astrovault.vocab_coordination import RESEARCH_PROGRAM_STATUSES, RESEARCH_PROGRAM_TRANSITIONS
 
 MAX_PROGRAM_MINUTES = 100_000 * 60
 MAX_CYCLES_SPAN = 20

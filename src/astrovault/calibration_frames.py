@@ -19,11 +19,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_registry import (
-    CALIBRATION_FRAME_STATUSES,
-    CALIBRATION_FRAME_TRANSITIONS,
-    CALIBRATION_KINDS,
-)
+from astrovault import vocab_registry as vr
 from astrovault.errors import conflict, refuse
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
@@ -115,7 +111,7 @@ def get_calibration_frame(store: Store, frame_id: int) -> Row:
 list_calibration_frames = child_lister(
     "calibration_frames",
     "captured_at, id",
-    (("plan_code", None), ("run_code", None), ("status", CALIBRATION_FRAME_STATUSES)),
+    (("plan_code", None), ("run_code", None), ("status", vr.CALIBRATION_FRAME_STATUSES)),
 )
 
 
@@ -129,7 +125,7 @@ def _decide_frame(
     with store.transaction():
         frame = rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
         rc.check_transition(
-            str(frame["status"]), status, CALIBRATION_FRAME_TRANSITIONS, "calibration_frame"
+            str(frame["status"]), status, vr.CALIBRATION_FRAME_TRANSITIONS, "calibration_frame"
         )
         store.conn.execute(
             "UPDATE calibration_frames SET status = ?, rejection_reason = ?, "
@@ -189,7 +185,7 @@ def calibration_coverage(
     fragment, params = rc.equals_clauses(
         {
             "p.instrument_code": vt.optional_code(instrument_code, "instrument_code"),
-            "p.kind": vt.optional_choice(kind, CALIBRATION_KINDS, "kind"),
+            "p.kind": vt.optional_choice(kind, vr.CALIBRATION_KINDS, "kind"),
         }
     )
     rows = store.query(

@@ -19,12 +19,7 @@ from datetime import date
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_coordination import (
-    CERTIFICATIONS,
-    STAFF_ROLES,
-    STAFF_STATUSES,
-    STAFF_TRANSITIONS,
-)
+from astrovault import vocab_coordination as vc
 from astrovault.errors import conflict, refuse
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
@@ -58,7 +53,7 @@ def create_staff_member(
         code,
         full_name=vt.require_text(full_name, "full_name", max_length=200),
         email=vt.require_email(email),
-        staff_role=vt.require_choice(staff_role, STAFF_ROLES, "staff_role"),
+        staff_role=vt.require_choice(staff_role, vc.STAFF_ROLES, "staff_role"),
         home_site_code=vt.optional_code(home_site_code, "home_site_code"),
         max_shift_minutes=require_int(
             max_shift_minutes,
@@ -107,10 +102,10 @@ def _guard_no_live_shifts(store: Store, member: Row, status: str) -> None:
 get_staff_member, list_staff_members, set_staff_status = entity_shapes(
     "staff_members",
     "staff_member",
-    STAFF_STATUSES,
-    STAFF_TRANSITIONS,
+    vc.STAFF_STATUSES,
+    vc.STAFF_TRANSITIONS,
     ("code", "full_name", "email"),
-    filters=(("staff_role", STAFF_ROLES), ("home_site_code", None)),
+    filters=(("staff_role", vc.STAFF_ROLES), ("home_site_code", None)),
     guard=_guard_no_live_shifts,
 )
 
@@ -151,7 +146,7 @@ def add_certification(
     expires_on: str,
 ) -> Row:
     actor, staff_code = vt.require_actor_code(actor, staff_code, "staff_code")
-    certification = vt.require_choice(certification, CERTIFICATIONS, "certification")
+    certification = vt.require_choice(certification, vc.CERTIFICATIONS, "certification")
     issued = parse_date(issued_on, "issued_on")
     expires = parse_date(expires_on, "expires_on")
     if expires <= issued:

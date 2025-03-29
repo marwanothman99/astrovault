@@ -23,19 +23,13 @@ from datetime import datetime
 from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault import validation_text as vt
-from astrovault.declarations_coordination import (
-    CERTIFICATIONS,
-    SHIFT_KINDS,
-    SHIFT_LIVE_STATUSES,
-    SHIFT_STATUSES,
-    SHIFT_TRANSITIONS,
-)
+from astrovault import vocab_coordination as vc
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, parse_time_window
 
-_LIVE_SQL = ", ".join(f"'{status}'" for status in SHIFT_LIVE_STATUSES)
+_LIVE_SQL = ", ".join(f"'{status}'" for status in vc.SHIFT_LIVE_STATUSES)
 
 
 def _enrich(row: Row) -> Row:
@@ -184,11 +178,11 @@ def create_shift(
         status="scheduled",
         site_code=site_code,
         staff_code=staff_code,
-        shift_kind=vt.require_choice(shift_kind, SHIFT_KINDS, "shift_kind"),
+        shift_kind=vt.require_choice(shift_kind, vc.SHIFT_KINDS, "shift_kind"),
         starts_at=format_datetime(starts),
         ends_at=format_datetime(ends),
         required_certification=vt.optional_choice(
-            required_certification, CERTIFICATIONS, "required_certification"
+            required_certification, vc.CERTIFICATIONS, "required_certification"
         ),
         notes=vt.optional_text(notes, "notes"),
     )
@@ -216,10 +210,10 @@ def create_shift(
 get_shift, list_shifts, set_shift_status = entity_shapes(
     "shifts",
     "shift",
-    SHIFT_STATUSES,
-    SHIFT_TRANSITIONS,
+    vc.SHIFT_STATUSES,
+    vc.SHIFT_TRANSITIONS,
     ("code", "notes"),
-    filters=(("site_code", None), ("staff_code", None), ("shift_kind", SHIFT_KINDS)),
+    filters=(("site_code", None), ("staff_code", None), ("shift_kind", vc.SHIFT_KINDS)),
     enrich=_enrich,
 )
 

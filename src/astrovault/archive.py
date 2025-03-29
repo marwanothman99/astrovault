@@ -19,12 +19,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_registry import (
-    ARCHIVE_LOCATION_STATUSES,
-    ARCHIVE_LOCATION_TRANSITIONS,
-    ARCHIVE_MEDIA,
-    PRODUCT_TRANSITIONS,
-)
+from astrovault import vocab_registry as vr
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
@@ -53,7 +48,7 @@ def create_archive_location(
 ) -> Row:
     actor, code = vt.require_actor_code(actor, code)
     name = vt.require_text(name, "name")
-    medium = vt.require_choice(medium, ARCHIVE_MEDIA, "medium")
+    medium = vt.require_choice(medium, vr.ARCHIVE_MEDIA, "medium")
     capacity_bytes = require_int(
         capacity_bytes, "capacity_bytes", minimum=1, maximum=MAX_CAPACITY_BYTES
     )
@@ -95,10 +90,10 @@ def _guard_location_retire(store: Store, location: Row, status: str) -> None:
 get_archive_location, list_archive_locations, set_archive_location_status = entity_shapes(
     "archive_locations",
     "archive_location",
-    ARCHIVE_LOCATION_STATUSES,
-    ARCHIVE_LOCATION_TRANSITIONS,
+    vr.ARCHIVE_LOCATION_STATUSES,
+    vr.ARCHIVE_LOCATION_TRANSITIONS,
     ("code", "name"),
-    filters=(("medium", ARCHIVE_MEDIA),),
+    filters=(("medium", vr.ARCHIVE_MEDIA),),
     guard=_guard_location_retire,
     enrich=enrich_location,
 )
@@ -192,7 +187,7 @@ def archive_product(store: Store, *, actor: str, code: str, location_code: str) 
     location_code = vt.require_code(location_code, "location_code")
     with store.transaction():
         product = store.fetch("data_products", code, "product")
-        rc.check_transition(str(product["status"]), "archived", PRODUCT_TRANSITIONS, "product")
+        rc.check_transition(str(product["status"]), "archived", vr.PRODUCT_TRANSITIONS, "product")
         location = store.fetch("archive_locations", location_code, "archive_location")
         require_active_location(location, "products archive only to active locations")
         size = int(product["size_bytes"])
@@ -240,7 +235,7 @@ def withdraw_product(store: Store, *, actor: str, code: str, reason: str = "") -
     reason = vt.optional_text(reason, "reason")
     with store.transaction():
         product = store.fetch("data_products", code, "product")
-        rc.check_transition(str(product["status"]), "withdrawn", PRODUCT_TRANSITIONS, "product")
+        rc.check_transition(str(product["status"]), "withdrawn", vr.PRODUCT_TRANSITIONS, "product")
         copies = store.query(
             "SELECT * FROM product_copies WHERE product_code = ? ORDER BY id", (code,)
         )

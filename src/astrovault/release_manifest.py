@@ -28,9 +28,9 @@ from __future__ import annotations
 import hashlib
 import json
 
-from astrovault.declarations_funding_releases import RELEASE_STATUSES
 from astrovault.store import Row, Store
 from astrovault.validation_text import require_code
+from astrovault.vocab_funding_releases import RELEASE_STATUSES
 
 
 def release_item_rows(store: Store, release_code: str) -> list[Row]:

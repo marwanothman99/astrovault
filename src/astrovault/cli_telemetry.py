@@ -12,16 +12,10 @@ from typing import Any
 
 from astrovault import alerts, telemetry, telemetry_ingest, telemetry_reports
 from astrovault import cli_common as cc
+from astrovault import vocab_engineering as ve
 from astrovault.cli_safety import SCOPE_ARGS, SCOPE_FILTER_ARGS
-from astrovault.declarations_engineering import (
-    ALERT_SEVERITIES,
-    BREACH_LEVELS,
-    TELEMETRY_CHANNEL_STATUSES,
-    TELEMETRY_QUALITIES,
-    TELEMETRY_UNITS,
-)
-from astrovault.declarations_operations import INTERLOCK_TYPES
 from astrovault.safety_common import AssetScope
+from astrovault.vocab_operations import INTERLOCK_TYPES
 
 _CHANNEL = cc.req("--channel", "channel_code")
 
@@ -43,7 +37,7 @@ def register_telemetry(subparsers: Any) -> None:
                 cc.CODE,
                 *SCOPE_ARGS,
                 cc.NAME,
-                cc.choice("--unit", TELEMETRY_UNITS, required=True),
+                cc.choice("--unit", ve.TELEMETRY_UNITS, required=True),
                 cc.req("--min-value", "min_value"),
                 cc.req("--max-value", "max_value"),
                 cc.opt("--warn-low", "warn_low"),
@@ -60,11 +54,11 @@ def register_telemetry(subparsers: Any) -> None:
         cc.list_command(
             "telemetry channels",
             telemetry.list_channels,
-            extra_args=(*SCOPE_FILTER_ARGS, cc.choice("--unit", TELEMETRY_UNITS)),
+            extra_args=(*SCOPE_FILTER_ARGS, cc.choice("--unit", ve.TELEMETRY_UNITS)),
         ),
         cc.status_command(
             "telemetry channel",
-            TELEMETRY_CHANNEL_STATUSES,
+            ve.TELEMETRY_CHANNEL_STATUSES,
             telemetry.set_channel_status,
             "safety",
         ),
@@ -76,7 +70,7 @@ def register_telemetry(subparsers: Any) -> None:
                 _CHANNEL,
                 cc.req("--recorded-at", "recorded_at"),
                 cc.opt("--value"),
-                cc.choice("--quality", TELEMETRY_QUALITIES, dest="quality"),
+                cc.choice("--quality", ve.TELEMETRY_QUALITIES, dest="quality"),
                 cc.int_arg("--value-milli", dest="value_milli"),
             ),
             derived={"quality": lambda a: a.quality or "good"},
@@ -100,8 +94,8 @@ def register_telemetry(subparsers: Any) -> None:
             telemetry.list_readings,
             (
                 cc.opt("--channel", "channel_code"),
-                cc.choice("--quality", TELEMETRY_QUALITIES),
-                cc.choice("--breach-level", BREACH_LEVELS, dest="breach_level"),
+                cc.choice("--quality", ve.TELEMETRY_QUALITIES),
+                cc.choice("--breach-level", ve.BREACH_LEVELS, dest="breach_level"),
             ),
         ),
         cc.rows_command(
@@ -141,7 +135,7 @@ def register_telemetry(subparsers: Any) -> None:
             alerts.list_alerts,
             extra_args=(
                 cc.opt("--channel", "channel_code"),
-                cc.choice("--severity", ALERT_SEVERITIES),
+                cc.choice("--severity", ve.ALERT_SEVERITIES),
             ),
         ),
         cc.mutate(

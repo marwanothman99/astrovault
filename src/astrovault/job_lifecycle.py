@@ -16,11 +16,11 @@ from functools import partial
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_coordination import JOB_TRANSITIONS
 from astrovault.errors import conflict, state
 from astrovault.pipeline_jobs import _check_not_before, _moment, enrich_job, job_blockers
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime
+from astrovault.vocab_coordination import JOB_TRANSITIONS
 
 _apply = partial(rc.apply_update, table="pipeline_jobs", label="job")
 

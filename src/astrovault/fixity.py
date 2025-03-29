@@ -31,12 +31,12 @@ from datetime import timedelta
 from pathlib import Path
 
 from astrovault import registry_common as rc
-from astrovault.declarations_registry import FIXITY_AUDIT_STATUSES
 from astrovault.errors import unusable
 from astrovault.registry_shapes import read_shapes
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
 from astrovault.validation_text import is_sha256, optional_text, require_actor_code, require_code
+from astrovault.vocab_registry import FIXITY_AUDIT_STATUSES
 
 _CHUNK = 1024 * 1024
 

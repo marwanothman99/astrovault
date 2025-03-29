@@ -12,13 +12,13 @@ from __future__ import annotations
 import sqlite3
 
 from astrovault import registry_common as rc
-from astrovault.declarations_registry import REVIEW_RECOMMENDATIONS
 from astrovault.errors import conflict, denied, state
 from astrovault.people import require_active_investigator
 from astrovault.store import Row, Store
 from astrovault.tac_panels import segregation_blockers
 from astrovault.validation_numbers import require_float
 from astrovault.validation_text import optional_text, require_actor_codes, require_choice
+from astrovault.vocab_registry import REVIEW_RECOMMENDATIONS
 
 
 def add_review(

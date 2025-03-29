@@ -6,13 +6,7 @@ from typing import Any
 
 from astrovault import cli_common as cc
 from astrovault import run_lifecycle, run_targets, run_visibility, runs, schedule, targets
-from astrovault.declarations_registry import (
-    RUN_STATUSES,
-    RUN_TARGET_PRIORITIES,
-    RUN_TARGET_STATUSES,
-    TARGET_OBJECT_TYPES,
-    TARGET_STATUSES,
-)
+from astrovault import vocab_registry as vr
 
 
 def register_observing(subparsers: Any) -> None:
@@ -28,7 +22,10 @@ def register_observing(subparsers: Any) -> None:
                 cc.CODE,
                 cc.NAME,
                 cc.arg(
-                    "--object-type", required=True, choices=TARGET_OBJECT_TYPES, dest="object_type"
+                    "--object-type",
+                    required=True,
+                    choices=vr.TARGET_OBJECT_TYPES,
+                    dest="object_type",
                 ),
                 cc.arg("--ra-deg", type=float, default=None, dest="ra_deg"),
                 cc.arg("--dec-deg", type=float, default=None, dest="dec_deg"),
@@ -49,11 +46,14 @@ def register_observing(subparsers: Any) -> None:
             targets.list_targets,
             extra_args=(
                 cc.arg(
-                    "--object-type", default=None, choices=TARGET_OBJECT_TYPES, dest="object_type"
+                    "--object-type",
+                    default=None,
+                    choices=vr.TARGET_OBJECT_TYPES,
+                    dest="object_type",
                 ),
             ),
         ),
-        cc.status_command("target", TARGET_STATUSES, targets.set_target_status),
+        cc.status_command("target", vr.TARGET_STATUSES, targets.set_target_status),
     )
     _runs(subparsers)
 
@@ -91,7 +91,7 @@ def _runs(subparsers: Any) -> None:
             "list observing runs",
             runs.list_runs,
             (
-                cc.choice("--status", RUN_STATUSES),
+                cc.choice("--status", vr.RUN_STATUSES),
                 cc.telescope_arg(required=False),
                 cc.opt("--observer", "observer_code"),
                 cc.int_arg("--allocation", dest="allocation_id"),
@@ -132,7 +132,7 @@ def _runs(subparsers: Any) -> None:
                 cc.target_arg(),
                 cc.int_arg("--sequence", required=True),
                 cc.int_arg("--planned-minutes", required=True, dest="planned_minutes"),
-                cc.arg("--priority", default="normal", choices=RUN_TARGET_PRIORITIES),
+                cc.arg("--priority", default="normal", choices=vr.RUN_TARGET_PRIORITIES),
                 cc.opt("--duty-operator", "duty_operator_code"),
                 cc.arg(
                     "--enforce-visibility",
@@ -169,7 +169,7 @@ def _runs(subparsers: Any) -> None:
             "mark-target",
             "mark a planned target observed or skipped",
             run_targets.mark_run_target,
-            (cc.CODE, cc.target_arg(), cc.arg("status", choices=RUN_TARGET_STATUSES)),
+            (cc.CODE, cc.target_arg(), cc.arg("status", choices=vr.RUN_TARGET_STATUSES)),
             fields={"run_code": "code"},
         ),
         cc.read_command(

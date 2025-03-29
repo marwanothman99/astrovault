@@ -25,11 +25,7 @@ from functools import partial
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_funding_releases import (
-    BUDGET_CATEGORIES,
-    EXPENDITURE_STATUSES,
-    EXPENDITURE_TRANSITIONS,
-)
+from astrovault import vocab_funding_releases as vf
 from astrovault.errors import conflict, missing, state
 from astrovault.grant_budget import counted_spent_cents
 from astrovault.grants import MAX_TOTAL_CENTS
@@ -65,7 +61,7 @@ def create_expenditure(
         code,
         status="recorded",
         grant_code=grant_code,
-        category=vt.require_choice(category, BUDGET_CATEGORIES, "category"),
+        category=vt.require_choice(category, vf.BUDGET_CATEGORIES, "category"),
         amount_cents=parse_exact_bounded(
             amount,
             amount_cents,
@@ -121,12 +117,12 @@ def create_expenditure(
 get_expenditure, list_expenditures, _set_status = entity_shapes(
     "expenditures",
     "expenditure",
-    EXPENDITURE_STATUSES,
-    EXPENDITURE_TRANSITIONS,
+    vf.EXPENDITURE_STATUSES,
+    vf.EXPENDITURE_TRANSITIONS,
     ("code", "payee", "description", "notes"),
     filters=(
         ("grant_code", None),
-        ("category", BUDGET_CATEGORIES),
+        ("category", vf.BUDGET_CATEGORIES),
     ),
     parent=("grant_code", "grants", "grant"),
 )
@@ -139,7 +135,7 @@ def _decide(store: Store, *, actor: str, code: str, decision: str, reason: str =
         reason = vt.require_text(reason, "reason")
     with store.transaction():
         row = store.fetch("expenditures", code, "expenditure")
-        rc.check_transition(str(row["status"]), decision, EXPENDITURE_TRANSITIONS, "expenditure")
+        rc.check_transition(str(row["status"]), decision, vf.EXPENDITURE_TRANSITIONS, "expenditure")
         vt.require_segregated(
             actor,
             row["recorded_by"],
@@ -201,7 +197,7 @@ def reimburse_expenditure(store: Store, *, actor: str, code: str) -> Row:
         actor=actor,
         code=code,
         target="reimbursed",
-        transitions=EXPENDITURE_TRANSITIONS,
+        transitions=vf.EXPENDITURE_TRANSITIONS,
         noun="expenditure",
         values={"reimbursed_by": actor, "reimbursed_at": rc.now_text()},
         check=lambda row, _actor: (

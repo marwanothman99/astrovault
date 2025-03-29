@@ -9,15 +9,11 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault.declarations_registry import (
-    INSTRUMENT_KINDS,
-    INSTRUMENT_STATUSES,
-    INSTRUMENT_TRANSITIONS,
-)
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_float
+from astrovault.vocab_registry import INSTRUMENT_KINDS, INSTRUMENT_STATUSES, INSTRUMENT_TRANSITIONS
 
 _insert = inserter("instruments", "instrument")
 

@@ -7,7 +7,7 @@ Allocation Committee, long-term programs, and data rights.
 
 from __future__ import annotations
 
-from astrovault.declarations_operations import INCIDENT_SEVERITIES
+from astrovault.vocab_operations import INCIDENT_SEVERITIES
 
 # --- Staff, shifts, swaps, handovers, and the night log ---
 #

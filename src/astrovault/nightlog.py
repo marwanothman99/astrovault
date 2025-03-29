@@ -14,13 +14,13 @@ from collections.abc import Mapping
 
 from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
-from astrovault.declarations_coordination import NIGHT_LOG_CATEGORIES
 from astrovault.errors import conflict, missing
 from astrovault.registry_shapes import query_lister
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date, parse_range, utc_now
 from astrovault.validation_numbers import optional_id, require_id
 from astrovault.validation_text import require_actor_codes, require_choice, require_text
+from astrovault.vocab_coordination import NIGHT_LOG_CATEGORIES
 
 _COLUMNS = (
     "e.*, (SELECT GROUP_CONCAT(c.id) FROM night_log_entries c "

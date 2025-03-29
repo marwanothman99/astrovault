@@ -24,12 +24,12 @@ from itertools import pairwise
 
 from astrovault import registry_common as rc
 from astrovault import validation_dates as vd
-from astrovault.declarations_engineering import SURVEY_VISIT_STATUSES, SURVEY_VISIT_TRANSITIONS
 from astrovault.errors import conflict
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_id, round_half_even_div
 from astrovault.validation_text import optional_code, require_actor, require_choice, require_code
+from astrovault.vocab_engineering import SURVEY_VISIT_STATUSES, SURVEY_VISIT_TRANSITIONS
 
 
 def _fetch_visit(store: Store, visit_id: int) -> Row:

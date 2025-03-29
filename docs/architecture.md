@@ -2,9 +2,9 @@
 
 Astrovault is layered so each rule has exactly one home:
 
-1. **Declarations** (`declarations_registry.py`,
-   `declarations_operations.py`, `declarations_coordination.py`,
-   `declarations_engineering.py`, `declarations_funding_releases.py`) —
+1. **Declarations** (`vocab_registry.py`,
+   `vocab_operations.py`, `vocab_coordination.py`,
+   `vocab_engineering.py`, `vocab_funding_releases.py`) —
    closed vocabularies split at subsystem seams: statuses,
    kinds, mount types, and allowed state transitions. Domain validation and
    CLI choices both read these tuples, so they cannot drift.
@@ -51,9 +51,10 @@ Astrovault is layered so each rule has exactly one home:
    through one `registry_common.set_status` helper driven by the declared
    transition tables, with guard callbacks for cross-entity vetoes
    (decommissioning a site that still hosts telescopes, and so on).
-   Domain modules import `registry_common` as `rc` and the validators
-   they use by name from `validation_text`, `validation_numbers`, or
-   `validation_dates`; creators insert through `rc.insert_row` (allowlisted table and
+   Domain modules import shared helpers and vocabularies by name when
+   the import fits one line, and through a short module alias (`rc`,
+   `vt`/`vn`/`vd`, `vr`/`vo`/`vc`/`ve`/`vf`) when the list would
+   explode; creators insert through `rc.insert_row` (allowlisted table and
    columns, bound values, timestamp stamping) with named column dicts,
    and set-based lists share `rc.paged_rows` / `rc.paged_table` /
    `rc.list_child_rows` / `rc.list_entities`; single-row writes share
@@ -88,7 +89,7 @@ Astrovault is layered so each rule has exactly one home:
    arithmetic in `reports_common`; a zero denominator reads 0 bps.
    Unknown filter codes are typed not-found errors; an empty database
    reports zeros. The catalogue is declared in
-   `declarations_operations.REPORT_CATALOGUE` and a guard test compares its filters
+   `vocab_operations.REPORT_CATALOGUE` and a guard test compares its filters
    with the parser, as another compares the generated
    `docs/command-reference.md` with every leaf command and flag.
 6. **Observability** (`structured_log.py`, `metrics.py`, `health.py`) —
@@ -286,7 +287,7 @@ integrity-checks a temporary file, and atomically renames it over the
 target, so the original survives any failure.
 
 Actors and the role-to-permission matrix are declarations
-(`declarations_operations.ROLE_PERMISSIONS`); every `Command` spec declares its
+(`vocab_operations.ROLE_PERMISSIONS`); every `Command` spec declares its
 permission group, and a guard test walks the whole parser asserting none
 is missing. Strict-mode enforcement lives in the CLI layer
 (`actors.authorize` before the handler, with the empty-actors bootstrap
