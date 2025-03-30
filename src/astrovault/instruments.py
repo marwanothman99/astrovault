@@ -8,11 +8,12 @@ unmounting is its own audited step so the physical history stays honest.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import INSTRUMENT_KINDS, INSTRUMENT_STATUSES, INSTRUMENT_TRANSITIONS
+from astrovault import validation_text as vt
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import require_float
+from astrovault.vocab_registry import INSTRUMENT_KINDS, INSTRUMENT_STATUSES, INSTRUMENT_TRANSITIONS
 
 _insert = inserter("instruments", "instrument")
 
@@ -28,21 +29,21 @@ def create_instrument(
     pixel_scale_arcsec: float | None = None,
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     scale = (
-        v.require_float(pixel_scale_arcsec, "pixel_scale_arcsec", minimum=0.001, maximum=3600.0)
+        require_float(pixel_scale_arcsec, "pixel_scale_arcsec", minimum=0.001, maximum=3600.0)
         if pixel_scale_arcsec is not None
         else None
     )
     values = rc.coded_values(
         code,
         status="available",
-        name=v.require_text(name, "name"),
+        name=vt.require_text(name, "name"),
         telescope_code=None,
-        kind=v.require_choice(kind, INSTRUMENT_KINDS, "kind"),
-        detector=v.optional_text(detector, "detector", max_length=200),
+        kind=vt.require_choice(kind, INSTRUMENT_KINDS, "kind"),
+        detector=vt.optional_text(detector, "detector", max_length=200),
         pixel_scale_arcsec=scale,
-        notes=v.optional_text(notes, "notes"),
+        notes=vt.optional_text(notes, "notes"),
     )
     return _insert(store, values, actor, kind=values["kind"])
 
@@ -73,8 +74,8 @@ get_instrument, list_instruments = read_shapes(
 
 
 def mount_instrument(store: Store, *, actor: str, code: str, telescope_code: str) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    telescope_code = v.require_code(telescope_code, "telescope_code")
+    actor, code = vt.require_actor_code(actor, code)
+    telescope_code = vt.require_code(telescope_code, "telescope_code")
     with store.transaction():
         instrument = store.fetch("instruments", code, "instrument")
         telescope = store.fetch("telescopes", telescope_code, "telescope")
@@ -99,7 +100,7 @@ def mount_instrument(store: Store, *, actor: str, code: str, telescope_code: str
 
 
 def unmount_instrument(store: Store, *, actor: str, code: str) -> Row:
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
         instrument = store.fetch("instruments", code, "instrument")
         if instrument["status"] != "mounted":

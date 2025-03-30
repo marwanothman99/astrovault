@@ -7,13 +7,8 @@ from typing import Any
 from astrovault import actors, people
 from astrovault import cli_common as cc
 from astrovault.audit import list_audit
-from astrovault.declarations import (
-    ACTOR_ROLES,
-    ACTOR_STATUSES,
-    INSTITUTION_STATUSES,
-    INVESTIGATOR_ROLES,
-    INVESTIGATOR_STATUSES,
-)
+from astrovault.vocab_operations import ACTOR_ROLES, ACTOR_STATUSES
+from astrovault.vocab_registry import INSTITUTION_STATUSES, INVESTIGATOR_ROLES, INVESTIGATOR_STATUSES
 
 
 def register_people(subparsers: Any) -> None:

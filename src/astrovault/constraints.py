@@ -15,11 +15,13 @@ from datetime import datetime, timedelta
 
 from astrovault import astro, astro_bodies, visibility
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import TWILIGHT_LEVELS
+from astrovault import validation_numbers as vn
 from astrovault.errors import conflict, refuse, state
 from astrovault.store import Row, Store
+from astrovault.validation_dates import parse_datetime
+from astrovault.validation_text import require_actor_code, require_choice, require_code
 from astrovault.visibility import ObservingConstraints
+from astrovault.vocab_operations import TWILIGHT_LEVELS
 
 # Column -> (minimum, maximum, network default) in stored units.
 _TENTHS_FIELDS = {
@@ -37,14 +39,14 @@ def _resolve_tenths(
     minimum, maximum, default = _TENTHS_FIELDS[column]
     if text is None and exact is None and not with_default:
         return None
-    value = v.resolve_exact_unit(
+    value = vn.resolve_exact_unit(
         text,
         exact,
-        v.parse_decimal_tenths,
+        vn.parse_decimal_tenths,
         column.removesuffix("_tenths"),
         default=default if with_default else None,
     )
-    return v.require_int(value, column, minimum=minimum, maximum=maximum)
+    return vn.require_int(value, column, minimum=minimum, maximum=maximum)
 
 
 def resolve_constraint_columns(
@@ -74,7 +76,7 @@ def resolve_constraint_columns(
         if value is not None:
             columns[column] = value
     if max_moon_illumination_percent is not None or with_defaults:
-        columns["max_moon_illumination_percent"] = v.require_int(
+        columns["max_moon_illumination_percent"] = vn.require_int(
             max_moon_illumination_percent
             if max_moon_illumination_percent is not None
             else DEFAULT_MAX_MOON_ILLUMINATION_PERCENT,
@@ -83,7 +85,7 @@ def resolve_constraint_columns(
             maximum=100,
         )
     if twilight_level is not None or with_defaults:
-        columns["twilight_level"] = v.require_choice(
+        columns["twilight_level"] = require_choice(
             twilight_level if twilight_level is not None else DEFAULT_TWILIGHT_LEVEL,
             TWILIGHT_LEVELS,
             "twilight_level",
@@ -104,9 +106,9 @@ def profile_from_row(row: Row) -> ObservingConstraints:
 
 def enrich_proposal(row: Row) -> Row:
     """Attach formatted constraint fields beside the stored exact units."""
-    row["min_altitude_deg"] = v.format_tenths(int(row["min_altitude_tenths"]))
-    row["max_airmass"] = v.format_tenths(int(row["max_airmass_tenths"]))
-    row["min_moon_separation_deg"] = v.format_tenths(int(row["min_moon_separation_tenths"]))
+    row["min_altitude_deg"] = vn.format_tenths(int(row["min_altitude_tenths"]))
+    row["max_airmass"] = vn.format_tenths(int(row["max_airmass_tenths"]))
+    row["min_moon_separation_deg"] = vn.format_tenths(int(row["min_moon_separation_tenths"]))
     return row
 
 
@@ -126,7 +128,7 @@ def constraints_payload(row: Row) -> dict[str, object]:
 
 
 def get_proposal_constraints(store: Store, proposal_code: str) -> dict[str, object]:
-    proposal_code = v.require_code(proposal_code, "proposal_code")
+    proposal_code = require_code(proposal_code, "proposal_code")
     return constraints_payload(store.fetch("proposals", proposal_code, "proposal"))
 
 
@@ -145,7 +147,7 @@ def set_proposal_constraints(
     max_airmass_tenths: int | None = None,
 ) -> dict[str, object]:
     """Revise part of a live proposal's profile; audited, partial update."""
-    actor, proposal_code = v.require_actor_code(actor, proposal_code, "proposal_code")
+    actor, proposal_code = require_actor_code(actor, proposal_code, "proposal_code")
     columns = resolve_constraint_columns(
         twilight_level=twilight_level,
         max_moon_illumination_percent=max_moon_illumination_percent,
@@ -256,8 +258,8 @@ def enforce_target_on_run(store: Store, *, run: Row, target: Row) -> None:
     proposal = proposal_for_run(store, str(run["code"]))
     profile = profile_from_row(proposal)
     site = site_for_telescope(store, str(run["telescope_code"]))
-    starts = v.parse_datetime(str(run["starts_at"]), "starts_at")
-    ends = v.parse_datetime(str(run["ends_at"]), "ends_at")
+    starts = parse_datetime(str(run["starts_at"]), "starts_at")
+    ends = parse_datetime(str(run["ends_at"]), "ends_at")
     violations: list[dict[str, object]] = []
     for moment in window_instants(starts, ends):
         evaluation = visibility.evaluate_instant(

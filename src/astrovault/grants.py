@@ -19,15 +19,13 @@ unaccepted.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import (
-    GRANT_LIVE_STATUSES,
-    GRANT_STATUSES,
-    GRANT_TRANSITIONS,
-)
+from astrovault import validation_numbers as vn
+from astrovault import validation_text as vt
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
+from astrovault.validation_dates import parse_date, parse_date_window
+from astrovault.vocab_funding_releases import GRANT_LIVE_STATUSES, GRANT_STATUSES, GRANT_TRANSITIONS
 
 MAX_TOTAL_CENTS = 10**14
 MAX_REPORTING_CADENCE_MONTHS = 60
@@ -41,7 +39,7 @@ _OVERHEAD_SUM = (
 
 def overhead_expected_cents(grant: Row) -> int:
     """Overhead charged on the total award, round-half-even to cents."""
-    return v.tax_cents(int(grant["total_amount_cents"]), int(grant["overhead_bps"]))
+    return vn.tax_cents(int(grant["total_amount_cents"]), int(grant["overhead_bps"]))
 
 
 def budget_totals(store: Store, grant_code: str) -> Row:
@@ -69,9 +67,9 @@ def enrich_grant(
     row["overhead_expected_cents"] = overhead_expected_cents(row)
     row["overhead_allocated_cents"] = int(totals["overhead_allocated_cents"])
     row["overhead_ok"] = row["overhead_allocated_cents"] == row["overhead_expected_cents"]
-    row["total_amount"] = v.format_money(int(row["total_amount_cents"]))
-    starts = v.parse_date(str(row["starts_on"]), "starts_on")
-    ends = v.parse_date(str(row["ends_on"]), "ends_on")
+    row["total_amount"] = vn.format_money(int(row["total_amount_cents"]))
+    starts = parse_date(str(row["starts_on"]), "starts_on")
+    ends = parse_date(str(row["ends_on"]), "ends_on")
     row["period_days"] = (ends - starts).days + 1
     if counts is None:
         counts = _grant_counts(store, str(row["code"]))
@@ -118,38 +116,38 @@ def create_grant(
     reporting_cadence_months: int = 12,
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    source_code, pi_code, institution_code = v.require_codes(
+    actor, code = vt.require_actor_code(actor, code)
+    source_code, pi_code, institution_code = vt.require_codes(
         source_code=source_code,
         pi_code=pi_code,
         institution_code=institution_code,
     )
-    starts, ends = v.parse_date_window(starts_on, ends_on)
+    starts, ends = parse_date_window(starts_on, ends_on)
     values = rc.coded_values(
         code,
         status="draft",
         source_code=source_code,
-        title=v.require_text(title, "title"),
+        title=vt.require_text(title, "title"),
         pi_code=pi_code,
         institution_code=institution_code,
-        total_amount_cents=v.parse_exact_bounded(
+        total_amount_cents=vn.parse_exact_bounded(
             total_amount,
             total_amount_cents,
-            v.parse_money_cents,
+            vn.parse_money_cents,
             "total_amount",
             minimum=1,
             maximum=MAX_TOTAL_CENTS,
         ),
         starts_on=starts.isoformat(),
         ends_on=ends.isoformat(),
-        overhead_bps=v.require_int(overhead_bps, "overhead_bps", minimum=0, maximum=10_000),
-        reporting_cadence_months=v.require_int(
+        overhead_bps=vn.require_int(overhead_bps, "overhead_bps", minimum=0, maximum=10_000),
+        reporting_cadence_months=vn.require_int(
             reporting_cadence_months,
             "reporting_cadence_months",
             minimum=1,
             maximum=MAX_REPORTING_CADENCE_MONTHS,
         ),
-        notes=v.optional_text(notes, "notes"),
+        notes=vt.optional_text(notes, "notes"),
     )
     with store.transaction():
         source = store.fetch("funding_sources", source_code, "funding_source")
@@ -181,7 +179,7 @@ def create_grant(
 
 
 def get_grant(store: Store, code: str) -> Row:
-    return enrich_grant(store, store.fetch("grants", v.require_code(code), "grant"))
+    return enrich_grant(store, store.fetch("grants", vt.require_code(code), "grant"))
 
 
 _get, _list, _set_status = entity_shapes(
@@ -263,9 +261,9 @@ def set_grant_status(
     still unaccepted needs ``override_reason``; the reason and the
     unaccepted count are stored/audited, never silently waived.
     """
-    actor, code = v.require_actor_code(actor, code)
-    status = v.require_choice(status, GRANT_STATUSES, "status")
-    override_reason = v.optional_text(override_reason, "override_reason")
+    actor, code = vt.require_actor_code(actor, code)
+    status = vt.require_choice(status, GRANT_STATUSES, "status")
+    override_reason = vt.optional_text(override_reason, "override_reason")
     with store.transaction():
         grant = store.fetch("grants", code, "grant")
         rc.check_transition(str(grant["status"]), status, GRANT_TRANSITIONS, "grant")

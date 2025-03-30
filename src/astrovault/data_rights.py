@@ -23,13 +23,13 @@ from __future__ import annotations
 from datetime import timedelta
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import EXTENSION_STATUSES, EXTENSION_TRANSITIONS
+from astrovault import validation_text as vt
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
-
-add_months = v.add_months
+from astrovault.validation_dates import add_months, parse_date
+from astrovault.validation_numbers import require_actor_id, require_id, require_int
+from astrovault.vocab_coordination import EXTENSION_STATUSES, EXTENSION_TRANSITIONS
 
 MAX_PROPRIETARY_MONTHS = 120
 MAX_EXTENSION_MONTHS = 60
@@ -39,8 +39,8 @@ def set_cycle_proprietary_months(
     store: Store, *, actor: str, cycle_code: str, proprietary_months: int
 ) -> Row:
     """Change a cycle's default proprietary period (future products)."""
-    actor, cycle_code = v.require_actor_code(actor, cycle_code, "cycle_code")
-    months = v.require_int(
+    actor, cycle_code = vt.require_actor_code(actor, cycle_code, "cycle_code")
+    months = require_int(
         proprietary_months,
         "proprietary_months",
         minimum=0,
@@ -82,7 +82,7 @@ def computed_embargo(store: Store, *, run_code: str | None, exposure: Row | None
     if months == 0:
         return None
     observed = str(exposure["started_at"])[:10] if exposure else str(row["starts_at"])[:10]
-    return v.add_months(v.parse_date(observed, "observed_on"), months).isoformat()
+    return add_months(parse_date(observed, "observed_on"), months).isoformat()
 
 
 # --- Extensions: segregated request/approve moving the embargo ---
@@ -91,11 +91,11 @@ def computed_embargo(store: Store, *, run_code: str | None, exposure: Row | None
 def request_extension(
     store: Store, *, actor: str, product_code: str, extension_months: int, reason: str
 ) -> Row:
-    actor, product_code = v.require_actor_code(actor, product_code, "product_code")
-    months = v.require_int(
+    actor, product_code = vt.require_actor_code(actor, product_code, "product_code")
+    months = require_int(
         extension_months, "extension_months", minimum=1, maximum=MAX_EXTENSION_MONTHS
     )
-    reason = v.require_text(reason, "reason")
+    reason = vt.require_text(reason, "reason")
     with store.transaction():
         product = store.fetch("data_products", product_code, "product")
         if product["status"] == "withdrawn":
@@ -131,14 +131,14 @@ def request_extension(
 def _decide_extension(
     store: Store, *, actor: str, extension_id: int, decision: str, reason: str
 ) -> Row:
-    actor, extension_id = v.require_actor_id(actor, extension_id, "extension_id")
-    reason = v.optional_text(reason, "reason")
+    actor, extension_id = require_actor_id(actor, extension_id, "extension_id")
+    reason = vt.optional_text(reason, "reason")
     if decision == "rejected" and not reason:
-        reason = v.require_text(reason, "reason")
+        reason = vt.require_text(reason, "reason")
     with store.transaction():
         row = rc.fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
         rc.check_transition(str(row["status"]), decision, EXTENSION_TRANSITIONS, "extension")
-        v.require_segregated(
+        vt.require_segregated(
             actor,
             row["requested_by"],
             "extension_segregation",
@@ -164,8 +164,8 @@ def _decide_extension(
                     f"{extension_id} was requested against "
                     f"{row['previous_proprietary_until']}; request a fresh extension",
                 )
-            new_until = v.add_months(
-                v.parse_date(str(row["previous_proprietary_until"]), "proprietary_until"),
+            new_until = add_months(
+                parse_date(str(row["previous_proprietary_until"]), "proprietary_until"),
                 int(row["extension_months"]),
             ).isoformat()
             values["new_proprietary_until"] = new_until
@@ -194,7 +194,7 @@ def reject_extension(store: Store, *, actor: str, extension_id: int, reason: str
 
 
 def get_extension(store: Store, extension_id: int) -> Row:
-    extension_id = v.require_id(extension_id, "extension_id")
+    extension_id = require_id(extension_id, "extension_id")
     return rc.fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
 
 
@@ -217,8 +217,8 @@ def public_release_report(
     non-withdrawn products, soonest first, with embargoed/public
     totals as of the same date.
     """
-    on = v.parse_date(as_of, "as_of")
-    within = v.require_int(within_days, "within_days", minimum=0, maximum=3650)
+    on = parse_date(as_of, "as_of")
+    within = require_int(within_days, "within_days", minimum=0, maximum=3650)
     until = on + timedelta(days=within)
     rows, total = rc.paged_rows(
         store,
@@ -231,7 +231,7 @@ def public_release_report(
         page=(limit, offset),
     )
     for row in rows:
-        release = v.parse_date(str(row["proprietary_until"]), "proprietary_until")
+        release = parse_date(str(row["proprietary_until"]), "proprietary_until")
         row["public_from"] = (release + timedelta(days=1)).isoformat()
     counts = store.query_one(
         "SELECT COALESCE(SUM(status != 'withdrawn' AND proprietary_until IS NOT NULL "

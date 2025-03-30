@@ -20,10 +20,11 @@ import io
 import json
 from pathlib import Path as _Path
 
-from astrovault import validation as v
 from astrovault.errors import refuse, unusable
 from astrovault.portability_specs import ENTITIES, ENTITY_MAP, EntitySpec
 from astrovault.store import Row, Store
+from astrovault.validation_dates import format_datetime, utc_now
+from astrovault.validation_text import require_actor
 
 BUNDLE_FORMAT = "astrovault-bundle"
 BUNDLE_FORMAT_VERSION = 1
@@ -55,7 +56,7 @@ def build_bundle(store: Store, specs: tuple[EntitySpec, ...]) -> dict[str, objec
     return {
         "format": BUNDLE_FORMAT,
         "format_version": BUNDLE_FORMAT_VERSION,
-        "exported_at": v.format_datetime(v.utc_now()),
+        "exported_at": format_datetime(utc_now()),
         "schema_version": store.schema_version(),
         "counts": {name: len(rows) for name, rows in entities.items()},
         "entities": entities,
@@ -113,7 +114,7 @@ def export_data(
     With ``output`` the payload is a summary row (counts, path); without it
     the bundle/CSV text itself is the payload (kind ``text``) for stdout.
     """
-    actor = v.require_actor(actor)
+    actor = require_actor(actor)
     if output_format not in ("json", "csv"):
         raise refuse("invalid_format", f"format must be json or csv: {output_format!r}")
     if output_format == "csv":

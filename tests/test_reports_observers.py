@@ -1,9 +1,9 @@
 from astrovault import reports_observers as observers
-from astrovault.declarations import REPORT_CATALOGUE, REPORT_NAMES
 from astrovault.errors import NotFoundError
 from astrovault.reports_catalogue import report_catalogue
 from astrovault.reports_common import ReportWindow
 from astrovault.store import Store
+from astrovault.vocab_operations import REPORT_CATALOGUE, REPORT_NAMES
 from tests.conftest import raises_code
 
 

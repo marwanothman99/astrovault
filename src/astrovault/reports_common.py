@@ -8,7 +8,7 @@ conventions live here so all six reports agree:
   range when ``fromT00:00:00Z <= value < (to + 1 day)T00:00:00Z``; a date
   column when ``from <= value <= to``. Either bound may be omitted.
 - Rates are basis points (10000 = 100%) in exact integer arithmetic,
-  round-half-even via :func:`astrovault.validation.round_half_even_div` —
+  round-half-even via :func:`astrovault.validation_numbers.round_half_even_div` —
   the same rounding rule as money. A zero denominator yields 0 bps,
   never an error, so an empty database reports zeros.
 - Sections are paged listings of aggregate rows: ``records`` plus the
@@ -24,12 +24,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.store import Row, Store
-from astrovault.validation import DateRange, parse_range
+from astrovault.validation_dates import DateRange, parse_date, parse_range, utc_now
+from astrovault.validation_numbers import round_half_even_div
+from astrovault.validation_text import optional_code
 
 __all__ = [
-    "DateRange",
     "ReportWindow",
     "as_of_date",
     "basis_points",
@@ -41,7 +41,6 @@ __all__ = [
     "merge_totals",
     "optional_equals",
     "paged_section",
-    "parse_range",
     "section",
     "ts_in_range",
 ]
@@ -95,19 +94,19 @@ def basis_points(numerator: int, denominator: int) -> int:
     """
     if denominator == 0:
         return 0
-    return v.round_half_even_div(numerator * 10_000, denominator)
+    return round_half_even_div(numerator * 10_000, denominator)
 
 
 def mean_tenths(total: int, count: int) -> int | None:
     """Mean of integer scores in exact tenths, round-half-even; None if none."""
     if count == 0:
         return None
-    return v.round_half_even_div(total * 10, count)
+    return round_half_even_div(total * 10, count)
 
 
 def known_code(store: Store, table: str, label: str, value: str | None, field: str) -> str | None:
     """Validate an optional filter code against its registry table."""
-    code = v.optional_code(value, field)
+    code = optional_code(value, field)
     if code is not None:
         store.fetch(table, code, label)
     return code
@@ -148,7 +147,7 @@ def envelope(
 
 def as_of_date(as_of: str | None) -> str:
     """An as-of judgement date, defaulting to today (UTC)."""
-    return v.parse_date(as_of, "as_of").isoformat() if as_of else v.utc_now().date().isoformat()
+    return parse_date(as_of, "as_of").isoformat() if as_of else utc_now().date().isoformat()
 
 
 def merge_totals(*sources: Row | None) -> dict[str, int]:

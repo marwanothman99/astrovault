@@ -6,8 +6,9 @@ from typing import Any
 
 from astrovault import cli_common as cc
 from astrovault import constraints, cycles, proposals, research_programs
-from astrovault.declarations import CYCLE_STATUSES, SCIENCE_CATEGORIES, TWILIGHT_LEVELS
 from astrovault.proposals import DECISIONS
+from astrovault.vocab_operations import TWILIGHT_LEVELS
+from astrovault.vocab_registry import CYCLE_STATUSES, SCIENCE_CATEGORIES
 
 _CONSTRAINT_ARGS = (
     cc.opt("--min-altitude-deg", "min_altitude_deg"),

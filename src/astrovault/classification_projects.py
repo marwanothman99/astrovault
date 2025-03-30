@@ -29,16 +29,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import (
-    CLASSIFICATION_PROJECT_STATUSES,
-    CLASSIFICATION_PROJECT_TRANSITIONS,
-    SUBJECT_OPEN_STATUSES,
-    SUBJECT_STATUSES,
-)
+from astrovault import validation_text as vt
+from astrovault import vocab_funding_releases as vf
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import inserter, lister, status_setter
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import require_int
 
 MAX_OPTIONS = 50
 _insert = inserter("classification_projects", "classification_project")
@@ -57,9 +53,9 @@ def _parse_options(options: Sequence[str] | None) -> list[tuple[str, str]]:
         if not isinstance(raw, str):
             raise refuse("invalid_option", "each option must be text: code or code=Label")
         code_text, separator, label_text = raw.partition("=")
-        code = v.require_code(code_text.strip(), "option_code")
+        code = vt.require_code(code_text.strip(), "option_code")
         label = (
-            v.require_text(label_text, "option_label", max_length=200)
+            vt.require_text(label_text, "option_label", max_length=200)
             if separator
             else code.replace("-", " ").replace("_", " ")
         )
@@ -110,7 +106,9 @@ def _enrich(store: Store, project: Row) -> Row:
             (project["code"],),
         )
     }
-    project["subjects_by_status"] = {status: counts.get(status, 0) for status in SUBJECT_STATUSES}
+    project["subjects_by_status"] = {
+        status: counts.get(status, 0) for status in vf.SUBJECT_STATUSES
+    }
     project["subject_count"] = sum(counts.values())
     return project
 
@@ -129,23 +127,21 @@ def create_project(
     consensus_threshold_bps: int = 6667,
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     parsed = _parse_options(options)
-    release_code = v.optional_code(release_code, "release_code")
+    release_code = vt.optional_code(release_code, "release_code")
     values = rc.coded_values(
         code,
         status="draft",
-        name=v.require_text(name, "name"),
+        name=vt.require_text(name, "name"),
         release_code=release_code,
-        source_description=v.require_text(source_description, "source_description"),
-        question=v.require_text(question, "question"),
-        retirement_count=v.require_int(
-            retirement_count, "retirement_count", minimum=1, maximum=1000
-        ),
-        consensus_threshold_bps=v.require_int(
+        source_description=vt.require_text(source_description, "source_description"),
+        question=vt.require_text(question, "question"),
+        retirement_count=require_int(retirement_count, "retirement_count", minimum=1, maximum=1000),
+        consensus_threshold_bps=require_int(
             consensus_threshold_bps, "consensus_threshold_bps", minimum=1, maximum=10_000
         ),
-        notes=v.optional_text(notes, "notes"),
+        notes=vt.optional_text(notes, "notes"),
     )
     with store.transaction():
         if release_code is not None:
@@ -163,17 +159,17 @@ def create_project(
 
 
 def get_project(store: Store, code: str) -> Row:
-    return _enrich(store, store.fetch("classification_projects", v.require_code(code), "project"))
+    return _enrich(store, store.fetch("classification_projects", vt.require_code(code), "project"))
 
 
 def _guard_project_complete(store: Store, project: Row, status: str) -> None:
     if status != "completed":
         return
-    placeholders = ", ".join("?" for _ in SUBJECT_OPEN_STATUSES)
+    placeholders = ", ".join("?" for _ in vf.SUBJECT_OPEN_STATUSES)
     row = store.query_one(
         f"SELECT COUNT(*) AS n FROM classification_subjects "  # noqa: S608
         f"WHERE project_code = ? AND status IN ({placeholders})",
-        (project["code"], *SUBJECT_OPEN_STATUSES),
+        (project["code"], *vf.SUBJECT_OPEN_STATUSES),
     )
     open_subjects = int(row["n"]) if row else 0
     if open_subjects:
@@ -186,7 +182,7 @@ def _guard_project_complete(store: Store, project: Row, status: str) -> None:
 
 list_projects = lister(
     "classification_projects",
-    CLASSIFICATION_PROJECT_STATUSES,
+    vf.CLASSIFICATION_PROJECT_STATUSES,
     ("code", "name", "question", "source_description", "notes"),
     filters=(("release_code", None),),
     parent=("release_code", "data_releases", "release"),
@@ -194,18 +190,18 @@ list_projects = lister(
 set_project_status = status_setter(
     "classification_projects",
     "classification_project",
-    CLASSIFICATION_PROJECT_STATUSES,
-    CLASSIFICATION_PROJECT_TRANSITIONS,
+    vf.CLASSIFICATION_PROJECT_STATUSES,
+    vf.CLASSIFICATION_PROJECT_TRANSITIONS,
     guard=_guard_project_complete,
 )
 
 
 def add_project_option(store: Store, *, actor: str, code: str, option: str, label: str = "") -> Row:
     """Add one answer option while the project is still draft."""
-    actor, code = v.require_actor_code(actor, code)
-    option_code = v.require_code(option, "option_code")
+    actor, code = vt.require_actor_code(actor, code)
+    option_code = vt.require_code(option, "option_code")
     label_text = (
-        v.require_text(label, "option_label", max_length=200)
+        vt.require_text(label, "option_label", max_length=200)
         if label
         else option_code.replace("-", " ").replace("_", " ")
     )

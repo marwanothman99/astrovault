@@ -20,12 +20,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import INVOICE_STATUSES, INVOICE_TRANSITIONS
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.notification_events import notification_detail, notify_invoice_issued
 from astrovault.registry_shapes import query_lister
 from astrovault.store import Row, Store
+from astrovault.validation_dates import parse_date, utc_now
+from astrovault.validation_numbers import format_money, require_int, tax_cents
+from astrovault.validation_text import escape_like, optional_text, require_actor_code, require_code
+from astrovault.vocab_operations import INVOICE_STATUSES, INVOICE_TRANSITIONS
 
 MAX_TAX_BASIS_POINTS = 10_000
 
@@ -42,8 +44,8 @@ _INVOICE_FROM = (
 def decorate_invoice(row: Row) -> Row:
     """Attach formatted money and the derived overdue flag to an invoice."""
     for field in ("subtotal", "tax", "total", "paid", "outstanding"):
-        row[field] = v.format_money(int(row.get(f"{field}_cents") or 0))
-    today = v.utc_now().date().isoformat()
+        row[field] = format_money(int(row.get(f"{field}_cents") or 0))
+    today = utc_now().date().isoformat()
     row["is_overdue"] = bool(
         row["status"] == "issued"
         and row.get("due_on")
@@ -62,15 +64,15 @@ def create_invoice(
     notes: str = "",
     tax_rate_basis_points: int = 0,
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    notes = v.optional_text(notes, "notes")
-    institution_code = v.require_code(institution_code, "institution_code")
+    actor, code = require_actor_code(actor, code)
+    notes = optional_text(notes, "notes")
+    institution_code = require_code(institution_code, "institution_code")
     values = rc.coded_values(
         code,
         status="draft",
         institution_code=institution_code,
         currency="USD",
-        tax_rate_basis_points=v.require_int(
+        tax_rate_basis_points=require_int(
             tax_rate_basis_points, "tax_rate_basis_points", minimum=0, maximum=MAX_TAX_BASIS_POINTS
         ),
         notes=notes,
@@ -90,7 +92,7 @@ def create_invoice(
 
 
 def get_invoice(store: Store, code: str) -> Row:
-    code = v.require_code(code)
+    code = require_code(code)
     row = store.query_one(f"SELECT {_INVOICE_SELECT} {_INVOICE_FROM} WHERE i.code = ?", (code,))
     if row is None:
         raise missing("invoice_not_found", f"invoice not found: {code}")
@@ -109,9 +111,9 @@ def _search_extra(
         "AND (:overdue = 0 OR (i.status = 'issued' AND i.due_on < :today "
         "AND i.total_cents > COALESCE(p.paid_cents, 0)))",
         {
-            "pattern": f"%{v.escape_like(str(search))}%" if search else None,
+            "pattern": f"%{escape_like(str(search))}%" if search else None,
             "overdue": int(status == "overdue"),
-            "today": v.utc_now().date().isoformat(),
+            "today": utc_now().date().isoformat(),
         },
         frozenset({"search"}),
         {"i.status": None if status == "overdue" else status},
@@ -139,7 +141,7 @@ def recompute_totals(store: Store, invoice: Row) -> tuple[int, int, int]:
         (invoice["code"],),
     )
     subtotal = int(row["subtotal"]) if row else 0
-    tax = v.tax_cents(subtotal, int(invoice["tax_rate_basis_points"]))
+    tax = tax_cents(subtotal, int(invoice["tax_rate_basis_points"]))
     rc.update_row(
         store,
         "invoices",
@@ -152,9 +154,9 @@ def recompute_totals(store: Store, invoice: Row) -> tuple[int, int, int]:
 
 
 def issue_invoice(store: Store, *, actor: str, code: str, issued_on: str, due_on: str) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    issued = v.parse_date(issued_on, "issued_on")
-    due = v.parse_date(due_on, "due_on")
+    actor, code = require_actor_code(actor, code)
+    issued = parse_date(issued_on, "issued_on")
+    due = parse_date(due_on, "due_on")
     if due < issued:
         raise refuse("due_before_issued", f"due_on {due} is before issued_on {issued}")
     with store.transaction():
@@ -195,7 +197,7 @@ def issue_invoice(store: Store, *, actor: str, code: str, issued_on: str, due_on
 
 def void_invoice(store: Store, *, actor: str, code: str) -> Row:
     """Void a draft or issued invoice that has taken no payments."""
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = require_actor_code(actor, code)
     with store.transaction():
         invoice = store.fetch("invoices", code, "invoice")
         rc.check_transition(str(invoice["status"]), "void", INVOICE_TRANSITIONS, "invoice")

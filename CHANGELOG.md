@@ -6,6 +6,58 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-23
+
+### Added
+
+- Preservation (schema migration 16): preservation policies state a
+  fixity interval, a media refresh age in calendar years, and a
+  required copy count; products are assigned to a policy explicitly
+  and unassigned archived products are reported separately. The copy
+  ledger (`product_copies`) holds one primary copy per archived
+  product at its archive location (backfilled for products archived
+  before migration 16, with no capacity change) plus replica/offsite
+  copies that each charge their location the product size again,
+  transactionally, so location `used_bytes` always equals archived
+  primary bytes plus non-primary copy bytes; `archive verify`
+  reconciles the ledger. CLI: `preservation create|show|list|status|
+  assign|unassign|compliance|refresh-due`, `copy register|show|list|
+  remove`.
+- Fixity audits check copies due under a policy (never checked, or
+  last checked longer ago than the interval), metadata-only by
+  default (snapshot size/checksum against the product row) or
+  against real files under `--root` (SHA-256 computed, missing files
+  reported missing, paths escaping the root never followed),
+  stamping each copy's verdict and exiting 1 on any mismatch or
+  missing file. CLI: `fixity audit|show|list`.
+- Media migration moves every copy record off an aging location in
+  resumable transactional batches with destination capacity checks;
+  progress and failure reasons persist, re-executing resumes without
+  double-moving, and the executor must differ from the planner.
+  Replication compliance (under-replicated or, for policies
+  requiring at least two copies, offsite-less products) and
+  refresh-due reports exit 1 while anything is non-compliant or due.
+  CLI: `media-migration plan|execute|cancel|show|list`. Metrics and
+  health gain a `preservation` summary (active policies, copies by
+  fixity status, unassigned archived products, under-replicated and
+  offsite-less counts, open/failed migrations, running audits).
+
+### Changed
+
+- The declaration and validation god modules are split at subsystem
+  seams (`vocab_registry`/`vocab_operations`/`vocab_coordination`/
+  `vocab_engineering`/`vocab_funding_releases` and
+  `validation_text`/`validation_numbers`/`validation_dates`), with
+  all imports updated and no re-export facades. Shared helpers and
+  vocabularies import by name when the import fits one line and
+  through a short module alias otherwise.
+
+### Fixed
+
+- Coordinate parsing no longer swallows programming errors behind a
+  bare `except Exception`; only decimal parse failures become
+  validation refusals.
+
 ## [0.16.0] - 2026-12-23
 
 ### Added

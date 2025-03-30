@@ -20,7 +20,6 @@ from typing import cast
 
 from astrovault import astro, astro_bodies, visibility
 from astrovault import constraints as constraint_profiles
-from astrovault import validation as v
 from astrovault.allocations import fetch_allocation, require_allocation_telescope
 from astrovault.errors import conflict
 from astrovault.queue_candidates import Candidate, derived_candidates, explicit_candidates
@@ -28,6 +27,9 @@ from astrovault.run_targets import add_run_target
 from astrovault.runs import create_run
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
+from astrovault.validation_dates import parse_date
+from astrovault.validation_numbers import optional_id
+from astrovault.validation_text import require_actor_code, require_code
 
 PRIORITY_POINTS = {"critical": 100.0, "high": 60.0, "normal": 30.0, "low": 10.0}
 _STEP = timedelta(minutes=5)
@@ -147,9 +149,9 @@ def suggest_schedule(
     candidates: list[str] | None = None,
 ) -> dict[str, object]:
     """Propose an ordered block plan; writes nothing."""
-    telescope_code = v.require_code(telescope_code, "telescope_code")
-    allocation_id = v.optional_id(allocation_id, "allocation_id")
-    day = v.parse_date(on_date, "date")
+    telescope_code = require_code(telescope_code, "telescope_code")
+    allocation_id = optional_id(allocation_id, "allocation_id")
+    day = parse_date(on_date, "date")
     require_live_telescope(store, telescope_code)
     if allocation_id is not None:
         allocation = fetch_allocation(store, allocation_id)
@@ -232,7 +234,7 @@ def apply_schedule(
     candidates: list[str] | None = None,
 ) -> dict[str, object]:
     """Suggest, then book the plan as one run in a single transaction."""
-    actor, run_code = v.require_actor_code(actor, run_code, "run_code")
+    actor, run_code = require_actor_code(actor, run_code, "run_code")
     with store.transaction():
         plan = suggest_schedule(
             store,

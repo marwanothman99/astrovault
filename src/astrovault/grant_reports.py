@@ -29,10 +29,12 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from astrovault import validation as v
 from astrovault.grant_budget import expenditure_sums
 from astrovault.grants import enrich_grant
 from astrovault.store import Row, Store
+from astrovault.validation_dates import add_months, parse_date, utc_now
+from astrovault.validation_numbers import share_bps
+from astrovault.validation_text import require_code
 
 
 def whole_months(start: date, end: date) -> int:
@@ -86,7 +88,7 @@ def _line(
         "spent_cents": spent,
         "pending_cents": pending,
         "remaining_cents": allocated - spent,
-        "spent_bps": v.share_bps(spent, allocated),
+        "spent_bps": share_bps(spent, allocated),
         "projected_exhaustion_on": projected,
         "at_risk": at_risk,
     }
@@ -94,10 +96,10 @@ def _line(
 
 def burn_rate_report(store: Store, code: str, *, as_of: str | None = None) -> Row:
     """Burn rate per category plus grant totals, as of a date (default today)."""
-    grant = enrich_grant(store, store.fetch("grants", v.require_code(code), "grant"))
-    moment = v.parse_date(as_of, "as_of") if as_of else v.utc_now().date()
-    starts = v.parse_date(str(grant["starts_on"]), "starts_on")
-    ends = v.parse_date(str(grant["ends_on"]), "ends_on")
+    grant = enrich_grant(store, store.fetch("grants", require_code(code), "grant"))
+    moment = parse_date(as_of, "as_of") if as_of else utc_now().date()
+    starts = parse_date(str(grant["starts_on"]), "starts_on")
+    ends = parse_date(str(grant["ends_on"]), "ends_on")
     total_months = max(whole_months(starts, ends + timedelta(days=1)), 1)
     elapsed_months = min(whole_months(starts, moment), total_months)
     rows = store.query(
@@ -146,7 +148,7 @@ def burn_rate_report(store: Store, code: str, *, as_of: str | None = None) -> Ro
         "months_total": total_months,
         "months_elapsed": elapsed_months,
         "months_remaining": total_months - elapsed_months,
-        "time_elapsed_bps": v.share_bps(elapsed_months, total_months),
+        "time_elapsed_bps": share_bps(elapsed_months, total_months),
         "categories": categories,
         "totals": totals,
         "at_risk": bool(totals["at_risk"]) or any(line["at_risk"] for line in categories),
@@ -159,19 +161,19 @@ def reporting_schedule(grant: Row, as_of: date) -> Row:
 
     A report falls due every ``reporting_cadence_months`` whole
     calendar months after ``starts_on`` (day clamped by
-    ``validation.add_months``), with a final report on ``ends_on``
+    ``validation_dates.add_months``), with a final report on ``ends_on``
     when the cadence grid does not land there. ``reports_due`` counts
     due dates on or before ``as_of``; ``next_report_due_on`` is the
     first due date after it, or ``None`` once the final report date
     has passed.
     """
-    starts = v.parse_date(str(grant["starts_on"]), "starts_on")
-    ends = v.parse_date(str(grant["ends_on"]), "ends_on")
+    starts = parse_date(str(grant["starts_on"]), "starts_on")
+    ends = parse_date(str(grant["ends_on"]), "ends_on")
     cadence = int(grant["reporting_cadence_months"])
     due_dates: list[date] = []
     step = cadence
     while True:
-        due = v.add_months(starts, step)
+        due = add_months(starts, step)
         if due >= ends:
             break
         due_dates.append(due)
@@ -217,7 +219,7 @@ def forecast_report(store: Store, *, code: str, as_of: str | None = None) -> Row
                 "pending_cents": line["pending_cents"],
                 "projected_final_cents": projected,
                 "variance_cents": allocated - projected,
-                "projected_bps": v.share_bps(projected, allocated),
+                "projected_bps": share_bps(projected, allocated),
                 "forecast_overrun": projected > allocated,
             }
         )

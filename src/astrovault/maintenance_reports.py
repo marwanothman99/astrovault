@@ -9,8 +9,10 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import safety_common as sc
-from astrovault import validation as v
 from astrovault.store import Row, Store
+from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
+from astrovault.validation_numbers import require_int
+from astrovault.validation_text import require_actor
 
 DEFAULT_PREVENTIVE_INTERVAL_DAYS = 180
 MAX_INTERVAL_DAYS = 3650
@@ -20,8 +22,8 @@ def set_maintenance_interval(
     store: Store, *, actor: str, scope: sc.AssetScope, interval_days: int
 ) -> Row:
     """Set one asset's preventive-maintenance interval (audited upsert)."""
-    actor = v.require_actor(actor)
-    interval_days = v.require_int(
+    actor = require_actor(actor)
+    interval_days = require_int(
         interval_days, "interval_days", minimum=1, maximum=MAX_INTERVAL_DAYS
     )
     with store.transaction():
@@ -69,10 +71,10 @@ def maintenance_due(
     interval config, then the 180-day default. Never-maintained assets are overdue. The report
     is complete either way; the CLI exits 1 while anything is overdue.
     """
-    moment = v.parse_datetime(as_of, "as_of") if as_of else v.utc_now()
-    as_of_text = v.format_datetime(moment)
+    moment = parse_datetime(as_of, "as_of") if as_of else utc_now()
+    as_of_text = format_datetime(moment)
     override = (
-        v.require_int(interval_days, "interval_days", minimum=1, maximum=MAX_INTERVAL_DAYS)
+        require_int(interval_days, "interval_days", minimum=1, maximum=MAX_INTERVAL_DAYS)
         if interval_days is not None
         else None
     )

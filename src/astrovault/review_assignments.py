@@ -22,12 +22,14 @@ from datetime import date
 
 from astrovault import registry_common as rc
 from astrovault import tac_panels
-from astrovault import validation as v
-from astrovault.declarations import ASSIGNMENT_STATUSES, ASSIGNMENT_TRANSITIONS
 from astrovault.errors import conflict, denied, state
 from astrovault.people import require_active_investigator
 from astrovault.registry_shapes import query_lister
 from astrovault.store import Row, Store
+from astrovault.validation_dates import parse_date, utc_now
+from astrovault.validation_numbers import require_actor_id, require_id, require_int
+from astrovault.validation_text import require_actor_code, require_actor_codes, require_text
+from astrovault.vocab_coordination import ASSIGNMENT_STATUSES, ASSIGNMENT_TRANSITIONS
 
 
 def _enrich(row: Row, as_of: date) -> Row:
@@ -127,13 +129,13 @@ def assign_review(
     reviewer_code: str,
     due_on: str,
 ) -> Row:
-    actor, panel_code, proposal_code, reviewer_code = v.require_actor_codes(
+    actor, panel_code, proposal_code, reviewer_code = require_actor_codes(
         actor,
         panel_code=panel_code,
         proposal_code=proposal_code,
         reviewer_code=reviewer_code,
     )
-    due = v.parse_date(due_on, "due_on")
+    due = parse_date(due_on, "due_on")
     with store.transaction():
         panel = tac_panels.require_active_panel(store, panel_code)
         proposal = store.fetch("proposals", proposal_code, "proposal")
@@ -150,12 +152,12 @@ def assign_review(
             proposal=proposal_code,
             reviewer=reviewer_code,
         )
-        return _fetch_assignment(store, assignment_id, v.utc_now().date())
+        return _fetch_assignment(store, assignment_id, utc_now().date())
 
 
 def get_assignment(store: Store, assignment_id: int, *, as_of: str | None = None) -> Row:
-    assignment_id = v.require_id(assignment_id, "assignment_id")
-    on = v.parse_date(as_of, "as_of") if as_of else v.utc_now().date()
+    assignment_id = require_id(assignment_id, "assignment_id")
+    on = parse_date(as_of, "as_of") if as_of else utc_now().date()
     return _fetch_assignment(store, assignment_id, on)
 
 
@@ -176,7 +178,7 @@ def _overdue_extra(
 
 def _as_of(given: Mapping[str, object]) -> date:
     as_of = given.get("as_of")
-    return v.parse_date(as_of, "as_of") if as_of else v.utc_now().date()  # type: ignore[arg-type]
+    return parse_date(as_of, "as_of") if as_of else utc_now().date()  # type: ignore[arg-type]
 
 
 def _enrich_given(row: Row, given: Mapping[str, object]) -> Row:
@@ -205,7 +207,7 @@ def _assigned_or_refuse(store: Store, assignment_id: int, target: str) -> Row:
 
 
 def complete_assignment(store: Store, *, actor: str, assignment_id: int) -> Row:
-    actor, assignment_id = v.require_actor_id(actor, assignment_id, "assignment_id")
+    actor, assignment_id = require_actor_id(actor, assignment_id, "assignment_id")
     with store.transaction():
         assignment = _assigned_or_refuse(store, assignment_id, "completed")
         review = store.query_one(
@@ -235,12 +237,12 @@ def complete_assignment(store: Store, *, actor: str, assignment_id: int) -> Row:
             assignment=assignment_id,
             review=int(review["id"]),
         )
-        return _fetch_assignment(store, assignment_id, v.utc_now().date())
+        return _fetch_assignment(store, assignment_id, utc_now().date())
 
 
 def decline_assignment(store: Store, *, actor: str, assignment_id: int, reason: str) -> Row:
-    actor, assignment_id = v.require_actor_id(actor, assignment_id, "assignment_id")
-    reason = v.require_text(reason, "reason")
+    actor, assignment_id = require_actor_id(actor, assignment_id, "assignment_id")
+    reason = require_text(reason, "reason")
     with store.transaction():
         assignment = _assigned_or_refuse(store, assignment_id, "declined")
         rc.update_row(
@@ -259,7 +261,7 @@ def decline_assignment(store: Store, *, actor: str, assignment_id: int, reason: 
             assignment=assignment_id,
             reason=reason,
         )
-        return _fetch_assignment(store, assignment_id, v.utc_now().date())
+        return _fetch_assignment(store, assignment_id, utc_now().date())
 
 
 def _existing_reviewer_codes(store: Store, proposal_code: str) -> set[str]:
@@ -296,9 +298,9 @@ def auto_assign_reviews(
     ``unassignable`` with the shortfall and exclusion counts; the
     assignments that could be made still stand (the CLI exits 1).
     """
-    actor, panel_code = v.require_actor_code(actor, panel_code, "panel_code")
-    due = v.parse_date(due_on, "due_on")
-    buffer = v.require_int(buffer, "buffer", minimum=0, maximum=20)
+    actor, panel_code = require_actor_code(actor, panel_code, "panel_code")
+    due = parse_date(due_on, "due_on")
+    buffer = require_int(buffer, "buffer", minimum=0, maximum=20)
     with store.transaction():
         panel = tac_panels.require_active_panel(store, panel_code)
         cycle = store.fetch("observing_cycles", str(panel["cycle_code"]), "cycle")
@@ -354,7 +356,7 @@ def auto_assign_reviews(
                 covering.add(chosen)
                 needed -= 1
                 made += 1
-                assigned.append(_fetch_assignment(store, assignment_id, v.utc_now().date()))
+                assigned.append(_fetch_assignment(store, assignment_id, utc_now().date()))
             if needed > 0:
                 unassignable.append(
                     {

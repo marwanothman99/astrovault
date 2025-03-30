@@ -11,16 +11,13 @@ applies. Coverage against accepted frames lives in
 
 from __future__ import annotations
 
-from astrovault import validation as v
-from astrovault.declarations import (
-    CALIBRATION_CADENCES,
-    CALIBRATION_KINDS,
-    CALIBRATION_PLAN_STATUSES,
-    CALIBRATION_PLAN_TRANSITIONS,
-)
+from astrovault import validation_numbers as vn
+from astrovault import vocab_registry as vr
 from astrovault.errors import conflict, refuse
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
+from astrovault.validation_dates import optional_date
+from astrovault.validation_text import optional_text, require_actor_code, require_choice, require_code
 
 MAX_REQUIRED_COUNT = 10_000
 MAX_EXPOSURE_MS = 24 * 60 * 60 * 1000
@@ -28,13 +25,13 @@ MAX_EXPOSURE_MS = 24 * 60 * 60 * 1000
 
 def enrich_plan(row: Row) -> Row:
     """Report the exact exposure in decimal seconds beside integer ms."""
-    row["exposure_seconds"] = v.format_milli(int(row["exposure_ms"]))
+    row["exposure_seconds"] = vn.format_milli(int(row["exposure_ms"]))
     return row
 
 
 def _validity(valid_from: str | None, valid_until: str | None) -> tuple[str | None, str | None]:
-    start = v.optional_date(valid_from, "valid_from")
-    end = v.optional_date(valid_until, "valid_until")
+    start = optional_date(valid_from, "valid_from")
+    end = optional_date(valid_until, "valid_until")
     if start is not None and end is not None and end < start:
         raise refuse("invalid_date_range", f"valid_until {end} is before valid_from {start}")
     return start, end
@@ -58,23 +55,23 @@ def create_calibration_plan(
     valid_until: str | None = None,
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    instrument_code = v.require_code(instrument_code, "instrument_code")
-    kind = v.require_choice(kind, CALIBRATION_KINDS, "kind")
-    cadence = v.require_choice(cadence, CALIBRATION_CADENCES, "cadence")
-    required_count = v.require_int(
+    actor, code = require_actor_code(actor, code)
+    instrument_code = require_code(instrument_code, "instrument_code")
+    kind = require_choice(kind, vr.CALIBRATION_KINDS, "kind")
+    cadence = require_choice(cadence, vr.CALIBRATION_CADENCES, "cadence")
+    required_count = vn.require_int(
         required_count, "required_count", minimum=1, maximum=MAX_REQUIRED_COUNT
     )
-    exposure_ms = v.require_int(
-        v.resolve_exact_unit(
-            exposure_seconds, exposure_ms, v.parse_seconds_to_milliseconds, "exposure_seconds"
+    exposure_ms = vn.require_int(
+        vn.resolve_exact_unit(
+            exposure_seconds, exposure_ms, vn.parse_seconds_to_milliseconds, "exposure_seconds"
         ),
         "exposure_ms",
         minimum=1,
         maximum=MAX_EXPOSURE_MS,
     )
     start, end = _validity(valid_from, valid_until)
-    notes = v.optional_text(notes, "notes")
+    notes = optional_text(notes, "notes")
     with store.transaction():
         instrument = store.fetch("instruments", instrument_code, "instrument")
         if instrument["status"] == "retired":
@@ -106,9 +103,9 @@ def create_calibration_plan(
 get_calibration_plan, list_calibration_plans, set_calibration_plan_status = entity_shapes(
     "calibration_plans",
     "calibration_plan",
-    CALIBRATION_PLAN_STATUSES,
-    CALIBRATION_PLAN_TRANSITIONS,
+    vr.CALIBRATION_PLAN_STATUSES,
+    vr.CALIBRATION_PLAN_TRANSITIONS,
     ("code",),
-    filters=(("instrument_code", None), ("kind", CALIBRATION_KINDS)),
+    filters=(("instrument_code", None), ("kind", vr.CALIBRATION_KINDS)),
     enrich=enrich_plan,
 )

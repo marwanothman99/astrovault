@@ -14,10 +14,12 @@ from datetime import timedelta
 from astrovault import registry_common as rc
 from astrovault import shifts as shifts_domain
 from astrovault import staff as staff_domain
-from astrovault import validation as v
-from astrovault.declarations import CERTIFICATIONS, SHIFT_KINDS, SHIFT_LIVE_STATUSES, STAFF_ROLES
+from astrovault import validation_dates as vd
+from astrovault import validation_text as vt
 from astrovault.errors import ConflictError, NotFoundError
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import require_int
+from astrovault.vocab_coordination import CERTIFICATIONS, SHIFT_KINDS, SHIFT_LIVE_STATUSES, STAFF_ROLES
 
 _LIVE_SQL = ", ".join(f"'{status}'" for status in SHIFT_LIVE_STATUSES)
 
@@ -40,8 +42,8 @@ def workload_report(
     Night and on-call minutes are broken out because they carry the
     fatigue and allowance consequences operators actually review.
     """
-    span = v.parse_range(from_date, to_date)
-    site = v.optional_code(site_code, "site_code")
+    span = vd.parse_range(from_date, to_date)
+    site = vt.optional_code(site_code, "site_code")
     if site is not None:
         store.fetch("sites", site, "site")
     params: dict[str, object] = {
@@ -119,8 +121,8 @@ def certification_expiry_report(
     alarms over history. ``expired_count`` drives the CLI's partial
     exit; expiring-soon rows are the renewal worklist.
     """
-    on = v.parse_date(as_of, "as_of") if as_of else v.utc_now().date()
-    within_days = v.require_int(within_days, "within_days", minimum=0, maximum=3650)
+    on = vd.parse_date(as_of, "as_of") if as_of else vd.utc_now().date()
+    within_days = require_int(within_days, "within_days", minimum=0, maximum=3650)
     horizon = (on + timedelta(days=within_days)).isoformat()
     rows, total = rc.paged_rows(
         store,
@@ -168,14 +170,14 @@ def available_staff(
     coordinator sees at a glance whether the bench is empty because of
     rest rules or missing certifications.
     """
-    site_code = v.require_code(site_code, "site_code")
+    site_code = vt.require_code(site_code, "site_code")
     shifts_domain.require_live_site(store, site_code)
-    shift_kind = v.require_choice(shift_kind, SHIFT_KINDS, "shift_kind")
-    starts, ends, minutes = v.parse_time_window(starts_at, ends_at, noun="shift")
-    certification = v.optional_choice(
+    shift_kind = vt.require_choice(shift_kind, SHIFT_KINDS, "shift_kind")
+    starts, ends, minutes = vd.parse_time_window(starts_at, ends_at, noun="shift")
+    certification = vt.optional_choice(
         required_certification, CERTIFICATIONS, "required_certification"
     )
-    role = v.optional_choice(staff_role, STAFF_ROLES, "staff_role")
+    role = vt.optional_choice(staff_role, STAFF_ROLES, "staff_role")
     members = store.query(
         "SELECT * FROM staff_members WHERE status = 'active' "
         "AND (:role IS NULL OR staff_role = :role) ORDER BY code LIMIT 500",
@@ -203,8 +205,8 @@ def available_staff(
     return {
         "site_code": site_code,
         "shift_kind": shift_kind,
-        "starts_at": v.format_datetime(starts),
-        "ends_at": v.format_datetime(ends),
+        "starts_at": vd.format_datetime(starts),
+        "ends_at": vd.format_datetime(ends),
         "duration_minutes": minutes,
         "required_certification": certification,
         "available": available,
@@ -230,18 +232,18 @@ def check_shift_candidate(
     test a roster change before committing it. A refusal is a partial
     answer carrying the typed code creation would have raised.
     """
-    staff_code, site_code = v.require_codes(staff_code=staff_code, site_code=site_code)
-    shift_kind = v.require_choice(shift_kind, SHIFT_KINDS, "shift_kind")
-    starts, ends, minutes = v.parse_time_window(starts_at, ends_at, noun="shift")
-    certification = v.optional_choice(
+    staff_code, site_code = vt.require_codes(staff_code=staff_code, site_code=site_code)
+    shift_kind = vt.require_choice(shift_kind, SHIFT_KINDS, "shift_kind")
+    starts, ends, minutes = vd.parse_time_window(starts_at, ends_at, noun="shift")
+    certification = vt.optional_choice(
         required_certification, CERTIFICATIONS, "required_certification"
     )
     result: dict[str, object] = {
         "staff_code": staff_code,
         "site_code": site_code,
         "shift_kind": shift_kind,
-        "starts_at": v.format_datetime(starts),
-        "ends_at": v.format_datetime(ends),
+        "starts_at": vd.format_datetime(starts),
+        "ends_at": vd.format_datetime(ends),
         "duration_minutes": minutes,
         "ok": True,
         "conflict_code": None,

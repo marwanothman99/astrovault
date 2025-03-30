@@ -10,10 +10,12 @@ safe/unsafe/unknown contract.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.conditions import enrich_reading
 from astrovault.errors import conflict, refuse
 from astrovault.store import Row, Store
+from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
+from astrovault.validation_numbers import format_tenths, parse_decimal_tenths, require_int
+from astrovault.validation_text import require_actor_code, require_code, require_text
 
 DEFAULT_MAX_WIND_TENTHS = 150  # 15.0 m/s
 DEFAULT_MAX_HUMIDITY_PERCENT = 85
@@ -40,14 +42,14 @@ def _thresholds_row(store: Store, site_code: str) -> Row:
 
 
 def _enrich_thresholds(row: Row) -> Row:
-    row["max_wind_ms"] = v.format_tenths(int(row["max_wind_tenths"]))
-    row["min_temperature_c"] = v.format_tenths(int(row["min_temperature_tenths"]))
-    row["max_temperature_c"] = v.format_tenths(int(row["max_temperature_tenths"]))
+    row["max_wind_ms"] = format_tenths(int(row["max_wind_tenths"]))
+    row["min_temperature_c"] = format_tenths(int(row["min_temperature_tenths"]))
+    row["max_temperature_c"] = format_tenths(int(row["max_temperature_tenths"]))
     return row
 
 
 def get_site_thresholds(store: Store, site_code: str) -> Row:
-    return _enrich_thresholds(_thresholds_row(store, v.require_code(site_code, "site_code")))
+    return _enrich_thresholds(_thresholds_row(store, require_code(site_code, "site_code")))
 
 
 def set_site_thresholds(
@@ -61,30 +63,30 @@ def set_site_thresholds(
     max_temperature_c: str | int,
     max_reading_age_minutes: int = DEFAULT_MAX_READING_AGE_MINUTES,
 ) -> Row:
-    actor, site_code = v.require_actor_code(actor, site_code, "site_code")
+    actor, site_code = require_actor_code(actor, site_code, "site_code")
     values = {
-        "max_wind_tenths": v.require_int(
-            v.parse_decimal_tenths(max_wind_ms, "max_wind_ms"),
+        "max_wind_tenths": require_int(
+            parse_decimal_tenths(max_wind_ms, "max_wind_ms"),
             "max_wind_tenths",
             minimum=1,
             maximum=750,
         ),
-        "max_humidity_percent": v.require_int(
+        "max_humidity_percent": require_int(
             max_humidity_percent, "max_humidity_percent", minimum=1, maximum=100
         ),
-        "min_temperature_tenths": v.require_int(
-            v.parse_decimal_tenths(min_temperature_c, "min_temperature_c"),
+        "min_temperature_tenths": require_int(
+            parse_decimal_tenths(min_temperature_c, "min_temperature_c"),
             "min_temperature_tenths",
             minimum=-800,
             maximum=600,
         ),
-        "max_temperature_tenths": v.require_int(
-            v.parse_decimal_tenths(max_temperature_c, "max_temperature_c"),
+        "max_temperature_tenths": require_int(
+            parse_decimal_tenths(max_temperature_c, "max_temperature_c"),
             "max_temperature_tenths",
             minimum=-800,
             maximum=600,
         ),
-        "max_reading_age_minutes": v.require_int(
+        "max_reading_age_minutes": require_int(
             max_reading_age_minutes, "max_reading_age_minutes", minimum=1, maximum=10080
         ),
     }
@@ -115,8 +117,8 @@ def _breaches(reading: Row, thresholds: Row) -> list[dict[str, str]]:
         (
             "wind_speed_ms",
             int(reading["wind_speed_tenths"]) > int(thresholds["max_wind_tenths"]),
-            v.format_tenths(int(thresholds["max_wind_tenths"])),
-            v.format_tenths(int(reading["wind_speed_tenths"])),
+            format_tenths(int(thresholds["max_wind_tenths"])),
+            format_tenths(int(reading["wind_speed_tenths"])),
         ),
         (
             "humidity_percent",
@@ -127,14 +129,14 @@ def _breaches(reading: Row, thresholds: Row) -> list[dict[str, str]]:
         (
             "min_temperature_c",
             int(reading["temperature_tenths"]) < int(thresholds["min_temperature_tenths"]),
-            v.format_tenths(int(thresholds["min_temperature_tenths"])),
-            v.format_tenths(int(reading["temperature_tenths"])),
+            format_tenths(int(thresholds["min_temperature_tenths"])),
+            format_tenths(int(reading["temperature_tenths"])),
         ),
         (
             "max_temperature_c",
             int(reading["temperature_tenths"]) > int(thresholds["max_temperature_tenths"]),
-            v.format_tenths(int(thresholds["max_temperature_tenths"])),
-            v.format_tenths(int(reading["temperature_tenths"])),
+            format_tenths(int(thresholds["max_temperature_tenths"])),
+            format_tenths(int(reading["temperature_tenths"])),
         ),
     )
     return [
@@ -148,17 +150,17 @@ def evaluate_conditions(
     store: Store, site_code: str, *, at: str | None = None
 ) -> dict[str, object]:
     """Safe/unsafe/unknown for one site at one moment (default: now)."""
-    site_code = v.require_code(site_code, "site_code")
-    moment = v.parse_datetime(at, "at") if at else v.utc_now()
+    site_code = require_code(site_code, "site_code")
+    moment = parse_datetime(at, "at") if at else utc_now()
     thresholds = get_site_thresholds(store, site_code)
     reading = store.query_one(
         "SELECT * FROM environmental_readings WHERE site_code = ? AND recorded_at <= ? "
         "ORDER BY recorded_at DESC, id DESC LIMIT 1",
-        (site_code, v.format_datetime(moment)),
+        (site_code, format_datetime(moment)),
     )
     result: dict[str, object] = {
         "site_code": site_code,
-        "evaluated_at": v.format_datetime(moment),
+        "evaluated_at": format_datetime(moment),
         "thresholds": thresholds,
         "max_reading_age_minutes": thresholds["max_reading_age_minutes"],
         "reading": enrich_reading(reading) if reading is not None else None,
@@ -168,7 +170,7 @@ def evaluate_conditions(
     if reading is None:
         result.update(status="unknown", safe=False, reason="no_reading")
         return result
-    recorded = v.parse_datetime(str(reading["recorded_at"]), "recorded_at")
+    recorded = parse_datetime(str(reading["recorded_at"]), "recorded_at")
     age_minutes = int((moment - recorded).total_seconds()) // 60
     result["age_minutes"] = age_minutes
     if age_minutes > int(thresholds["max_reading_age_minutes"]):
@@ -194,7 +196,7 @@ def ensure_conditions_allow_start(
     Unknown conditions — no reading or a stale one — warn, never block.
     """
     override = (
-        v.require_text(override_reason, "override_conditions")
+        require_text(override_reason, "override_conditions")
         if override_reason is not None
         else None
     )

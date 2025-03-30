@@ -17,19 +17,21 @@ must not silently ground a network — the warning is audited instead.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
+from astrovault import validation_numbers as vn
 from astrovault.errors import conflict
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
+from astrovault.validation_dates import format_datetime, parse_datetime, require_minute_aligned
+from astrovault.validation_text import require_actor_code
 
 
 def enrich_reading(row: Row) -> Row:
     if row.get("id") is not None:
-        row["temperature_c"] = v.format_tenths(int(row["temperature_tenths"]))
-        row["wind_speed_ms"] = v.format_tenths(int(row["wind_speed_tenths"]))
-        row["pressure_hpa"] = v.format_tenths(int(row["pressure_tenths"]))
+        row["temperature_c"] = vn.format_tenths(int(row["temperature_tenths"]))
+        row["wind_speed_ms"] = vn.format_tenths(int(row["wind_speed_tenths"]))
+        row["pressure_hpa"] = vn.format_tenths(int(row["pressure_tenths"]))
         seeing = row["seeing_milli_arcsec"]
-        row["seeing_arcsec"] = v.format_milli(int(seeing)) if seeing is not None else None
+        row["seeing_arcsec"] = vn.format_milli(int(seeing)) if seeing is not None else None
     return row
 
 
@@ -47,38 +49,38 @@ def record_reading(
     seeing_arcsec: str | int | None = None,
     cloud_cover_percent: int | None = None,
 ) -> Row:
-    actor, site_code = v.require_actor_code(actor, site_code, "site_code")
-    recorded = v.require_minute_aligned(v.parse_datetime(recorded_at, "recorded_at"), "recorded_at")
+    actor, site_code = require_actor_code(actor, site_code, "site_code")
+    recorded = require_minute_aligned(parse_datetime(recorded_at, "recorded_at"), "recorded_at")
     values: dict[str, object] = {
         "site_code": site_code,
-        "recorded_at": v.format_datetime(recorded),
-        "temperature_tenths": v.require_int(
-            v.parse_decimal_tenths(temperature_c, "temperature_c"),
+        "recorded_at": format_datetime(recorded),
+        "temperature_tenths": vn.require_int(
+            vn.parse_decimal_tenths(temperature_c, "temperature_c"),
             "temperature_tenths",
             minimum=-800,
             maximum=600,
         ),
-        "humidity_percent": v.require_int(
+        "humidity_percent": vn.require_int(
             humidity_percent, "humidity_percent", minimum=0, maximum=100
         ),
-        "wind_speed_tenths": v.require_int(
-            v.parse_decimal_tenths(wind_speed_ms, "wind_speed_ms"),
+        "wind_speed_tenths": vn.require_int(
+            vn.parse_decimal_tenths(wind_speed_ms, "wind_speed_ms"),
             "wind_speed_tenths",
             minimum=0,
             maximum=750,
         ),
-        "wind_direction_deg": v.require_int(
+        "wind_direction_deg": vn.require_int(
             wind_direction_deg, "wind_direction_deg", minimum=0, maximum=359
         ),
-        "pressure_tenths": v.require_int(
-            v.parse_decimal_tenths(pressure_hpa, "pressure_hpa"),
+        "pressure_tenths": vn.require_int(
+            vn.parse_decimal_tenths(pressure_hpa, "pressure_hpa"),
             "pressure_tenths",
             minimum=4000,  # high-altitude sites sit far below sea-level pressure
             maximum=11000,
         ),
         "seeing_milli_arcsec": (
-            v.require_int(
-                v.parse_decimal_milli(seeing_arcsec, "seeing_arcsec"),
+            vn.require_int(
+                vn.parse_decimal_milli(seeing_arcsec, "seeing_arcsec"),
                 "seeing_milli_arcsec",
                 minimum=1,
                 maximum=10000,
@@ -87,7 +89,7 @@ def record_reading(
             else None
         ),
         "cloud_cover_percent": (
-            v.require_int(cloud_cover_percent, "cloud_cover_percent", minimum=0, maximum=100)
+            vn.require_int(cloud_cover_percent, "cloud_cover_percent", minimum=0, maximum=100)
             if cloud_cover_percent is not None
             else None
         ),

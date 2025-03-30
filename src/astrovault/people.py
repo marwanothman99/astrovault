@@ -2,16 +2,10 @@
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import (
-    INSTITUTION_STATUSES,
-    INSTITUTION_TRANSITIONS,
-    INVESTIGATOR_ROLES,
-    INVESTIGATOR_STATUSES,
-    INVESTIGATOR_TRANSITIONS,
-)
+from astrovault import validation_text as vt
+from astrovault import vocab_registry as vr
 from astrovault.errors import conflict
+from astrovault.registry_common import coded_values
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 
@@ -22,12 +16,12 @@ _insert_investigator = inserter("investigators", "investigator", unique_email=Tr
 def create_institution(
     store: Store, *, actor: str, code: str, name: str, country: str = "", contact_email: str = ""
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    email = v.require_email(contact_email, "contact_email") if contact_email else ""
-    values = rc.coded_values(
+    actor, code = vt.require_actor_code(actor, code)
+    email = vt.require_email(contact_email, "contact_email") if contact_email else ""
+    values = coded_values(
         code,
-        name=v.require_text(name, "name"),
-        country=v.optional_text(country, "country", max_length=100),
+        name=vt.require_text(name, "name"),
+        country=vt.optional_text(country, "country", max_length=100),
         contact_email=email,
     )
     return _insert_institution(store, values, actor, name=values["name"])
@@ -36,8 +30,8 @@ def create_institution(
 get_institution, list_institutions, set_institution_status = entity_shapes(
     "institutions",
     "institution",
-    INSTITUTION_STATUSES,
-    INSTITUTION_TRANSITIONS,
+    vr.INSTITUTION_STATUSES,
+    vr.INSTITUTION_TRANSITIONS,
     ("code", "name", "country"),
 )
 
@@ -52,14 +46,14 @@ def create_investigator(
     email: str,
     role: str = "co-investigator",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    institution_code = v.require_code(institution_code, "institution_code")
-    values = rc.coded_values(
+    actor, code = vt.require_actor_code(actor, code)
+    institution_code = vt.require_code(institution_code, "institution_code")
+    values = coded_values(
         code,
         institution_code=institution_code,
-        full_name=v.require_text(full_name, "full_name", max_length=200),
-        email=v.require_email(email),
-        role=v.require_choice(role, INVESTIGATOR_ROLES, "role"),
+        full_name=vt.require_text(full_name, "full_name", max_length=200),
+        email=vt.require_email(email),
+        role=vt.require_choice(role, vr.INVESTIGATOR_ROLES, "role"),
     )
     with store.transaction():
         institution = store.fetch("institutions", institution_code, "institution")
@@ -81,8 +75,8 @@ def create_investigator(
 get_investigator, list_investigators, set_investigator_status = entity_shapes(
     "investigators",
     "investigator",
-    INVESTIGATOR_STATUSES,
-    INVESTIGATOR_TRANSITIONS,
+    vr.INVESTIGATOR_STATUSES,
+    vr.INVESTIGATOR_TRANSITIONS,
     ("code", "full_name", "email"),
     equality_column="institution_code",
 )

@@ -2,7 +2,10 @@
 
 Astrovault is layered so each rule has exactly one home:
 
-1. **Declarations** (`declarations.py`) — closed vocabularies: statuses,
+1. **Declarations** (`vocab_registry.py`,
+   `vocab_operations.py`, `vocab_coordination.py`,
+   `vocab_engineering.py`, `vocab_funding_releases.py`) —
+   closed vocabularies split at subsystem seams: statuses,
    kinds, mount types, and allowed state transitions. Domain validation and
    CLI choices both read these tuples, so they cannot drift.
 2. **Store** (`store.py`, `schema.py`, `schema_migrations_*.py`) — SQLite
@@ -40,15 +43,18 @@ Astrovault is layered so each rule has exactly one home:
    `detector.py`, `detector_reports.py`, `detector_snr.py`,
    `survey_fields.py`, `survey_programs.py`, `survey_generation.py`,
    `survey_visits.py`, `transients.py`, `followups.py`,
-   `followup_schedule.py`) —
+   `followup_schedule.py`, `preservation.py`, `copies.py`,
+   `fixity.py`, `media_migrations.py`) —
    validation, cross-entity rules, conflict detection, and state
    transitions. Domain functions take the store and a required actor for
    mutations, and return plain row dictionaries. Status changes all flow
    through one `registry_common.set_status` helper driven by the declared
    transition tables, with guard callbacks for cross-entity vetoes
    (decommissioning a site that still hosts telescopes, and so on).
-   Domain modules import `registry_common` as `rc` and `validation` as
-   `v`; creators insert through `rc.insert_row` (allowlisted table and
+   Domain modules import shared helpers and vocabularies by name when
+   the import fits one line, and through a short module alias (`rc`,
+   `vt`/`vn`/`vd`, `vr`/`vo`/`vc`/`ve`/`vf`) when the list would
+   explode; creators insert through `rc.insert_row` (allowlisted table and
    columns, bound values, timestamp stamping) with named column dicts,
    and set-based lists share `rc.paged_rows` / `rc.paged_table` /
    `rc.list_child_rows` / `rc.list_entities`; single-row writes share
@@ -76,14 +82,14 @@ Astrovault is layered so each rule has exactly one home:
    cumulative growth) assembled into one envelope: `report`, `filters`,
    `totals`, and named sections, each section paged with its full
    `total`. The shared `ReportWindow` carries the inclusive `--from`/
-   `--to` dates and paging; `validation.DateRange` (also used by archive
+   `--to` dates and paging; `validation_dates.DateRange` (also used by archive
    search and calibration coverage) turns dates into bound timestamp/date
    predicates, so boundary semantics exist once. Rates are basis points
    and review means exact tenths, both round-half-even integer
    arithmetic in `reports_common`; a zero denominator reads 0 bps.
    Unknown filter codes are typed not-found errors; an empty database
    reports zeros. The catalogue is declared in
-   `declarations.REPORT_CATALOGUE` and a guard test compares its filters
+   `vocab_operations.REPORT_CATALOGUE` and a guard test compares its filters
    with the parser, as another compares the generated
    `docs/command-reference.md` with every leaf command and flag.
 6. **Observability** (`structured_log.py`, `metrics.py`, `health.py`) —
@@ -195,7 +201,10 @@ pins that concurrent archiving cannot jointly overrun. Withdrawing an
 archived product frees its bytes in the same transaction. Archive
 verification reconciles checksum format, status/location consistency,
 provenance agreement, lineage missing parents and cycles, and each
-location's `used_bytes` against the sum of its archived product sizes.
+location's `used_bytes` against archived primary bytes plus
+non-primary copy bytes, and the copy ledger itself (primary present
+at the product's location, snapshots agreeing, no copies for
+unarchived products).
 
 ## Maintenance, interlock, incident, and conditions rules
 
@@ -278,7 +287,7 @@ integrity-checks a temporary file, and atomically renames it over the
 target, so the original survives any failure.
 
 Actors and the role-to-permission matrix are declarations
-(`declarations.ROLE_PERMISSIONS`); every `Command` spec declares its
+(`vocab_operations.ROLE_PERMISSIONS`); every `Command` spec declares its
 permission group, and a guard test walks the whole parser asserting none
 is missing. Strict-mode enforcement lives in the CLI layer
 (`actors.authorize` before the handler, with the empty-actors bootstrap
@@ -464,9 +473,9 @@ the category, and each refusal names the remaining cents. The
 overhead line is checked against
 `round_half_even(total_amount_cents * overhead_bps / 10000)` on every
 budget write. Segregation (expenditure approval/rejection, in-kind
-verification) shares `validation.require_segregated` with follow-up
+verification) shares `validation_text.require_segregated` with follow-up
 approval and data-rights extensions; date windows share
-`validation.parse_date_window` with cycles and survey programs.
+`validation_dates.parse_date_window` with cycles and survey programs.
 Derived state follows the invoice-overdue pattern: agreement expiry
 and milestone overdue are computed against an `as_of` date in reads
 (`effective_status`), never stored or swept, and the overdue list is
@@ -507,7 +516,7 @@ by `release verify` from current product rows. The DOI is
 shape-validated only, never registered. Consensus is derived in
 `consensus.recompute_subject` inside the recording transaction:
 retirement at the project's count, unique top answer, weighted share
-in floored basis points (`validation.share_bps`, shared with grant
+in floored basis points (`validation_numbers.share_bps`, shared with grant
 and milestone shares) meeting the threshold. Subject status, count,
 and consensus fields are stored for set-based progress/metrics;
 classifier agreement (consensus subjects only) and gold accuracy are
@@ -520,3 +529,39 @@ operational history and do not travel in import/export bundles;
 backup/restore is the full-fidelity path. Metrics and health share
 one `release_counts` query. Release/classification mutations declare
 `registry-write`; bulk import declares `import`.
+
+## Preservation, fixity, and media migration rules
+
+Migration 16 adds preservation policies, the `product_copies` ledger,
+fixity audits, media migrations, and a per-product policy assignment.
+Archiving writes the primary copy in the same transaction and charges
+its bytes once; replica/offsite registration charges the destination
+again through the one `archive.adjust_used_bytes` accounting write,
+which also owns the `full`/`active` edge. Withdrawing deletes every
+copy and frees every charged location. Each copy snapshots size and
+checksum at registration. Compliance is one set-based tally over
+archived, assigned products (`preservation._TALLY`, shared with the
+metrics counts): under-replicated means fewer copies than required,
+offsite-less is judged only when at least two copies are required,
+and unassigned archived products are reported, never judged. Media
+age is location age since creation, refresh due at calendar years
+(day clamped). A fixity audit writes its `running` row before reading
+anything, checks due copies (never checked, or older than the policy
+interval; `--all` overrides), and stamps each verdict: metadata mode
+compares the snapshot with the product row and checksum format, file
+mode hashes real files under `--root` against the snapshot (missing
+is `missing`, an escaping path is a mismatch and is never followed).
+Media migration plans snapshot the source, refuse a second open
+migration per source, and execute segregated in per-batch
+transactions that charge the destination, free the source, repoint
+copies (and primary products), and persist progress; failure leaves
+a `failed` migration that re-execution resumes. These records are
+operational history and do not travel in import/export bundles.
+Preservation mutations declare `registry-write`.
+
+Accepted limits, recorded rather than churned: the dependency date
+cap and zero-runtime-dependency policy (SECURITY.md), actor
+attribution rather than authentication with opt-in strict mode
+(SECURITY.md), CLI-shaped observability (structured logs, metrics,
+health — no server or exporter), and the single-file SQLite ceiling
+(one writer-serialised database per network; see README).

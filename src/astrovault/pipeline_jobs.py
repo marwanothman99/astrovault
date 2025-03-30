@@ -22,22 +22,24 @@ from __future__ import annotations
 import datetime as dt
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import JOB_PRIORITIES, JOB_STATUSES
+from astrovault import validation_text as vt
 from astrovault.errors import conflict, refuse
 from astrovault.exposures import resolve_exposure_run
 from astrovault.registry_shapes import child_lister, inserter
 from astrovault.store import Row, Store
+from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
+from astrovault.validation_numbers import require_id, require_int
+from astrovault.vocab_coordination import JOB_PRIORITIES, JOB_STATUSES
 
 MAX_ATTEMPTS = 100
 
 
 def enrich_job(row: Row) -> Row:
     """Attach derived queue-wait and run durations in exact seconds."""
-    queued = v.parse_datetime(str(row["queued_at"]), "queued_at")
-    started = v.parse_datetime(str(row["started_at"]), "started_at") if row["started_at"] else None
+    queued = parse_datetime(str(row["queued_at"]), "queued_at")
+    started = parse_datetime(str(row["started_at"]), "started_at") if row["started_at"] else None
     finished = (
-        v.parse_datetime(str(row["finished_at"]), "finished_at") if row["finished_at"] else None
+        parse_datetime(str(row["finished_at"]), "finished_at") if row["finished_at"] else None
     )
     row["queue_wait_seconds"] = int((started - queued).total_seconds()) if started else None
     row["duration_seconds"] = (
@@ -48,13 +50,13 @@ def enrich_job(row: Row) -> Row:
 
 
 def _moment(at: str | None, field: str) -> dt.datetime:
-    return v.parse_datetime(at, field) if at else v.utc_now().replace(microsecond=0)
+    return parse_datetime(at, field) if at else utc_now().replace(microsecond=0)
 
 
 def _check_not_before(moment: dt.datetime, floor: str | None, what: str) -> None:
-    if floor is not None and moment < v.parse_datetime(floor, what):
+    if floor is not None and moment < parse_datetime(floor, what):
         raise refuse(
-            "timestamp_out_of_order", f"{what} {v.format_datetime(moment)} is before {floor}"
+            "timestamp_out_of_order", f"{what} {format_datetime(moment)} is before {floor}"
         )
 
 
@@ -113,22 +115,22 @@ def create_job(
     depends_on: tuple[str, ...] = (),
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     values = rc.coded_values(
         code,
         status="queued",
-        pipeline_name=v.require_text(pipeline_name, "pipeline_name", max_length=200),
-        pipeline_version=v.require_text(pipeline_version, "pipeline_version", max_length=64),
-        priority=v.require_choice(priority, JOB_PRIORITIES, "priority"),
-        queued_at=v.format_datetime(_moment(queued_at, "queued_at")),
+        pipeline_name=vt.require_text(pipeline_name, "pipeline_name", max_length=200),
+        pipeline_version=vt.require_text(pipeline_version, "pipeline_version", max_length=64),
+        priority=vt.require_choice(priority, JOB_PRIORITIES, "priority"),
+        queued_at=format_datetime(_moment(queued_at, "queued_at")),
         attempt_count=1,
-        max_attempts=v.require_int(max_attempts, "max_attempts", minimum=1, maximum=MAX_ATTEMPTS),
-        notes=v.optional_text(notes, "notes"),
+        max_attempts=require_int(max_attempts, "max_attempts", minimum=1, maximum=MAX_ATTEMPTS),
+        notes=vt.optional_text(notes, "notes"),
     )
-    product_code, run_code = v.optional_codes(product_code=product_code, run_code=run_code)
+    product_code, run_code = vt.optional_codes(product_code=product_code, run_code=run_code)
     if exposure_id is not None:
-        exposure_id = v.require_id(exposure_id, "exposure_id")
-    dependencies = tuple(dict.fromkeys(v.require_code(item, "depends_on") for item in depends_on))
+        exposure_id = require_id(exposure_id, "exposure_id")
+    dependencies = tuple(dict.fromkeys(vt.require_code(item, "depends_on") for item in depends_on))
     if code in dependencies:
         raise refuse("job_dependency_self", f"job {code} cannot depend on itself")
     with store.transaction():
@@ -160,7 +162,7 @@ def create_job(
 
 
 def get_job(store: Store, code: str) -> Row:
-    return enrich_job(store.fetch("pipeline_jobs", v.require_code(code), "job"))
+    return enrich_job(store.fetch("pipeline_jobs", vt.require_code(code), "job"))
 
 
 # Jobs in queue order: priority first, then oldest queued.

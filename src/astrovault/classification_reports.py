@@ -27,13 +27,14 @@ from __future__ import annotations
 from functools import partial
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import SUBJECT_STATUSES, SUBJECT_TERMINAL_STATUSES
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import share_bps
+from astrovault.validation_text import optional_code, require_classifier_id, require_code
+from astrovault.vocab_funding_releases import SUBJECT_STATUSES, SUBJECT_TERMINAL_STATUSES
 
 
 def _bps_or_none(part: int, total: int) -> int | None:
-    return v.share_bps(part, total) if total else None
+    return share_bps(part, total) if total else None
 
 
 def suggested_weight(gold_total: int, gold_correct: int) -> int:
@@ -76,8 +77,8 @@ def classifier_stats(
     store: Store, *, classifier_id: str, project_code: str | None = None
 ) -> dict[str, object]:
     """One classifier's counts, agreement, gold accuracy, suggestion."""
-    classifier_id = v.require_classifier_id(classifier_id)
-    project_code = v.optional_code(project_code, "project_code")
+    classifier_id = require_classifier_id(classifier_id)
+    project_code = optional_code(project_code, "project_code")
     if project_code is not None:
         store.fetch("classification_projects", project_code, "project")
     row = store.query_one(
@@ -98,7 +99,7 @@ def _grouped_classifiers(
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[Row], int]:
-    project_code = v.optional_code(project_code, "project_code")
+    project_code = optional_code(project_code, "project_code")
     if project_code is not None:
         store.fetch("classification_projects", project_code, "project")
     limit, offset = rc.page_bounds(limit, offset)
@@ -130,7 +131,7 @@ weight_suggestions = partial(
 
 def project_progress(store: Store, code: str) -> dict[str, object]:
     """Subject/classification progress for one project, exact bps."""
-    project = store.fetch("classification_projects", v.require_code(code), "project")
+    project = store.fetch("classification_projects", require_code(code), "project")
     counts = {
         str(row["status"]): int(row["n"])
         for row in store.query(
@@ -161,7 +162,7 @@ def project_progress(store: Store, code: str) -> dict[str, object]:
     )
     total_weight = sum(int(row["weight"]) for row in options)
     for row in options:
-        row["share_bps"] = v.share_bps(int(row["weight"]), total_weight)
+        row["share_bps"] = share_bps(int(row["weight"]), total_weight)
     return {
         "code": code,
         "status": project["status"],
@@ -169,9 +170,9 @@ def project_progress(store: Store, code: str) -> dict[str, object]:
         "gold_subjects": int(totals["gold_subjects"]) if totals else 0,
         "subjects_by_status": {status: counts.get(status, 0) for status in SUBJECT_STATUSES},
         "terminal_subjects": terminal,
-        "completion_bps": v.share_bps(terminal, subjects),
+        "completion_bps": share_bps(terminal, subjects),
         "consensus_subjects": counts.get("consensus", 0),
-        "consensus_bps": v.share_bps(counts.get("consensus", 0), subjects),
+        "consensus_bps": share_bps(counts.get("consensus", 0), subjects),
         "classifications": int(totals["classifications"]) if totals else 0,
         "pending_classifications": int(totals["pending_classifications"]) if totals else 0,
         "retirement_count": project["retirement_count"],

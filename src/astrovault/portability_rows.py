@@ -12,10 +12,12 @@ from __future__ import annotations
 
 import math
 
-from astrovault import validation as v
+from astrovault import validation_text as vt
 from astrovault.errors import ValidationError, conflict, refuse
 from astrovault.portability_specs import EntitySpec, Field
 from astrovault.store import Row, Store
+from astrovault.validation_dates import format_datetime, parse_date, parse_datetime, parse_time_window
+from astrovault.validation_numbers import require_float, require_int
 
 _TEXT_KINDS = (
     "text",
@@ -63,7 +65,7 @@ def validate_value(field: Field, value: object) -> object:
     if field.kind == "int":
         if isinstance(value, bool) or not isinstance(value, int):
             raise _type_error(field, value)
-        return v.require_int(
+        return require_int(
             value,
             field.name,
             minimum=int(field.minimum) if field.minimum is not None else -(10**18),
@@ -72,7 +74,7 @@ def validate_value(field: Field, value: object) -> object:
     if field.kind in ("float", "opt_float"):
         if isinstance(value, bool) or not isinstance(value, int | float):
             raise _type_error(field, value)
-        return v.require_float(
+        return require_float(
             float(value),
             field.name,
             minimum=field.minimum if field.minimum is not None else -1e18,
@@ -81,20 +83,20 @@ def validate_value(field: Field, value: object) -> object:
     if field.kind not in _TEXT_KINDS or not isinstance(value, str):
         raise _type_error(field, value)
     if field.kind in ("code", "opt_code"):
-        return v.require_code(value, field.name)
+        return vt.require_code(value, field.name)
     if field.kind == "email":
-        return v.require_email(value, field.name)
+        return vt.require_email(value, field.name)
     if field.kind == "opt_email":
-        return v.require_email(value, field.name) if value.strip() else ""
+        return vt.require_email(value, field.name) if value.strip() else ""
     if field.kind in ("choice", "status"):
-        return v.require_choice(value, field.choices, field.name)
+        return vt.require_choice(value, field.choices, field.name)
     if field.kind in ("date", "opt_date"):
-        return v.parse_date(value, field.name).isoformat()
+        return parse_date(value, field.name).isoformat()
     if field.kind == "datetime":
-        return v.format_datetime(v.parse_datetime(value, field.name))
+        return format_datetime(parse_datetime(value, field.name))
     if field.kind == "opt_text":
-        return v.optional_text(value, field.name, max_length=field.max_length)
-    return v.require_text(value, field.name, max_length=field.max_length)
+        return vt.optional_text(value, field.name, max_length=field.max_length)
+    return vt.require_text(value, field.name, max_length=field.max_length)
 
 
 def _absent(field: Field) -> object:
@@ -144,7 +146,7 @@ def check_cross_field(spec: EntitySpec, values: Row) -> None:
         if start is not None and end is not None and str(end) < str(start):
             raise refuse("invalid_date_range", "valid_until is before valid_from")
     if spec.name == "visitor_programs":
-        v.parse_time_window(
+        parse_time_window(
             str(values["starts_at"]),
             str(values["ends_at"]),
             max_minutes=7 * 24 * 60,

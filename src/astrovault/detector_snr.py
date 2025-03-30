@@ -26,8 +26,8 @@ from __future__ import annotations
 
 import math
 
-from astrovault import validation as v
 from astrovault.errors import refuse
+from astrovault.validation_numbers import format_milli, require_int
 
 DEFAULT_REFERENCE_FLUX_E_PER_S = 100_000_000
 
@@ -44,32 +44,32 @@ def exposure_snr(
     aperture_pixels: int = 1,
 ) -> dict[str, object]:
     """SNR and its terms for one exposure; see module docstring."""
-    magnitude_milli = v.require_int(
+    magnitude_milli = require_int(
         magnitude_milli, "magnitude_milli", minimum=-10_000, maximum=40_000
     )
-    exposure_milliseconds = v.require_int(
+    exposure_milliseconds = require_int(
         exposure_milliseconds, "exposure_milliseconds", minimum=1, maximum=86_400_000
     )
-    throughput_bps = v.require_int(throughput_bps, "throughput_bps", minimum=1, maximum=10_000)
-    reference_flux_e_per_s = v.require_int(
+    throughput_bps = require_int(throughput_bps, "throughput_bps", minimum=1, maximum=10_000)
+    reference_flux_e_per_s = require_int(
         reference_flux_e_per_s, "reference_flux_e_per_s", minimum=1, maximum=10**15
     )
-    sky_milli_e_per_s_per_pixel = v.require_int(
+    sky_milli_e_per_s_per_pixel = require_int(
         sky_milli_e_per_s_per_pixel,
         "sky_milli_e_per_s_per_pixel",
         minimum=0,
         maximum=10**12,
     )
-    dark_micro_e_per_s_per_pixel = v.require_int(
+    dark_micro_e_per_s_per_pixel = require_int(
         dark_micro_e_per_s_per_pixel,
         "dark_micro_e_per_s_per_pixel",
         minimum=0,
         maximum=10**12,
     )
-    read_noise_milli_e = v.require_int(
+    read_noise_milli_e = require_int(
         read_noise_milli_e, "read_noise_milli_e", minimum=0, maximum=1_000_000
     )
-    aperture_pixels = v.require_int(
+    aperture_pixels = require_int(
         aperture_pixels, "aperture_pixels", minimum=1, maximum=1_000_000_000
     )
     seconds = exposure_milliseconds / 1000
@@ -87,8 +87,8 @@ def exposure_snr(
         raise refuse("snr_undefined", "noise variance is zero")
     snr = signal / math.sqrt(variance)
     return {
-        "magnitude": v.format_milli(magnitude_milli),
-        "exposure_seconds": v.format_milli(exposure_milliseconds),
+        "magnitude": format_milli(magnitude_milli),
+        "exposure_seconds": format_milli(exposure_milliseconds),
         "throughput_bps": throughput_bps,
         "reference_flux_e_per_s": reference_flux_e_per_s,
         "aperture_pixels": aperture_pixels,
@@ -98,6 +98,6 @@ def exposure_snr(
         "read_noise_variance_milli": round(read_variance * 1000),
         "noise_milli_electrons": round(math.sqrt(variance) * 1000),
         "snr_milli": round(snr * 1000),
-        "snr": v.format_milli(round(snr * 1000)),
+        "snr": format_milli(round(snr * 1000)),
         "signal_milli_electrons_per_pixel": round(signal * 1000 / aperture_pixels),
     }

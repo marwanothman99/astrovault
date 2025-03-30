@@ -85,6 +85,10 @@ PARTIAL_EXIT = {
     "release publish": "exits 1 listing embargoed items, publishing nothing",
     "release verify": "exits 1 when the manifest does not match or was never published",
     "classification import": "exits 1 when any row fails",
+    "preservation compliance": "exits 1 while any assigned product is non-compliant",
+    "preservation refresh-due": "exits 1 while a due location holds copies",
+    "fixity audit": "exits 1 on any mismatch or missing copy",
+    "media-migration execute": "exits 1 when execution fails part-way (resumable)",
 }
 
 

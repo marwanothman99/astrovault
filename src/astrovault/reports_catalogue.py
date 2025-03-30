@@ -1,6 +1,6 @@
 """Report catalogue: the declared list of reports and their filters.
 
-The declaration lives in ``declarations.REPORT_CATALOGUE``; this command
+The declaration lives in ``vocab_operations.REPORT_CATALOGUE``; this command
 only presents it. A guard test compares the declared filters against
 the actual parser flags for each ``report`` subcommand.
 """
@@ -8,8 +8,8 @@ the actual parser flags for each ``report`` subcommand.
 from __future__ import annotations
 
 from astrovault import reports_common as rp
-from astrovault.declarations import REPORT_CATALOGUE
 from astrovault.store import Store
+from astrovault.vocab_operations import REPORT_CATALOGUE
 
 
 def report_catalogue(store: Store) -> dict[str, object]:

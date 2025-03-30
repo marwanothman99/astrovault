@@ -21,18 +21,14 @@ from __future__ import annotations
 from datetime import datetime
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import (
-    BOOKING_SEATED_STATUSES,
-    BOOKING_STATUSES,
-    PROGRAM_KINDS,
-    PROGRAM_STATUSES,
-    PROGRAM_TRANSITIONS,
-)
+from astrovault import validation_numbers as vn
+from astrovault import validation_text as vt
+from astrovault import vocab_operations as vo
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.sites import require_live_site
 from astrovault.store import Row, Store
+from astrovault.validation_dates import format_datetime, parse_datetime, parse_time_window, utc_now
 
 MAX_PROGRAM_MINUTES = 7 * 24 * 60
 MAX_CAPACITY = 100_000
@@ -40,7 +36,7 @@ MAX_CAPACITY = 100_000
 
 def decorate_program(row: Row) -> Row:
     """Attach the formatted ticket price beside its exact cents."""
-    row["ticket_price"] = v.format_money(int(row["ticket_price_cents"]))
+    row["ticket_price"] = vn.format_money(int(row["ticket_price_cents"]))
     return row
 
 
@@ -63,15 +59,15 @@ def create_program(
     guide_code: str | None = None,
     description: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    site_code = v.require_code(site_code, "site_code")
-    guide_code = v.optional_code(guide_code, "guide_code")
-    starts, ends, _minutes = v.parse_time_window(
+    actor, code = vt.require_actor_code(actor, code)
+    site_code = vt.require_code(site_code, "site_code")
+    guide_code = vt.optional_code(guide_code, "guide_code")
+    starts, ends, _minutes = parse_time_window(
         starts_at, ends_at, max_minutes=MAX_PROGRAM_MINUTES, noun="visitor program"
     )
-    price_cents = v.require_int(
-        v.resolve_exact_unit(
-            ticket_price, ticket_price_cents, v.parse_money_cents, "ticket_price", default=0
+    price_cents = vn.require_int(
+        vn.resolve_exact_unit(
+            ticket_price, ticket_price_cents, vn.parse_money_cents, "ticket_price", default=0
         ),
         "ticket_price_cents",
         minimum=0,
@@ -80,15 +76,15 @@ def create_program(
     values = rc.coded_values(
         code,
         status="draft",
-        name=v.require_text(name, "name"),
+        name=vt.require_text(name, "name"),
         site_code=site_code,
-        kind=v.require_choice(kind, PROGRAM_KINDS, "kind"),
-        starts_at=v.format_datetime(starts),
-        ends_at=v.format_datetime(ends),
-        capacity=v.require_int(capacity, "capacity", minimum=1, maximum=MAX_CAPACITY),
+        kind=vt.require_choice(kind, vo.PROGRAM_KINDS, "kind"),
+        starts_at=format_datetime(starts),
+        ends_at=format_datetime(ends),
+        capacity=vn.require_int(capacity, "capacity", minimum=1, maximum=MAX_CAPACITY),
         ticket_price_cents=price_cents,
         guide_code=guide_code,
-        description=v.optional_text(description, "description"),
+        description=vt.optional_text(description, "description"),
     )
     with store.transaction():
         require_live_site(store, site_code, "it hosts no visitor programs")
@@ -107,20 +103,20 @@ def create_program(
 get_program, list_programs = read_shapes(
     "visitor_programs",
     "program",
-    PROGRAM_STATUSES,
+    vo.PROGRAM_STATUSES,
     ("code", "name"),
-    filters=(("site_code", None), ("kind", PROGRAM_KINDS), ("guide_code", None)),
+    filters=(("site_code", None), ("kind", vo.PROGRAM_KINDS), ("guide_code", None)),
     enrich=decorate_program,
 )
 
 
 def seated_seats(store: Store, program_code: str) -> int:
     """Party sizes currently occupying seats (confirmed plus checked-in)."""
-    placeholders = ", ".join("?" for _ in BOOKING_SEATED_STATUSES)
+    placeholders = ", ".join("?" for _ in vo.BOOKING_SEATED_STATUSES)
     row = store.query_one(
         f"SELECT COALESCE(SUM(party_size), 0) AS seats FROM bookings "  # noqa: S608
         f"WHERE program_code = ? AND status IN ({placeholders})",
-        (program_code, *BOOKING_SEATED_STATUSES),
+        (program_code, *vo.BOOKING_SEATED_STATUSES),
     )
     return int(row["seats"]) if row else 0
 
@@ -151,10 +147,10 @@ def set_program_status(
     override_reason: str = "",
 ) -> Row:
     """Open, complete, or cancel a program (``full`` is system-maintained)."""
-    actor, code = v.require_actor_code(actor, code)
-    status = v.require_choice(status, PROGRAM_STATUSES, "status")
-    moment = v.parse_datetime(at, "at") if at else v.utc_now()
-    reason = v.optional_text(override_reason, "override_reason", max_length=500)
+    actor, code = vt.require_actor_code(actor, code)
+    status = vt.require_choice(status, vo.PROGRAM_STATUSES, "status")
+    moment = parse_datetime(at, "at") if at else utc_now()
+    reason = vt.optional_text(override_reason, "override_reason", max_length=500)
     with store.transaction():
         program = store.fetch("visitor_programs", code, "program")
         if status == "full":
@@ -162,7 +158,7 @@ def set_program_status(
                 "program_full_is_derived",
                 "full is maintained by the booking rules and cannot be set by hand",
             )
-        rc.check_transition(str(program["status"]), status, PROGRAM_TRANSITIONS, "program")
+        rc.check_transition(str(program["status"]), status, vo.PROGRAM_TRANSITIONS, "program")
         detail: dict[str, object] = {"from": program["status"], "to": status}
         extra: dict[str, int] = {}
         if status == "completed":
@@ -188,7 +184,7 @@ def _booking_counts(store: Store, program_code: str) -> dict[str, int]:
 
 
 def _complete_bookings(store: Store, program: Row, moment: datetime, reason: str) -> dict[str, int]:
-    ends = v.parse_datetime(str(program["ends_at"]), "ends_at")
+    ends = parse_datetime(str(program["ends_at"]), "ends_at")
     if moment < ends and not reason:
         raise state(
             "program_not_ended",
@@ -243,7 +239,7 @@ def program_report(store: Store, code: str) -> dict[str, object]:
     columns = ", ".join(
         f"SUM(CASE WHEN status = '{status}' THEN 1 ELSE 0 END) AS n_{index}, "
         f"SUM(CASE WHEN status = '{status}' THEN party_size ELSE 0 END) AS p_{index}"
-        for index, status in enumerate(BOOKING_STATUSES)
+        for index, status in enumerate(vo.BOOKING_STATUSES)
     )
     row = store.query_one(
         f"SELECT {columns}, "  # noqa: S608 - static status vocabulary only
@@ -256,9 +252,9 @@ def program_report(store: Store, code: str) -> dict[str, object]:
     assert row is not None  # noqa: S101 - aggregate without GROUP BY always returns a row
     by_status = {
         status: {"bookings": int(row[f"n_{index}"] or 0), "party_size": int(row[f"p_{index}"] or 0)}
-        for index, status in enumerate(BOOKING_STATUSES)
+        for index, status in enumerate(vo.BOOKING_STATUSES)
     }
-    seats = sum(by_status[status]["party_size"] for status in BOOKING_SEATED_STATUSES)
+    seats = sum(by_status[status]["party_size"] for status in vo.BOOKING_SEATED_STATUSES)
     revenue = int(row["revenue_cents"])
     refunded = int(row["refunded_cents"])
     return {
@@ -271,7 +267,7 @@ def program_report(store: Store, code: str) -> dict[str, object]:
         "ticket_price": program["ticket_price"],
         "bookings_by_status": by_status,
         "revenue_cents": revenue,
-        "revenue": v.format_money(revenue),
+        "revenue": vn.format_money(revenue),
         "refunded_cents": refunded,
-        "refunded": v.format_money(refunded),
+        "refunded": vn.format_money(refunded),
     }

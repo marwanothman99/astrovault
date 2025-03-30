@@ -23,15 +23,17 @@ from datetime import timedelta
 from itertools import pairwise
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import SURVEY_VISIT_STATUSES, SURVEY_VISIT_TRANSITIONS
+from astrovault import validation_dates as vd
 from astrovault.errors import conflict
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import require_id, round_half_even_div
+from astrovault.validation_text import optional_code, require_actor, require_choice, require_code
+from astrovault.vocab_engineering import SURVEY_VISIT_STATUSES, SURVEY_VISIT_TRANSITIONS
 
 
 def _fetch_visit(store: Store, visit_id: int) -> Row:
-    visit_id = v.require_id(visit_id, "visit_id")
+    visit_id = require_id(visit_id, "visit_id")
     return rc.fetch_by_id(store, "survey_visits", visit_id, "survey_visit")
 
 
@@ -56,13 +58,13 @@ def set_visit_status(
     actual_at: str | None = None,
     run_code: str | None = None,
 ) -> Row:
-    actor = v.require_actor(actor)
-    status = v.require_choice(status, SURVEY_VISIT_STATUSES, "status")
-    run_code = v.optional_code(run_code, "run_code")
+    actor = require_actor(actor)
+    status = require_choice(status, SURVEY_VISIT_STATUSES, "status")
+    run_code = optional_code(run_code, "run_code")
     actual_text = None
     if actual_at is not None:
-        actual = v.require_minute_aligned(v.parse_datetime(actual_at, "actual_at"), "actual_at")
-        actual_text = v.format_datetime(actual)
+        actual = vd.require_minute_aligned(vd.parse_datetime(actual_at, "actual_at"), "actual_at")
+        actual_text = vd.format_datetime(actual)
     with store.transaction():
         visit = _fetch_visit(store, visit_id)
         rc.check_transition(str(visit["status"]), status, SURVEY_VISIT_TRANSITIONS, "survey_visit")
@@ -102,14 +104,14 @@ def set_visit_status(
         return _fetch_visit(store, int(visit["id"]))
 
 
-def _expected_slots(program: Row, window: v.DateRange) -> int:
+def _expected_slots(program: Row, window: vd.DateRange) -> int:
     """Anchor-grid slots (index < visits_planned) inside the window."""
     anchor_text = program["schedule_anchor_at"] or f"{program['starts_on']}T00:00:00Z"
-    anchor = v.parse_datetime(str(anchor_text), "schedule_anchor_at")
+    anchor = vd.parse_datetime(str(anchor_text), "schedule_anchor_at")
     cadence = timedelta(hours=int(program["cadence_hours"]))
-    first = v.parse_datetime(window.from_ts, "from_date") if window.from_ts else anchor
+    first = vd.parse_datetime(window.from_ts, "from_date") if window.from_ts else anchor
     last_exclusive = (
-        v.parse_datetime(window.to_ts_exclusive, "to_date")
+        vd.parse_datetime(window.to_ts_exclusive, "to_date")
         if window.to_ts_exclusive
         else anchor + cadence * int(program["visits_planned"])
     )
@@ -130,9 +132,9 @@ def compliance_report(
     to_date: str | None = None,
 ) -> dict[str, object]:
     """Cadence compliance for one program; see module docstring."""
-    code = v.require_code(code)
+    code = require_code(code)
     program = store.fetch("survey_programs", code, "survey_program")
-    window = v.parse_range(
+    window = vd.parse_range(
         from_date or str(program["starts_on"]), to_date or str(program["ends_on"])
     )
     expected = _expected_slots(program, window)
@@ -161,8 +163,8 @@ def compliance_report(
     cadence_minutes = int(program["cadence_hours"]) * 60
     gaps: list[dict[str, object]] = []
     for previous, current in pairwise(completed_rows):
-        start = v.parse_datetime(str(previous["done_at"]), "actual_at")
-        end = v.parse_datetime(str(current["done_at"]), "actual_at")
+        start = vd.parse_datetime(str(previous["done_at"]), "actual_at")
+        end = vd.parse_datetime(str(current["done_at"]), "actual_at")
         interval = int((end - start).total_seconds()) // 60
         if 2 * interval > 3 * cadence_minutes:
             gaps.append(
@@ -177,7 +179,7 @@ def compliance_report(
             )
     completed = int(counts["completed"])
     completion_bps = (
-        min(10_000, v.round_half_even_div(completed * 10_000, expected)) if expected else 0
+        min(10_000, round_half_even_div(completed * 10_000, expected)) if expected else 0
     )
     return {
         "program_code": code,

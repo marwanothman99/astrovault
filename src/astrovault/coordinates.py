@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 from collections.abc import MutableMapping
 from dataclasses import dataclass
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from typing import Any
 
 from astrovault.errors import ValidationError
@@ -142,7 +142,9 @@ def parse_degrees_microarcsec(value: str | int | None, field: str) -> int:
         )
     try:
         degrees = Decimal(value) if isinstance(value, int) else Decimal(value.strip())
-    except Exception:
+    except InvalidOperation:
+        # Only a malformed decimal is a validation refusal; a programming
+        # error (a non-text, non-int value reaching here) propagates.
         raise ValidationError(
             f"{field} is not a valid decimal number: {value!r}", code="invalid_decimal"
         ) from None

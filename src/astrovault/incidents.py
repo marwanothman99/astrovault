@@ -16,13 +16,9 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
-from astrovault import validation as v
-from astrovault.declarations import (
-    ASSET_SCOPES,
-    INCIDENT_SEVERITIES,
-    INCIDENT_STATUSES,
-    INCIDENT_TRANSITIONS,
-)
+from astrovault import validation_dates as vd
+from astrovault import validation_text as vt
+from astrovault import vocab_operations as vo
 from astrovault.errors import conflict, refuse, state
 from astrovault.interlocks import InterlockSpec, insert_interlock
 from astrovault.maintenance import MAX_WINDOW_MINUTES, WindowSpec, insert_maintenance_window
@@ -80,25 +76,27 @@ def create_incident(
     run_code: str | None = None,
     assigned_staff_code: str | None = None,
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     occurred = (
-        v.require_minute_aligned(v.parse_datetime(occurred_at, "occurred_at"), "occurred_at")
+        vd.require_minute_aligned(vd.parse_datetime(occurred_at, "occurred_at"), "occurred_at")
         if occurred_at
-        else v.utc_now().replace(second=0, microsecond=0)
+        else vd.utc_now().replace(second=0, microsecond=0)
     )
     values = rc.coded_values(
         code,
         status="open",
         scope_type=scope.scope_type,
         scope_code=scope.scope_code,
-        severity=v.require_choice(severity, INCIDENT_SEVERITIES, "severity"),
-        title=v.require_text(title, "title"),
-        description=v.optional_text(description, "description"),
+        severity=vt.require_choice(severity, vo.INCIDENT_SEVERITIES, "severity"),
+        title=vt.require_text(title, "title"),
+        description=vt.optional_text(description, "description"),
         reported_by=actor,
-        occurred_at=v.format_datetime(occurred),
-        maintenance_window_code=v.optional_code(maintenance_window_code, "maintenance_window_code"),
-        run_code=v.optional_code(run_code, "run_code"),
-        assigned_staff_code=v.optional_code(assigned_staff_code, "assigned_staff_code"),
+        occurred_at=vd.format_datetime(occurred),
+        maintenance_window_code=vt.optional_code(
+            maintenance_window_code, "maintenance_window_code"
+        ),
+        run_code=vt.optional_code(run_code, "run_code"),
+        assigned_staff_code=vt.optional_code(assigned_staff_code, "assigned_staff_code"),
     )
     with store.transaction():
         require_scope_asset(store, scope)
@@ -129,11 +127,11 @@ def create_incident(
 get_incident, list_incidents = read_shapes(
     "incidents",
     "incident",
-    INCIDENT_STATUSES,
+    vo.INCIDENT_STATUSES,
     ("code", "title", "description", "scope_code"),
     filters=(
-        ("severity", INCIDENT_SEVERITIES),
-        ("scope_type", ASSET_SCOPES),
+        ("severity", vo.INCIDENT_SEVERITIES),
+        ("scope_type", vo.ASSET_SCOPES),
         ("scope_code", None),
         ("assigned_staff_code", None),
     ),
@@ -145,12 +143,12 @@ def assign_incident(
     store: Store, *, actor: str, code: str, staff_code: str | None = None, clear: bool = False
 ) -> Row:
     """Assign an open incident to active staff, or clear the assignment."""
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     if clear and staff_code is not None:
         raise refuse("ambiguous_assignment", "give a staff code or --clear, not both")
     if not clear and staff_code is None:
         raise refuse("assignment_required", "give a staff code to assign, or --clear to unassign")
-    staff_code = v.optional_code(staff_code, "staff_code")
+    staff_code = vt.optional_code(staff_code, "staff_code")
     with store.transaction():
         incident = store.fetch("incidents", code, "incident")
         if incident["status"] not in ("open", "investigating"):
@@ -175,14 +173,14 @@ def set_incident_status(
     store: Store, *, actor: str, code: str, status: str, resolution: str = ""
 ) -> Row:
     """Move an incident through its lifecycle; resolving needs a resolution."""
-    actor, code = v.require_actor_code(actor, code)
-    status = v.require_choice(status, INCIDENT_STATUSES, "status")
-    resolution = v.optional_text(resolution, "resolution")
+    actor, code = vt.require_actor_code(actor, code)
+    status = vt.require_choice(status, vo.INCIDENT_STATUSES, "status")
+    resolution = vt.optional_text(resolution, "resolution")
     if status == "resolved" and not resolution:
         raise refuse("resolution_required", "resolving an incident requires a resolution")
     with store.transaction():
         incident = store.fetch("incidents", code, "incident")
-        rc.check_transition(str(incident["status"]), status, INCIDENT_TRANSITIONS, "incident")
+        rc.check_transition(str(incident["status"]), status, vo.INCIDENT_TRANSITIONS, "incident")
         values: dict[str, object] = {"status": status}
         if status == "resolved":
             values.update(resolution=resolution, resolved_at=rc.now_text())
@@ -207,19 +205,19 @@ def escalate_incident(
     reason: str = "",
 ) -> dict[str, object]:
     """Engage a manual hold and open emergency maintenance, atomically."""
-    actor, code = v.require_actor_code(actor, code)
-    interlock_code, window_code = v.require_codes(
+    actor, code = vt.require_actor_code(actor, code)
+    interlock_code, window_code = vt.require_codes(
         interlock_code=interlock_code,
         window_code=window_code,
     )
-    starts, ends, _minutes = v.parse_time_window(
+    starts, ends, _minutes = vd.parse_time_window(
         window_starts_at,
         window_ends_at,
         max_minutes=MAX_WINDOW_MINUTES,
         noun="maintenance window",
         too_long_code="maintenance_window_too_long",
     )
-    reason = v.optional_text(reason, "reason")
+    reason = vt.optional_text(reason, "reason")
     with store.transaction():
         incident = store.fetch("incidents", code, "incident")
         if incident["status"] in ("resolved", "closed"):
@@ -243,8 +241,8 @@ def escalate_incident(
                 code=window_code,
                 scope=scope,
                 kind="emergency",
-                starts_text=v.format_datetime(starts),
-                ends_text=v.format_datetime(ends),
+                starts_text=vd.format_datetime(starts),
+                ends_text=vd.format_datetime(ends),
                 description=hold_reason,
                 blocks_scheduling=True,
                 status="active",

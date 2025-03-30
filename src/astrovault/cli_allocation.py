@@ -16,7 +16,7 @@ from astrovault.cli_common import (
     telescope_arg,
     text_arg,
 )
-from astrovault.declarations import ALLOCATION_STATUSES, REVIEW_RECOMMENDATIONS
+from astrovault.vocab_registry import ALLOCATION_STATUSES, REVIEW_RECOMMENDATIONS
 
 
 def register_allocation(subparsers: Any) -> None:

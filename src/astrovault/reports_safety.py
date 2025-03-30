@@ -18,7 +18,6 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import reports_common as rp
-from astrovault import validation as v
 from astrovault.site_thresholds import (
     DEFAULT_MAX_HUMIDITY_PERCENT,
     DEFAULT_MAX_TEMPERATURE_TENTHS,
@@ -26,6 +25,7 @@ from astrovault.site_thresholds import (
     DEFAULT_MIN_TEMPERATURE_TENTHS,
 )
 from astrovault.store import Row, Store
+from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
 
 
 def _site_scope(alias: str) -> str:
@@ -92,10 +92,10 @@ def safety_report(
     window = window or rp.ReportWindow()
     span = window.span()
     limit, offset = window.limit, window.offset
-    as_of_moment = v.parse_datetime(as_of, "as_of") if as_of else v.utc_now()
+    as_of_moment = parse_datetime(as_of, "as_of") if as_of else utc_now()
     params: dict[str, object] = {
         "site": site,
-        "as_of_ts": v.format_datetime(as_of_moment),
+        "as_of_ts": format_datetime(as_of_moment),
         **span.params(),
     }
     incident_where = f"WHERE {_site_scope('i')} AND {rp.ts_in_range('i.occurred_at')}"
@@ -179,7 +179,7 @@ def safety_report(
     filters: dict[str, object] = {
         "site_code": site,
         **span.filters(),
-        "as_of": v.format_datetime(as_of_moment),
+        "as_of": format_datetime(as_of_moment),
     }
     return rp.envelope("safety", filters, totals, sections)
 

@@ -14,10 +14,12 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta, timezone
 
 from astrovault import shifts as shifts_domain
-from astrovault import validation as v
-from astrovault.declarations import CERTIFICATIONS, SHIFT_KINDS, STAFF_ROLES
 from astrovault.errors import ConflictError, refuse
 from astrovault.store import Row, Store
+from astrovault.validation_dates import format_datetime, parse_range
+from astrovault.validation_numbers import require_int
+from astrovault.validation_text import optional_choice, require_actor, require_choice, require_code
+from astrovault.vocab_coordination import CERTIFICATIONS, SHIFT_KINDS, STAFF_ROLES
 
 # Default UTC window per kind, as (start hour, duration minutes). A
 # night shift starts in the evening and crosses midnight; on-call is a
@@ -45,9 +47,9 @@ def plan_roster(
     duration_minutes: int | None = None,
 ) -> dict[str, object]:
     """Propose assignments filling one kind's shortfall over a range."""
-    site_code = v.require_code(site_code, "site_code")
+    site_code = require_code(site_code, "site_code")
     shifts_domain.require_live_site(store, site_code)
-    span = v.parse_range(from_date, to_date)
+    span = parse_range(from_date, to_date)
     if span.from_date is None or span.to_date is None:
         raise refuse("invalid_date_range", "plan range needs both dates")
     days = (span.to_date - span.from_date).days + 1
@@ -56,21 +58,21 @@ def plan_roster(
             "plan_range_too_long",
             f"plan spans {days} days; at most {MAX_PLAN_DAYS} are planned at once",
         )
-    shift_kind = v.require_choice(shift_kind, SHIFT_KINDS, "shift_kind")
-    certification = v.optional_choice(
+    shift_kind = require_choice(shift_kind, SHIFT_KINDS, "shift_kind")
+    certification = optional_choice(
         required_certification, CERTIFICATIONS, "required_certification"
     )
-    role = v.optional_choice(staff_role, STAFF_ROLES, "staff_role")
+    role = optional_choice(staff_role, STAFF_ROLES, "staff_role")
     default_hour, default_minutes = KIND_WINDOWS[shift_kind]
     hour = (
         default_hour
         if start_hour is None
-        else v.require_int(start_hour, "start_hour", minimum=0, maximum=23)
+        else require_int(start_hour, "start_hour", minimum=0, maximum=23)
     )
     minutes = (
         default_minutes
         if duration_minutes is None
-        else v.require_int(duration_minutes, "duration_minutes", minimum=30, maximum=1440)
+        else require_int(duration_minutes, "duration_minutes", minimum=30, maximum=1440)
     )
     minimum = _requirement(store, site_code, shift_kind)
     members = _candidates(store, role)
@@ -108,8 +110,8 @@ def plan_roster(
                     "full_name": member["full_name"],
                     "site_code": site_code,
                     "shift_kind": shift_kind,
-                    "starts_at": v.format_datetime(starts),
-                    "ends_at": v.format_datetime(ends),
+                    "starts_at": format_datetime(starts),
+                    "ends_at": format_datetime(ends),
                     "duration_minutes": minutes,
                 }
             )
@@ -249,7 +251,7 @@ def apply_roster_plan(
     **plan_kwargs: object,
 ) -> dict[str, object]:
     """Plan, then roster every proposal through the checked creator."""
-    actor = v.require_actor(actor)
+    actor = require_actor(actor)
     plan = plan_roster(
         store,
         site_code=site_code,

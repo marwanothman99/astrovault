@@ -12,9 +12,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from astrovault import validation as v
-from astrovault.declarations import ASSET_SCOPES, INCIDENT_OPEN_STATUSES
 from astrovault.store import Row, Store
+from astrovault.validation_text import optional_choice, optional_code, require_choice, require_code
+from astrovault.vocab_operations import ASSET_SCOPES, INCIDENT_OPEN_STATUSES
 
 # scope_type -> (registry table, operator-facing label)
 _SCOPE_TABLES = {
@@ -38,9 +38,9 @@ class AssetScope:
 
     def __post_init__(self) -> None:
         object.__setattr__(
-            self, "scope_type", v.require_choice(self.scope_type, ASSET_SCOPES, "scope_type")
+            self, "scope_type", require_choice(self.scope_type, ASSET_SCOPES, "scope_type")
         )
-        object.__setattr__(self, "scope_code", v.require_code(self.scope_code, "scope_code"))
+        object.__setattr__(self, "scope_code", require_code(self.scope_code, "scope_code"))
 
     @property
     def label(self) -> str:
@@ -57,8 +57,8 @@ def optional_scope_filters(
 ) -> tuple[str | None, str | None]:
     """Validate optional list filters for a scope pair; None means unfiltered."""
     return (
-        v.optional_choice(scope_type, ASSET_SCOPES, "scope_type"),
-        v.optional_code(scope_code, "scope_code"),
+        optional_choice(scope_type, ASSET_SCOPES, "scope_type"),
+        optional_code(scope_code, "scope_code"),
     )
 
 

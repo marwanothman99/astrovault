@@ -21,15 +21,8 @@ from astrovault import (
     survey_visits,
     transients,
 )
+from astrovault import vocab_engineering as ve
 from astrovault.coordinates import SkyPosition
-from astrovault.declarations import (
-    SURVEY_FIELD_STATUSES,
-    SURVEY_PROGRAM_STATUSES,
-    SURVEY_VISIT_STATUSES,
-    TRANSIENT_CLASSIFICATIONS,
-    TRANSIENT_SOURCES,
-    TRANSIENT_STATUSES,
-)
 
 # Exact sky-position spellings shared by fields and transients: decimal
 # degrees text, sexagesimal text, or integer micro-arcseconds.
@@ -78,7 +71,7 @@ def register_surveys(subparsers: Any) -> None:
             "survey fields",
             survey_fields.get_survey_field,
             survey_fields.list_survey_fields,
-            SURVEY_FIELD_STATUSES,
+            ve.SURVEY_FIELD_STATUSES,
             survey_fields.set_survey_field_status,
         ),
     )
@@ -109,7 +102,7 @@ def register_surveys(subparsers: Any) -> None:
             "survey programs",
             survey_programs.get_survey_program,
             survey_programs.list_survey_programs,
-            SURVEY_PROGRAM_STATUSES,
+            ve.SURVEY_PROGRAM_STATUSES,
             survey_programs.set_survey_program_status,
             list_extra=(
                 cc.opt("--field", "field_code"),
@@ -129,7 +122,7 @@ def register_surveys(subparsers: Any) -> None:
             "visits",
             "list a program's visits",
             survey_visits.list_visits,
-            (cc.CODE, cc.choice("--status", SURVEY_VISIT_STATUSES)),
+            (cc.CODE, cc.choice("--status", ve.SURVEY_VISIT_STATUSES)),
             fields={"program_code": "code"},
         ),
         cc.row_command(
@@ -144,7 +137,7 @@ def register_surveys(subparsers: Any) -> None:
             survey_visits.set_visit_status,
             (
                 cc.arg("visit_id", type=int),
-                cc.arg("status", choices=SURVEY_VISIT_STATUSES),
+                cc.arg("status", choices=ve.SURVEY_VISIT_STATUSES),
                 cc.opt("--actual-at", "actual_at"),
                 cc.opt("--run", "run_code"),
             ),
@@ -167,7 +160,7 @@ def register_surveys(subparsers: Any) -> None:
             transients.create_transient,
             (
                 cc.CODE,
-                cc.choice("--source", TRANSIENT_SOURCES, required=True),
+                cc.choice("--source", ve.TRANSIENT_SOURCES, required=True),
                 cc.req("--discovered-at", "discovered_at"),
                 *_POSITION_ARGS,
                 cc.opt("--magnitude"),
@@ -176,7 +169,7 @@ def register_surveys(subparsers: Any) -> None:
                 cc.int_arg("--uncertainty-arcmin-tenths", dest="uncertainty_arcmin_tenths"),
                 cc.arg(
                     "--classification",
-                    choices=TRANSIENT_CLASSIFICATIONS,
+                    choices=ve.TRANSIENT_CLASSIFICATIONS,
                     default="unclassified",
                 ),
                 cc.NOTES,
@@ -194,17 +187,19 @@ def register_surveys(subparsers: Any) -> None:
             "transient events",
             transients.list_transients,
             extra_args=(
-                cc.choice("--source", TRANSIENT_SOURCES),
-                cc.choice("--classification", TRANSIENT_CLASSIFICATIONS),
+                cc.choice("--source", ve.TRANSIENT_SOURCES),
+                cc.choice("--classification", ve.TRANSIENT_CLASSIFICATIONS),
                 _AS_OF,
             ),
         ),
-        cc.status_command("transient event", TRANSIENT_STATUSES, transients.set_transient_status),
+        cc.status_command(
+            "transient event", ve.TRANSIENT_STATUSES, transients.set_transient_status
+        ),
         cc.mutate(
             "classify",
             "classify a transient event",
             transients.classify_transient,
-            (cc.CODE, cc.arg("classification", choices=TRANSIENT_CLASSIFICATIONS), _AS_OF),
+            (cc.CODE, cc.arg("classification", choices=ve.TRANSIENT_CLASSIFICATIONS), _AS_OF),
         ),
         cc.read_command(
             "score",

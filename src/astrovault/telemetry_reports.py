@@ -9,15 +9,17 @@ than three sampling periods (or it has never reported).
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import TELEMETRY_QUALITIES
 from astrovault.store import Row, Store
 from astrovault.telemetry import enrich_reading
+from astrovault.validation_dates import format_datetime, parse_datetime, parse_range, utc_now
+from astrovault.validation_numbers import format_milli, round_half_even_div
+from astrovault.validation_text import optional_code, require_code
+from astrovault.vocab_engineering import TELEMETRY_QUALITIES
 
 
 def latest_readings(store: Store, channel_code: str | None = None) -> tuple[list[Row], int]:
     """Latest reading per channel (one channel when named), set-based."""
-    channel = v.optional_code(channel_code, "channel_code")
+    channel = optional_code(channel_code, "channel_code")
     if channel is not None:
         store.fetch("telemetry_channels", channel, "telemetry_channel")
     rows = store.query(
@@ -44,9 +46,9 @@ def aggregate_readings(
     The mean is ``round_half_even(sum_milli / count)`` in milli-units,
     computed from the exact integer sum — never a float average.
     """
-    channel_code = v.require_code(channel_code, "channel_code")
+    channel_code = require_code(channel_code, "channel_code")
     channel = store.fetch("telemetry_channels", channel_code, "telemetry_channel")
-    window = v.parse_range(from_date, to_date)
+    window = parse_range(from_date, to_date)
     row = store.query_one(
         "SELECT COUNT(*) AS n, COALESCE(SUM(value_milli), 0) AS total_milli, "
         "MIN(value_milli) AS min_milli, MAX(value_milli) AS max_milli, "
@@ -61,7 +63,7 @@ def aggregate_readings(
     )
     assert row is not None  # noqa: S101 - aggregate always returns one row
     count = int(row["n"])
-    mean_milli = v.round_half_even_div(int(row["total_milli"]), count) if count else None
+    mean_milli = round_half_even_div(int(row["total_milli"]), count) if count else None
     return {
         "channel_code": channel_code,
         "unit": channel["unit"],
@@ -70,10 +72,10 @@ def aggregate_readings(
         "sum_milli": int(row["total_milli"]),
         "min_milli": row["min_milli"],
         "max_milli": row["max_milli"],
-        "min_value": v.format_milli(int(row["min_milli"])) if count else None,
-        "max_value": v.format_milli(int(row["max_milli"])) if count else None,
+        "min_value": format_milli(int(row["min_milli"])) if count else None,
+        "max_value": format_milli(int(row["max_milli"])) if count else None,
         "mean_milli": mean_milli,
-        "mean_value": v.format_milli(mean_milli) if mean_milli is not None else None,
+        "mean_value": format_milli(mean_milli) if mean_milli is not None else None,
         "warn_breaches": int(row["warn_breaches"] or 0),
         "crit_breaches": int(row["crit_breaches"] or 0),
         "quality_counts": {quality: int(row[quality] or 0) for quality in TELEMETRY_QUALITIES},
@@ -88,8 +90,8 @@ def stale_channels(
     A channel that has never reported is stale. ``as_of`` defaults to
     now (UTC); ages are whole seconds from the latest reading.
     """
-    moment = v.parse_datetime(as_of, "as_of") if as_of else v.utc_now()
-    stamp = v.format_datetime(moment)
+    moment = parse_datetime(as_of, "as_of") if as_of else utc_now()
+    stamp = format_datetime(moment)
     limit, offset = rc.page_bounds(limit, offset)
     grouped = (
         "FROM telemetry_channels c "

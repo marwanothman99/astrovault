@@ -17,31 +17,29 @@ from __future__ import annotations
 from datetime import date
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import (
-    MILESTONE_OPEN_STATUSES,
-    MILESTONE_STORED_STATUSES,
-    MILESTONE_TRANSITIONS,
-)
+from astrovault import validation_text as vt
+from astrovault import vocab_funding_releases as vf
 from astrovault.errors import refuse
 from astrovault.grants import fetch_live_grant
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
+from astrovault.validation_dates import derive_effective_status, parse_as_of_date, parse_date, utc_now
+from astrovault.validation_numbers import share_bps
 
 _insert = inserter("grant_milestones", "grant_milestone")
 
 
 def enrich_milestone(row: Row, as_of: date | None = None) -> Row:
-    enriched = v.derive_effective_status(
+    enriched = derive_effective_status(
         row,
         flag="is_overdue",
         derived_status="overdue",
         date_field="due_on",
-        open_statuses=MILESTONE_OPEN_STATUSES,
+        open_statuses=vf.MILESTONE_OPEN_STATUSES,
         as_of=as_of,
     )
-    moment = as_of or v.utc_now().date()
-    due = v.parse_date(str(row["due_on"]), "due_on")
+    moment = as_of or utc_now().date()
+    due = parse_date(str(row["due_on"]), "due_on")
     enriched["days_overdue"] = (moment - due).days if enriched["is_overdue"] else 0
     enriched["days_until_due"] = (due - moment).days if not enriched["is_overdue"] else 0
     return enriched
@@ -58,17 +56,17 @@ def create_milestone(
     evidence_reference: str = "",
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    grant_code = v.require_code(grant_code, "grant_code")
-    due = v.parse_date(due_on, "due_on")
+    actor, code = vt.require_actor_code(actor, code)
+    grant_code = vt.require_code(grant_code, "grant_code")
+    due = parse_date(due_on, "due_on")
     values = rc.coded_values(
         code,
         status="pending",
         grant_code=grant_code,
-        title=v.require_text(title, "title"),
+        title=vt.require_text(title, "title"),
         due_on=due.isoformat(),
-        evidence_reference=v.optional_text(evidence_reference, "evidence_reference"),
-        notes=v.optional_text(notes, "notes"),
+        evidence_reference=vt.optional_text(evidence_reference, "evidence_reference"),
+        notes=vt.optional_text(notes, "notes"),
     )
     with store.transaction():
         fetch_live_grant(store, grant_code)
@@ -79,8 +77,8 @@ def create_milestone(
 _get, _list, _set_status = entity_shapes(
     "grant_milestones",
     "grant_milestone",
-    MILESTONE_STORED_STATUSES,
-    MILESTONE_TRANSITIONS,
+    vf.MILESTONE_STORED_STATUSES,
+    vf.MILESTONE_TRANSITIONS,
     ("code", "title", "evidence_reference", "notes"),
     filters=(("grant_code", None),),
     parent=("grant_code", "grants", "grant"),
@@ -88,7 +86,7 @@ _get, _list, _set_status = entity_shapes(
 
 
 def get_milestone(store: Store, code: str, *, as_of: str | None = None) -> Row:
-    return enrich_milestone(_get(store, code), v.parse_as_of_date(as_of))
+    return enrich_milestone(_get(store, code), parse_as_of_date(as_of))
 
 
 def list_milestones(
@@ -99,13 +97,13 @@ def list_milestones(
     overdue_only: bool = False,
     **given: object,
 ) -> tuple[list[Row], int]:
-    moment = v.parse_as_of_date(as_of)
+    moment = parse_as_of_date(as_of)
     if overdue_only:
         # Derived-overdue filter as a set-based query, not a page filter.
         status = page.status if page else None
         if status is not None:
-            status = v.require_choice(status, MILESTONE_STORED_STATUSES, "status")
-        grant_code = v.optional_code(given.get("grant_code"), "grant_code")  # type: ignore[arg-type]
+            status = vt.require_choice(status, vf.MILESTONE_STORED_STATUSES, "status")
+        grant_code = vt.optional_code(given.get("grant_code"), "grant_code")  # type: ignore[arg-type]
         if set(given) - {"grant_code"}:
             unknown = ", ".join(sorted(set(given) - {"grant_code"}))
             raise refuse("unknown_filter", f"unknown list filter(s): {unknown}")
@@ -140,7 +138,7 @@ def _milestone_transition(
             actor=actor,
             code=code,
             target=target,
-            transitions=MILESTONE_TRANSITIONS,
+            transitions=vf.MILESTONE_TRANSITIONS,
             noun="milestone",
             **kwargs,  # type: ignore[arg-type]
         )
@@ -148,10 +146,10 @@ def _milestone_transition(
 
 
 def submit_milestone(store: Store, *, actor: str, code: str, evidence_reference: str = "") -> Row:
-    evidence = v.optional_text(evidence_reference, "evidence_reference")
+    evidence = vt.optional_text(evidence_reference, "evidence_reference")
 
     def check(row: Row, _actor: str) -> tuple[dict[str, object], dict[str, object]]:
-        resolved = v.require_text(evidence or str(row["evidence_reference"]), "evidence_reference")
+        resolved = vt.require_text(evidence or str(row["evidence_reference"]), "evidence_reference")
         return (
             {"evidence_reference": resolved, "submitted_at": rc.now_text()},
             {"grant": row["grant_code"], "evidence_reference": resolved},
@@ -204,7 +202,7 @@ def overdue_report(
         grant_code=grant_code,
     )
     return {
-        "as_of": v.parse_as_of_date(as_of).isoformat(),
+        "as_of": parse_as_of_date(as_of).isoformat(),
         "overdue_count": total,
         "milestones": rows,
     }
@@ -220,8 +218,8 @@ def milestone_summary(
     ``as_of`` exactly as in milestone reads; ``next_due`` is the
     earliest open milestone not yet overdue.
     """
-    moment = v.parse_as_of_date(as_of)
-    grant_code = v.optional_code(grant_code, "grant_code")
+    moment = parse_as_of_date(as_of)
+    grant_code = vt.optional_code(grant_code, "grant_code")
     if grant_code is not None:
         store.fetch("grants", grant_code, "grant")
     row = store.query_one(
@@ -264,7 +262,7 @@ def milestone_summary(
         "submitted": int(row["submitted"]),
         "accepted": accepted,
         "overdue": int(row["overdue"]),
-        "accepted_bps": v.share_bps(accepted, total),
+        "accepted_bps": share_bps(accepted, total),
         "next_due": next_due,
         "by_grant": by_grant,
     }

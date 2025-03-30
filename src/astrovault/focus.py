@@ -20,16 +20,18 @@ import math
 from fractions import Fraction
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import EXPOSURE_FILTERS
+from astrovault import validation_numbers as vn
 from astrovault.errors import refuse
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
+from astrovault.validation_dates import format_datetime, parse_datetime, parse_range
+from astrovault.validation_text import optional_code, require_actor_code, require_choice, require_code
+from astrovault.vocab_registry import EXPOSURE_FILTERS
 
 
 def enrich_focus(row: Row) -> Row:
-    row["temperature_c"] = v.format_tenths(int(row["temperature_tenths"]))
-    row["fwhm_arcsec"] = v.format_milli(int(row["fwhm_milli_arcsec"]))
+    row["temperature_c"] = vn.format_tenths(int(row["temperature_tenths"]))
+    row["fwhm_arcsec"] = vn.format_milli(int(row["fwhm_milli_arcsec"]))
     return row
 
 
@@ -47,26 +49,26 @@ def record_focus(
     instrument_code: str | None = None,
     filter_name: str | None = None,
 ) -> Row:
-    actor, telescope_code = v.require_actor_code(actor, telescope_code, "telescope_code")
-    instrument = v.optional_code(instrument_code, "instrument_code")
-    recorded = v.format_datetime(v.parse_datetime(recorded_at, "recorded_at"))
-    tenths = v.resolve_exact_unit(
-        temperature_c, temperature_tenths, v.parse_decimal_tenths, "temperature_c"
+    actor, telescope_code = require_actor_code(actor, telescope_code, "telescope_code")
+    instrument = optional_code(instrument_code, "instrument_code")
+    recorded = format_datetime(parse_datetime(recorded_at, "recorded_at"))
+    tenths = vn.resolve_exact_unit(
+        temperature_c, temperature_tenths, vn.parse_decimal_tenths, "temperature_c"
     )
-    fwhm = v.resolve_exact_unit(fwhm_arcsec, fwhm_milli_arcsec, v.parse_decimal_milli, "fwhm")
+    fwhm = vn.resolve_exact_unit(fwhm_arcsec, fwhm_milli_arcsec, vn.parse_decimal_milli, "fwhm")
     values: dict[str, object] = {
         "telescope_code": telescope_code,
         "instrument_code": instrument,
         "recorded_at": recorded,
-        "temperature_tenths": v.require_int(
+        "temperature_tenths": vn.require_int(
             tenths, "temperature_tenths", minimum=-800, maximum=600
         ),
-        "focus_position": v.require_int(
+        "focus_position": vn.require_int(
             focus_position, "focus_position", minimum=-10_000_000, maximum=10_000_000
         ),
-        "fwhm_milli_arcsec": v.require_int(fwhm, "fwhm_milli_arcsec", minimum=1, maximum=100_000),
+        "fwhm_milli_arcsec": vn.require_int(fwhm, "fwhm_milli_arcsec", minimum=1, maximum=100_000),
         "filter_name": (
-            v.require_choice(filter_name, EXPOSURE_FILTERS, "filter")
+            require_choice(filter_name, EXPOSURE_FILTERS, "filter")
             if filter_name is not None
             else None
         ),
@@ -106,7 +108,7 @@ list_focus_records = child_lister(
 
 def _round_fraction(value: Fraction) -> int:
     """Round an exact fraction half-even to an integer."""
-    return v.round_half_even_div(value.numerator, value.denominator)
+    return vn.round_half_even_div(value.numerator, value.denominator)
 
 
 def linear_regression(points: list[tuple[int, int]]) -> dict[str, object]:
@@ -154,7 +156,7 @@ def predict_focus(regression: dict[str, object], temperature_tenths: int) -> dic
     exact = intercept + slope * temperature_tenths
     return {
         "temperature_tenths": temperature_tenths,
-        "temperature_c": v.format_tenths(temperature_tenths),
+        "temperature_c": vn.format_tenths(temperature_tenths),
         "predicted_focus_position": _round_fraction(exact),
         "predicted_exact": f"{exact.numerator}/{exact.denominator}",
     }
@@ -177,19 +179,17 @@ def regression_report(
     absolute residual strictly exceeds ``k`` sigma is flagged. The
     slope is reported per degree Celsius (records store tenths).
     """
-    telescope_code = v.require_code(telescope_code, "telescope_code")
+    telescope_code = require_code(telescope_code, "telescope_code")
     store.fetch("telescopes", telescope_code, "telescope")
-    instrument = v.optional_code(instrument_code, "instrument_code")
+    instrument = optional_code(instrument_code, "instrument_code")
     if instrument is not None:
         store.fetch("instruments", instrument, "instrument")
     chosen_filter = (
-        v.require_choice(filter_name, EXPOSURE_FILTERS, "filter")
-        if filter_name is not None
-        else None
+        require_choice(filter_name, EXPOSURE_FILTERS, "filter") if filter_name is not None else None
     )
-    window = v.parse_range(from_date, to_date)
-    k_milli = v.require_int(
-        v.parse_decimal_milli(sigma_k, "sigma_k"), "sigma_k_milli", minimum=1, maximum=100_000
+    window = parse_range(from_date, to_date)
+    k_milli = vn.require_int(
+        vn.parse_decimal_milli(sigma_k, "sigma_k"), "sigma_k_milli", minimum=1, maximum=100_000
     )
     rows = store.query(
         "SELECT id, recorded_at, temperature_tenths, focus_position, "
@@ -242,17 +242,17 @@ def regression_report(
         "r_squared_exact": f"{r_squared.numerator}/{r_squared.denominator}",
         "r_squared_bps": _round_fraction(r_squared * 10_000),
         "sigma_milli_steps": round(sigma * 1000),
-        "sigma_k": v.format_milli(k_milli),
+        "sigma_k": vn.format_milli(k_milli),
         "outlier_count": len(outliers),
         "outliers": outliers,
-        "mean_fwhm_milli_arcsec": v.round_half_even_div(
+        "mean_fwhm_milli_arcsec": vn.round_half_even_div(
             sum(int(row["fwhm_milli_arcsec"]) for row in rows), len(rows)
         ),
         "prediction": None,
     }
     if predict_temperature_c is not None:
-        tenths = v.require_int(
-            v.parse_decimal_tenths(predict_temperature_c, "predict_temperature_c"),
+        tenths = vn.require_int(
+            vn.parse_decimal_tenths(predict_temperature_c, "predict_temperature_c"),
             "temperature_tenths",
             minimum=-800,
             maximum=600,

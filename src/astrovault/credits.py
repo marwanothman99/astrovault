@@ -14,11 +14,12 @@ every stored balance against its ledger sum, set-based.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import CREDIT_KINDS, CREDIT_MANUAL_KINDS
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import require_int
+from astrovault.validation_text import optional_text, require_actor_code, require_choice, require_code
+from astrovault.vocab_operations import CREDIT_KINDS, CREDIT_MANUAL_KINDS
 
 MAX_CREDIT_MINUTES = 100_000 * 60
 _POSITIVE_KINDS = ("grant", "purchase")
@@ -26,7 +27,7 @@ _NEGATIVE_KINDS = ("expiry",)
 
 
 def open_credit_account(store: Store, *, actor: str, institution_code: str) -> Row:
-    actor, institution_code = v.require_actor_code(actor, institution_code, "institution_code")
+    actor, institution_code = require_actor_code(actor, institution_code, "institution_code")
     with store.transaction():
         store.fetch("institutions", institution_code, "institution")
         existing = _account_row(store, institution_code)
@@ -49,7 +50,7 @@ def _account_row(store: Store, institution_code: str) -> Row | None:
 
 
 def get_credit_account(store: Store, institution_code: str) -> Row:
-    institution_code = v.require_code(institution_code, "institution_code")
+    institution_code = require_code(institution_code, "institution_code")
     store.fetch("institutions", institution_code, "institution")
     row = _account_row(store, institution_code)
     if row is None:
@@ -73,10 +74,10 @@ def post_credit_transaction(
     reason: str = "",
 ) -> Row:
     """Post an operator ledger entry and move the balance atomically."""
-    actor, institution_code = v.require_actor_code(actor, institution_code, "institution_code")
-    kind = v.require_choice(kind, CREDIT_MANUAL_KINDS, "kind")
+    actor, institution_code = require_actor_code(actor, institution_code, "institution_code")
+    kind = require_choice(kind, CREDIT_MANUAL_KINDS, "kind")
     delta = _require_delta(delta_minutes, kind)
-    reason = v.optional_text(reason, "reason", max_length=500)
+    reason = optional_text(reason, "reason", max_length=500)
     if kind == "adjustment" and not reason:
         raise refuse("adjustment_reason_required", "an adjustment requires a reason")
     with store.transaction():
@@ -88,14 +89,14 @@ def post_credit_transaction(
             balance=int(account["balance_minutes"]),
             delta=delta,
             kind=kind,
-            reference=v.optional_text(reference, "reference", max_length=500),
+            reference=optional_text(reference, "reference", max_length=500),
             reason=reason,
         )
         return _entry_row(store, entry_id)
 
 
 def _require_delta(delta_minutes: int, kind: str) -> int:
-    delta = v.require_int(
+    delta = require_int(
         delta_minutes, "delta_minutes", minimum=-MAX_CREDIT_MINUTES, maximum=MAX_CREDIT_MINUTES
     )
     if delta == 0:

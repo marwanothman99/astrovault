@@ -17,11 +17,12 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import shifts as shift_domain
 from astrovault import staff as staff_domain
-from astrovault import validation as v
-from astrovault.declarations import SWAP_STATUSES
 from astrovault.errors import conflict, denied, refuse, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
+from astrovault.validation_dates import parse_datetime
+from astrovault.validation_text import optional_text, require_actor_code, require_codes, require_text
+from astrovault.vocab_coordination import SWAP_STATUSES
 
 _insert = inserter("swap_requests", "swap_request")
 
@@ -36,8 +37,8 @@ def request_swap(
     replacement_staff_code: str,
     reason: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    shift_code, requested_by, replacement_staff_code = v.require_codes(
+    actor, code = require_actor_code(actor, code)
+    shift_code, requested_by, replacement_staff_code = require_codes(
         shift_code=shift_code,
         requested_by=requested_by,
         replacement_staff_code=replacement_staff_code,
@@ -50,7 +51,7 @@ def request_swap(
         shift_code=shift_code,
         requested_by=requested_by,
         replacement_staff_code=replacement_staff_code,
-        reason=v.optional_text(reason, "reason"),
+        reason=optional_text(reason, "reason"),
     )
     with store.transaction():
         shift = store.fetch("shifts", shift_code, "shift")
@@ -114,7 +115,7 @@ def _require_segregated(actor: str, swap: Row) -> None:
 
 
 def approve_swap(store: Store, *, actor: str, code: str) -> Row:
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = require_actor_code(actor, code)
     with store.transaction():
         swap = _pending_swap(store, code)
         _require_segregated(actor, swap)
@@ -131,8 +132,8 @@ def approve_swap(store: Store, *, actor: str, code: str) -> Row:
                 f"not requester {swap['requested_by']}",
             )
         replacement = staff_domain.require_active_staff(store, str(swap["replacement_staff_code"]))
-        starts = v.parse_datetime(str(shift["starts_at"]), "starts_at")
-        ends = v.parse_datetime(str(shift["ends_at"]), "ends_at")
+        starts = parse_datetime(str(shift["starts_at"]), "starts_at")
+        ends = parse_datetime(str(shift["ends_at"]), "ends_at")
         shift_domain.check_shift_eligibility(
             store,
             replacement,
@@ -170,8 +171,8 @@ def approve_swap(store: Store, *, actor: str, code: str) -> Row:
 
 
 def reject_swap(store: Store, *, actor: str, code: str, reason: str) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    reason = v.require_text(reason, "reason")
+    actor, code = require_actor_code(actor, code)
+    reason = require_text(reason, "reason")
     with store.transaction():
         swap = _pending_swap(store, code)
         _require_segregated(actor, swap)
@@ -189,7 +190,7 @@ def reject_swap(store: Store, *, actor: str, code: str, reason: str) -> Row:
 
 
 def cancel_swap(store: Store, *, actor: str, code: str) -> Row:
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = require_actor_code(actor, code)
     with store.transaction():
         swap = _pending_swap(store, code)
         if actor != swap["requested_by"]:

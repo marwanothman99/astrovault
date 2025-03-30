@@ -15,11 +15,12 @@ import os
 from pathlib import Path
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
 from astrovault.errors import conflict, missing, unusable
 from astrovault.notifications import normalize_email
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import require_int
+from astrovault.validation_text import optional_text, require_actor
 
 MAX_DISPATCH = 500
 
@@ -30,9 +31,9 @@ def _suppression_row(store: Store, email: str) -> Row | None:
 
 def suppress_email(store: Store, *, actor: str, email: str, reason: str = "") -> Row:
     """Add an address to the suppression list (idempotent, reason kept)."""
-    actor = v.require_actor(actor)
+    actor = require_actor(actor)
     email = normalize_email(email, "email")
-    reason = v.optional_text(reason, "reason")
+    reason = optional_text(reason, "reason")
     with store.transaction():
         existing = _suppression_row(store, email)
         if existing is not None:
@@ -48,7 +49,7 @@ def suppress_email(store: Store, *, actor: str, email: str, reason: str = "") ->
 
 def unsuppress_email(store: Store, *, actor: str, email: str) -> Row:
     """Remove an address from suppression; old messages stay suppressed."""
-    actor = v.require_actor(actor)
+    actor = require_actor(actor)
     email = normalize_email(email, "email")
     with store.transaction():
         existing = _suppression_row(store, email)
@@ -109,8 +110,8 @@ def dispatch_notifications(
     move. With ``mark_sent`` the rendered rows become ``sent`` in the
     same transaction that selected them, each attempt counted.
     """
-    actor = v.require_actor(actor)
-    limit = v.require_int(limit, "limit", minimum=1, maximum=MAX_DISPATCH)
+    actor = require_actor(actor)
+    limit = require_int(limit, "limit", minimum=1, maximum=MAX_DISPATCH)
     with store.transaction():
         rows = store.query(
             "SELECT * FROM notifications WHERE status = 'pending' " "ORDER BY id LIMIT ?", (limit,)

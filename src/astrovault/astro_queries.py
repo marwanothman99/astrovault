@@ -11,22 +11,24 @@ from __future__ import annotations
 from datetime import datetime
 
 from astrovault import astro, astro_bodies, visibility
-from astrovault import validation as v
 from astrovault.coordinates import format_ra_sexagesimal
 from astrovault.errors import refuse
 from astrovault.store import Row, Store
+from astrovault.validation_dates import parse_date, parse_datetime, utc_now
+from astrovault.validation_numbers import require_float
+from astrovault.validation_text import require_code
 
 
 def _moment(at: str | None) -> datetime:
-    return v.parse_datetime(at, "at") if at else v.utc_now()
+    return parse_datetime(at, "at") if at else utc_now()
 
 
 def _site(store: Store, site_code: str) -> Row:
-    return store.fetch("sites", v.require_code(site_code, "site_code"), "site")
+    return store.fetch("sites", require_code(site_code, "site_code"), "site")
 
 
 def _target(store: Store, target_code: str) -> Row:
-    return store.fetch("targets", v.require_code(target_code, "target_code"), "target")
+    return store.fetch("targets", require_code(target_code, "target_code"), "target")
 
 
 def lst_report(
@@ -42,7 +44,7 @@ def lst_report(
     if site_code is not None:
         longitude = float(_site(store, site_code)["longitude_deg"])
     else:
-        longitude = v.require_float(longitude_deg, "longitude_deg", minimum=-180.0, maximum=180.0)
+        longitude = require_float(longitude_deg, "longitude_deg", minimum=-180.0, maximum=180.0)
     moment = _moment(at)
     lst = astro.lst_degrees(moment, longitude)
     return {
@@ -74,10 +76,10 @@ def altaz_report(
         target = _target(store, target_code)
         ra, dec = float(target["ra_deg"]), float(target["dec_deg"])
     else:
-        ra = v.require_float(ra_deg, "ra_deg", minimum=0.0, maximum=360.0)
+        ra = require_float(ra_deg, "ra_deg", minimum=0.0, maximum=360.0)
         if ra >= 360.0:
             raise refuse("out_of_range", f"ra_deg must be below 360: {ra}")
-        dec = v.require_float(dec_deg, "dec_deg", minimum=-90.0, maximum=90.0)
+        dec = require_float(dec_deg, "dec_deg", minimum=-90.0, maximum=90.0)
     moment = _moment(at)
     latitude, longitude = float(site["latitude_deg"]), float(site["longitude_deg"])
     altitude, azimuth = astro.altaz(
@@ -122,7 +124,7 @@ def separation_report(store: Store, *, target_a: str, target_b: str) -> dict[str
 def twilight_query(store: Store, *, site_code: str, on_date: str) -> dict[str, object]:
     site = _site(store, site_code)
     report = astro_bodies.twilight_report(
-        float(site["latitude_deg"]), float(site["longitude_deg"]), v.parse_date(on_date, "date")
+        float(site["latitude_deg"]), float(site["longitude_deg"]), parse_date(on_date, "date")
     )
     return {"site_code": site_code, **report}
 
@@ -167,7 +169,7 @@ def visibility_query(
         longitude_deg=float(site["longitude_deg"]),
         ra_deg=float(target["ra_deg"]),
         dec_deg=float(target["dec_deg"]),
-        on_date=v.parse_date(on_date, "date"),
+        on_date=parse_date(on_date, "date"),
         min_altitude_deg=20.0 if min_altitude_deg is None else min_altitude_deg,
     )
     return {"target_code": target_code, "site_code": site_code, **report}

@@ -24,16 +24,11 @@ from astrovault import (
     grant_reports,
     grants,
 )
-from astrovault.declarations import (
-    BUDGET_CATEGORIES,
-    FUNDING_SOURCE_KINDS,
-    FUNDING_SOURCE_STATUSES,
-    GRANT_STATUSES,
-)
+from astrovault import vocab_funding_releases as vf
 
 AS_OF = cc.opt("--as-of", "as_of")
 GRANT_ARG = cc.req("--grant", "grant_code")
-_CATEGORY = cc.choice("--category", BUDGET_CATEGORIES, required=True)
+_CATEGORY = cc.choice("--category", vf.BUDGET_CATEGORIES, required=True)
 
 
 def money_args(flag: str, cents_flag: str) -> tuple[cc.Arg, cc.Arg]:
@@ -53,7 +48,7 @@ def register_grants(subparsers: Any) -> None:
             (
                 cc.CODE,
                 cc.NAME,
-                cc.choice("--kind", FUNDING_SOURCE_KINDS, required=True),
+                cc.choice("--kind", vf.FUNDING_SOURCE_KINDS, required=True),
                 cc.req("--contact-email", "contact_email"),
                 cc.NOTES,
             ),
@@ -68,9 +63,9 @@ def register_grants(subparsers: Any) -> None:
             "funding sources",
             funding_sources.get_funding_source,
             funding_sources.list_funding_sources,
-            FUNDING_SOURCE_STATUSES,
+            vf.FUNDING_SOURCE_STATUSES,
             funding_sources.set_funding_source_status,
-            list_extra=(cc.choice("--kind", FUNDING_SOURCE_KINDS),),
+            list_extra=(cc.choice("--kind", vf.FUNDING_SOURCE_KINDS),),
         ),
     )
     cc.billing_group(
@@ -116,7 +111,7 @@ def register_grants(subparsers: Any) -> None:
             grants.set_grant_status,
             (
                 cc.CODE,
-                cc.arg("status", choices=GRANT_STATUSES),
+                cc.arg("status", choices=vf.GRANT_STATUSES),
                 cc.text_arg("--override-reason", dest="override_reason"),
             ),
         ),
@@ -139,7 +134,7 @@ def register_grants(subparsers: Any) -> None:
             "budget",
             "list a grant's budget lines",
             grant_budget.list_budget_lines,
-            (cc.CODE, cc.choice("--category", BUDGET_CATEGORIES)),
+            (cc.CODE, cc.choice("--category", vf.BUDGET_CATEGORIES)),
             fields={"grant_code": "code"},
         ),
         cc.read_command(
@@ -189,7 +184,7 @@ def register_grants(subparsers: Any) -> None:
             expenditures.list_expenditures,
             extra_args=(
                 cc.opt("--grant", "grant_code"),
-                cc.choice("--category", BUDGET_CATEGORIES),
+                cc.choice("--category", vf.BUDGET_CATEGORIES),
             ),
         ),
         cc.mutate(

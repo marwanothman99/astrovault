@@ -14,11 +14,13 @@ and payment sums against totals and status, in one set-based query.
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import PAYMENT_METHODS
 from astrovault.errors import conflict, refuse, state
 from astrovault.invoices import decorate_invoice
 from astrovault.store import Row, Store
+from astrovault.validation_dates import parse_date, utc_now
+from astrovault.validation_numbers import format_money, parse_money_cents, require_int, tax_cents
+from astrovault.validation_text import optional_text, require_actor_code, require_choice
+from astrovault.vocab_operations import PAYMENT_METHODS
 
 
 def record_payment(
@@ -31,12 +33,12 @@ def record_payment(
     method: str,
     reference: str = "",
 ) -> Row:
-    actor, invoice_code = v.require_actor_code(actor, invoice_code, "invoice_code")
-    amount_cents = v.require_int(
-        v.parse_money_cents(amount, "amount"), "amount_cents", minimum=1, maximum=10**12
+    actor, invoice_code = require_actor_code(actor, invoice_code, "invoice_code")
+    amount_cents = require_int(
+        parse_money_cents(amount, "amount"), "amount_cents", minimum=1, maximum=10**12
     )
-    paid_date = v.parse_date(paid_on, "paid_on")
-    method = v.require_choice(method, PAYMENT_METHODS, "method")
+    paid_date = parse_date(paid_on, "paid_on")
+    method = require_choice(method, PAYMENT_METHODS, "method")
     with store.transaction():
         invoice = store.fetch("invoices", invoice_code, "invoice")
         if invoice["status"] != "issued":
@@ -61,10 +63,10 @@ def record_payment(
         if already + amount_cents > total:
             raise conflict(
                 "invoice_overpayment",
-                f"paying {v.format_money(amount_cents)} would bring invoice "
-                f"{invoice_code} to {v.format_money(already + amount_cents)}, over its "
-                f"total {v.format_money(total)} "
-                f"({v.format_money(total - already)} outstanding)",
+                f"paying {format_money(amount_cents)} would bring invoice "
+                f"{invoice_code} to {format_money(already + amount_cents)}, over its "
+                f"total {format_money(total)} "
+                f"({format_money(total - already)} outstanding)",
             )
         payment_id = rc.insert_row(
             store,
@@ -74,7 +76,7 @@ def record_payment(
                 "amount_cents": amount_cents,
                 "paid_on": paid_date.isoformat(),
                 "method": method,
-                "reference": v.optional_text(reference, "reference", max_length=500),
+                "reference": optional_text(reference, "reference", max_length=500),
                 "actor": actor,
             },
             stamp_updated=False,
@@ -92,10 +94,10 @@ def record_payment(
             outstanding_cents=total - already - amount_cents,
         )
         payment = rc.fetch_by_id(store, "invoice_payments", payment_id, "invoice_payment")
-        payment["amount"] = v.format_money(amount_cents)
+        payment["amount"] = format_money(amount_cents)
         payment["invoice_status"] = "paid" if settled else "issued"
         payment["outstanding_cents"] = total - already - amount_cents
-        payment["outstanding"] = v.format_money(total - already - amount_cents)
+        payment["outstanding"] = format_money(total - already - amount_cents)
         return payment
 
 
@@ -104,13 +106,13 @@ def list_payments(
 ) -> tuple[list[Row], int]:
     rows, total = rc.list_child_rows(store, "invoice_payments", invoice_code, page=(limit, offset))
     for row in rows:
-        row["amount"] = v.format_money(int(row["amount_cents"]))
+        row["amount"] = format_money(int(row["amount_cents"]))
     return rows, total
 
 
 def overdue_report(store: Store, *, as_of: str | None = None) -> dict[str, object]:
     """Issued invoices past due with money outstanding (exit 1 if any)."""
-    day = v.parse_date(as_of, "as_of") if as_of else v.utc_now().date()
+    day = parse_date(as_of, "as_of") if as_of else utc_now().date()
     rows = store.query(
         "SELECT i.*, COALESCE(p.paid_cents, 0) AS paid_cents, "
         "i.total_cents - COALESCE(p.paid_cents, 0) AS outstanding_cents "
@@ -126,7 +128,7 @@ def overdue_report(store: Store, *, as_of: str | None = None) -> dict[str, objec
         "as_of": day.isoformat(),
         "overdue_count": len(invoices),
         "outstanding_cents": outstanding,
-        "outstanding": v.format_money(outstanding),
+        "outstanding": format_money(outstanding),
         "invoices": invoices,
     }
 
@@ -158,7 +160,7 @@ def _invoice_issues(row: Row) -> list[str]:
     subtotal, tax, total = (int(row[key]) for key in ("subtotal_cents", "tax_cents", "total_cents"))
     if int(row["lines_cents"]) != subtotal:
         issues.append(f"subtotal {subtotal} != sum of lines {row['lines_cents']}")
-    expected_tax = v.tax_cents(subtotal, int(row["tax_rate_basis_points"]))
+    expected_tax = tax_cents(subtotal, int(row["tax_rate_basis_points"]))
     if tax != expected_tax:
         issues.append(f"tax {tax} != round-half-even tax {expected_tax}")
     if total != subtotal + tax:

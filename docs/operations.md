@@ -578,3 +578,34 @@ addresses. Weight suggestions follow the documented gold-accuracy
 rule; apply one by recording that classifier's future votes with
 `--weight`, past votes keep theirs. In strict mode these mutations
 need `registry-write` (bulk import needs `import`).
+
+## Preservation, fixity, and media migration
+
+```bash
+astrovault preservation create pol-1 --name Standard \
+  --fixity-interval-days 30 --media-refresh-years 5 --copies-required 3
+astrovault preservation assign --product raw-1 --policy pol-1
+astrovault copy register --product raw-1 --location disk-1 --role replica
+astrovault copy register --product raw-1 --location off-1 --role offsite
+astrovault preservation compliance            # exit 1 while non-compliant
+astrovault fixity audit audit-2027-01 --policy pol-1
+astrovault fixity audit audit-files --policy pol-1 --root /srv/archive
+# exit 1 on any mismatch/missing; --all checks copies not yet due
+astrovault preservation refresh-due --policy pol-1
+# exit 1 while a due location still holds copies
+astrovault --actor planner media-migration plan mig-1 \
+  --from tape-1 --to disk-2 --policy pol-1
+astrovault --actor executor media-migration execute mig-1
+# segregated from the planner; exit 1 if it fails part-way, re-run to resume
+```
+
+Copies beyond the primary consume real capacity at their location;
+registering one refuses when the destination cannot hold it, and
+withdrawing a product removes every copy and frees every location.
+Run `preservation compliance` and a metadata `fixity audit` from cron
+and alert on exit 1; run file-mode audits (`--root`) on the host that
+holds the files, where each product's `file_path` resolves under the
+root. A failed media migration keeps its progress: fix the cause
+(free or expand destination capacity, remove a clashing copy) and
+re-run `execute` — already-moved copies are never moved twice. In
+strict mode these mutations need `registry-write`.

@@ -20,22 +20,15 @@ from astrovault import (
     maintenance_reports,
     site_thresholds,
 )
-from astrovault.declarations import (
-    ASSET_SCOPES,
-    INCIDENT_SEVERITIES,
-    INCIDENT_STATUSES,
-    INTERLOCK_TYPES,
-    MAINTENANCE_KINDS,
-    MAINTENANCE_STATUSES,
-)
+from astrovault import vocab_operations as vo
 from astrovault.safety_common import AssetScope
 
 SCOPE_ARGS = (
-    cc.choice("--scope-type", ASSET_SCOPES, required=True, dest="scope_type"),
+    cc.choice("--scope-type", vo.ASSET_SCOPES, required=True, dest="scope_type"),
     cc.req("--scope-code", "scope_code"),
 )
 SCOPE_FILTER_ARGS = (
-    cc.choice("--scope-type", ASSET_SCOPES, dest="scope_type"),
+    cc.choice("--scope-type", vo.ASSET_SCOPES, dest="scope_type"),
     cc.opt("--scope-code", "scope_code"),
 )
 
@@ -79,7 +72,7 @@ def _maintenance(subparsers: Any) -> None:
             "create",
             "plan a maintenance window (exit 1 if booked runs are affected)",
             maintenance.create_maintenance_window,
-            cc.choice("--kind", MAINTENANCE_KINDS, required=True),
+            cc.choice("--kind", vo.MAINTENANCE_KINDS, required=True),
             cc.STARTS_AT,
             cc.ENDS_AT,
             cc.DESCRIPTION,
@@ -97,13 +90,16 @@ def _maintenance(subparsers: Any) -> None:
             "maintenance windows",
             maintenance.list_maintenance_windows,
             extra_args=(
-                cc.choice("--kind", MAINTENANCE_KINDS),
+                cc.choice("--kind", vo.MAINTENANCE_KINDS),
                 *SCOPE_FILTER_ARGS,
                 cc.opt("--assigned-to", "assigned_to"),
             ),
         ),
         cc.status_command(
-            "maintenance window", MAINTENANCE_STATUSES, maintenance.set_maintenance_status, "safety"
+            "maintenance window",
+            vo.MAINTENANCE_STATUSES,
+            maintenance.set_maintenance_status,
+            "safety",
         ),
         cc.read_command(
             "due",
@@ -131,7 +127,7 @@ def _interlocks(subparsers: Any) -> None:
             "engage",
             "engage a safety interlock (reason required)",
             interlocks.engage_interlock,
-            cc.choice("--type", INTERLOCK_TYPES, required=True, dest="interlock_type"),
+            cc.choice("--type", vo.INTERLOCK_TYPES, required=True, dest="interlock_type"),
             cc.req("--reason"),
         ),
         cc.mutate(
@@ -145,7 +141,7 @@ def _interlocks(subparsers: Any) -> None:
             "safety interlocks",
             interlocks.list_interlocks,
             extra_args=(
-                cc.choice("--type", INTERLOCK_TYPES, dest="interlock_type"),
+                cc.choice("--type", vo.INTERLOCK_TYPES, dest="interlock_type"),
                 *SCOPE_FILTER_ARGS,
             ),
         ),
@@ -161,7 +157,7 @@ def _incidents(subparsers: Any) -> None:
             "create",
             "report an incident",
             incidents.create_incident,
-            cc.choice("--severity", INCIDENT_SEVERITIES, required=True),
+            cc.choice("--severity", vo.INCIDENT_SEVERITIES, required=True),
             cc.req("--title"),
             cc.DESCRIPTION,
             cc.opt("--occurred-at", "occurred_at"),
@@ -174,7 +170,7 @@ def _incidents(subparsers: Any) -> None:
             "incidents",
             incidents.list_incidents,
             extra_args=(
-                cc.choice("--severity", INCIDENT_SEVERITIES),
+                cc.choice("--severity", vo.INCIDENT_SEVERITIES),
                 *SCOPE_FILTER_ARGS,
                 cc.opt("--assigned-staff", "assigned_staff_code"),
             ),
@@ -189,7 +185,7 @@ def _incidents(subparsers: Any) -> None:
             "status",
             "change an incident status (resolving requires --resolution)",
             incidents.set_incident_status,
-            (cc.CODE, cc.arg("status", choices=INCIDENT_STATUSES), cc.text_arg("--resolution")),
+            (cc.CODE, cc.arg("status", choices=vo.INCIDENT_STATUSES), cc.text_arg("--resolution")),
         ),
         cc.mutate_report(
             "escalate",

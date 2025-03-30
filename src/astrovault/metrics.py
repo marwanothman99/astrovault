@@ -7,6 +7,7 @@ result are the operator-facing singular nouns used by the audit trail.
 
 from __future__ import annotations
 
+from astrovault.preservation import preservation_counts
 from astrovault.safety_common import safety_counts
 from astrovault.store import Store
 from astrovault.telemetry_reports import stale_channels
@@ -65,6 +66,9 @@ ENTITIES = (
     ("data_release", "data_releases", "data_releases"),
     ("classification_project", "classification_projects", "classification_projects"),
     ("classification_subject", "classification_subjects", "classification_subjects"),
+    ("preservation_policy", "preservation_policies", "preservation_policies"),
+    ("fixity_audit", "fixity_audits", "fixity_audits"),
+    ("media_migration", "media_migrations", "media_migrations"),
 )
 
 
@@ -348,6 +352,7 @@ def summary_counts(store: Store) -> dict[str, object]:
         "surveys": survey_counts(store),
         "funding": funding_counts(store),
         "releases": release_counts(store),
+        "preservation": preservation_counts(store),
     }
 
 

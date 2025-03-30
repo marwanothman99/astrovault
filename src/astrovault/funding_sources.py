@@ -10,13 +10,8 @@ allowed (a closed source may fund again).
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import (
-    FUNDING_SOURCE_KINDS,
-    FUNDING_SOURCE_STATUSES,
-    FUNDING_SOURCE_TRANSITIONS,
-    GRANT_LIVE_STATUSES,
-)
+from astrovault import validation_text as vt
+from astrovault import vocab_funding_releases as vf
 from astrovault.errors import state
 from astrovault.grant_budget import expenditure_sums
 from astrovault.registry_shapes import entity_shapes, inserter
@@ -35,13 +30,13 @@ def create_funding_source(
     kind: str,
     notes: str = "",
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     values = rc.coded_values(
         code,
-        contact_email=v.require_email(contact_email, "contact_email").lower(),
-        name=v.require_text(name, "name"),
-        kind=v.require_choice(kind, FUNDING_SOURCE_KINDS, "kind"),
-        notes=v.optional_text(notes, "notes"),
+        contact_email=vt.require_email(contact_email, "contact_email").lower(),
+        name=vt.require_text(name, "name"),
+        kind=vt.require_choice(kind, vf.FUNDING_SOURCE_KINDS, "kind"),
+        notes=vt.optional_text(notes, "notes"),
     )
     return _insert(store, values, actor, kind=values["kind"], name=values["name"])
 
@@ -49,11 +44,11 @@ def create_funding_source(
 def _guard_source_close(store: Store, source: Row, status: str) -> None:
     if status != "closed":
         return
-    placeholders = ", ".join("?" for _ in GRANT_LIVE_STATUSES)
+    placeholders = ", ".join("?" for _ in vf.GRANT_LIVE_STATUSES)
     row = store.query_one(
         f"SELECT COUNT(*) AS n FROM grants WHERE source_code = ? "  # noqa: S608
         f"AND status IN ({placeholders})",
-        (source["code"], *GRANT_LIVE_STATUSES),
+        (source["code"], *vf.GRANT_LIVE_STATUSES),
     )
     live = int(row["n"]) if row else 0
     if live:
@@ -71,10 +66,10 @@ def _guard_source_close(store: Store, source: Row, status: str) -> None:
 ) = entity_shapes(
     "funding_sources",
     "funding_source",
-    FUNDING_SOURCE_STATUSES,
-    FUNDING_SOURCE_TRANSITIONS,
+    vf.FUNDING_SOURCE_STATUSES,
+    vf.FUNDING_SOURCE_TRANSITIONS,
     ("code", "name", "contact_email", "notes"),
-    filters=(("kind", FUNDING_SOURCE_KINDS),),
+    filters=(("kind", vf.FUNDING_SOURCE_KINDS),),
     guard=_guard_source_close,
 )
 

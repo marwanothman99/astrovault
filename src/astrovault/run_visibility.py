@@ -9,21 +9,22 @@ exits 1. An empty plan is trivially ok and says so.
 from __future__ import annotations
 
 from astrovault import constraints as constraint_profiles
-from astrovault import validation as v
 from astrovault import visibility
 from astrovault.run_targets import list_run_targets
 from astrovault.runs import fetch_run
 from astrovault.store import Store
+from astrovault.validation_dates import parse_datetime
+from astrovault.validation_text import require_code
 
 
 def check_run_visibility(store: Store, run_code: str) -> dict[str, object]:
-    run_code = v.require_code(run_code, "run_code")
+    run_code = require_code(run_code, "run_code")
     run = fetch_run(store, run_code)
     proposal = constraint_profiles.proposal_for_run(store, run_code)
     profile = constraint_profiles.profile_from_row(proposal)
     site = constraint_profiles.site_for_telescope(store, str(run["telescope_code"]))
-    starts = v.parse_datetime(str(run["starts_at"]), "starts_at")
-    ends = v.parse_datetime(str(run["ends_at"]), "ends_at")
+    starts = parse_datetime(str(run["starts_at"]), "starts_at")
+    ends = parse_datetime(str(run["ends_at"]), "ends_at")
     instants = constraint_profiles.window_instants(starts, ends)
     plan, _total = list_run_targets(store, run_code)
     targets: list[dict[str, object]] = []

@@ -19,11 +19,12 @@ from contextlib import contextmanager
 
 from astrovault import registry_common as rc
 from astrovault import tac_panels
-from astrovault import validation as v
-from astrovault.declarations import RECOMMENDATION_STATUSES
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import require_actor_id, require_id, require_int
+from astrovault.validation_text import require_actor_codes, require_text
+from astrovault.vocab_coordination import RECOMMENDATION_STATUSES
 
 MAX_RECOMMENDED_MINUTES = 100_000 * 60
 
@@ -34,7 +35,7 @@ def quorum_required(member_count: int) -> int:
 
 
 def _validate_minutes_rank(proposal: Row, recommended_minutes: int, rank: int) -> tuple[int, int]:
-    minutes = v.require_int(
+    minutes = require_int(
         recommended_minutes, "recommended_minutes", minimum=0, maximum=MAX_RECOMMENDED_MINUTES
     )
     if minutes > int(proposal["requested_minutes"]):
@@ -43,7 +44,7 @@ def _validate_minutes_rank(proposal: Row, recommended_minutes: int, rank: int) -
             f"recommended {minutes} minutes exceeds requested "
             f"{proposal['requested_minutes']} minutes for {proposal['code']}",
         )
-    return minutes, v.require_int(rank, "rank", minimum=1, maximum=10_000)
+    return minutes, require_int(rank, "rank", minimum=1, maximum=10_000)
 
 
 def _check_scope(panel: Row, proposal: Row) -> None:
@@ -71,7 +72,7 @@ def _draft_transaction(
     store: Store, actor: str, recommendation_id: int, message: str, code: str
 ) -> Iterator[tuple[str, int, Row]]:
     """Validate actor/id, then yield the draft row inside a transaction."""
-    actor, recommendation_id = v.require_actor_id(actor, recommendation_id, "recommendation_id")
+    actor, recommendation_id = require_actor_id(actor, recommendation_id, "recommendation_id")
     with store.transaction():
         yield actor, recommendation_id, _draft_or_refuse(store, recommendation_id, message, code)
 
@@ -86,10 +87,8 @@ def create_recommendation(
     rank: int,
     rationale: str,
 ) -> Row:
-    actor, code, proposal_code = v.require_actor_codes(
-        actor, code=code, proposal_code=proposal_code
-    )
-    rationale = v.require_text(rationale, "rationale", max_length=5000)
+    actor, code, proposal_code = require_actor_codes(actor, code=code, proposal_code=proposal_code)
+    rationale = require_text(rationale, "rationale", max_length=5000)
     with store.transaction():
         panel = tac_panels.require_active_panel(store, code)
         proposal = store.fetch("proposals", proposal_code, "proposal")
@@ -149,7 +148,7 @@ def update_recommendation(
         )
         values: dict[str, object] = {"recommended_minutes": minutes, "rank": new_rank}
         if rationale is not None:
-            values["rationale"] = v.require_text(rationale, "rationale", max_length=5000)
+            values["rationale"] = require_text(rationale, "rationale", max_length=5000)
         try:
             rc.update_row(store, "panel_recommendations", recommendation_id, values)
         except sqlite3.IntegrityError as exc:
@@ -216,7 +215,7 @@ def finalise_recommendation(store: Store, *, actor: str, recommendation_id: int)
 
 
 def get_recommendation(store: Store, recommendation_id: int) -> Row:
-    recommendation_id = v.require_id(recommendation_id, "recommendation_id")
+    recommendation_id = require_id(recommendation_id, "recommendation_id")
     return _fetch(store, recommendation_id)
 
 

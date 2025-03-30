@@ -34,6 +34,7 @@ from astrovault.cli_observing import register_observing
 from astrovault.cli_people import register_people
 from astrovault.cli_pipeline import register_pipeline
 from astrovault.cli_portability import register_portability
+from astrovault.cli_preservation import register_preservation
 from astrovault.cli_proposals import register_proposals
 from astrovault.cli_registry import register_registry
 from astrovault.cli_releases import register_releases
@@ -50,7 +51,7 @@ from astrovault.metrics import metrics
 from astrovault.render import render_json, render_report, render_row, render_rows
 from astrovault.store import Row, Store
 from astrovault.structured_log import log_event, logging_enabled
-from astrovault.validation import require_actor
+from astrovault.validation_text import require_actor
 
 # A handler returns (payload, kind) where kind is "row", "rows", "data",
 # "report" (structured payload laid out as text tables), or "text",
@@ -113,6 +114,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_grants(subparsers)
     register_agreements(subparsers)
     register_releases(subparsers)
+    register_preservation(subparsers)
     return parser
 
 

@@ -15,11 +15,12 @@ from __future__ import annotations
 from functools import partial
 
 from astrovault import registry_common as rc
-from astrovault import validation as v
-from astrovault.declarations import JOB_TRANSITIONS
+from astrovault import validation_text as vt
 from astrovault.errors import conflict, state
 from astrovault.pipeline_jobs import _check_not_before, _moment, enrich_job, job_blockers
 from astrovault.store import Row, Store
+from astrovault.validation_dates import format_datetime
+from astrovault.vocab_coordination import JOB_TRANSITIONS
 
 _apply = partial(rc.apply_update, table="pipeline_jobs", label="job")
 
@@ -46,7 +47,7 @@ def _claim_row(store: Store, *, actor: str, job: Row, at: str | None) -> Row:
         "UPDATE pipeline_jobs SET status = 'running', claimed_by = ?, "
         "started_at = ?, heartbeat_at = ?, updated_at = ? "
         "WHERE code = ? AND status = 'queued' AND claimed_by IS NULL",
-        (actor, v.format_datetime(moment), v.format_datetime(moment), rc.now_text(), code),
+        (actor, format_datetime(moment), format_datetime(moment), rc.now_text(), code),
     )
     if cursor.rowcount != 1:  # pragma: no cover - write lock serialises claims
         raise conflict("job_already_claimed", f"job {code} was claimed first")
@@ -56,7 +57,7 @@ def _claim_row(store: Store, *, actor: str, job: Row, at: str | None) -> Row:
 
 def claim_job(store: Store, *, actor: str, code: str, at: str | None = None) -> Row:
     """Claim one queued job as the calling worker actor."""
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
         job = store.fetch("pipeline_jobs", code, "job")
         return _claim_row(store, actor=actor, job=job, at=at)
@@ -64,7 +65,7 @@ def claim_job(store: Store, *, actor: str, code: str, at: str | None = None) -> 
 
 def claim_next_job(store: Store, *, actor: str, at: str | None = None) -> dict[str, object]:
     """Claim the highest-priority unblocked queued job, if any."""
-    actor = v.require_actor(actor)
+    actor = vt.require_actor(actor)
     with store.transaction():
         candidates = store.query(
             "SELECT j.* FROM pipeline_jobs j WHERE j.status = 'queued' "
@@ -97,7 +98,7 @@ def _require_worker(job: Row, actor: str) -> None:
 
 
 def heartbeat_job(store: Store, *, actor: str, code: str, at: str | None = None) -> Row:
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
         job = store.fetch("pipeline_jobs", code, "job")
         if job["status"] != "running":
@@ -107,7 +108,7 @@ def heartbeat_job(store: Store, *, actor: str, code: str, at: str | None = None)
         _require_worker(job, actor)
         moment = _moment(at, "at")
         _check_not_before(moment, job["heartbeat_at"] or job["started_at"], "heartbeat")
-        rc.update_row(store, "pipeline_jobs", code, heartbeat_at=v.format_datetime(moment))
+        rc.update_row(store, "pipeline_jobs", code, heartbeat_at=format_datetime(moment))
         return enrich_job(store.fetch("pipeline_jobs", code, "job"))
 
 
@@ -134,7 +135,7 @@ def _finish(
                 store,
                 actor=actor,
                 code=code,
-                values={"status": status, "finished_at": v.format_datetime(moment), **values},
+                values={"status": status, "finished_at": format_datetime(moment), **values},
                 action=f"job.{status}",
                 detail=detail,
             )
@@ -149,8 +150,8 @@ def succeed_job(
     output_product_code: str | None = None,
     at: str | None = None,
 ) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    output_product_code = v.optional_code(output_product_code, "output_product_code")
+    actor, code = vt.require_actor_code(actor, code)
+    output_product_code = vt.optional_code(output_product_code, "output_product_code")
     with store.transaction():
         job = store.fetch("pipeline_jobs", code, "job")
         if output_product_code is not None:
@@ -172,8 +173,8 @@ def succeed_job(
 
 
 def fail_job(store: Store, *, actor: str, code: str, reason: str, at: str | None = None) -> Row:
-    actor, code = v.require_actor_code(actor, code)
-    reason = v.require_text(reason, "reason")
+    actor, code = vt.require_actor_code(actor, code)
+    reason = vt.require_text(reason, "reason")
     return _finish(
         store,
         actor=actor,
@@ -189,8 +190,8 @@ def cancel_job(
     store: Store, *, actor: str, code: str, reason: str = "", at: str | None = None
 ) -> Row:
     """Cancel a queued or running job; any operator actor may cancel."""
-    actor, code = v.require_actor_code(actor, code)
-    reason = v.optional_text(reason, "reason")
+    actor, code = vt.require_actor_code(actor, code)
+    reason = vt.optional_text(reason, "reason")
     return _finish(
         store,
         actor=actor,
@@ -205,7 +206,7 @@ def cancel_job(
 
 def retry_job(store: Store, *, actor: str, code: str, at: str | None = None) -> Row:
     """Queue a failed job for its next attempt, attempts permitting."""
-    actor, code = v.require_actor_code(actor, code)
+    actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
         job = store.fetch("pipeline_jobs", code, "job")
         rc.check_transition(str(job["status"]), "queued", JOB_TRANSITIONS, "job")
@@ -224,7 +225,7 @@ def retry_job(store: Store, *, actor: str, code: str, at: str | None = None) -> 
                 values={
                     "status": "queued",
                     "attempt_count": int(job["attempt_count"]) + 1,
-                    "queued_at": v.format_datetime(moment),
+                    "queued_at": format_datetime(moment),
                     "started_at": None,
                     "finished_at": None,
                     "claimed_by": None,

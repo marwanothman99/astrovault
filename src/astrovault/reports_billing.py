@@ -24,8 +24,8 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import reports_common as rp
-from astrovault.declarations import CREDIT_KINDS
 from astrovault.store import Row, Store
+from astrovault.vocab_operations import CREDIT_KINDS
 
 _INVOICE_FIELDS = (
     "invoices",
