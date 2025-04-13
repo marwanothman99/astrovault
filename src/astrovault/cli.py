@@ -15,6 +15,7 @@ import argparse
 import os
 import sqlite3
 import sys
+import threading
 import time
 from collections.abc import Callable, Sequence
 from typing import Any
@@ -118,6 +119,22 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+# Building the parser registers hundreds of commands (~0.1s); a process
+# that invokes main() repeatedly (tests, embeddings) must not pay it per
+# command. The cached parser is only ever parsed through, under a lock,
+# so concurrent main() calls cannot interleave argparse internals;
+# build_parser() itself still returns a fresh parser for inspection.
+_PARSER: argparse.ArgumentParser | None = None
+_PARSER_LOCK = threading.Lock()
+
+
+def _cached_parser() -> argparse.ArgumentParser:
+    global _PARSER
+    if _PARSER is None:
+        _PARSER = build_parser()
+    return _PARSER
+
+
 def _health(store: Store, args: argparse.Namespace) -> HandlerResult:
     report = health(store)
     return report, "report", 0 if report["status"] == "ok" else 1
@@ -150,8 +167,8 @@ def _emit(payload: Any, kind: str, as_json: bool) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
+    with _PARSER_LOCK:
+        args = _cached_parser().parse_args(argv)
     db_path = args.db or os.environ.get("ASTROVAULT_DB") or "astrovault.db"
     handler: Handler = args.handler
     command = args.command
