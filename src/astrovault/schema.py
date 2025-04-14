@@ -18,7 +18,7 @@ release; new structure arrives as a new entry in the newest data module
 ``schema_migrations_releases`` for version 15, and
 ``schema_migrations_preservation`` for version 16, a new module per era so
 no file grows without bound). The store checks contiguity and applies
-each migration atomically.
+all pending migrations in one transaction (all-or-nothing upgrade).
 """
 
 from __future__ import annotations

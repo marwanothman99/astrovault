@@ -109,8 +109,10 @@ neither half behind; failure-injection tests pin this behaviour.
 ## Migrations
 
 `schema.py` holds an append-only tuple of `(version, statements)`. The
-store checks that applied versions are contiguous from 1 and applies each
-pending migration atomically, recording it in `schema_migrations`. Released
+store checks that applied versions are contiguous from 1 and applies all
+pending migrations in one transaction — the upgrade is all-or-nothing, so
+a failure leaves the database at its previous version — recording each in
+`schema_migrations`. Released
 migrations are never edited; new structure is a new entry. Migrations that
 rebuild a table (migration 3 retyping float hours to integer minutes) run
 with foreign keys disabled around the transaction and a

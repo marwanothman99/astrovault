@@ -286,3 +286,31 @@ def test_audit_action_derives_entity_from_prefix(store: Store) -> None:
         with store.transaction(), raises_code(EnvironmentProblemError, "invalid_audit_action", 2):
             store.audit_action("ops", bad_action, "thing-1")
     assert store.query_one("SELECT COUNT(*) AS n FROM audit_log") == {"n": 3}
+
+
+def test_failed_upgrade_rolls_back_every_pending_migration(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """All pending migrations share one transaction (all-or-nothing).
+
+    A failure in the second pending migration must leave no trace of
+    the first: no table, no recorded version, and a retry with the
+    fixed migration set applies both cleanly.
+    """
+    import astrovault.store as store_module
+
+    broken = (
+        (1, ("CREATE TABLE first_table (id INTEGER PRIMARY KEY)",)),
+        (2, ("CREATE TABLE broken (",)),
+    )
+    monkeypatch.setattr(store_module, "MIGRATIONS", broken)
+    monkeypatch.setattr(store_module, "LATEST_VERSION", 2)
+    path = tmp_path / "upgrade.db"
+    with raises_code(EnvironmentProblemError, "migration_failed"):
+        Store(path).connect()
+    fixed = (
+        (1, ("CREATE TABLE first_table (id INTEGER PRIMARY KEY)",)),
+        (2, ("CREATE TABLE second_table (id INTEGER PRIMARY KEY)",)),
+    )
+    monkeypatch.setattr(store_module, "MIGRATIONS", fixed)
+    with Store(path) as store:
+        assert store.schema_version() == 2
+        assert {"first_table", "second_table"} <= table_names(store)
