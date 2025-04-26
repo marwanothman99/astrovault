@@ -89,6 +89,11 @@ PARTIAL_EXIT = {
     "preservation refresh-due": "exits 1 while a due location holds copies",
     "fixity audit": "exits 1 on any mismatch or missing copy",
     "media-migration execute": "exits 1 when execution fails part-way (resumable)",
+    "power load": "exits 1 while any power system is overloaded",
+    "cooling deviation": "exits 1 while any reading in range is out of band",
+    "network sla": "exits 1 while any link is below its SLA target or unchecked",
+    "facility readiness": "exits 1 while the site is not ready",
+    "facility report": "exits 1 while any site is not ready",
 }
 
 

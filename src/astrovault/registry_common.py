@@ -53,6 +53,10 @@ _ID_TABLES = frozenset(
         "classification_options",
         "classifications",
         "product_copies",
+        "enclosure_events",
+        "power_readings",
+        "cooling_readings",
+        "link_checks",
     }
 )
 
@@ -101,6 +105,7 @@ _INSERT_TABLES = (
         "focus_records",
         "release_items",
         "product_copies",
+        "outage_affected_systems",
     }
 )
 

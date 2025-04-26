@@ -28,6 +28,8 @@ from astrovault.cli_billing import register_billing
 from astrovault.cli_calibration import register_calibration
 from astrovault.cli_data import register_data
 from astrovault.cli_engineering import register_engineering
+from astrovault.cli_facilities import register_facilities
+from astrovault.cli_facility_ops import register_facility_ops
 from astrovault.cli_grants import register_grants
 from astrovault.cli_handover import register_handover
 from astrovault.cli_notify import register_notify
@@ -116,6 +118,8 @@ def build_parser() -> argparse.ArgumentParser:
     register_agreements(subparsers)
     register_releases(subparsers)
     register_preservation(subparsers)
+    register_facilities(subparsers)
+    register_facility_ops(subparsers)
     return parser
 
 
