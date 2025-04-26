@@ -55,6 +55,9 @@ def _interrupted_runs(store: Store, outage: Row, until: str) -> list[Row]:
 def enrich_outage(store: Store, row: Row, *, as_of: str | None = None) -> Row:
     """Attach duration, affected systems, and interrupted runs."""
     until = str(row["ended_at"]) if row["ended_at"] else (as_of or rc.now_text())
+    # A future-dated ongoing outage has run for zero minutes so far;
+    # clamp instead of reporting a negative duration.
+    until = max(until, str(row["started_at"]))
     row["duration_minutes"] = _duration_minutes(str(row["started_at"]), until)
     row["duration_as_of"] = until if not row["ended_at"] else None
     row["affected_power_systems"] = _affected_systems(store, str(row["code"]))

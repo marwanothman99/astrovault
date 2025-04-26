@@ -28,8 +28,6 @@ from astrovault.registry_shapes import child_lister, entity_shapes, inserter
 from astrovault.store import Row, Store
 from astrovault.validation_dates import DateRange
 
-_insert = inserter("cooling_systems", "cooling_system")
-
 
 def _tenths(value: str | int, field: str) -> int:
     return vn.require_int(
@@ -45,6 +43,9 @@ def enrich_cooling(row: Row) -> Row:
     row["setpoint_c"] = vn.format_tenths(int(row["setpoint_tenths_c"]))
     row["tolerance_c"] = vn.format_tenths(int(row["tolerance_tenths_c"]))
     return row
+
+
+_insert = inserter("cooling_systems", "cooling_system", enrich=enrich_cooling)
 
 
 def create_cooling_system(
@@ -199,7 +200,8 @@ def _range_stats(store: Store, window: DateRange) -> dict[str, Row]:
         "SELECT cooling_system_code, COUNT(*) AS readings, "
         "SUM(out_of_band) AS out_of_band_readings, "
         "COALESCE(SUM(CASE WHEN out_of_band = 1 AND next_at IS NOT NULL "
-        "THEN CAST((julianday(next_at) - julianday(recorded_at)) * 1440 AS INTEGER) "
+        "THEN (CAST(strftime('%s', next_at) AS INTEGER) "
+        "- CAST(strftime('%s', recorded_at) AS INTEGER)) / 60 "
         "ELSE 0 END), 0) AS out_of_band_minutes, "
         "SUM(deviation_tenths_c) AS deviation_sum, "
         "MAX(ABS(deviation_tenths_c)) AS max_abs_deviation_tenths_c FROM ("
