@@ -21,8 +21,9 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault import vocab_facilities as vf
+from astrovault import vocab_facilities as vfac
 from astrovault.errors import conflict, refuse
+from astrovault.facility_common import system_values, validate_system
 from astrovault.registry_shapes import inserter, like_extra, query_lister
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int
@@ -72,30 +73,29 @@ def create_enclosure(
     telescope_code: str | None = None,
     notes: str = "",
 ) -> Row:
-    actor, code = vt.require_actor_code(actor, code)
-    site_code = vt.require_code(site_code, "site_code")
+    actor, code, site_code, kind = validate_system(
+        actor, code, site_code, kind, vfac.ENCLOSURE_KINDS
+    )
     telescope_code = vt.optional_code(telescope_code, "telescope_code")
-    kind = vt.require_choice(kind, vf.ENCLOSURE_KINDS, "kind")
     slew = require_int(
         slew_rate_milli_deg_per_sec,
         "slew_rate_milli_deg_per_sec",
         minimum=0,
-        maximum=vf.ENCLOSURE_MAX_SLEW_MILLI_DEG_PER_SEC,
+        maximum=vfac.ENCLOSURE_MAX_SLEW_MILLI_DEG_PER_SEC,
     )
-    if kind in vf.ENCLOSURE_SHUTTER_KINDS and slew < 1:
+    if kind in vfac.ENCLOSURE_SHUTTER_KINDS and slew < 1:
         raise refuse(
             "invalid_slew_rate",
             f"a {kind} enclosure needs a positive slew rate: {slew}",
         )
-    values: dict[str, object] = {
-        "code": code,
-        "site_code": site_code,
-        "telescope_code": telescope_code,
-        "kind": kind,
-        "status": "operational",
-        "slew_rate_milli_deg_per_sec": slew,
-        "notes": vt.optional_text(notes, "notes"),
-    }
+    values = system_values(
+        code,
+        notes,
+        site_code=site_code,
+        telescope_code=telescope_code,
+        kind=kind,
+        slew_rate_milli_deg_per_sec=slew,
+    )
     with store.transaction():
         store.fetch("sites", site_code, "site")
         if telescope_code is not None:
@@ -113,10 +113,8 @@ def create_enclosure(
 def get_enclosure(store: Store, code: str) -> Row:
     code = vt.require_code(code)
     store.fetch("enclosures", code, "enclosure")
-    row = store.query_one(
-        f"SELECT {ENCLOSURE_SELECT} FROM enclosures e WHERE e.code = ?",
-        (code,),  # noqa: S608
-    )
+    query = f"SELECT {ENCLOSURE_SELECT} FROM enclosures e WHERE e.code = ?"  # noqa: S608
+    row = store.query_one(query, (code,))
     assert row is not None  # noqa: S101 - existence checked above
     return enrich_enclosure(row)
 
@@ -128,8 +126,8 @@ list_enclosures = query_lister(
     {
         "site_code": ("e.site_code", None),
         "telescope_code": ("e.telescope_code", None),
-        "kind": ("e.kind", vf.ENCLOSURE_KINDS),
-        "status": ("e.status", vf.FACILITY_STATUSES),
+        "kind": ("e.kind", vfac.ENCLOSURE_KINDS),
+        "status": ("e.status", vfac.FACILITY_STATUSES),
     },
     enrich=enrich_enclosure,
     extra=like_extra("e.code"),
@@ -144,8 +142,8 @@ def set_enclosure_status(store: Store, *, actor: str, code: str, status: str) ->
         label="enclosure",
         code=code,
         status=status,
-        statuses=vf.FACILITY_STATUSES,
-        transitions=vf.FACILITY_TRANSITIONS,
+        statuses=vfac.FACILITY_STATUSES,
+        transitions=vfac.FACILITY_TRANSITIONS,
         audit_action="enclosure.status",
     )
     return get_enclosure(store, code)

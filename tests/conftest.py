@@ -617,3 +617,12 @@ def cycle_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Sto
 
     _reseed(store, _db_templates, "cycle", seed_cycle)
     return store
+
+
+@pytest.fixture()
+def site_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
+    """Site, telescope, and unmounted instrument seeded for facilities."""
+    from tests.test_facilities import seed_site
+
+    _reseed(store, _db_templates, "facility", seed_site)
+    return store

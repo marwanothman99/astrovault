@@ -14,10 +14,11 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault import vocab_facilities as vf
+from astrovault import vocab_facilities as vfac
 from astrovault.enclosures import get_enclosure
 from astrovault.errors import conflict, refuse, state
 from astrovault.facility_common import parse_at
+from astrovault.interlocks import raise_if_engaged
 from astrovault.registry_shapes import child_lister
 from astrovault.site_thresholds import evaluate_conditions
 from astrovault.store import Row, Store
@@ -36,6 +37,15 @@ def _engaged_interlocks(store: Store, enclosure: Row) -> list[Row]:
     )
 
 
+def _raise_if_fault_active(enclosure: Row, consequence: str) -> None:
+    """Refuse a shutter move while a fault awaits clearing."""
+    if enclosure["fault_active"]:
+        raise state(
+            "enclosure_fault_active",
+            f"enclosure {enclosure['code']} has an active fault; {consequence}",
+        )
+
+
 def _check_open(store: Store, enclosure: Row, at: str) -> str:
     """Gate an open event; return the conditions status for the reply."""
     if enclosure["status"] != "operational":
@@ -44,23 +54,10 @@ def _check_open(store: Store, enclosure: Row, at: str) -> str:
             f"enclosure {enclosure['code']} is {enclosure['status']}; "
             "only an operational enclosure may open",
         )
-    if enclosure["fault_active"]:
-        raise state(
-            "enclosure_fault_active",
-            f"enclosure {enclosure['code']} has an active fault; "
-            "clear it with a reason before opening",
-        )
+    _raise_if_fault_active(enclosure, "clear it with a reason before opening")
     if enclosure["shutter_state"] == "open":
         raise state("enclosure_already_open", f"enclosure {enclosure['code']} is already open")
-    engaged = _engaged_interlocks(store, enclosure)
-    if engaged:
-        first = engaged[0]
-        raise conflict(
-            "safety_interlock_engaged",
-            f"safety interlock {first['code']} ({first['interlock_type']}, "
-            f"{first['scope_type']} {first['scope_code']}) is engaged: "
-            f"{first['reason']}" + (f" (+{len(engaged) - 1} more)" if len(engaged) > 1 else ""),
-        )
+    raise_if_engaged(_engaged_interlocks(store, enclosure))
     evaluation = evaluate_conditions(store, str(enclosure["site_code"]), at=at)
     if evaluation["status"] == "unsafe":
         raise conflict(
@@ -82,11 +79,7 @@ def _check_event(enclosure: Row, event: str) -> None:
                 "enclosure_not_open",
                 f"enclosure {code} is {enclosure['shutter_state']}; rotate requires open",
             )
-        if enclosure["fault_active"]:
-            raise state(
-                "enclosure_fault_active",
-                f"enclosure {code} has an active fault; it must not rotate",
-            )
+        _raise_if_fault_active(enclosure, "it must not rotate")
         if enclosure["status"] in ("fault", "decommissioned"):
             raise state(
                 "enclosure_not_operational",
@@ -99,10 +92,7 @@ def _check_event(enclosure: Row, event: str) -> None:
                 f"enclosure {code} is decommissioned; fault events are refused",
             )
         if enclosure["fault_active"]:
-            raise state(
-                "enclosure_fault_active",
-                f"enclosure {code} already has an active fault",
-            )
+            raise state("enclosure_fault_active", f"enclosure {code} already has an active fault")
     if event == "cleared" and not enclosure["fault_active"]:
         raise state("enclosure_no_active_fault", f"enclosure {code} has no active fault to clear")
 
@@ -130,10 +120,10 @@ def record_enclosure_event(
 ) -> Row:
     """Record one enclosure event under the transition/safety rules."""
     actor, code = vt.require_actor_code(actor, code)
-    event = vt.require_choice(event, vf.ENCLOSURE_EVENTS, "event")
+    event = vt.require_choice(event, vfac.ENCLOSURE_EVENTS, "event")
     occurred_at = parse_at(at, "at") if at else rc.now_text()
     azimuth = optional_int(
-        azimuth_milli_deg, "azimuth_milli_deg", minimum=0, maximum=vf.AZIMUTH_MAX_MILLI_DEG
+        azimuth_milli_deg, "azimuth_milli_deg", minimum=0, maximum=vfac.AZIMUTH_MAX_MILLI_DEG
     )
     if event == "rotate" and azimuth is None:
         raise refuse("azimuth_required", "rotate requires --azimuth-milli-deg")
@@ -193,6 +183,6 @@ def record_enclosure_event(
 list_enclosure_events = child_lister(
     "enclosure_events",
     "occurred_at DESC, id DESC",
-    (("enclosure_code", None), ("event", vf.ENCLOSURE_EVENTS)),
+    (("enclosure_code", None), ("event", vfac.ENCLOSURE_EVENTS)),
     parent=("enclosure_code", "enclosures", "enclosure"),
 )

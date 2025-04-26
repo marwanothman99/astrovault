@@ -255,6 +255,46 @@ def report_command(
     )
 
 
+def partial_report(
+    name: str,
+    help_text: str,
+    func: Callable[..., Any],
+    args: tuple[Arg, ...] = (),
+    *,
+    key: str = "ok",
+    paged: bool = True,
+    **kwargs: Any,
+) -> Command:
+    """A report exiting 1 while its ``key`` payload flag is falsy.
+
+    The partial-answer shape most reports share: full payload printed,
+    exit 1 while the named condition stands. ``paged`` adds the
+    --limit/--offset pair for reports that page their records.
+    """
+    if paged:
+        return report_command(name, help_text, func, args, exit_code=exit_unless(key), **kwargs)
+    return read_command(name, help_text, func, args, exit_code=exit_unless(key), **kwargs)
+
+
+def reading_commands(
+    *,
+    record_name: str,
+    record_help: str,
+    record_func: Callable[..., Any],
+    record_args: tuple[Arg, ...],
+    list_name: str,
+    list_help: str,
+    list_func: Callable[..., Any],
+    list_args: tuple[Arg, ...],
+    record_kwargs: Mapping[str, Any] | None = None,
+) -> tuple[Command, Command]:
+    """The record-one/list-many pair every reading/check child declares."""
+    return (
+        mutate(record_name, record_help, record_func, record_args, **(record_kwargs or {})),
+        paged_command(list_name, list_help, list_func, list_args),
+    )
+
+
 def add_command(subparsers: Any, command: Command) -> None:
     """Register one command spec on a subparsers action."""
     if command.permission is None:
@@ -402,17 +442,26 @@ def exit_unless(key: str) -> Callable[[Any], int]:
     return lambda payload: 0 if payload[key] else 1
 
 
-def entity_commands(
-    noun: str,
-    plural: str,
-    getter: Callable[..., Any],
-    lister: Callable[..., Any],
-    statuses: tuple[str, ...],
-    setter: Callable[..., Any],
-    *,
-    list_extra: tuple[Arg, ...] = (),
-    status_permission: str | None = None,
-) -> tuple[Command, Command, Command]:
+@dataclass(frozen=True)
+class Entity:
+    """The code-keyed entity behind a show/list/status trio.
+
+    Declaring the noun, lifecycle vocabulary, and domain functions as
+    one spec lets both a plain group (spreading ``entity_commands``)
+    and a ``system_group`` share exactly the same trio shape.
+    """
+
+    noun: str
+    plural: str
+    getter: Callable[..., Any]
+    lister: Callable[..., Any]
+    statuses: tuple[str, ...]
+    setter: Callable[..., Any]
+    list_extra: tuple[Arg, ...] = ()
+    status_permission: str | None = None
+
+
+def entity_commands(entity: Entity) -> tuple[Command, Command, Command]:
     """The show/list/status trio every code-keyed entity declares.
 
     Groups spread this into their command tuple and add their own
@@ -420,7 +469,36 @@ def entity_commands(
     help wording) exists once instead of per entity.
     """
     return (
-        show_command(noun, getter),
-        list_command(plural, lister, extra_args=list_extra),
-        status_command(noun, statuses, setter, status_permission),
+        show_command(entity.noun, entity.getter),
+        list_command(entity.plural, entity.lister, extra_args=entity.list_extra),
+        status_command(entity.noun, entity.statuses, entity.setter, entity.status_permission),
+    )
+
+
+def system_group(
+    subparsers: Any,
+    name: str,
+    help_text: str,
+    *commands: Command,
+    entity: Entity,
+    permission: str = "registry-write",
+) -> None:
+    """One code-keyed system group: create, show/list/status, extras.
+
+    The first command is the entity's create verb; the shared
+    show/list/status trio follows it, then any subsystem-specific
+    commands (readings, reports, events). Facility groups use this
+    shape, with enclosure mutations under ``safety`` and the rest
+    under the default ``registry-write`` permission.
+    """
+    if not commands:
+        raise ValueError(f"system group {name} declares no create command")
+    add_group(
+        subparsers,
+        name,
+        help_text,
+        commands[0],
+        *entity_commands(entity),
+        *commands[1:],
+        permission=permission,
     )

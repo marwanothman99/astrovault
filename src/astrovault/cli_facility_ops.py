@@ -23,6 +23,9 @@ from astrovault.vocab_facilities import (
 )
 
 _SITE_OPT = cc.site_arg(required=False)
+_COOLING_SYSTEM = cc.req("--system", "cooling_system_code")
+_LINK = cc.req("--link", "network_link_code")
+_RECORDED_AT = cc.req("--recorded-at", "recorded_at")
 _FROM_TO = (cc.opt("--from", "from_date"), cc.opt("--to", "to_date"))
 _THROUGHPUT = cc.int_arg("--throughput-mbps", dest="throughput_mbps")
 _EFFICIENCY = cc.int_arg(
@@ -40,7 +43,7 @@ def register_facility_ops(subparsers: Any) -> None:
 
 
 def _cooling(subparsers: Any) -> None:
-    cc.registry_group(
+    cc.system_group(
         subparsers,
         "cooling",
         "cooling systems, readings, and deviation",
@@ -58,7 +61,28 @@ def _cooling(subparsers: Any) -> None:
                 cc.NOTES,
             ),
         ),
-        *cc.entity_commands(
+        *cc.reading_commands(
+            record_name="reading",
+            record_help="record a cooling temperature reading",
+            record_func=cooling.record_cooling_reading,
+            record_args=(
+                _COOLING_SYSTEM,
+                _RECORDED_AT,
+                cc.req("--temperature-c", "temperature_c"),
+                cc.NOTES,
+            ),
+            list_name="readings",
+            list_help="list cooling readings, newest first",
+            list_func=cooling.list_cooling_readings,
+            list_args=(_COOLING_SYSTEM,),
+        ),
+        cc.partial_report(
+            "deviation",
+            "deviation from setpoint (exit 1 while out of band in range)",
+            cooling.cooling_deviation_report,
+            (cc.opt("--system", "cooling_system_code"), *_FROM_TO),
+        ),
+        entity=cc.Entity(
             "cooling system",
             "cooling systems",
             cooling.get_cooling_system,
@@ -71,35 +95,11 @@ def _cooling(subparsers: Any) -> None:
                 cc.choice("--kind", COOLING_KINDS),
             ),
         ),
-        cc.mutate(
-            "reading",
-            "record a cooling temperature reading",
-            cooling.record_cooling_reading,
-            (
-                cc.req("--system", "cooling_system_code"),
-                cc.req("--recorded-at", "recorded_at"),
-                cc.req("--temperature-c", "temperature_c"),
-                cc.NOTES,
-            ),
-        ),
-        cc.paged_command(
-            "readings",
-            "list cooling readings, newest first",
-            cooling.list_cooling_readings,
-            (cc.req("--system", "cooling_system_code"),),
-        ),
-        cc.report_command(
-            "deviation",
-            "deviation from setpoint (exit 1 while out of band in range)",
-            cooling.cooling_deviation_report,
-            (cc.opt("--system", "cooling_system_code"), *_FROM_TO),
-            exit_code=cc.exit_unless("ok"),
-        ),
     )
 
 
 def _network(subparsers: Any) -> None:
-    cc.registry_group(
+    cc.system_group(
         subparsers,
         "network",
         "network links, checks, SLA, and transfer estimates",
@@ -115,21 +115,12 @@ def _network(subparsers: Any) -> None:
                 cc.NOTES,
             ),
         ),
-        *cc.entity_commands(
-            "network link",
-            "network links",
-            network.get_network_link,
-            network.list_network_links,
-            FACILITY_STATUSES,
-            network.set_network_link_status,
-            list_extra=(_SITE_OPT,),
-        ),
-        cc.mutate(
-            "check",
-            "record a link health check",
-            network.record_link_check,
-            (
-                cc.req("--link", "network_link_code"),
+        *cc.reading_commands(
+            record_name="check",
+            record_help="record a link health check",
+            record_func=network.record_link_check,
+            record_args=(
+                _LINK,
                 cc.req("--checked-at", "checked_at"),
                 cc.choice("--result", ("ok", "failed"), required=True),
                 cc.int_arg("--latency-milli-ms", required=True, dest="latency_milli_ms"),
@@ -137,16 +128,16 @@ def _network(subparsers: Any) -> None:
                 cc.int_arg("--throughput-mbps", required=True, dest="throughput_mbps"),
                 cc.NOTES,
             ),
-            omit=("result",),
-            derived={"ok": lambda a: a.result == "ok"},
+            list_name="checks",
+            list_help="list link checks, newest first",
+            list_func=network.list_link_checks,
+            list_args=(_LINK,),
+            record_kwargs={
+                "omit": ("result",),
+                "derived": {"ok": lambda a: a.result == "ok"},
+            },
         ),
-        cc.paged_command(
-            "checks",
-            "list link checks, newest first",
-            network.list_link_checks,
-            (cc.req("--link", "network_link_code"),),
-        ),
-        cc.report_command(
+        cc.partial_report(
             "sla",
             "SLA availability per link (exit 1 below target)",
             network.network_sla_report,
@@ -159,14 +150,13 @@ def _network(subparsers: Any) -> None:
                     default=NETWORK_DEFAULT_SLA_TARGET_BPS,
                 ),
             ),
-            exit_code=cc.exit_unless("ok"),
         ),
         cc.read_command(
             "transfer",
             "estimate one transfer over a link (exact ceiling seconds)",
             network_transfer.transfer_estimate,
             (
-                cc.req("--link", "network_link_code"),
+                _LINK,
                 cc.int_arg("--bytes", dest="size_bytes"),
                 cc.opt("--product", "product_code"),
                 _THROUGHPUT,
@@ -178,7 +168,7 @@ def _network(subparsers: Any) -> None:
             "plan a sequential product replication queue over a link",
             network_transfer.transfer_queue_plan,
             (
-                cc.req("--link", "network_link_code"),
+                _LINK,
                 cc.arg(
                     "--product",
                     action="append",
@@ -192,6 +182,15 @@ def _network(subparsers: Any) -> None:
             omit=("product_codes_list",),
             derived={"product_codes": lambda a: tuple(a.product_codes_list or ())},
         ),
+        entity=cc.Entity(
+            "network link",
+            "network links",
+            network.get_network_link,
+            network.list_network_links,
+            FACILITY_STATUSES,
+            network.set_network_link_status,
+            list_extra=(_SITE_OPT,),
+        ),
     )
 
 
@@ -200,18 +199,19 @@ def _facility(subparsers: Any) -> None:
         subparsers,
         "facility",
         "facility readiness per site",
-        cc.read_command(
+        cc.partial_report(
             "readiness",
             "composite readiness for one site (exit 1 while not ready)",
             facility.facility_readiness,
             (cc.site_arg(), cc.opt("--at"), _SLA_TARGET),
-            exit_code=cc.exit_unless("ready"),
+            key="ready",
+            paged=False,
         ),
-        cc.read_command(
+        cc.partial_report(
             "report",
             "readiness for every site (exit 1 while any site is unready)",
             facility.facility_report,
             (cc.opt("--at"), _SLA_TARGET),
-            exit_code=cc.exit_unless("ok"),
+            paged=False,
         ),
     )

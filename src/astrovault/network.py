@@ -12,16 +12,26 @@ Transfer estimates live in :mod:`astrovault.network_transfer`."""
 
 from __future__ import annotations
 
+from astrovault import facility_common as fc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
-from astrovault import vocab_facilities as vf
+from astrovault import vocab_facilities as vfac
 from astrovault.errors import refuse
-from astrovault.facility_common import parse_at, record_reading, report_range
-from astrovault.registry_common import page_bounds
-from astrovault.registry_shapes import child_lister, entity_shapes, inserter
+from astrovault.registry_shapes import inserter
 from astrovault.store import Row, Store
 
 _insert = inserter("network_links", "network_link")
+_record = fc.reading_recorder(
+    fc.ReadingSpec(
+        "link_checks",
+        "link_check",
+        "network_links",
+        "network_link",
+        "network_link_code",
+        "checked_at",
+        "network.check",
+    )
+)
 
 
 def create_network_link(
@@ -36,31 +46,23 @@ def create_network_link(
 ) -> Row:
     actor, code = vt.require_actor_code(actor, code)
     site_code = vt.require_code(site_code, "site_code")
-    values: dict[str, object] = {
-        "code": code,
-        "site_code": site_code,
-        "provider": vt.require_text(provider, "provider", max_length=200),
-        "bandwidth_mbps": vn.require_int(
+    values = fc.system_values(
+        code,
+        notes,
+        site_code=site_code,
+        provider=vt.require_text(provider, "provider", max_length=200),
+        bandwidth_mbps=vn.require_int(
             bandwidth_mbps,
             "bandwidth_mbps",
             minimum=1,
-            maximum=vf.NETWORK_MAX_BANDWIDTH_MBPS,
+            maximum=vfac.NETWORK_MAX_BANDWIDTH_MBPS,
         ),
-        "status": "operational",
-        "notes": vt.optional_text(notes, "notes"),
-    }
-    with store.transaction():
-        store.fetch("sites", site_code, "site")
-        return _insert(store, values, actor, site=site_code)
+    )
+    return fc.insert_at_site(store, _insert, values, actor, site_code)
 
 
-get_network_link, list_network_links, set_network_link_status = entity_shapes(
-    "network_links",
-    "network_link",
-    vf.FACILITY_STATUSES,
-    vf.FACILITY_TRANSITIONS,
-    ("code", "provider"),
-    filters=(("site_code", None),),
+get_network_link, list_network_links, set_network_link_status = fc.facility_shapes(
+    "network_links", "network_link", ("code", "provider"), filters=(("site_code", None),)
 )
 
 
@@ -85,17 +87,11 @@ def record_link_check(
     network_link_code = vt.require_code(network_link_code, "network_link_code")
     if not isinstance(ok, bool):
         raise refuse("invalid_flag", "ok must be true or false")
-    at = parse_at(checked_at, "checked_at")
-    row = record_reading(
+    at = fc.parse_at(checked_at, "checked_at")
+    row = _record(
         store,
         actor=actor,
-        table="link_checks",
-        label="link_check",
-        parent_table="network_links",
-        parent_label="network_link",
-        parent_column="network_link_code",
         parent_code=network_link_code,
-        at_column="checked_at",
         at=at,
         values={
             "ok": 1 if ok else 0,
@@ -103,7 +99,7 @@ def record_link_check(
                 latency_milli_ms,
                 "latency_milli_ms",
                 minimum=0,
-                maximum=vf.NETWORK_MAX_LATENCY_MILLI_MS,
+                maximum=vfac.NETWORK_MAX_LATENCY_MILLI_MS,
             ),
             "packet_loss_bps": vn.require_int(
                 packet_loss_bps, "packet_loss_bps", minimum=0, maximum=10_000
@@ -112,20 +108,20 @@ def record_link_check(
                 throughput_mbps,
                 "throughput_mbps",
                 minimum=0,
-                maximum=vf.NETWORK_MAX_BANDWIDTH_MBPS,
+                maximum=vfac.NETWORK_MAX_BANDWIDTH_MBPS,
             ),
             "notes": vt.optional_text(notes, "notes"),
         },
-        audit_action="network.check",
     )
     return _enrich_check(row)
 
 
-list_link_checks = child_lister(
+list_link_checks = fc.reading_lister(
     "link_checks",
-    "checked_at DESC, id DESC",
-    (("network_link_code", None),),
-    parent=("network_link_code", "network_links", "network_link"),
+    "network_link_code",
+    "network_links",
+    "network_link",
+    at_column="checked_at",
     enrich=_enrich_check,
 )
 
@@ -178,17 +174,14 @@ def network_sla_report(
     site_code: str | None = None,
     from_date: str | None = None,
     to_date: str | None = None,
-    target_bps: int = vf.NETWORK_DEFAULT_SLA_TARGET_BPS,
+    target_bps: int = vfac.NETWORK_DEFAULT_SLA_TARGET_BPS,
     limit: int = 100,
     offset: int = 0,
 ) -> dict[str, object]:
     """SLA availability per link; partial (exit 1) below target."""
-    site_code = vt.optional_code(site_code, "site_code")
-    if site_code is not None:
-        store.fetch("sites", site_code, "site")
+    site_code = fc.optional_parent(store, site_code, "site_code", "sites", "site")
     target = vn.require_int(target_bps, "target_bps", minimum=0, maximum=10_000)
-    window = report_range(from_date, to_date)
-    limit, offset = page_bounds(limit, offset)
+    window = fc.report_range(from_date, to_date)
     rows = network_sla_rows(
         store,
         site_code=site_code,
@@ -199,14 +192,15 @@ def network_sla_report(
         availability = row["availability_bps"]
         row["meets_target"] = availability is not None and int(availability) >= target
     failing = [row for row in rows if not row["meets_target"]]
-    return {
-        "ok": not failing,
-        "site_code": site_code,
+    return fc.partial_report(
+        not failing,
+        rows,
+        limit,
+        offset,
+        site_code=site_code,
         **window.filters(),
-        "target_bps": target,
-        "links": len(rows),
-        "below_target_count": len(failing),
-        "below_target_links": [str(row["network_link_code"]) for row in failing],
-        "records": rows[offset : offset + limit],
-        "total": len(rows),
-    }
+        target_bps=target,
+        links=len(rows),
+        below_target_count=len(failing),
+        below_target_links=[str(row["network_link_code"]) for row in failing],
+    )

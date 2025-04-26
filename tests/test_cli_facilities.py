@@ -166,3 +166,133 @@ def test_facility_cli_outage_and_errors(blank_db: Path, capsys: pytest.CaptureFi
     )
     assert run_cmd(blank_db, "enclosure show nowhere") == 1
     assert run_cmd(blank_db, "facility readiness --site nowhere") == 1
+
+
+def test_facility_cli_strict_actor_permissions(
+    blank_db: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Enclosure mutations need safety; power/cooling/network registry-write."""
+    from tests.conftest import run_strict
+
+    assert run_cmd(blank_db, SITE_CMD) == 0
+    assert run_cmd(blank_db, "actor create root --name Root --role admin", actor="root") == 0
+    for actor_cmd in (
+        "actor create op-1 --name Olive --role operator",
+        "actor create safe-1 --name Sara --role safety-officer",
+    ):
+        assert run_cmd(blank_db, actor_cmd, actor="root") == 0
+    capsys.readouterr()
+    enclosure_create = (
+        "enclosure create dome-1 --site cerro-alto --kind dome "
+        "--slew-rate-milli-deg-per-sec 1000"
+    )
+    # Operator holds registry-write but not safety: enclosure refused.
+    assert run_strict(blank_db, enclosure_create, actor="op-1") == 1
+    assert "permission_denied" in capsys.readouterr().err
+    assert run_strict(blank_db, enclosure_create, actor="safe-1") == 0
+    capsys.readouterr()
+    # Safety-officer holds safety but not registry-write: power refused.
+    power_create = "power create grid-1 --site cerro-alto --kind grid --capacity-watts 3000"
+    assert run_strict(blank_db, power_create, actor="safe-1") == 1
+    assert run_strict(blank_db, power_create, actor="op-1") == 0
+    capsys.readouterr()
+    # Reads stay open to every registered actor in strict mode.
+    assert run_strict(blank_db, "facility readiness --site cerro-alto", actor="op-1") == 1
+    capsys.readouterr()
+    assert run_strict(blank_db, "enclosure list", actor="safe-1") == 0
+
+
+def test_facility_cli_audit_and_paging(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    seed_facility_cli(blank_db)
+    capsys.readouterr()
+    assert run_cmd(blank_db, "enclosure open dome-1 --at 2027-03-01T20:00:00Z") == 0
+    capsys.readouterr()
+    audit = run_json(blank_db, capsys, "audit list --entity enclosure --entity-id dome-1")
+    actions = [row["action"] for row in audit["records"]]
+    assert actions == ["enclosure.open", "enclosure.close", "enclosure.create"]
+    # Paged reports honour limit/offset while total stays complete.
+    for index in range(3):
+        assert (
+            run_cmd(
+                blank_db,
+                f"power create gen-{index} --site cerro-alto --kind generator "
+                "--capacity-watts 1000",
+            )
+            == 0
+        )
+    capsys.readouterr()
+    page = run_json(blank_db, capsys, "power load --limit 2 --offset 1")
+    assert page["total"] == 4
+    assert len(page["records"]) == 2
+    assert page["records"][0]["power_system_code"] == "gen-1"
+    listed = run_json(blank_db, capsys, "enclosure list --status operational --search dome")
+    assert listed["total"] == 1
+    assert listed["records"][0]["shutter_state"] == "open"
+    queue = run_json(
+        blank_db,
+        capsys,
+        "network transfer --link link-1 --bytes 450000000 --throughput-mbps 1000",
+    )
+    assert queue["estimated_seconds"] == 4
+    sla = run_json(
+        blank_db, capsys, "network sla --from 2027-03-01 --to 2027-03-01 --target-bps 10000"
+    )
+    assert sla["ok"] is True
+    deviation = run_json(blank_db, capsys, "cooling deviation --system hvac-1 --limit 1")
+    assert deviation["total"] == 1
+    assert deviation["records"][0]["cooling_system_code"] == "hvac-1"
+
+
+def test_facility_cli_catalogue_filters_and_bounds(
+    blank_db: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """CLI list filters, status verbs, and validation exits per group."""
+    seed_facility_cli(blank_db)
+    capsys.readouterr()
+    commands = (
+        "enclosure create roll-1 --site cerro-alto --kind roll-off "
+        "--slew-rate-milli-deg-per-sec 500",
+        "power create gen-1 --site cerro-alto --kind generator --capacity-watts 1500",
+        "cooling create chiller-1 --site cerro-alto --kind chiller --setpoint-c 10.0",
+        "network create link-2 --site cerro-alto --provider BackupCo --bandwidth-mbps 100",
+    )
+    for command in commands:
+        assert run_cmd(blank_db, command) == 0, command
+    capsys.readouterr()
+
+    enclosures = run_json(blank_db, capsys, "enclosure list --kind roll-off --search roll")
+    assert enclosures["total"] == 1
+    assert enclosures["records"][0]["code"] == "roll-1"
+    systems = run_json(blank_db, capsys, "power list --kind generator --site cerro-alto")
+    assert systems["records"][0]["capacity_watts"] == 1500
+    cooling_systems = run_json(blank_db, capsys, "cooling list --kind chiller")
+    assert cooling_systems["records"][0]["setpoint_c"] == "10"
+    links = run_json(blank_db, capsys, "network list --search Backup")
+    assert links["records"][0]["provider"] == "BackupCo"
+
+    status_commands = (
+        "enclosure status roll-1 maintenance",
+        "power status gen-1 maintenance",
+        "cooling status chiller-1 maintenance",
+        "network status link-2 maintenance",
+    )
+    for command in status_commands:
+        assert run_cmd(blank_db, command) == 0, command
+    capsys.readouterr()
+    maintained = run_json(blank_db, capsys, "network list --status maintenance")
+    assert maintained["total"] == 1
+    assert maintained["records"][0]["code"] == "link-2"
+
+    # Unknown scopes are answered not-found (1); bad bounds are
+    # unusable input (2), consistently across the report groups.
+    refused = (
+        ("power load --site nowhere", 1),
+        ("cooling deviation --system nowhere", 1),
+        ("network sla --site nowhere", 1),
+        ("power load --limit 0", 2),
+        ("network sla --target-bps 10001", 2),
+        ("facility readiness --site cerro-alto --sla-target-bps -1", 2),
+    )
+    for command, expected in refused:
+        assert run_cmd(blank_db, command) == expected, command
+        capsys.readouterr()

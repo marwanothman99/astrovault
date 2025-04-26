@@ -203,10 +203,10 @@ def _archive(subparsers: Any) -> None:
             (cc.opt("--on", "on_date"),),
             derived={"on_date": _on_date},
         ),
-        cc.read_command(
+        cc.partial_report(
             "verify",
             "reconcile checksums, lineage, and capacity (exit 1 on problems)",
             archive_reports.archive_verify,
-            exit_code=cc.exit_unless("ok"),
+            paged=False,
         ),
     )

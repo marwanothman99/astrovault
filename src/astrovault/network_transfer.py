@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
-from astrovault import vocab_facilities as vf
+from astrovault import vocab_facilities as vfac
 from astrovault.errors import conflict, refuse
 from astrovault.store import Row, Store
 
@@ -25,7 +25,7 @@ def _effective_throughput(store: Store, link: Row, throughput_mbps: int | None) 
             throughput_mbps,
             "throughput_mbps",
             minimum=0,
-            maximum=vf.NETWORK_MAX_BANDWIDTH_MBPS,
+            maximum=vfac.NETWORK_MAX_BANDWIDTH_MBPS,
         )
         return stated, "stated"
     latest = store.query_one(
@@ -54,13 +54,9 @@ def transfer_seconds(size_bytes: int, throughput_mbps: int, efficiency_bps: int)
     return -(-numerator // denominator)
 
 
-def _transfer_plan(
-    store: Store,
-    *,
-    network_link_code: str,
-    throughput_mbps: int | None,
-    efficiency_bps: int,
-) -> tuple[Row, int, str, int]:
+def _plan_fields(
+    store: Store, network_link_code: str, throughput_mbps: int | None, efficiency_bps: int
+) -> tuple[dict[str, object], int, int]:
     link = store.fetch(
         "network_links", vt.require_code(network_link_code, "network_link_code"), "network_link"
     )
@@ -72,7 +68,13 @@ def _transfer_plan(
             f"network link {link['code']} has zero effective throughput "
             f"({source}); no transfer estimate is possible",
         )
-    return link, throughput, source, efficiency
+    fields: dict[str, object] = {
+        "network_link_code": link["code"],
+        "throughput_mbps": throughput,
+        "throughput_source": source,
+        "efficiency_bps": efficiency,
+    }
+    return fields, throughput, efficiency
 
 
 def transfer_estimate(
@@ -82,7 +84,7 @@ def transfer_estimate(
     size_bytes: int | None = None,
     product_code: str | None = None,
     throughput_mbps: int | None = None,
-    efficiency_bps: int = vf.NETWORK_DEFAULT_EFFICIENCY_BPS,
+    efficiency_bps: int = vfac.NETWORK_DEFAULT_EFFICIENCY_BPS,
 ) -> dict[str, object]:
     """Estimate one transfer by byte count or by product size."""
     product_code = vt.optional_code(product_code, "product_code")
@@ -93,19 +95,13 @@ def transfer_estimate(
         size = int(product["size_bytes"])
     else:
         size = vn.require_int(size_bytes, "size_bytes", minimum=0, maximum=10**18)
-    link, throughput, source, efficiency = _transfer_plan(
-        store,
-        network_link_code=network_link_code,
-        throughput_mbps=throughput_mbps,
-        efficiency_bps=efficiency_bps,
+    fields, throughput, efficiency = _plan_fields(
+        store, network_link_code, throughput_mbps, efficiency_bps
     )
     return {
-        "network_link_code": link["code"],
+        **fields,
         "product_code": product_code,
         "size_bytes": size,
-        "throughput_mbps": throughput,
-        "throughput_source": source,
-        "efficiency_bps": efficiency,
         "estimated_seconds": transfer_seconds(size, throughput, efficiency),
     }
 
@@ -116,7 +112,7 @@ def transfer_queue_plan(
     network_link_code: str,
     product_codes: tuple[str, ...],
     throughput_mbps: int | None = None,
-    efficiency_bps: int = vf.NETWORK_DEFAULT_EFFICIENCY_BPS,
+    efficiency_bps: int = vfac.NETWORK_DEFAULT_EFFICIENCY_BPS,
 ) -> dict[str, object]:
     """Sequential archive-replication queue estimate over one link.
 
@@ -129,11 +125,8 @@ def transfer_queue_plan(
         raise refuse("transfer_queue_empty", "give at least one --product to plan")
     if len(set(codes)) != len(codes):
         raise refuse("transfer_queue_duplicate", "a product appears twice in the queue")
-    link, throughput, source, efficiency = _transfer_plan(
-        store,
-        network_link_code=network_link_code,
-        throughput_mbps=throughput_mbps,
-        efficiency_bps=efficiency_bps,
+    fields, throughput, efficiency = _plan_fields(
+        store, network_link_code, throughput_mbps, efficiency_bps
     )
     items: list[Row] = []
     cumulative = 0
@@ -158,10 +151,7 @@ def transfer_queue_plan(
             }
         )
     return {
-        "network_link_code": link["code"],
-        "throughput_mbps": throughput,
-        "throughput_source": source,
-        "efficiency_bps": efficiency,
+        **fields,
         "products": len(items),
         "total_bytes": total_bytes,
         "total_estimated_seconds": cumulative,

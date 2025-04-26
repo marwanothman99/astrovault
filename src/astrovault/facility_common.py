@@ -11,10 +11,22 @@ values compare exactly as text and as instants.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 
 from astrovault import registry_common as rc
+from astrovault import validation_text as vt
+from astrovault import vocab_facilities as vfac
 from astrovault.errors import conflict, state
+from astrovault.registry_shapes import (
+    Enrich,
+    FilterSpec,
+    Getter,
+    Lister,
+    StatusSetter,
+    child_lister,
+    entity_shapes,
+)
 from astrovault.store import Row, Store
 from astrovault.validation_dates import (
     DateRange,
@@ -49,20 +61,27 @@ def require_live_system(row: Row, label: str, action: str) -> None:
         )
 
 
+@dataclass(frozen=True)
+class ReadingSpec:
+    """One subsystem's reading/check table shape, declared once."""
+
+    table: str
+    label: str
+    parent_table: str
+    parent_label: str
+    parent_column: str
+    at_column: str
+    audit_action: str
+
+
 def record_reading(
     store: Store,
+    spec: ReadingSpec,
     *,
     actor: str,
-    table: str,
-    label: str,
-    parent_table: str,
-    parent_label: str,
-    parent_column: str,
     parent_code: str,
-    at_column: str,
     at: str,
     values: Mapping[str, object],
-    audit_action: str,
 ) -> Row:
     """Insert one reading/check row for a live parent, audited.
 
@@ -72,22 +91,28 @@ def record_reading(
     UNIQUE constraint is the backstop).
     """
     with store.transaction():
-        parent = store.fetch(parent_table, parent_code, parent_label)
-        require_live_system(parent, parent_label, "recording a reading")
+        parent = store.fetch(spec.parent_table, parent_code, spec.parent_label)
+        require_live_system(parent, spec.parent_label, "recording a reading")
         duplicate = store.query_one(
-            f"SELECT id FROM {table} WHERE {parent_column} = ? AND {at_column} = ?",  # noqa: S608
+            f"SELECT id FROM {spec.table} "  # noqa: S608
+            f"WHERE {spec.parent_column} = ? AND {spec.at_column} = ?",
             (parent_code, at),
         )
         if duplicate is not None:
             raise conflict(
-                f"{label}_exists",
-                f"{parent_label} {parent_code} already has a {label} at {at}",
+                f"{spec.label}_exists",
+                f"{spec.parent_label} {parent_code} already has a {spec.label} at {at}",
             )
-        row_id = rc.insert_row(store, table, {parent_column: parent_code, at_column: at, **values})
-        store.audit_action(
-            actor, audit_action, str(row_id), **{parent_column: parent_code, at_column: at}
+        row_id = rc.insert_row(
+            store, spec.table, {spec.parent_column: parent_code, spec.at_column: at, **values}
         )
-        row = store.query_one(f"SELECT * FROM {table} WHERE id = ?", (row_id,))  # noqa: S608
+        store.audit_action(
+            actor,
+            spec.audit_action,
+            str(row_id),
+            **{spec.parent_column: parent_code, spec.at_column: at},
+        )
+        row = store.query_one(f"SELECT * FROM {spec.table} WHERE id = ?", (row_id,))  # noqa: S608
         assert row is not None  # noqa: S101 - just inserted in this transaction
         return row
 
@@ -104,3 +129,116 @@ def latest_child_sql(table: str, parent_column: str, at_column: str) -> str:
         f"ORDER BY {at_column} DESC, id DESC) AS rank FROM {table} "
         f"WHERE (:at IS NULL OR {at_column} <= :at)"
     )
+
+
+def reading_recorder(spec: ReadingSpec) -> Callable[..., Row]:
+    """Bind one subsystem's reading shape; callers state code/at/values."""
+
+    def record(
+        store: Store, *, actor: str, parent_code: str, at: str, values: Mapping[str, object]
+    ) -> Row:
+        return record_reading(
+            store, spec, actor=actor, parent_code=parent_code, at=at, values=values
+        )
+
+    return record
+
+
+def system_values(code: str, notes: str, **fields: object) -> dict[str, object]:
+    """Creator values for a facility system in its initial status."""
+    return rc.coded_values(
+        code, status="operational", notes=vt.optional_text(notes, "notes"), **fields
+    )
+
+
+def insert_at_site(
+    store: Store,
+    insert: Callable[..., Row],
+    values: Mapping[str, object],
+    actor: str,
+    site_code: str,
+    **detail: object,
+) -> Row:
+    """Insert one site-scoped system, site verified in the transaction."""
+    with store.transaction():
+        store.fetch("sites", site_code, "site")
+        return insert(store, values, actor, site=site_code, **detail)
+
+
+def validate_system(
+    actor: str, code: str, site_code: str, kind: str, kinds: tuple[str, ...]
+) -> tuple[str, str, str, str]:
+    """Actor/code/site/kind validation every site system creator shares."""
+    actor, code = vt.require_actor_code(actor, code)
+    return (
+        actor,
+        code,
+        vt.require_code(site_code, "site_code"),
+        vt.require_choice(kind, kinds, "kind"),
+    )
+
+
+def partial_report(
+    ok: bool, rows: list[Row], limit: int, offset: int, **fields: object
+) -> dict[str, object]:
+    """Report payload shape: ok flag, headline fields, one page, total.
+
+    Paging bounds are validated here so every facility report refuses
+    the same unusable limit/offset instead of restating the check.
+    """
+    limit, offset = rc.page_bounds(limit, offset)
+    return {"ok": ok, **fields, "records": rows[offset : offset + limit], "total": len(rows)}
+
+
+def facility_shapes(
+    table: str,
+    label: str,
+    search: tuple[str, ...],
+    *,
+    filters: tuple[FilterSpec, ...] = (),
+    enrich: Enrich | None = None,
+) -> tuple[Getter, Lister, StatusSetter]:
+    """Getter/lister/status-setter with the shared facility lifecycle.
+
+    Every facility system uses the same operational/maintenance/fault/
+    decommissioned vocabulary and transitions; callers state only the
+    table, label, searchable columns, filters, and any enrichment.
+    """
+    return entity_shapes(
+        table,
+        label,
+        vfac.FACILITY_STATUSES,
+        vfac.FACILITY_TRANSITIONS,
+        search,
+        enrich=enrich,
+        filters=filters,
+    )
+
+
+def reading_lister(
+    table: str,
+    parent_column: str,
+    parent_table: str,
+    parent_label: str,
+    *,
+    at_column: str,
+    enrich: Enrich | None = None,
+) -> Lister:
+    """Newest-first paged readings/checks for one parent system."""
+    return child_lister(
+        table,
+        f"{at_column} DESC, id DESC",
+        ((parent_column, None),),
+        parent=(parent_column, parent_table, parent_label),
+        enrich=enrich,
+    )
+
+
+def optional_parent(
+    store: Store, code: str | None, field: str, table: str, label: str
+) -> str | None:
+    """Validate an optional report scope and require it to exist."""
+    code = vt.optional_code(code, field)
+    if code is not None:
+        store.fetch(table, code, label)
+    return code

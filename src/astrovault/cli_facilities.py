@@ -27,6 +27,9 @@ _SYSTEM = cc.req("--system", "power_system_code")
 _SYSTEM_OPT = cc.opt("--system", "power_system_code")
 _AT = cc.opt("--at")
 _RECORDED_AT = cc.req("--recorded-at", "recorded_at")
+_AZIMUTH = cc.int_arg("--azimuth-milli-deg", dest="azimuth_milli_deg")
+_AZIMUTH_REQ = cc.int_arg("--azimuth-milli-deg", required=True, dest="azimuth_milli_deg")
+_EVENT_REASON = cc.text_arg("--reason", required=True)
 
 
 def register_facilities(subparsers: Any) -> None:
@@ -46,7 +49,7 @@ def _event_command(name: str, help_text: str, *args: cc.Arg) -> cc.Command:
 
 
 def _enclosures(subparsers: Any) -> None:
-    cc.safety_group(
+    cc.system_group(
         subparsers,
         "enclosure",
         "enclosures (domes, roll-offs, clamshells) and shutter events",
@@ -67,7 +70,49 @@ def _enclosures(subparsers: Any) -> None:
                 cc.NOTES,
             ),
         ),
-        *cc.entity_commands(
+        _event_command(
+            "open",
+            "open the shutter (gated on interlocks and conditions)",
+            _AT,
+            _AZIMUTH,
+            cc.REASON,
+        ),
+        _event_command(
+            "close",
+            "close the shutter (never gated)",
+            _AT,
+            _AZIMUTH,
+            cc.REASON,
+        ),
+        _event_command(
+            "rotate",
+            "rotate to an azimuth (requires open)",
+            _AT,
+            _AZIMUTH_REQ,
+            cc.REASON,
+        ),
+        _event_command(
+            "fault",
+            "record an enclosure fault (blocks open until cleared)",
+            _AT,
+            _EVENT_REASON,
+        ),
+        _event_command(
+            "cleared",
+            "clear the active enclosure fault",
+            _AT,
+            _EVENT_REASON,
+        ),
+        cc.paged_command(
+            "events",
+            "list enclosure events, newest first",
+            enclosure_events.list_enclosure_events,
+            (
+                cc.req("--enclosure", "enclosure_code"),
+                cc.choice("--event", ENCLOSURE_EVENTS),
+            ),
+        ),
+        entity=cc.Entity(
             "enclosure",
             "enclosures",
             enclosures.get_enclosure,
@@ -80,53 +125,12 @@ def _enclosures(subparsers: Any) -> None:
                 cc.choice("--kind", ENCLOSURE_KINDS),
             ),
         ),
-        _event_command(
-            "open",
-            "open the shutter (gated on interlocks and conditions)",
-            _AT,
-            cc.int_arg("--azimuth-milli-deg", dest="azimuth_milli_deg"),
-            cc.REASON,
-        ),
-        _event_command(
-            "close",
-            "close the shutter (never gated)",
-            _AT,
-            cc.int_arg("--azimuth-milli-deg", dest="azimuth_milli_deg"),
-            cc.REASON,
-        ),
-        _event_command(
-            "rotate",
-            "rotate to an azimuth (requires open)",
-            _AT,
-            cc.int_arg("--azimuth-milli-deg", required=True, dest="azimuth_milli_deg"),
-            cc.REASON,
-        ),
-        _event_command(
-            "fault",
-            "record an enclosure fault (blocks open until cleared)",
-            _AT,
-            cc.text_arg("--reason", required=True),
-        ),
-        _event_command(
-            "cleared",
-            "clear the active enclosure fault",
-            _AT,
-            cc.text_arg("--reason", required=True),
-        ),
-        cc.paged_command(
-            "events",
-            "list enclosure events, newest first",
-            enclosure_events.list_enclosure_events,
-            (
-                cc.req("--enclosure", "enclosure_code"),
-                cc.choice("--event", ENCLOSURE_EVENTS),
-            ),
-        ),
+        permission="safety",
     )
 
 
 def _power(subparsers: Any) -> None:
-    cc.registry_group(
+    cc.system_group(
         subparsers,
         "power",
         "power systems, readings, load, and outages",
@@ -142,20 +146,11 @@ def _power(subparsers: Any) -> None:
                 cc.NOTES,
             ),
         ),
-        *cc.entity_commands(
-            "power system",
-            "power systems",
-            power.get_power_system,
-            power.list_power_systems,
-            FACILITY_STATUSES,
-            power.set_power_system_status,
-            list_extra=(_SITE_OPT, cc.choice("--kind", POWER_KINDS)),
-        ),
-        cc.mutate(
-            "reading",
-            "record a power reading (overload is recorded, not refused)",
-            power.record_power_reading,
-            (
+        *cc.reading_commands(
+            record_name="reading",
+            record_help="record a power reading (overload is recorded, not refused)",
+            record_func=power.record_power_reading,
+            record_args=(
                 _SYSTEM,
                 _RECORDED_AT,
                 cc.int_arg("--load-watts", required=True, dest="load_watts"),
@@ -163,19 +158,16 @@ def _power(subparsers: Any) -> None:
                 cc.int_arg("--frequency-milli-hz", required=True, dest="frequency_milli_hz"),
                 cc.NOTES,
             ),
+            list_name="readings",
+            list_help="list power readings, newest first",
+            list_func=power.list_power_readings,
+            list_args=(_SYSTEM,),
         ),
-        cc.paged_command(
-            "readings",
-            "list power readings, newest first",
-            power.list_power_readings,
-            (_SYSTEM,),
-        ),
-        cc.report_command(
+        cc.partial_report(
             "load",
             "load vs capacity per system (exit 1 while overloaded)",
             power.power_load_report,
             (_SITE_OPT, _AT),
-            exit_code=cc.exit_unless("ok"),
         ),
         cc.mutate(
             "outage-create",
@@ -217,5 +209,14 @@ def _power(subparsers: Any) -> None:
             outages.end_outage,
             cc.opt("--ended-at", "ended_at"),
             cc.choice("--cause", OUTAGE_CAUSES),
+        ),
+        entity=cc.Entity(
+            "power system",
+            "power systems",
+            power.get_power_system,
+            power.list_power_systems,
+            FACILITY_STATUSES,
+            power.set_power_system_status,
+            list_extra=(_SITE_OPT, cc.choice("--kind", POWER_KINDS)),
         ),
     )

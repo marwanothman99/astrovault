@@ -11,6 +11,23 @@ cooling or network configured) are warnings. ``ready`` is exactly
 "no reasons", and the CLI exits 1 while a site is not ready with the
 full report printed. Unlike run starts, unknown conditions block
 readiness: a go/no-go answer must not guess.
+
+Reason catalogue (blocking): ``site_not_active:<status>``,
+``no_enclosure``, ``enclosure_fault:<code>``,
+``enclosure_not_operational:<code>``,
+``enclosure_state_unknown:<code>``, ``interlock_engaged:<code>``,
+``conditions_unsafe`` / ``conditions_unknown``,
+``no_operational_power``, ``power_fault:<code>``,
+``power_reading_missing:<code>``, ``power_overloaded:<code>``,
+``cooling_fault:<code>``, ``cooling_reading_missing:<code>``,
+``cooling_out_of_band:<code>``, ``network_fault:<code>``,
+``network_no_checks:<code>``, ``network_below_sla:<code>``, and
+``outage_ongoing``. Warning catalogue (non-blocking):
+``enclosure_decommissioned:<code>``, ``power_maintenance:<code>``,
+``cooling_maintenance:<code>``, ``cooling_not_configured``,
+``network_maintenance:<code>``, and ``network_not_configured``.
+Codes are stable strings operators can alert on; the structured
+sections beside them carry the underlying rows and measurements.
 """
 
 from __future__ import annotations
@@ -19,7 +36,7 @@ from datetime import timedelta
 
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
-from astrovault import vocab_facilities as vf
+from astrovault import vocab_facilities as vfac
 from astrovault.cooling import cooling_latest_rows
 from astrovault.enclosures import enclosure_rows
 from astrovault.facility_common import optional_at
@@ -67,24 +84,41 @@ def _enclosure_section(
     return rows
 
 
+def _live_systems(
+    rows: list[Row],
+    code_key: str,
+    noun: str,
+    reasons: list[str],
+    warnings: list[str],
+) -> tuple[list[Row], list[Row]]:
+    """Split live systems from decommissioned; judge fault/maintenance.
+
+    A faulted system blocks readiness, a maintained one only warns
+    (redundancy may cover it), and decommissioned systems are ignored.
+    Returns (live, operational) so each section then judges only the
+    operational systems' readings.
+    """
+    live = [row for row in rows if row["status"] != "decommissioned"]
+    for row in live:
+        if row["status"] == "fault":
+            reasons.append(f"{noun}_fault:{row[code_key]}")
+        elif row["status"] == "maintenance":
+            warnings.append(f"{noun}_maintenance:{row[code_key]}")
+    return live, [row for row in live if row["status"] == "operational"]
+
+
 def _power_section(
     store: Store, site_code: str, at: str, reasons: list[str], warnings: list[str]
 ) -> dict[str, object]:
     rows = power_load_rows(store, site_code=site_code, at=at)
-    live = [row for row in rows if row["status"] != "decommissioned"]
-    if not any(row["status"] == "operational" for row in live):
+    _live, operational = _live_systems(rows, "power_system_code", "power", reasons, warnings)
+    if not operational:
         reasons.append("no_operational_power")
-    for row in live:
-        if row["status"] == "fault":
-            reasons.append(f"power_fault:{row['power_system_code']}")
-        elif row["status"] == "maintenance":
-            warnings.append(f"power_maintenance:{row['power_system_code']}")
-        if row["status"] == "operational":
-            if row["load_watts"] is None:
-                reasons.append(f"power_reading_missing:{row['power_system_code']}")
-            elif row["overloaded"]:
-                reasons.append(f"power_overloaded:{row['power_system_code']}")
-    operational = [row for row in live if row["status"] == "operational"]
+    for row in operational:
+        if row["load_watts"] is None:
+            reasons.append(f"power_reading_missing:{row['power_system_code']}")
+        elif row["overloaded"]:
+            reasons.append(f"power_overloaded:{row['power_system_code']}")
     return {
         "systems": rows,
         "total_capacity_watts": sum(int(row["capacity_watts"]) for row in operational),
@@ -113,16 +147,12 @@ def _cooling_section(
         for row in cooling_latest_rows(store, at=at)
         if row["site_code"] == site_code or row["instrument_code"] in mounted
     ]
-    live = [row for row in rows if row["status"] != "decommissioned"]
+    live, operational = _live_systems(rows, "cooling_system_code", "cooling", reasons, warnings)
     if not live:
         warnings.append("cooling_not_configured")
-    for row in live:
+    for row in operational:
         code = row["cooling_system_code"]
-        if row["status"] == "fault":
-            reasons.append(f"cooling_fault:{code}")
-        elif row["status"] == "maintenance":
-            warnings.append(f"cooling_maintenance:{code}")
-        elif row["temperature_tenths_c"] is None:
+        if row["temperature_tenths_c"] is None:
             reasons.append(f"cooling_reading_missing:{code}")
         elif row["out_of_band"]:
             reasons.append(f"cooling_out_of_band:{code}")
@@ -144,16 +174,12 @@ def _network_section(
         from_ts=format_datetime(start),
         to_ts_exclusive=format_datetime(parse_datetime(at, "at") + timedelta(minutes=1)),
     )
-    live = [row for row in rows if row["status"] != "decommissioned"]
+    live, operational = _live_systems(rows, "network_link_code", "network", reasons, warnings)
     if not live:
         warnings.append("network_not_configured")
-    for row in live:
+    for row in operational:
         code = row["network_link_code"]
-        if row["status"] == "fault":
-            reasons.append(f"network_fault:{code}")
-        elif row["status"] == "maintenance":
-            warnings.append(f"network_maintenance:{code}")
-        elif row["availability_bps"] is None:
+        if row["availability_bps"] is None:
             reasons.append(f"network_no_checks:{code}")
         elif int(row["availability_bps"]) < target_bps:
             reasons.append(f"network_below_sla:{code}")
@@ -165,7 +191,7 @@ def facility_readiness(
     *,
     site_code: str,
     at: str | None = None,
-    sla_target_bps: int = vf.NETWORK_DEFAULT_SLA_TARGET_BPS,
+    sla_target_bps: int = vfac.NETWORK_DEFAULT_SLA_TARGET_BPS,
 ) -> dict[str, object]:
     """Composite readiness for one site; ``ready`` means no reasons."""
     site_code = vt.require_code(site_code, "site_code")
@@ -221,7 +247,7 @@ def facility_report(
     store: Store,
     *,
     at: str | None = None,
-    sla_target_bps: int = vf.NETWORK_DEFAULT_SLA_TARGET_BPS,
+    sla_target_bps: int = vfac.NETWORK_DEFAULT_SLA_TARGET_BPS,
 ) -> dict[str, object]:
     """Readiness for every site; partial (exit 1) while any unready."""
     sites = store.query("SELECT code FROM sites ORDER BY code")

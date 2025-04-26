@@ -20,11 +20,21 @@ from __future__ import annotations
 
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
-from astrovault import vocab_facilities as vf
+from astrovault import vocab_facilities as vfac
 from astrovault.errors import refuse
-from astrovault.facility_common import latest_child_sql, parse_at, record_reading, report_range
-from astrovault.registry_common import page_bounds
-from astrovault.registry_shapes import child_lister, entity_shapes, inserter
+from astrovault.facility_common import (
+    ReadingSpec,
+    facility_shapes,
+    latest_child_sql,
+    optional_parent,
+    parse_at,
+    partial_report,
+    reading_lister,
+    reading_recorder,
+    report_range,
+    system_values,
+)
+from astrovault.registry_shapes import inserter
 from astrovault.store import Row, Store
 from astrovault.validation_dates import DateRange
 
@@ -33,8 +43,8 @@ def _tenths(value: str | int, field: str) -> int:
     return vn.require_int(
         vn.parse_decimal_tenths(value, field),
         field,
-        minimum=vf.COOLING_MIN_TENTHS_C,
-        maximum=vf.COOLING_MAX_TENTHS_C,
+        minimum=vfac.COOLING_MIN_TENTHS_C,
+        maximum=vfac.COOLING_MAX_TENTHS_C,
     )
 
 
@@ -46,6 +56,17 @@ def enrich_cooling(row: Row) -> Row:
 
 
 _insert = inserter("cooling_systems", "cooling_system", enrich=enrich_cooling)
+_record = reading_recorder(
+    ReadingSpec(
+        "cooling_readings",
+        "cooling_reading",
+        "cooling_systems",
+        "cooling_system",
+        "cooling_system_code",
+        "recorded_at",
+        "cooling.reading",
+    )
+)
 
 
 def create_cooling_system(
@@ -69,27 +90,26 @@ def create_cooling_system(
             "cooling_scope_required",
             "give exactly one of --site or --instrument for a cooling system",
         )
-    kind = vt.require_choice(kind, vf.COOLING_KINDS, "kind")
+    kind = vt.require_choice(kind, vfac.COOLING_KINDS, "kind")
     tolerance = (
         vn.require_int(
             vn.parse_decimal_tenths(tolerance_c, "tolerance_c"),
             "tolerance_tenths_c",
             minimum=0,
-            maximum=vf.COOLING_MAX_TOLERANCE_TENTHS_C,
+            maximum=vfac.COOLING_MAX_TOLERANCE_TENTHS_C,
         )
         if tolerance_c is not None
-        else vf.COOLING_DEFAULT_TOLERANCE_TENTHS_C
+        else vfac.COOLING_DEFAULT_TOLERANCE_TENTHS_C
     )
-    values: dict[str, object] = {
-        "code": code,
-        "site_code": site_code,
-        "instrument_code": instrument_code,
-        "kind": kind,
-        "setpoint_tenths_c": _tenths(setpoint_c, "setpoint_c"),
-        "tolerance_tenths_c": tolerance,
-        "status": "operational",
-        "notes": vt.optional_text(notes, "notes"),
-    }
+    values = system_values(
+        code,
+        notes,
+        site_code=site_code,
+        instrument_code=instrument_code,
+        kind=kind,
+        setpoint_tenths_c=_tenths(setpoint_c, "setpoint_c"),
+        tolerance_tenths_c=tolerance,
+    )
     with store.transaction():
         if site_code is not None:
             store.fetch("sites", site_code, "site")
@@ -98,17 +118,15 @@ def create_cooling_system(
         return _insert(store, values, actor, kind=kind)
 
 
-get_cooling_system, list_cooling_systems, set_cooling_system_status = entity_shapes(
+get_cooling_system, list_cooling_systems, set_cooling_system_status = facility_shapes(
     "cooling_systems",
     "cooling_system",
-    vf.FACILITY_STATUSES,
-    vf.FACILITY_TRANSITIONS,
     ("code", "kind"),
     enrich=enrich_cooling,
     filters=(
         ("site_code", None),
         ("instrument_code", None),
-        ("kind", vf.COOLING_KINDS),
+        ("kind", vfac.COOLING_KINDS),
     ),
 )
 
@@ -125,22 +143,15 @@ def record_cooling_reading(
     actor = vt.require_actor(actor)
     cooling_system_code = vt.require_code(cooling_system_code, "cooling_system_code")
     at = parse_at(recorded_at, "recorded_at")
-    row = record_reading(
+    row = _record(
         store,
         actor=actor,
-        table="cooling_readings",
-        label="cooling_reading",
-        parent_table="cooling_systems",
-        parent_label="cooling_system",
-        parent_column="cooling_system_code",
         parent_code=cooling_system_code,
-        at_column="recorded_at",
         at=at,
         values={
             "temperature_tenths_c": _tenths(temperature_c, "temperature_c"),
             "notes": vt.optional_text(notes, "notes"),
         },
-        audit_action="cooling.reading",
     )
     system = get_cooling_system(store, cooling_system_code)
     deviation = int(row["temperature_tenths_c"]) - int(system["setpoint_tenths_c"])
@@ -155,11 +166,12 @@ def _enrich_reading(row: Row) -> Row:
     return row
 
 
-list_cooling_readings = child_lister(
+list_cooling_readings = reading_lister(
     "cooling_readings",
-    "recorded_at DESC, id DESC",
-    (("cooling_system_code", None),),
-    parent=("cooling_system_code", "cooling_systems", "cooling_system"),
+    "cooling_system_code",
+    "cooling_systems",
+    "cooling_system",
+    at_column="recorded_at",
     enrich=_enrich_reading,
 )
 
@@ -236,11 +248,10 @@ def cooling_deviation_report(
     fails the report, with the sampling-interval minute estimate and
     the latest deviation stated per system.
     """
-    cooling_system_code = vt.optional_code(cooling_system_code, "cooling_system_code")
-    if cooling_system_code is not None:
-        store.fetch("cooling_systems", cooling_system_code, "cooling_system")
+    cooling_system_code = optional_parent(
+        store, cooling_system_code, "cooling_system_code", "cooling_systems", "cooling_system"
+    )
     window = report_range(from_date, to_date)
-    limit, offset = page_bounds(limit, offset)
     stats = _range_stats(store, window)
     rows = [
         row
@@ -260,15 +271,14 @@ def cooling_deviation_report(
             int(stat["max_abs_deviation_tenths_c"]) if stat else None
         )
     out_of_band = sum(int(row["out_of_band_readings"]) for row in rows)
-    return {
-        "ok": out_of_band == 0,
-        "cooling_system_code": cooling_system_code,
+    return partial_report(
+        out_of_band == 0,
+        rows,
+        limit,
+        offset,
+        cooling_system_code=cooling_system_code,
         **window.filters(),
-        "systems": len(rows),
-        "out_of_band_readings": out_of_band,
-        "out_of_band_minutes_estimate": sum(
-            int(row["out_of_band_minutes_estimate"]) for row in rows
-        ),
-        "records": rows[offset : offset + limit],
-        "total": len(rows),
-    }
+        systems=len(rows),
+        out_of_band_readings=out_of_band,
+        out_of_band_minutes_estimate=sum(int(row["out_of_band_minutes_estimate"]) for row in rows),
+    )

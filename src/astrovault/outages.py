@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
-from astrovault import vocab_facilities as vf
+from astrovault import vocab_facilities as vfac
 from astrovault.errors import conflict, refuse, state
 from astrovault.facility_common import optional_at, parse_at
 from astrovault.registry_common import Page
@@ -88,7 +88,7 @@ def create_outage(
             "invalid_time_window",
             f"ended_at {ended} must be after started_at {started}",
         )
-    cause = vt.require_choice(cause, vf.OUTAGE_CAUSES, "cause")
+    cause = vt.require_choice(cause, vfac.OUTAGE_CAUSES, "cause")
     systems = tuple(
         dict.fromkeys(vt.require_code(item, "power_system_code") for item in power_system_codes)
     )
@@ -131,9 +131,9 @@ def get_outage(store: Store, code: str, *, as_of: str | None = None) -> Row:
 _read_outages, _list_outages = read_shapes(
     "outage_events",
     "outage",
-    vf.OUTAGE_STATUSES,
+    vfac.OUTAGE_STATUSES,
     ("code", "cause"),
-    filters=(("site_code", None), ("cause", vf.OUTAGE_CAUSES)),
+    filters=(("site_code", None), ("cause", vfac.OUTAGE_CAUSES)),
 )
 
 
@@ -151,7 +151,7 @@ def end_outage(
     """End an ongoing outage exactly once, optionally revising cause."""
     actor, code = vt.require_actor_code(actor, code)
     ended = parse_at(ended_at, "ended_at") if ended_at else rc.now_text()
-    revised = vt.optional_choice(cause, vf.OUTAGE_CAUSES, "cause")
+    revised = vt.optional_choice(cause, vfac.OUTAGE_CAUSES, "cause")
     with store.transaction():
         outage = store.fetch("outage_events", code, "outage")
         if outage["status"] != "ongoing":

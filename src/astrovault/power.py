@@ -16,14 +16,37 @@ counted separately rather than silently treated as unloaded.
 from __future__ import annotations
 
 from astrovault import validation_text as vt
-from astrovault import vocab_facilities as vf
-from astrovault.facility_common import latest_child_sql, optional_at, parse_at, record_reading
-from astrovault.registry_common import page_bounds
-from astrovault.registry_shapes import child_lister, entity_shapes, inserter
+from astrovault import vocab_facilities as vfac
+from astrovault.facility_common import (
+    ReadingSpec,
+    facility_shapes,
+    insert_at_site,
+    latest_child_sql,
+    optional_at,
+    optional_parent,
+    parse_at,
+    partial_report,
+    reading_lister,
+    reading_recorder,
+    system_values,
+    validate_system,
+)
+from astrovault.registry_shapes import inserter
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int, share_bps
 
 _insert = inserter("power_systems", "power_system")
+_record = reading_recorder(
+    ReadingSpec(
+        "power_readings",
+        "power_reading",
+        "power_systems",
+        "power_system",
+        "power_system_code",
+        "recorded_at",
+        "power.reading",
+    )
+)
 
 
 def create_power_system(
@@ -31,37 +54,24 @@ def create_power_system(
     *,
     actor: str,
     code: str,
-    site_code: str,
     kind: str,
+    site_code: str,
     capacity_watts: int,
     notes: str = "",
 ) -> Row:
-    actor, code = vt.require_actor_code(actor, code)
-    site_code = vt.require_code(site_code, "site_code")
-    kind = vt.require_choice(kind, vf.POWER_KINDS, "kind")
+    actor, code, site_code, kind = validate_system(actor, code, site_code, kind, vfac.POWER_KINDS)
     capacity = require_int(
-        capacity_watts, "capacity_watts", minimum=1, maximum=vf.POWER_MAX_CAPACITY_WATTS
+        capacity_watts, "capacity_watts", minimum=1, maximum=vfac.POWER_MAX_CAPACITY_WATTS
     )
-    values: dict[str, object] = {
-        "code": code,
-        "site_code": site_code,
-        "kind": kind,
-        "capacity_watts": capacity,
-        "status": "operational",
-        "notes": vt.optional_text(notes, "notes"),
-    }
-    with store.transaction():
-        store.fetch("sites", site_code, "site")
-        return _insert(store, values, actor, site=site_code, kind=kind)
+    values = system_values(code, notes, site_code=site_code, kind=kind, capacity_watts=capacity)
+    return insert_at_site(store, _insert, values, actor, site_code, kind=kind)
 
 
-get_power_system, list_power_systems, set_power_system_status = entity_shapes(
+get_power_system, list_power_systems, set_power_system_status = facility_shapes(
     "power_systems",
     "power_system",
-    vf.FACILITY_STATUSES,
-    vf.FACILITY_TRANSITIONS,
     ("code", "kind"),
-    filters=(("site_code", None), ("kind", vf.POWER_KINDS)),
+    filters=(("site_code", None), ("kind", vfac.POWER_KINDS)),
 )
 
 
@@ -81,33 +91,20 @@ def record_power_reading(
     at = parse_at(recorded_at, "recorded_at")
     values: dict[str, object] = {
         "load_watts": require_int(
-            load_watts, "load_watts", minimum=0, maximum=vf.POWER_MAX_LOAD_WATTS
+            load_watts, "load_watts", minimum=0, maximum=vfac.POWER_MAX_LOAD_WATTS
         ),
         "voltage_tenths": require_int(
-            voltage_tenths, "voltage_tenths", minimum=0, maximum=vf.POWER_MAX_VOLTAGE_TENTHS
+            voltage_tenths, "voltage_tenths", minimum=0, maximum=vfac.POWER_MAX_VOLTAGE_TENTHS
         ),
         "frequency_milli_hz": require_int(
             frequency_milli_hz,
             "frequency_milli_hz",
             minimum=0,
-            maximum=vf.POWER_MAX_FREQUENCY_MILLI_HZ,
+            maximum=vfac.POWER_MAX_FREQUENCY_MILLI_HZ,
         ),
         "notes": vt.optional_text(notes, "notes"),
     }
-    row = record_reading(
-        store,
-        actor=actor,
-        table="power_readings",
-        label="power_reading",
-        parent_table="power_systems",
-        parent_label="power_system",
-        parent_column="power_system_code",
-        parent_code=power_system_code,
-        at_column="recorded_at",
-        at=at,
-        values=values,
-        audit_action="power.reading",
-    )
+    row = _record(store, actor=actor, parent_code=power_system_code, at=at, values=values)
     system = get_power_system(store, power_system_code)
     row["capacity_watts"] = system["capacity_watts"]
     row["load_bps"] = share_bps(int(row["load_watts"]), int(system["capacity_watts"]))
@@ -115,11 +112,12 @@ def record_power_reading(
     return row
 
 
-list_power_readings = child_lister(
+list_power_readings = reading_lister(
     "power_readings",
-    "recorded_at DESC, id DESC",
-    (("power_system_code", None),),
-    parent=("power_system_code", "power_systems", "power_system"),
+    "power_system_code",
+    "power_systems",
+    "power_system",
+    at_column="recorded_at",
 )
 
 
@@ -157,26 +155,24 @@ def power_load_report(
     offset: int = 0,
 ) -> dict[str, object]:
     """Load vs capacity per system; partial (exit 1) while overloaded."""
-    site_code = vt.optional_code(site_code, "site_code")
-    if site_code is not None:
-        store.fetch("sites", site_code, "site")
+    site_code = optional_parent(store, site_code, "site_code", "sites", "site")
     moment = optional_at(at)
-    limit, offset = page_bounds(limit, offset)
     rows = power_load_rows(store, site_code=site_code, at=moment)
     overloaded = [row for row in rows if row["overloaded"]]
     missing = [row for row in rows if row["load_watts"] is None]
-    return {
-        "ok": not overloaded,
-        "site_code": site_code,
-        "at": moment,
-        "systems": len(rows),
-        "overloaded_count": len(overloaded),
-        "overloaded_systems": [str(row["power_system_code"]) for row in overloaded],
-        "without_reading_count": len(missing),
-        "total_capacity_watts": sum(int(row["capacity_watts"]) for row in rows),
-        "total_load_watts": sum(
+    return partial_report(
+        not overloaded,
+        rows,
+        limit,
+        offset,
+        site_code=site_code,
+        at=moment,
+        systems=len(rows),
+        overloaded_count=len(overloaded),
+        overloaded_systems=[str(row["power_system_code"]) for row in overloaded],
+        without_reading_count=len(missing),
+        total_capacity_watts=sum(int(row["capacity_watts"]) for row in rows),
+        total_load_watts=sum(
             int(row["load_watts"]) for row in rows if row["load_watts"] is not None
         ),
-        "records": rows[offset : offset + limit],
-        "total": len(rows),
-    }
+    )
