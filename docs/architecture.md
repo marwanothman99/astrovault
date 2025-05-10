@@ -44,7 +44,10 @@ Astrovault is layered so each rule has exactly one home:
    `survey_fields.py`, `survey_programs.py`, `survey_generation.py`,
    `survey_visits.py`, `transients.py`, `followups.py`,
    `followup_schedule.py`, `preservation.py`, `copies.py`,
-   `fixity.py`, `media_migrations.py`) —
+   `fixity.py`, `media_migrations.py`, `enclosures.py`,
+   `enclosure_events.py`, `power.py`, `outages.py`, `cooling.py`,
+   `network.py`, `network_transfer.py`, `facility.py`,
+   `facility_common.py`) —
    validation, cross-entity rules, conflict detection, and state
    transitions. Domain functions take the store and a required actor for
    mutations, and return plain row dictionaries. Status changes all flow
@@ -53,7 +56,7 @@ Astrovault is layered so each rule has exactly one home:
    (decommissioning a site that still hosts telescopes, and so on).
    Domain modules import shared helpers and vocabularies by name when
    the import fits one line, and through a short module alias (`rc`,
-   `vt`/`vn`/`vd`, `vr`/`vo`/`vc`/`ve`/`vf`) when the list would
+   `vt`/`vn`/`vd`, `vr`/`vo`/`vc`/`ve`/`vf`/`vfac`) when the list would
    explode; creators insert through `rc.insert_row` (allowlisted table and
    columns, bound values, timestamp stamping) with named column dicts,
    and set-based lists share `rc.paged_rows` / `rc.paged_table` /
@@ -560,6 +563,29 @@ copies (and primary products), and persist progress; failure leaves
 a `failed` migration that re-execution resumes. These records are
 operational history and do not travel in import/export bundles.
 Preservation mutations declare `registry-write`.
+
+## Facilities rules
+
+Migration 17 adds enclosures and their event log, power systems and
+readings, outages with an affected-systems join table, cooling systems
+(exactly one of site/instrument, CHECK-enforced) and readings, and
+network links and checks. Shutter state and active fault are derived
+from the event log in one shared SQL select (`enclosures.ENCLOSURE_SELECT`)
+so get, list, readiness, and metrics cannot disagree; events must be
+recorded in time order per enclosure. Opening re-reads interlocks and
+evaluates conditions at the event instant inside the write
+transaction; closing bypasses every gate except the already-closed and
+open-air checks. Readings share one recorder shape
+(`facility_common.record_reading`): parent re-read in the transaction,
+decommissioned refused, duplicate instant refused. Load and SLA shares
+are floored basis points; transfer seconds are exact ceilings;
+out-of-band minutes are the documented sampling-interval estimate
+computed with a `LEAD` window in exact epoch-second arithmetic.
+Readiness composes the same latest-reading rows the load/deviation/SLA
+reports judge, so a site cannot be ready while a report disagrees.
+These records are operational history and do not travel in
+import/export bundles. Enclosure mutations declare `safety`; power,
+cooling, and network mutations declare `registry-write`.
 
 Accepted limits, recorded rather than churned: the dependency date
 cap and zero-runtime-dependency policy (SECURITY.md), actor
