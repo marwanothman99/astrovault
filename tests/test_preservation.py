@@ -106,7 +106,7 @@ def test_migration_16_upgrade_backfills_primary_copies(tmp_path, monkeypatch) ->
                 (code, f"data/{code}.fits", sha(code), status, location, archived_at),
             )
     with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == LATEST_VERSION == 16
+        assert store.schema_version() == LATEST_VERSION == 17
         assert {
             "preservation_policies",
             "product_copies",
