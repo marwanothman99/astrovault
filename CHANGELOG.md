@@ -6,6 +6,84 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-23
+
+### Added
+
+- Facilities (schema migration 17): enclosures (`dome`/`roll-off`/
+  `clamshell`/`open-air`) at a site, optionally bound to one telescope
+  there, with exact milli-degree-per-second slew rates and an
+  append-only event log (`open`/`close`/`rotate`/`fault`/`cleared`)
+  from which shutter state and active fault derive. Opening is refused
+  while the enclosure is not operational, a fault is active, a safety
+  interlock covering its site or telescope is engaged, or conditions
+  at the event instant are unsafe (unknown conditions are reported,
+  not blocking); closing is never gated, rotating requires an open
+  shutter, and rotate reports shortest-arc slew distance with ceiling
+  seconds. CLI: `enclosure create|show|list|status|open|close|rotate|
+  fault|cleared|events`, with enclosure mutations under the `safety`
+  permission group in strict mode.
+- Power systems (`grid`/`generator`/`ups`/`solar`/`battery`) with exact
+  watt capacity and readings in load watts, voltage tenths, and
+  frequency milli-hertz. Overload readings are recorded; `power load`
+  reports floored load basis points, headroom, and systems without
+  readings from each system's latest reading, exiting 1 while any
+  system is overloaded. Outages record site, cause, affected systems,
+  and duration, with interrupted runs derived by overlap (adjacency
+  does not interrupt). CLI: `power create|show|list|status|reading|
+  readings|load|outage-create|outage-show|outage-list|outage-end`.
+- Cooling systems scoped to exactly one site or instrument, with
+  setpoint and tolerance in exact tenths of a degree Celsius (decimal
+  text in, fractions of a tenth refused). `cooling deviation` reports
+  latest and mean deviation, maximum absolute deviation, out-of-band
+  readings, and a documented sampling-interval estimate of
+  out-of-band minutes, exiting 1 while any reading in range is out of
+  band. CLI: `cooling create|show|list|status|reading|readings|
+  deviation`.
+- Network links with provider and exact megabit bandwidth; checks
+  record an explicit ok/failed verdict with latency
+  milli-milliseconds, packet-loss basis points, and throughput.
+  `network sla` reports floored availability basis points over a range
+  and exits 1 below target or with no checks; `network transfer` and
+  `transfer-queue` estimate exact ceiling seconds for a byte count, a
+  product, or a sequential archive-replication queue using stated,
+  latest-ok-check, or nominal throughput scaled by efficiency. CLI:
+  `network create|show|list|status|check|checks|sla|transfer|
+  transfer-queue`.
+- Facility readiness composes enclosure state, engaged interlocks,
+  conditions, power headroom, cooling deviation, trailing-30-day
+  network SLA, and ongoing outages into a ready/not-ready answer with
+  stable named reasons and non-blocking warnings; unknown conditions
+  block readiness. `facility readiness --site` and `facility report`
+  exit 1 while any judged site is not ready. Metrics and health gain
+  a `facilities` summary (operational/fault/open enclosures,
+  overloaded power systems, ongoing outages, out-of-band cooling,
+  fault links).
+
+### Changed
+
+- Test-suite performance: profiling showed fresh-database migrations,
+  repeated argument-parser construction, and per-test seeding
+  dominated wall time. Pending migrations now apply in one
+  transaction, `main()` reuses a cached parser (append-action defaults
+  do not leak between calls), and seeded test fixtures copy
+  session-built database templates instead of reseeding. No tests were
+  skipped or assertions weakened, and production durability settings
+  were not relaxed.
+- Facility systems share one lifecycle/reading/report shape
+  (`facility_common`), enclosure opening and run starts share the
+  interlock refusal, and CLI declarations gain partial-report,
+  reading-pair, entity-spec, and system-group shapes used across the
+  facility groups and existing partial reports.
+
+### Fixed
+
+- Cooling out-of-band minutes use exact epoch-second interval
+  arithmetic instead of floating-point day fractions, so a 30-minute
+  sampled interval reports 30 minutes rather than 29.
+- A future-dated ongoing outage reports zero elapsed minutes instead
+  of a negative duration.
+
 ## [0.17.0] - 2026-12-23
 
 ### Added
