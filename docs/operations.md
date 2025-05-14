@@ -609,3 +609,46 @@ root. A failed media migration keeps its progress: fix the cause
 (free or expand destination capacity, remove a clashing copy) and
 re-run `execute` — already-moved copies are never moved twice. In
 strict mode these mutations need `registry-write`.
+
+## Facilities: enclosures, power, cooling, network, readiness
+
+```bash
+astrovault enclosure create dome-1 --site cerro-alto --telescope tel-1 \
+  --kind dome --slew-rate-milli-deg-per-sec 1000
+astrovault enclosure close dome-1 --at 2027-03-01T19:30:00Z
+astrovault enclosure open dome-1 --at 2027-03-01T20:00:00Z \
+  --azimuth-milli-deg 180000   # refused while an interlock is engaged
+                               # or conditions are unsafe; close never is
+astrovault enclosure rotate dome-1 --at 2027-03-01T20:05:00Z \
+  --azimuth-milli-deg 190000
+astrovault power create grid-1 --site cerro-alto --kind grid --capacity-watts 3000
+astrovault power reading --system grid-1 --recorded-at 2027-03-01T20:00:00Z \
+  --load-watts 2000 --voltage-tenths 2300 --frequency-milli-hz 50000
+astrovault power load             # exit 1 while any system is overloaded
+astrovault power outage-create out-1 --site cerro-alto \
+  --started-at 2027-03-01T21:00:00Z --cause grid-failure --system grid-1
+astrovault power outage-end out-1 --ended-at 2027-03-01T22:30:00Z
+astrovault cooling create hvac-1 --site cerro-alto --kind hvac --setpoint-c 18.0
+astrovault cooling reading --system hvac-1 \
+  --recorded-at 2027-03-01T20:00:00Z --temperature-c 18.5
+astrovault cooling deviation      # exit 1 while out of band in range
+astrovault network create link-1 --site cerro-alto --provider AndesNet \
+  --bandwidth-mbps 1000
+astrovault network check --link link-1 --checked-at 2027-03-01T20:00:00Z \
+  --result ok --latency-milli-ms 12000 --packet-loss-bps 0 \
+  --throughput-mbps 900
+astrovault network sla            # exit 1 below target or with no checks
+astrovault network transfer-queue --link link-1 --product raw-1 --product raw-2
+astrovault facility readiness --site cerro-alto   # exit 1 while not ready
+astrovault facility report                        # every site, same contract
+```
+
+Record readings and checks from your monitoring cron; Astrovault stores
+and judges them, it does not poll hardware. Run `facility report`
+before the night and alert on exit 1 — the reasons name the blocking
+system (`power_overloaded:grid-1`, `conditions_unknown`, …), while
+warnings (a redundant system in maintenance, cooling or network not
+configured) do not block. Unknown conditions block readiness even
+though they do not block a run start: a go/no-go answer must not
+guess. In strict mode enclosure mutations need `safety`, the rest
+`registry-write`.

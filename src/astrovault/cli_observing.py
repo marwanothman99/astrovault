@@ -172,13 +172,13 @@ def _runs(subparsers: Any) -> None:
             (cc.CODE, cc.target_arg(), cc.arg("status", choices=vr.RUN_TARGET_STATUSES)),
             fields={"run_code": "code"},
         ),
-        cc.read_command(
+        cc.partial_report(
             "check-visibility",
             "check planned targets against the proposal constraints",
             run_visibility.check_run_visibility,
             (cc.CODE,),
+            paged=False,
             fields={"run_code": "code"},
-            exit_code=cc.exit_unless("ok"),
         ),
         cc.read_command(
             "schedule",

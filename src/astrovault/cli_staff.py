@@ -150,12 +150,12 @@ def _shifts(subparsers: Any) -> None:
             staffing.list_staffing_requirements,
             (cc.site_arg(required=False),),
         ),
-        cc.read_command(
+        cc.partial_report(
             "check",
             "dry-run a proposed shift (exit 1 if it would be refused)",
             roster_reports.check_shift_candidate,
             _SHIFT_ARGS,
-            exit_code=cc.exit_unless("ok"),
+            paged=False,
         ),
         cc.read_command(
             "available",

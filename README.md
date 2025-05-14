@@ -47,7 +47,10 @@ data releases with embargo-gated publication and checksum manifests,
 citizen-science classification projects with weighted consensus,
 gold-standard accuracy tracking, and expert review, preservation
 policies with a product copy ledger, fixity audits (metadata and
-real-file), and resumable media migration, and opt-in
+real-file), resumable media migration, facilities operations
+(enclosures with interlock- and conditions-gated opening, power load
+and outages, cooling deviation, network SLA and transfer estimates,
+and a composite per-site readiness report), and opt-in
 structured JSON logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
@@ -141,6 +144,29 @@ uv run astrovault conditions add --site cerro-alto \
   --recorded-at 2027-03-01T19:00:00Z --temperature-c 8.5 --humidity 40 \
   --wind-speed-ms 6.2 --wind-direction 270 --pressure-hpa 780.4
 uv run astrovault conditions evaluate --site cerro-alto --at 2027-03-01T20:00:00Z
+uv run astrovault enclosure create dome-1 --site cerro-alto --telescope tel-1 \
+  --kind dome --slew-rate-milli-deg-per-sec 1000
+uv run astrovault enclosure close dome-1 --at 2027-03-01T19:30:00Z
+uv run astrovault enclosure open dome-1 --at 2027-03-01T20:00:00Z \
+  --azimuth-milli-deg 180000
+uv run astrovault power create grid-1 --site cerro-alto --kind grid \
+  --capacity-watts 3000
+uv run astrovault power reading --system grid-1 \
+  --recorded-at 2027-03-01T20:00:00Z --load-watts 2000 \
+  --voltage-tenths 2300 --frequency-milli-hz 50000
+uv run astrovault power load --site cerro-alto
+uv run astrovault cooling create hvac-1 --site cerro-alto --kind hvac \
+  --setpoint-c 18.0
+uv run astrovault cooling reading --system hvac-1 \
+  --recorded-at 2027-03-01T20:00:00Z --temperature-c 18.5
+uv run astrovault network create link-1 --site cerro-alto \
+  --provider AndesNet --bandwidth-mbps 1000
+uv run astrovault network check --link link-1 \
+  --checked-at 2027-03-01T20:00:00Z --result ok \
+  --latency-milli-ms 12000 --packet-loss-bps 0 --throughput-mbps 900
+uv run astrovault network transfer --link link-1 --bytes 900000000
+uv run astrovault facility readiness --site cerro-alto \
+  --at 2027-03-01T20:10:00Z
 uv run astrovault program create pub-night --site cerro-alto --name "Public Night" \
   --kind public-night --starts-at 2027-04-10T20:00:00Z \
   --ends-at 2027-04-10T23:00:00Z --capacity 40 --ticket-price 12.50 --guide pi-1
@@ -829,6 +855,40 @@ never the actor, database path, or record contents.
   on any mismatch/missing. `media-migration plan|execute` moves every
   copy off an aging location in persisted batches, segregated
   (executor != planner) and resumable after a capacity failure.
+- **Facilities** (migration 17): enclosures (`dome`/`roll-off`/
+  `clamshell`/`open-air`) belong to a site and optionally one telescope
+  there, with slew rate in exact milli-degrees per second. Shutter
+  state and active fault derive from the append-only event log
+  (`open`/`close`/`rotate`/`fault`/`cleared`, recorded in time order);
+  opening is refused while the enclosure is not operational, a fault
+  is active, a safety interlock covering its site or telescope is
+  engaged, or conditions at the event instant are unsafe (unknown
+  conditions are flagged, not blocking), while closing is never gated
+  and rotating requires an open shutter and reports a shortest-arc
+  slew estimate in ceiling seconds. Power systems
+  (`grid`/`generator`/`ups`/`solar`/`battery`) carry exact watt
+  capacity; readings (load watts, voltage tenths, frequency
+  milli-hertz) may exceed capacity — `power load` reports floored
+  load basis points and headroom per system from its latest reading
+  and **exits 1** while any system is overloaded. Outages record
+  cause, affected systems, and duration, with interrupted runs derived
+  by overlap. Cooling systems scope to exactly one site or instrument
+  with setpoint/tolerance in exact tenths; `cooling deviation`
+  reports deviation, out-of-band readings, and a documented
+  sampling-interval out-of-band-minutes estimate, **exiting 1** while
+  any reading in range is out of band. Network links carry provider
+  and exact megabit bandwidth; checks record ok/failed with latency
+  milli-milliseconds, packet-loss bps, and throughput, `network sla`
+  reports floored availability bps (**exit 1** below target or with
+  no checks), and `network transfer`/`transfer-queue` estimate exact
+  ceiling seconds for a byte count, a product, or a sequential
+  archive-replication queue. `facility readiness --site` composes
+  enclosure state, interlocks, conditions, power headroom, cooling
+  deviation, network SLA over the trailing 30 days, and ongoing
+  outages into ready/not-ready with named reasons and warnings,
+  **exiting 1** while not ready; `facility report` does every site.
+  Enclosure mutations need the `safety` permission group in strict
+  mode, the rest `registry-write`.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -854,8 +914,10 @@ never the actor, database path, or record contents.
   projects, consensus/retired/expert-resolved subjects, pending
   classifications), and a `preservation` summary (active policies,
   copies by fixity status, under-replicated/offsite-less products,
-  open/failed media migrations), informational in health — neither
-  degrades database health.
+  open/failed media migrations), and a `facilities` summary
+  (operational/fault enclosures, open shutters, overloaded power
+  systems, ongoing outages, out-of-band cooling, fault links),
+  informational in health — neither degrades database health.
 
 ## Commands
 
@@ -923,6 +985,11 @@ never the actor, database path, or record contents.
 | `copy` | `register`, `show`, `list`, `remove` |
 | `fixity` | `audit` (exit 1 on mismatch/missing), `show`, `list` |
 | `media-migration` | `plan`, `execute` (segregated, resumable; exit 1 if failed part-way), `cancel`, `show`, `list` |
+| `enclosure` | `create`, `show`, `list`, `status`, `open` (gated on interlocks/conditions), `close` (never gated), `rotate`, `fault`, `cleared`, `events` |
+| `power` | `create`, `show`, `list`, `status`, `reading`, `readings`, `load` (exit 1 while overloaded), `outage-create`, `outage-show`, `outage-list`, `outage-end` |
+| `cooling` | `create`, `show`, `list`, `status`, `reading`, `readings`, `deviation` (exit 1 while out of band in range) |
+| `network` | `create`, `show`, `list`, `status`, `check`, `checks`, `sla` (exit 1 below target), `transfer`, `transfer-queue` |
+| `facility` | `readiness` (exit 1 while not ready), `report` (exit 1 while any site unready) |
 | `notify` | `enqueue`, `show`, `list`, `dispatch` (dry run unless `--mark-sent`), `fail`, `requeue`, `suppress`, `unsuppress`, `suppressed`, `templates`, `scan-overdue`, `scan-run-reminders` |
 | (top level) | `health`, `metrics`, `export`, `import` |
 

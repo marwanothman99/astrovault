@@ -158,9 +158,12 @@ def engaged_interlocks_for_run(store: Store, assets: RunAssets) -> list[Row]:
     )
 
 
-def ensure_no_engaged_interlock(store: Store, assets: RunAssets) -> None:
-    """Refuse a run start while any covering interlock is engaged."""
-    engaged = engaged_interlocks_for_run(store, assets)
+def raise_if_engaged(engaged: list[Row]) -> None:
+    """Refuse with the first engaged interlock named, shared by gates.
+
+    Run starts and enclosure opening refuse identically, so the code
+    and wording exist once.
+    """
     if engaged:
         first = engaged[0]
         raise conflict(
@@ -169,3 +172,8 @@ def ensure_no_engaged_interlock(store: Store, assets: RunAssets) -> None:
             f"{first['scope_type']} {first['scope_code']}) is engaged: "
             f"{first['reason']}" + (f" (+{len(engaged) - 1} more)" if len(engaged) > 1 else ""),
         )
+
+
+def ensure_no_engaged_interlock(store: Store, assets: RunAssets) -> None:
+    """Refuse a run start while any covering interlock is engaged."""
+    raise_if_engaged(engaged_interlocks_for_run(store, assets))

@@ -1,5 +1,6 @@
 import json
 import shlex
+import shutil
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -22,9 +23,63 @@ TELESCOPE_CMD = (
 )
 
 
+# Session database templates: migrating a fresh database and seeding a
+# scenario through dozens of audited transactions costs seconds per test
+# (one fsync per commit on this filesystem), while copying the finished
+# file costs milliseconds. Each template is built once per session by
+# the real seed code, checkpointed, and copied per test; tests still get
+# a private, fully independent database file. Migration tests build
+# their own databases and never touch templates.
+@pytest.fixture(scope="session")
+def _db_templates(tmp_path_factory: pytest.TempPathFactory) -> dict[str, tuple[Path, Any]]:
+    root = tmp_path_factory.mktemp("db-templates")
+    return {"_root": (root, None)}
+
+
+def _template(templates: dict[str, tuple[Path, Any]], key: str, seed: Any) -> tuple[Path, Any]:
+    """The session template for ``key``, built by ``seed(store)`` once."""
+    if key not in templates:
+        root = templates["_root"][0]
+        path = root / f"{key}.db"
+        with Store(path) as opened:
+            result = seed(opened) if seed is not None else None
+            opened.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        templates[key] = (path, result)
+    return templates[key]
+
+
+def _copy_template(
+    templates: dict[str, tuple[Path, Any]], key: str, dest: Path, seed: Any = None
+) -> Any:
+    template, result = _template(templates, key, seed)
+    for suffix in ("-wal", "-shm", "-journal"):
+        Path(f"{dest}{suffix}").unlink(missing_ok=True)
+    shutil.copyfile(template, dest)
+    return result
+
+
+def _reseed(store: Store, templates: dict[str, tuple[Path, Any]], key: str, seed: Any) -> Any:
+    """Seed ``store`` from its template, preserving the store object.
+
+    Tests may request ``store`` beside a seeded fixture and expect one
+    database, so the template replaces the store's file in place. A
+    second seeded fixture on the same store (cycle + people) seeds
+    directly instead, since copying would wipe the first scenario.
+    """
+    if getattr(store, "_template_seeded", None) is not None:
+        return seed(store)
+    store.close()
+    result = _copy_template(templates, key, store.path, seed)
+    store.connect()
+    store._template_seeded = key  # type: ignore[attr-defined]
+    return result
+
+
 @pytest.fixture()
-def store(tmp_path: Path) -> Iterator[Store]:
-    with Store(tmp_path / "astrovault.db") as opened:
+def store(tmp_path: Path, _db_templates: dict[str, tuple[Path, Any]]) -> Iterator[Store]:
+    path = tmp_path / "astrovault.db"
+    _copy_template(_db_templates, "empty", path)
+    with Store(path) as opened:
         yield opened
 
 
@@ -50,20 +105,20 @@ def call_with(store: Store, func: Any, defaults: dict[str, Any], overrides: dict
 
 
 @pytest.fixture()
-def assets(store: Store) -> Store:
+def assets(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
     """A store seeded with site/telescope/instrument/investigators."""
     from tests.test_maintenance import seed_assets
 
-    seed_assets(store)
+    _reseed(store, _db_templates, "assets", seed_assets)
     return store
 
 
 @pytest.fixture()
-def grant_store(store: Store) -> Store:
+def grant_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
     """A store seeded with grant-1, its budget lines, and source."""
     from tests.test_grants import seed_grant
 
-    seed_grant(store)
+    _reseed(store, _db_templates, "grant", seed_grant)
     return store
 
 
@@ -188,15 +243,27 @@ def seed_network_cli(db: Path, capsys: pytest.CaptureFixture[str] | None = None)
 
 
 @pytest.fixture()
-def blank_db(tmp_path: Path) -> Path:
-    """An unseeded database path for CLI tests that build their own setup."""
-    return tmp_path / "n.db"
+def blank_db(tmp_path: Path, _db_templates: dict[str, tuple[Path, Any]]) -> Path:
+    """An unseeded (migrated, empty) database for CLI tests."""
+    path = tmp_path / "n.db"
+    _copy_template(_db_templates, "empty", path)
+    return path
 
 
 @pytest.fixture()
-def db(blank_db: Path) -> Path:
-    """A database seeded through the CLI with the shared network setup."""
-    seed_network_cli(blank_db)
+def db(blank_db: Path, _db_templates: dict[str, tuple[Path, Any]]) -> Path:
+    """A database seeded through the CLI with the shared network setup.
+
+    The template is built once by running NETWORK_COMMANDS through the
+    real CLI; each test copies the finished file.
+    """
+
+    def build(store: Store) -> None:
+        store.close()
+        seed_network_cli(store.path)
+        store.connect()
+
+    _copy_template(_db_templates, "network-cli", blank_db, build)
     return blank_db
 
 
@@ -450,98 +517,112 @@ def make_north_target(store: Store) -> Any:
 
 
 @pytest.fixture()
-def report_store(store: Store) -> Store:
+def report_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
     """The hand-computed reporting scenario (tests/report_seed.py)."""
     from tests.report_seed import seed_report_scenario
 
-    seed_report_scenario(store)
+    _reseed(store, _db_templates, "report", seed_report_scenario)
     return store
 
 
 @pytest.fixture()
-def roster(store: Store) -> Store:
+def roster(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
     """Site cerro-alto with op-1 (operator) and op-2 (engineer) on staff."""
-    make_site(store)
-    make_staff(store)
-    make_staff(store, "op-2", staff_role="engineer")
+
+    def seed(opened: Store) -> None:
+        make_site(opened)
+        make_staff(opened)
+        make_staff(opened, "op-2", staff_role="engineer")
+
+    _reseed(store, _db_templates, "roster", seed)
     return store
 
 
 @pytest.fixture()
-def tac_store(store: Store) -> Store:
+def tac_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
     """TAC seeded: panel, proposals, and reviewers (tests.test_tac_panels)."""
     from tests.test_tac_panels import seed_tac
 
-    seed_tac(store)
+    _reseed(store, _db_templates, "tac", seed_tac)
     return store
 
 
 @pytest.fixture()
-def agreement_store(store: Store) -> Store:
+def agreement_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
     """Institution astro-inst with active agree-1 guaranteeing 900."""
     from tests.test_agreements import seed_agreement
 
-    seed_agreement(store)
+    _reseed(store, _db_templates, "agreement", seed_agreement)
     return store
 
 
 @pytest.fixture()
-def network_store(store: Store) -> Store:
+def network_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
     """Network seeded: tel-1/cam-1, PI pi-1, 600 awarded minutes."""
     from tests.test_runs import seed_network
 
-    seed_network(store)
+    _reseed(store, _db_templates, "network", seed_network)
     return store
 
 
 @pytest.fixture()
-def allocation_id(store: Store) -> int:
+def allocation_id(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> int:
     """Accepted proposal, tel-1/cam-1, one awarded allocation (10 hours)."""
     from tests.test_runs import seed_network
 
-    return seed_network(store)
+    result = _reseed(store, _db_templates, "network", seed_network)
+    return int(result)
 
 
 @pytest.fixture()
-def run_with_target(store: Store) -> Store:
+def run_with_target(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
     """run-1 booked on tel-1/cam-1 with m31 planned (tests/test_exposures.py)."""
     from tests.test_exposures import seed_run_with_target
 
-    seed_run_with_target(store)
+    _reseed(store, _db_templates, "run-target", seed_run_with_target)
     return store
 
 
 @pytest.fixture()
-def rich_store(store: Store) -> Store:
+def rich_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
     """The rich portability scenario (tests/test_portability.py seed_rich)."""
     from tests.test_portability import seed_rich
 
-    seed_rich(store)
+    _reseed(store, _db_templates, "rich", seed_rich)
     return store
 
 
 @pytest.fixture()
-def people_store(store: Store) -> Store:
+def people_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
     """Institution and investigators seeded (tests/test_proposals.py)."""
     from tests.test_proposals import seed_people
 
-    seed_people(store)
+    _reseed(store, _db_templates, "people", seed_people)
     return store
 
 
 @pytest.fixture()
-def telescope_store(store: Store) -> Store:
+def telescope_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
     """Site and telescope seeded (tests/test_registry.py)."""
     from tests.test_registry import seed_telescope
 
-    seed_telescope(store)
+    _reseed(store, _db_templates, "telescope", seed_telescope)
     return store
 
 
 @pytest.fixture()
-def cycle_store(store: Store) -> Store:
+def cycle_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
     """People and an open proposal cycle seeded (tests/test_proposals.py)."""
     from tests.test_proposals import seed_cycle
 
-    seed_cycle(store)
+    _reseed(store, _db_templates, "cycle", seed_cycle)
+    return store
+
+
+@pytest.fixture()
+def site_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
+    """Site, telescope, and unmounted instrument seeded for facilities."""
+    from tests.test_facilities import seed_site
+
+    _reseed(store, _db_templates, "facility", seed_site)
     return store

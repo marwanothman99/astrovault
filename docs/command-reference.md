@@ -732,3 +732,62 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault media-migration cancel` | `code` — required; `--reason` REASON | Cancel a planned or failed media migration. |
 | `astrovault media-migration show` | `code` — required | Show one media migration. |
 | `astrovault media-migration list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--from` FROM_LOCATION_CODE; `--to` TO_LOCATION_CODE; `--policy` POLICY_CODE | List media migrations. |
+## enclosure
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault enclosure create` | `code` — required; `--site` SITE_CODE — required; `--telescope` TELESCOPE_CODE; `--kind` KIND — required; one of: `dome`, `roll-off`, `clamshell`, `open-air`; `--slew-rate-milli-deg-per-sec` SLEW_RATE_MILLI_DEG_PER_SEC — required; `--notes` NOTES | Create an enclosure at a site. |
+| `astrovault enclosure show` | `code` — required | Show one enclosure. |
+| `astrovault enclosure list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--site` SITE_CODE; `--telescope` TELESCOPE_CODE; `--kind` KIND — one of: `dome`, `roll-off`, `clamshell`, `open-air` | List enclosures. |
+| `astrovault enclosure status` | `code` — required; `status` — required; one of: `operational`, `maintenance`, `fault`, `decommissioned` | Change a enclosure status. |
+| `astrovault enclosure open` | `code` — required; `--at` AT; `--azimuth-milli-deg` AZIMUTH_MILLI_DEG; `--reason` REASON | Open the shutter (gated on interlocks and conditions). |
+| `astrovault enclosure close` | `code` — required; `--at` AT; `--azimuth-milli-deg` AZIMUTH_MILLI_DEG; `--reason` REASON | Close the shutter (never gated). |
+| `astrovault enclosure rotate` | `code` — required; `--at` AT; `--azimuth-milli-deg` AZIMUTH_MILLI_DEG — required; `--reason` REASON | Rotate to an azimuth (requires open). |
+| `astrovault enclosure fault` | `code` — required; `--at` AT; `--reason` REASON — required | Record an enclosure fault (blocks open until cleared). |
+| `astrovault enclosure cleared` | `code` — required; `--at` AT; `--reason` REASON — required | Clear the active enclosure fault. |
+| `astrovault enclosure events` | `--enclosure` ENCLOSURE_CODE — required; `--event` EVENT — one of: `open`, `close`, `rotate`, `fault`, `cleared`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List enclosure events, newest first. |
+## power
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault power create` | `code` — required; `--site` SITE_CODE — required; `--kind` KIND — required; one of: `grid`, `generator`, `ups`, `solar`, `battery`; `--capacity-watts` CAPACITY_WATTS — required; `--notes` NOTES | Create a power system at a site. |
+| `astrovault power show` | `code` — required | Show one power system. |
+| `astrovault power list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--site` SITE_CODE; `--kind` KIND — one of: `grid`, `generator`, `ups`, `solar`, `battery` | List power systems. |
+| `astrovault power status` | `code` — required; `status` — required; one of: `operational`, `maintenance`, `fault`, `decommissioned` | Change a power system status. |
+| `astrovault power reading` | `--system` POWER_SYSTEM_CODE — required; `--recorded-at` RECORDED_AT — required; `--load-watts` LOAD_WATTS — required; `--voltage-tenths` VOLTAGE_TENTHS — required; `--frequency-milli-hz` FREQUENCY_MILLI_HZ — required; `--notes` NOTES | Record a power reading (overload is recorded, not refused). |
+| `astrovault power readings` | `--system` POWER_SYSTEM_CODE — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | List power readings, newest first. |
+| `astrovault power load` | `--site` SITE_CODE; `--at` AT; `--limit` LIMIT — default `100`; `--offset` OFFSET | Load vs capacity per system (exit 1 while overloaded). Partial answer: exits 1 while any power system is overloaded. |
+| `astrovault power outage-create` | `code` — required; `--site` SITE_CODE — required; `--started-at` STARTED_AT — required; `--ended-at` ENDED_AT; `--cause` CAUSE — required; one of: `grid-failure`, `equipment-fault`, `weather`, `planned-maintenance`, `unknown`, `other`; `--system` POWER_SYSTEM_CODES_LIST — affected power system code (repeatable); `--notes` NOTES | Record a power outage at a site. |
+| `astrovault power outage-show` | `code` — required; `--as-of` AS_OF | Show one outage with duration and interrupted runs. |
+| `astrovault power outage-list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--site` SITE_CODE; `--cause` CAUSE — one of: `grid-failure`, `equipment-fault`, `weather`, `planned-maintenance`, `unknown`, `other` | List outages. |
+| `astrovault power outage-end` | `code` — required; `--ended-at` ENDED_AT; `--cause` CAUSE — one of: `grid-failure`, `equipment-fault`, `weather`, `planned-maintenance`, `unknown`, `other` | End an ongoing outage. |
+## cooling
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault cooling create` | `code` — required; `--site` SITE_CODE; `--instrument` INSTRUMENT_CODE; `--kind` KIND — required; one of: `cryocooler`, `chiller`, `hvac`, `liquid-nitrogen`, `other`; `--setpoint-c` SETPOINT_C — required; `--tolerance-c` TOLERANCE_C; `--notes` NOTES | Create a cooling system for a site or instrument. |
+| `astrovault cooling show` | `code` — required | Show one cooling system. |
+| `astrovault cooling list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--site` SITE_CODE; `--instrument` INSTRUMENT_CODE; `--kind` KIND — one of: `cryocooler`, `chiller`, `hvac`, `liquid-nitrogen`, `other` | List cooling systems. |
+| `astrovault cooling status` | `code` — required; `status` — required; one of: `operational`, `maintenance`, `fault`, `decommissioned` | Change a cooling system status. |
+| `astrovault cooling reading` | `--system` COOLING_SYSTEM_CODE — required; `--recorded-at` RECORDED_AT — required; `--temperature-c` TEMPERATURE_C — required; `--notes` NOTES | Record a cooling temperature reading. |
+| `astrovault cooling readings` | `--system` COOLING_SYSTEM_CODE — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | List cooling readings, newest first. |
+| `astrovault cooling deviation` | `--system` COOLING_SYSTEM_CODE; `--from` FROM_DATE; `--to` TO_DATE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Deviation from setpoint (exit 1 while out of band in range). Partial answer: exits 1 while any reading in range is out of band. |
+## network
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault network create` | `code` — required; `--site` SITE_CODE — required; `--provider` PROVIDER — required; `--bandwidth-mbps` BANDWIDTH_MBPS — required; `--notes` NOTES | Create a network link at a site. |
+| `astrovault network show` | `code` — required | Show one network link. |
+| `astrovault network list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--site` SITE_CODE | List network links. |
+| `astrovault network status` | `code` — required; `status` — required; one of: `operational`, `maintenance`, `fault`, `decommissioned` | Change a network link status. |
+| `astrovault network check` | `--link` NETWORK_LINK_CODE — required; `--checked-at` CHECKED_AT — required; `--result` RESULT — required; one of: `ok`, `failed`; `--latency-milli-ms` LATENCY_MILLI_MS — required; `--packet-loss-bps` PACKET_LOSS_BPS — required; `--throughput-mbps` THROUGHPUT_MBPS — required; `--notes` NOTES | Record a link health check. |
+| `astrovault network checks` | `--link` NETWORK_LINK_CODE — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | List link checks, newest first. |
+| `astrovault network sla` | `--site` SITE_CODE; `--from` FROM_DATE; `--to` TO_DATE; `--target-bps` TARGET_BPS — default `9900`; `--limit` LIMIT — default `100`; `--offset` OFFSET | SLA availability per link (exit 1 below target). Partial answer: exits 1 while any link is below its SLA target or unchecked. |
+| `astrovault network transfer` | `--link` NETWORK_LINK_CODE — required; `--bytes` SIZE_BYTES; `--product` PRODUCT_CODE; `--throughput-mbps` THROUGHPUT_MBPS; `--efficiency-bps` EFFICIENCY_BPS — default `9000` | Estimate one transfer over a link (exact ceiling seconds). |
+| `astrovault network transfer-queue` | `--link` NETWORK_LINK_CODE — required; `--product` PRODUCT_CODES_LIST — product code to replicate (repeatable); `--throughput-mbps` THROUGHPUT_MBPS; `--efficiency-bps` EFFICIENCY_BPS — default `9000` | Plan a sequential product replication queue over a link. |
+## facility
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault facility readiness` | `--site` SITE_CODE — required; `--at` AT; `--sla-target-bps` SLA_TARGET_BPS — default `9900` | Composite readiness for one site (exit 1 while not ready). Partial answer: exits 1 while the site is not ready. |
+| `astrovault facility report` | `--at` AT; `--sla-target-bps` SLA_TARGET_BPS — default `9900` | Readiness for every site (exit 1 while any site is unready). Partial answer: exits 1 while any site is not ready. |

@@ -59,13 +59,15 @@ def register_grants(subparsers: Any) -> None:
             funding_sources.funding_summary,
         ),
         *cc.entity_commands(
-            "funding source",
-            "funding sources",
-            funding_sources.get_funding_source,
-            funding_sources.list_funding_sources,
-            vf.FUNDING_SOURCE_STATUSES,
-            funding_sources.set_funding_source_status,
-            list_extra=(cc.choice("--kind", vf.FUNDING_SOURCE_KINDS),),
+            cc.Entity(
+                "funding source",
+                "funding sources",
+                funding_sources.get_funding_source,
+                funding_sources.list_funding_sources,
+                vf.FUNDING_SOURCE_STATUSES,
+                funding_sources.set_funding_source_status,
+                list_extra=(cc.choice("--kind", vf.FUNDING_SOURCE_KINDS),),
+            )
         ),
     )
     cc.billing_group(

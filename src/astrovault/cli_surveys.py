@@ -67,12 +67,14 @@ def register_surveys(subparsers: Any) -> None:
             derived={"position": _position},
         ),
         *cc.entity_commands(
-            "survey field",
-            "survey fields",
-            survey_fields.get_survey_field,
-            survey_fields.list_survey_fields,
-            ve.SURVEY_FIELD_STATUSES,
-            survey_fields.set_survey_field_status,
+            cc.Entity(
+                "survey field",
+                "survey fields",
+                survey_fields.get_survey_field,
+                survey_fields.list_survey_fields,
+                ve.SURVEY_FIELD_STATUSES,
+                survey_fields.set_survey_field_status,
+            )
         ),
     )
     cc.scheduling_group(
@@ -98,18 +100,20 @@ def register_surveys(subparsers: Any) -> None:
             ),
         ),
         *cc.entity_commands(
-            "survey program",
-            "survey programs",
-            survey_programs.get_survey_program,
-            survey_programs.list_survey_programs,
-            ve.SURVEY_PROGRAM_STATUSES,
-            survey_programs.set_survey_program_status,
-            list_extra=(
-                cc.opt("--field", "field_code"),
-                cc.telescope_arg(required=False),
-                cc.instrument_arg(required=False),
-                cc.opt("--config", "config_code"),
-            ),
+            cc.Entity(
+                "survey program",
+                "survey programs",
+                survey_programs.get_survey_program,
+                survey_programs.list_survey_programs,
+                ve.SURVEY_PROGRAM_STATUSES,
+                survey_programs.set_survey_program_status,
+                list_extra=(
+                    cc.opt("--field", "field_code"),
+                    cc.telescope_arg(required=False),
+                    cc.instrument_arg(required=False),
+                    cc.opt("--config", "config_code"),
+                ),
+            )
         ),
         cc.mutate_report(
             "generate-visits",

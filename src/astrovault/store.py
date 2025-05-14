@@ -110,39 +110,48 @@ class Store:
                 "schema_not_contiguous",
                 f"schema migrations are not contiguous: applied {sorted(applied)}",
             )
-        for version, statements in MIGRATIONS:
-            if version in applied:
-                continue
-            # Table-rebuild migrations need foreign keys off (the pragma is
-            # a no-op inside a transaction, so toggle it around the BEGIN)
-            # and a foreign_key_check before commit: the documented SQLite
-            # procedure for changing a table's shape.
-            conn.execute("PRAGMA foreign_keys = OFF")
+        pending = [
+            (version, statements) for version, statements in MIGRATIONS if version not in applied
+        ]
+        if not pending:
+            return
+        # All pending migrations apply in ONE transaction: the upgrade is
+        # all-or-nothing, so a failure leaves the database exactly at its
+        # previous version and a retry re-attempts the whole upgrade.
+        # (Per-migration commits also cost one fsync each on a fresh
+        # database, which dominated first-open time.) Table-rebuild
+        # migrations need foreign keys off — the pragma is a no-op inside
+        # a transaction, so toggle it around the BEGIN — and a
+        # foreign_key_check before commit: the documented SQLite
+        # procedure for changing a table's shape.
+        conn.execute("PRAGMA foreign_keys = OFF")
+        version = pending[0][0]
+        try:
+            conn.execute("BEGIN IMMEDIATE")
             try:
-                conn.execute("BEGIN IMMEDIATE")
-                try:
+                stamp = format_datetime(utc_now())
+                for version, statements in pending:
                     for statement in statements:
                         conn.execute(statement)
-                    violations = conn.execute("PRAGMA foreign_key_check").fetchall()
-                    if violations:
-                        raise unusable(
-                            "migration_fk_violation",
-                            f"migration {version} left {len(violations)} "
-                            "foreign key violation(s)",
-                        )
                     conn.execute(
                         "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
-                        (version, format_datetime(utc_now())),
+                        (version, stamp),
                     )
-                    conn.execute("COMMIT")
-                except BaseException:
-                    if conn.in_transaction:
-                        conn.execute("ROLLBACK")
-                    raise
-            except sqlite3.Error as exc:
-                raise unusable("migration_failed", f"migration {version} failed: {exc}") from exc
-            finally:
-                conn.execute("PRAGMA foreign_keys = ON")
+                violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+                if violations:
+                    raise unusable(
+                        "migration_fk_violation",
+                        f"migration {version} left {len(violations)} " "foreign key violation(s)",
+                    )
+                conn.execute("COMMIT")
+            except BaseException:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                raise
+        except sqlite3.Error as exc:
+            raise unusable("migration_failed", f"migration {version} failed: {exc}") from exc
+        finally:
+            conn.execute("PRAGMA foreign_keys = ON")
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:

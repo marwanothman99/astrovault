@@ -46,3 +46,26 @@ def test_exit_codes(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
     # Invalid code: exit 2, JSON error shape when requested.
     assert main(["--db", str(blank_db), "--json", "site", "show", "BAD CODE"]) == 2
     assert json.loads(capsys.readouterr().err)["error"] == "invalid_code"
+
+
+def test_main_reuses_cached_parser_without_leaking_append_defaults(
+    db: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Repeated main() calls share one parser; append defaults stay fresh.
+
+    Building the parser costs ~0.1s, so main() caches it. The cache is
+    only safe if per-parse state cannot leak between calls: an
+    ``action="append"`` flag given once must not reappear in the next
+    command that omits it.
+    """
+    from astrovault.cli import _cached_parser, build_parser
+
+    assert _cached_parser() is _cached_parser()
+    assert build_parser() is not build_parser()
+    base = "job create {code} --pipeline reduce --pipeline-version 1 --run run-1"
+    assert run_cmd(db, base.format(code="job-a")) == 0
+    assert run_cmd(db, base.format(code="job-b") + " --depends-on job-a") == 0
+    assert run_cmd(db, base.format(code="job-c")) == 0
+    graph = run_json(db, capsys, "job graph")
+    edges = {(edge["job_code"], edge["depends_on_code"]) for edge in graph["edges"]}
+    assert edges == {("job-b", "job-a")}

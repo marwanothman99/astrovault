@@ -52,12 +52,14 @@ def _policies(subparsers: Any) -> None:
             ),
         ),
         *cc.entity_commands(
-            "preservation policy",
-            "preservation policies",
-            preservation.get_policy,
-            preservation.list_policies,
-            PRESERVATION_POLICY_STATUSES,
-            preservation.set_policy_status,
+            cc.Entity(
+                "preservation policy",
+                "preservation policies",
+                preservation.get_policy,
+                preservation.list_policies,
+                PRESERVATION_POLICY_STATUSES,
+                preservation.set_policy_status,
+            )
         ),
         cc.mutate(
             "assign",
@@ -72,19 +74,17 @@ def _policies(subparsers: Any) -> None:
             (_PRODUCT,),
             derived={"policy_code": lambda _args: None},
         ),
-        cc.report_command(
+        cc.partial_report(
             "compliance",
             "replication compliance (exit 1 while non-compliant)",
             preservation.compliance_report,
             (_POLICY_OPT,),
-            exit_code=cc.exit_unless("ok"),
         ),
-        cc.report_command(
+        cc.partial_report(
             "refresh-due",
             "locations due for media refresh (exit 1 while holding copies)",
             preservation.refresh_due_report,
             (_POLICY, cc.opt("--as-of", "as_of")),
-            exit_code=cc.exit_unless("ok"),
         ),
     )
 

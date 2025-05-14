@@ -53,6 +53,10 @@ _ID_TABLES = frozenset(
         "classification_options",
         "classifications",
         "product_copies",
+        "enclosure_events",
+        "power_readings",
+        "cooling_readings",
+        "link_checks",
     }
 )
 
@@ -101,6 +105,7 @@ _INSERT_TABLES = (
         "focus_records",
         "release_items",
         "product_copies",
+        "outage_affected_systems",
     }
 )
 
@@ -568,6 +573,9 @@ _SEARCH_COLUMNS = frozenset(
         "image_reference",
         "classifier_id",
         "option_code",
+        "kind",
+        "provider",
+        "cause",
     }
 )
 _EQUALITY_COLUMNS = frozenset(
@@ -636,6 +644,7 @@ _EQUALITY_COLUMNS = frozenset(
         "copy_role",
         "fixity_status",
         "policy_code",
+        "cause",
         "from_location_code",
         "to_location_code",
         "is_gold",
