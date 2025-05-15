@@ -57,6 +57,10 @@ _ID_TABLES = frozenset(
         "power_readings",
         "cooling_readings",
         "link_checks",
+        "mirror_events",
+        "mirror_cleanings",
+        "image_quality_readings",
+        "throughput_measurements",
     }
 )
 
@@ -648,5 +652,10 @@ _EQUALITY_COLUMNS = frozenset(
         "from_location_code",
         "to_location_code",
         "is_gold",
+        "coating",
+        "substrate",
+        "mirror_code",
+        "operator_staff_code",
+        "method",
     }
 )
