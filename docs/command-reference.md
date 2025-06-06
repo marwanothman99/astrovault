@@ -791,3 +791,44 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | --- | --- | --- |
 | `astrovault facility readiness` | `--site` SITE_CODE — required; `--at` AT; `--sla-target-bps` SLA_TARGET_BPS — default `9900` | Composite readiness for one site (exit 1 while not ready). Partial answer: exits 1 while the site is not ready. |
 | `astrovault facility report` | `--at` AT; `--sla-target-bps` SLA_TARGET_BPS — default `9900` | Readiness for every site (exit 1 while any site is unready). Partial answer: exits 1 while any site is not ready. |
+## mirror
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault mirror create` | `code` — required; `--telescope` TELESCOPE_CODE — required; `--role` ROLE — required; one of: `primary`, `secondary`, `tertiary`, `fold`; `--diameter-m` DIAMETER_M — required; `--substrate` SUBSTRATE — required; one of: `borosilicate`, `zerodur`, `ule`, `fused-silica`, `silicon-carbide`, `beryllium`, `other`; `--coating` COATING — required; one of: `aluminium`, `silver`, `gold`, `protected-silver`, `dielectric`; `--coated-on` COATED_ON — required; `--reflectivity-bps` REFLECTIVITY_BPS — required; `--notes` NOTES | Register a stored mirror for a telescope. |
+| `astrovault mirror show` | `code` — required; `--as-of` AS_OF | Show one mirror with predicted reflectivity. |
+| `astrovault mirror list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--telescope` TELESCOPE_CODE; `--role` ROLE — one of: `primary`, `secondary`, `tertiary`, `fold`; `--coating` COATING — one of: `aluminium`, `silver`, `gold`, `protected-silver`, `dielectric`; `--substrate` SUBSTRATE — one of: `borosilicate`, `zerodur`, `ule`, `fused-silica`, `silicon-carbide`, `beryllium`, `other` | List mirrors. |
+| `astrovault mirror install` | `code` — required; `--at` AT; `--notes` NOTES | Install a stored mirror in its telescope. |
+| `astrovault mirror remove` | `code` — required; `--at` AT; `--notes` NOTES | Remove an installed mirror to storage. |
+| `astrovault mirror coat` | `code` — required; `--at` AT; `--coating` COATING — one of: `aluminium`, `silver`, `gold`, `protected-silver`, `dielectric`; `--reflectivity-bps` REFLECTIVITY_BPS; `--notes` NOTES | Send to coating, or complete recoating with the result. |
+| `astrovault mirror inspect` | `code` — required; `--at` AT; `--reflectivity-bps` REFLECTIVITY_BPS; `--notes` NOTES | Inspect, optionally recording measured reflectivity. |
+| `astrovault mirror retire` | `code` — required; `--reason` REASON | Retire a stored or in-coating mirror. |
+| `astrovault mirror events` | `--mirror` MIRROR_CODE — required; `--event` EVENT — one of: `install`, `remove`, `coat`, `clean`, `inspect`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List mirror events, newest first. |
+| `astrovault mirror clean` | `code` — required; `--cleaned-at` CLEANED_AT — required; `--method` METHOD — required; one of: `co2-snow`, `wet-wash`, `contact`; `--before-bps` REFLECTIVITY_BEFORE_BPS — required; `--after-bps` REFLECTIVITY_AFTER_BPS — required; `--operator` OPERATOR_STAFF_CODE; `--notes` NOTES | Record a cleaning with measured reflectivity either side. |
+| `astrovault mirror cleanings` | `--mirror` MIRROR_CODE — required; `--method` METHOD — one of: `co2-snow`, `wet-wash`, `contact`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List a mirror's cleanings, newest first. |
+| `astrovault mirror predict` | `code` — required; `--on` ON_DATE; `--threshold-bps` THRESHOLD_BPS — default `8500` | Predicted reflectivity and recoat date on a date. |
+| `astrovault mirror recoat-due` | `--telescope` TELESCOPE_CODE; `--threshold-bps` THRESHOLD_BPS — default `8500`; `--as-of` AS_OF; `--horizon-days` HORIZON_DAYS; `--limit` LIMIT — default `100`; `--offset` OFFSET | Mirrors due for recoating (exit 1 while any are due). |
+## cleaning
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault cleaning record` | `--mirror` MIRROR_CODE — required; `--cleaned-at` CLEANED_AT — required; `--method` METHOD — required; one of: `co2-snow`, `wet-wash`, `contact`; `--before-bps` REFLECTIVITY_BEFORE_BPS — required; `--after-bps` REFLECTIVITY_AFTER_BPS — required; `--operator` OPERATOR_STAFF_CODE; `--notes` NOTES | Record a cleaning with measured reflectivity either side. |
+| `astrovault cleaning show` | `id` — required | Show one cleaning with gain and model prediction. |
+| `astrovault cleaning list` | `--mirror` MIRROR_CODE; `--method` METHOD — one of: `co2-snow`, `wet-wash`, `contact`; `--operator` OPERATOR_STAFF_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | List cleanings, newest first. |
+## iq
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault iq record` | `--site` SITE_CODE — required; `--telescope` TELESCOPE_CODE; `--recorded-at` RECORDED_AT — required; `--source` SOURCE — required; one of: `dimm`, `monitor`, `science-frame`, `manual`; `--seeing` SEEING — required; `--ellipticity` ELLIPTICITY; `--sky-brightness` SKY_BRIGHTNESS; `--extinction` EXTINCTION; `--environmental-reading-id` ENVIRONMENTAL_READING_ID; `--notes` NOTES | Record an image-quality reading at a site. |
+| `astrovault iq show` | `id` — required | Show one image-quality reading. |
+| `astrovault iq list` | `--site` SITE_CODE; `--telescope` TELESCOPE_CODE; `--source` SOURCE — one of: `dimm`, `monitor`, `science-frame`, `manual`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List image-quality readings, newest first. |
+| `astrovault iq summary` | `--site` SITE_CODE — required; `--night` NIGHT; `--telescope` TELESCOPE_CODE; `--threshold-milli` THRESHOLD_MILLI_LIST — seeing threshold in milli-arcsec (repeatable); `--max-median-seeing-milli` MAX_MEDIAN_SEEING_MILLI | Nightly IQ summary (exit 1 while empty or over ceiling). |
+## throughput
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault throughput record` | `--instrument` INSTRUMENT_CODE — required; `--filter` FILTER_NAME — required; one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--measured-on` MEASURED_ON — required; `--throughput-bps` THROUGHPUT_BPS — required; `--zeropoint` ZEROPOINT — required; `--extinction` EXTINCTION; `--notes` NOTES | Record a throughput measurement for an instrument/filter. |
+| `astrovault throughput show` | `id` — required | Show one throughput measurement with drift. |
+| `astrovault throughput list` | `--instrument` INSTRUMENT_CODE; `--filter` FILTER_NAME — one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List throughput measurements, newest first. |
+| `astrovault throughput trend` | `--instrument` INSTRUMENT_CODE; `--filter` FILTER_NAME — one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--max-decline-bps` MAX_DECLINE_BPS — default `500`; `--limit` LIMIT — default `100`; `--offset` OFFSET | Latest-vs-previous drift per pair (exit 1 on decline). |
+| `astrovault throughput exposure` | `--instrument` INSTRUMENT_CODE — required; `--filter` FILTER_NAME — required; one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--magnitude` MAGNITUDE — required; `--target-snr` TARGET_SNR — required; `--sky-brightness` SKY_BRIGHTNESS — required; `--pixel-scale` PIXEL_SCALE — required; `--detector` DETECTOR_CODE; `--throughput-bps` THROUGHPUT_BPS; `--airmass` AIRMASS; `--extinction` EXTINCTION; `--aperture-pixels` APERTURE_PIXELS — default `1`; `--max-seconds` MAX_SECONDS — default `86400`; `--reference-flux-e-per-s` REFERENCE_FLUX_E_PER_S; `--read-noise-milli-e` READ_NOISE_MILLI_E; `--dark-micro-e-per-s-per-pixel` DARK_MICRO_E_PER_S_PER_PIXEL | Required exposure seconds for a target SNR. |
