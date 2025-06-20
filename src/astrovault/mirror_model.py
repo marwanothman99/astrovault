@@ -42,8 +42,6 @@ def elapsed_months(coated_on: date, on: date) -> Fraction:
     whole = (on.year - coated_on.year) * 12 + (on.month - coated_on.month)
     while _add_months(coated_on, whole) > on:
         whole -= 1
-    while _add_months(coated_on, whole + 1) <= on:
-        whole += 1
     start = _add_months(coated_on, whole)
     interval = (_add_months(coated_on, whole + 1) - start).days
     return Fraction(whole) + Fraction((on - start).days, interval)
