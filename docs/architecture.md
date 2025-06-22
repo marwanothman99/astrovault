@@ -587,6 +587,33 @@ These records are operational history and do not travel in
 import/export bundles. Enclosure mutations declare `safety`; power,
 cooling, and network mutations declare `registry-write`.
 
+## Optics and image-quality rules
+
+Migration 18 adds mirrors and their event/cleaning children,
+image-quality readings, and throughput measurements. Mirror status is
+stored but moves only through `mirror_events` transitions (and
+`retire`), each re-read inside the write transaction; the one
+installed mirror per telescope/role rule is both a domain conflict
+naming the holder and a partial unique index, so no writer can seat
+two primaries. The degradation model is pure date arithmetic in
+`mirror_model`: declared basis points per calendar month per coating
+type, pro-rated by the exact fraction of the current monthly interval
+(a `Fraction`, loss floored), and the recoat due date is a binary
+search over the prediction itself. Fresh-coating caps bound measured
+fresh, recoating, inspection, and cleaning-result reflectivity alike.
+A cleaning writes its measured row and the matching `clean` event in
+one transaction. Image-quality nights are noon-to-noon UTC;
+percentiles are nearest-rank order statistics over the night's
+samples, threshold fractions are floored basis points, and the
+seeing/wind correlation pairs readings at the same site and instant
+with exact integer Pearson sums (only the final root is floating
+point). The exposure calculator inverts the `detector_snr` model in
+closed form, quantising the sky rate to milli-electrons so the SNR
+function reproduces its arithmetic exactly, and refuses targets that
+exceed the declared maximum exposure or saturate the full well.
+These records are operational history and do not travel in
+import/export bundles. Optics mutations declare `registry-write`.
+
 Accepted limits, recorded rather than churned: the dependency date
 cap and zero-runtime-dependency policy (SECURITY.md), actor
 attribution rather than authentication with opt-in strict mode
