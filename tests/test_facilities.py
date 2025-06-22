@@ -14,7 +14,7 @@ from astrovault.errors import ConflictError, StateError, ValidationError
 from astrovault.safety_common import AssetScope
 from astrovault.store import Store
 from tests import conftest as cf
-from tests.conftest import ACTOR, call_with, make_reading, raises_code
+from tests.conftest import ACTOR, factory, make_reading, raises_code
 
 NIGHT = "2027-03-01T20:00:00Z"
 
@@ -26,15 +26,16 @@ def seed_site(store: Store) -> None:
         cf.make_instrument(store)
 
 
-def make_enclosure(store: Store, code: str = "dome-1", **overrides: object) -> dict:
-    defaults = {
+make_enclosure = factory(
+    enclosures.create_enclosure,
+    {
         "code": "dome-1",
         "site_code": "cerro-alto",
         "telescope_code": "tel-1",
         "kind": "dome",
         "slew_rate_milli_deg_per_sec": 1000,
-    }
-    return call_with(store, enclosures.create_enclosure, defaults, {"code": code, **overrides})
+    },
+)
 
 
 def event(store: Store, verb: str, at: str, code: str = "dome-1", **kwargs: object) -> dict:
@@ -197,14 +198,15 @@ def test_event_order_and_shape_validation(site_store: Store) -> None:
         event(site_store, "explode", "2027-03-01T20:05:00Z")
 
 
-def make_power(site_store: Store, code: str = "grid-1", **overrides: object) -> dict:
-    defaults = {
+make_power = factory(
+    power.create_power_system,
+    {
         "code": "grid-1",
         "site_code": "cerro-alto",
         "kind": "grid",
         "capacity_watts": 3000,
-    }
-    return call_with(site_store, power.create_power_system, defaults, {"code": code, **overrides})
+    },
+)
 
 
 def power_reading(site_store: Store, at: str, load: int, code: str = "grid-1") -> dict:

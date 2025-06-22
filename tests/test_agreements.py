@@ -32,23 +32,24 @@ from astrovault.milestones import (
     submit_milestone,
 )
 from astrovault.store import Store
-from tests.conftest import ACTOR, call_with, make_cycle, make_institution, raises_code
+from tests.conftest import ACTOR, factory, make_cycle, make_institution, raises_code
 from tests.test_runs import seed_network
 
 VERIFIER = "partner-lead"
 
 
-def make_agreement(store: Store, code: str = "agree-1", **overrides: object) -> dict:
-    defaults: dict[str, object] = {
-        "code": code,
+make_agreement = factory(
+    create_agreement,
+    {
+        "code": "agree-1",
         "institution_code": "astro-inst",
         "kind": "facility-access",
         "starts_on": "2027-01-01",
         "ends_on": "2027-12-31",
         "guaranteed_minutes_per_cycle": 900,
         "credit_terms": "unused minutes roll one cycle",
-    }
-    return call_with(store, create_agreement, defaults, overrides)
+    },
+)
 
 
 def seed_agreement(store: Store, *, active: bool = True, **overrides: object) -> dict:
@@ -134,15 +135,16 @@ def test_compliance_met_and_empty_cycle(network_store: Store) -> None:
         compliance_report(network_store, "agree-1", cycle_code="BAD CODE")
 
 
-def make_contribution(store: Store, code: str = "ink-1", **overrides: object) -> dict:
-    defaults: dict[str, object] = {
-        "code": code,
+make_contribution = factory(
+    create_inkind_contribution,
+    {
+        "code": "ink-1",
         "agreement_code": "agree-1",
         "description": "Detector loan for one season",
         "valued": "2500.00",
         "contributed_on": "2027-03-01",
-    }
-    return call_with(store, create_inkind_contribution, defaults, overrides)
+    },
+)
 
 
 def test_inkind_lifecycle_and_segregation(store: Store) -> None:
@@ -168,14 +170,15 @@ def test_inkind_lifecycle_and_segregation(store: Store) -> None:
     assert total == 1 and rows[0]["code"] == "ink-1"
 
 
-def make_milestone(store: Store, code: str = "ms-1", **overrides: object) -> dict:
-    defaults: dict[str, object] = {
-        "code": code,
+make_milestone = factory(
+    create_milestone,
+    {
+        "code": "ms-1",
         "grant_code": "grant-1",
         "title": "First data release",
         "due_on": "2027-06-30",
-    }
-    return call_with(store, create_milestone, defaults, overrides)
+    },
+)
 
 
 def test_milestone_lifecycle_and_evidence(grant_store: Store) -> None:

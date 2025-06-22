@@ -99,9 +99,35 @@ def call_with(store: Store, func: Any, defaults: dict[str, Any], overrides: dict
     """Call a domain creator with factory defaults plus test overrides.
 
     The shared test actor is supplied unless defaults or overrides name
-    another, so factory shapes state only what they vary.
+    another, so factory shapes state only what they vary. ``factory``
+    binds this shape to one creator and its defaults at module level.
     """
     return func(store, **{"actor": ACTOR, **defaults, **overrides})
+
+
+def factory(func: Any, defaults: dict[str, Any]) -> Any:
+    """Bind a domain creator to its test defaults as a ``make_*`` helper.
+
+    The returned helper takes the store, an optional positional code
+    replacing the default ``code``, and keyword overrides; the shared
+    test actor rides along through :func:`call_with`. Declaring the
+    defaults once at module level keeps each entity's factory shape
+    stated in one place instead of restating the same wrapper body.
+
+    A positional code replaces the default code, keyword overrides
+    replace any other default, and an explicit ``actor`` override
+    still wins over the shared test actor. Helpers whose defaults
+    depend on the code (a subject's image path, for example) keep
+    their hand-written wrapper; everything else states only the
+    creator and its defaults.
+    """
+
+    def make(store: Store, code: str | None = None, **overrides: Any) -> Any:
+        if code is not None:
+            overrides = {"code": code, **overrides}
+        return call_with(store, func, defaults, overrides)
+
+    return make
 
 
 @pytest.fixture()
