@@ -807,6 +807,7 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault mirror clean` | `code` — required; `--cleaned-at` CLEANED_AT — required; `--method` METHOD — required; one of: `co2-snow`, `wet-wash`, `contact`; `--before-bps` REFLECTIVITY_BEFORE_BPS — required; `--after-bps` REFLECTIVITY_AFTER_BPS — required; `--operator` OPERATOR_STAFF_CODE; `--notes` NOTES | Record a cleaning with measured reflectivity either side. |
 | `astrovault mirror cleanings` | `--mirror` MIRROR_CODE — required; `--method` METHOD — one of: `co2-snow`, `wet-wash`, `contact`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List a mirror's cleanings, newest first. |
 | `astrovault mirror predict` | `code` — required; `--on` ON_DATE; `--threshold-bps` THRESHOLD_BPS — default `8500` | Predicted reflectivity and recoat date on a date. |
+| `astrovault mirror train` | `--telescope` TELESCOPE_CODE — required; `--as-of` AS_OF; `--threshold-bps` THRESHOLD_BPS — default `8500` | Installed optic train combined reflectivity (exit 1 if weak). |
 | `astrovault mirror recoat-due` | `--telescope` TELESCOPE_CODE; `--threshold-bps` THRESHOLD_BPS — default `8500`; `--as-of` AS_OF; `--horizon-days` HORIZON_DAYS; `--limit` LIMIT — default `100`; `--offset` OFFSET | Mirrors due for recoating (exit 1 while any are due). |
 ## cleaning
 
@@ -814,6 +815,7 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | --- | --- | --- |
 | `astrovault cleaning record` | `--mirror` MIRROR_CODE — required; `--cleaned-at` CLEANED_AT — required; `--method` METHOD — required; one of: `co2-snow`, `wet-wash`, `contact`; `--before-bps` REFLECTIVITY_BEFORE_BPS — required; `--after-bps` REFLECTIVITY_AFTER_BPS — required; `--operator` OPERATOR_STAFF_CODE; `--notes` NOTES | Record a cleaning with measured reflectivity either side. |
 | `astrovault cleaning show` | `id` — required | Show one cleaning with gain and model prediction. |
+| `astrovault cleaning effectiveness` | `--mirror` MIRROR_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Cleaning gain history per mirror, worst mean first. |
 | `astrovault cleaning list` | `--mirror` MIRROR_CODE; `--method` METHOD — one of: `co2-snow`, `wet-wash`, `contact`; `--operator` OPERATOR_STAFF_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | List cleanings, newest first. |
 ## iq
 
@@ -822,6 +824,7 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault iq record` | `--site` SITE_CODE — required; `--telescope` TELESCOPE_CODE; `--recorded-at` RECORDED_AT — required; `--source` SOURCE — required; one of: `dimm`, `monitor`, `science-frame`, `manual`; `--seeing` SEEING — required; `--ellipticity` ELLIPTICITY; `--sky-brightness` SKY_BRIGHTNESS; `--extinction` EXTINCTION; `--environmental-reading-id` ENVIRONMENTAL_READING_ID; `--notes` NOTES | Record an image-quality reading at a site. |
 | `astrovault iq show` | `id` — required | Show one image-quality reading. |
 | `astrovault iq list` | `--site` SITE_CODE; `--telescope` TELESCOPE_CODE; `--source` SOURCE — one of: `dimm`, `monitor`, `science-frame`, `manual`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List image-quality readings, newest first. |
+| `astrovault iq nights` | `--site` SITE_CODE — required; `--from` FROM_DATE; `--to` TO_DATE; `--telescope` TELESCOPE_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Per-night seeing medians over a range (exit 1 while empty). |
 | `astrovault iq summary` | `--site` SITE_CODE — required; `--night` NIGHT; `--telescope` TELESCOPE_CODE; `--threshold-milli` THRESHOLD_MILLI_LIST — seeing threshold in milli-arcsec (repeatable); `--max-median-seeing-milli` MAX_MEDIAN_SEEING_MILLI | Nightly IQ summary (exit 1 while empty or over ceiling). |
 ## throughput
 

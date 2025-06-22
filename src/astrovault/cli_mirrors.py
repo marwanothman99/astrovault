@@ -5,8 +5,14 @@ Declarations only; domain rules live in ``mirrors``, ``mirror_events``,
 ``mirror status`` command: status moves only through the event verbs
 (install/remove/coat), cleaning, and retire, so the stored status
 cannot drift from the log. ``mirror recoat-due`` is a partial answer
-(exit 1) while any judged mirror is due. Mutations declare the
-``registry-write`` permission group.
+(exit 1) while any judged mirror is due, and ``mirror train`` exits 1
+while a telescope has no installed primary or an installed mirror
+sits below threshold, naming the weakest mirror either way.
+``cleaning effectiveness`` is a plain report: it ranks mirrors by
+mean measured cleaning gain, worst first, without failing, because
+a cleaning history that no longer helps is planning information,
+not an alarm. Mutations declare the ``registry-write`` permission
+group.
 """
 
 from __future__ import annotations
@@ -29,9 +35,7 @@ _AT = cc.opt("--at")
 _EVENT_COATING = cc.choice("--coating", MIRROR_COATINGS)
 _EVENT_REFLECTIVITY = cc.int_arg("--reflectivity-bps", dest="reflectivity_bps")
 _THRESHOLD = cc.int_arg(
-    "--threshold-bps",
-    dest="threshold_bps",
-    default=MIRROR_DEFAULT_RECOAT_THRESHOLD_BPS,
+    "--threshold-bps", dest="threshold_bps", default=MIRROR_DEFAULT_RECOAT_THRESHOLD_BPS
 )
 _CLEANING_ARGS = (
     cc.req("--cleaned-at", "cleaned_at"),
@@ -114,10 +118,7 @@ def _mirrors(subparsers: Any) -> None:
             cc.NOTES,
         ),
         cc.code_mutate(
-            "retire",
-            "retire a stored or in-coating mirror",
-            mirrors.retire_mirror,
-            cc.REASON,
+            "retire", "retire a stored or in-coating mirror", mirrors.retire_mirror, cc.REASON
         ),
         cc.paged_command(
             "events",
@@ -143,6 +144,13 @@ def _mirrors(subparsers: Any) -> None:
             "predicted reflectivity and recoat date on a date",
             mirror_reports.mirror_forecast,
             (cc.CODE, cc.opt("--on", "on_date"), _THRESHOLD),
+        ),
+        cc.partial_report(
+            "train",
+            "installed optic train combined reflectivity (exit 1 if weak)",
+            mirror_reports.optic_train_report,
+            (cc.telescope_arg(), cc.opt("--as-of", "as_of"), _THRESHOLD),
+            paged=False,
         ),
         cc.partial_report(
             "recoat-due",
@@ -175,6 +183,12 @@ def _cleanings(subparsers: Any) -> None:
             cleanings.get_cleaning,
             (cc.ID,),
             fields={"cleaning_id": "id"},
+        ),
+        cc.report_command(
+            "effectiveness",
+            "cleaning gain history per mirror, worst mean first",
+            cleanings.cleaning_effectiveness_report,
+            (cc.opt("--mirror", "mirror_code"),),
         ),
         cc.paged_command(
             "list",

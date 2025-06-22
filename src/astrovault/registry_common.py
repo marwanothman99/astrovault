@@ -3,6 +3,12 @@
 List queries are set-based with nullable bound filter parameters and a
 separate grouped count, so listing never loads a whole table into Python
 and never issues a query per row.
+
+Id-keyed child rows — facility readings, mirror cleanings,
+image-quality readings, throughput measurements — share the
+insert-audit-return tail in ``insert_audited_row``: the audit
+entity is the action's prefix and its id the new row's, so each
+subsystem states only its table, values, and audit detail.
 """
 
 from __future__ import annotations
@@ -148,6 +154,38 @@ def insert_row(
         tuple(row[column] for column in columns),
     )
     return int(cursor.lastrowid or 0)
+
+
+def insert_audited_row(
+    store: Store,
+    table: str,
+    values: Mapping[str, object],
+    actor: str,
+    action: str,
+    detail: Mapping[str, object] | None = None,
+    /,
+    **extra: object,
+) -> Row:
+    """Insert one id-keyed child row, audit it, return it fresh.
+
+    The shared tail behind facility readings, mirror cleanings,
+    image-quality readings, and throughput measurements: the audit
+    entity is the action's prefix and its id the new row's, so callers
+    state only the table, values, and audit detail. Callers run their
+    checks (and any sibling writes) inside their transaction first;
+    nested calls join it.
+
+    Audit detail keywords ride beside the row exactly as the caller
+    states them, so the audit trail keeps the domain's own words
+    (mirror, method, gain) rather than a generic column dump. The
+    returned row is re-read after the insert, so defaults and
+    stamps the database applied are what the caller reports.
+    """
+    row_id = insert_row(store, table, values)
+    store.audit_action(actor, action, str(row_id), detail, **extra)
+    row = store.query_one(f"SELECT * FROM {table} WHERE id = ?", (row_id,))  # noqa: S608
+    assert row is not None  # noqa: S101 - just inserted in this transaction
+    return row
 
 
 # Key column for update_row: code-keyed tables by code, id-keyed by id,

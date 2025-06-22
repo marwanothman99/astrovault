@@ -7,6 +7,27 @@ to whole basis points, so a prediction never overstates the damage
 and identical inputs always give identical integers. The recoat due
 date is found by binary search over the prediction itself, so the
 date and the forecast cannot disagree.
+
+Calendar months, not thirty-day months, because recoat planning is
+argued in calendar dates: a mirror coated on 31 January has aged
+exactly one month on 28 February, and the pro-rated fraction of the
+following month is measured against that clamped anniversary. The
+elapsed-months value is an exact ``Fraction`` (whole months to the
+last anniversary, plus elapsed days over the days in the current
+monthly interval), the loss is the declared monthly rate times that
+fraction floored to whole basis points, and the prediction is the
+fresh reflectivity minus the loss, floored at zero. Flooring the
+loss means a prediction can be optimistic by less than one basis
+point; it can never invent damage that has not yet accrued, which
+is the safe direction for a recoat-due judgement that exits 1.
+
+Asking for a prediction before the coating date is refused for an
+explicit forecast, because the mirror did not carry this coating
+then. Enrichment of a freshly registered mirror whose coating date
+is still in the future clamps to the coating date instead, so
+listing the fleet never fails on a mirror coated next week. The
+threshold itself is validated to the same basis-point range, so a
+recoat judgement is never made against a nonsense bound.
 """
 
 from __future__ import annotations

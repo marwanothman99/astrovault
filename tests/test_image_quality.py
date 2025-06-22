@@ -10,23 +10,30 @@ and wind [3, 5, 7, 1] m/s against seeing exactly linear, so the
 correlation is 1000 milli. A second dataset, wind tenths
 [10, 20, 30, 40] against seeing [500, 700, 800, 1100], has exact sums
 giving r = 38000/sqrt(2000*750000) = 0.981..., 981 milli, r^2 9627 bps.
+
+Custom thresholds are strict: two samples exactly at 1400
+milli-arcsec do not count below a 1400 threshold. Wind rising
+while seeing falls exactly linearly gives correlation -1000
+milli, and scoping the summary to one telescope excludes a
+site-level manual reading from both the statistics and the
+correlation pairs.
 """
 
 from astrovault import image_quality, iq_reports
 from astrovault.errors import ConflictError, ValidationError
 from astrovault.iq_reports import night_of, percentile_nearest_rank
 from astrovault.store import Store
-from tests.conftest import call_with, make_reading, raises_code
+from tests.conftest import factory, make_reading, raises_code
 
-
-def make_iq(store: Store, **overrides: object) -> dict:
-    defaults = {
+make_iq = factory(
+    image_quality.record_iq_reading,
+    {
         "site_code": "cerro-alto",
         "recorded_at": "2027-03-01T20:00:00Z",
         "source": "dimm",
         "seeing": "0.8",
-    }
-    return call_with(store, image_quality.record_iq_reading, defaults, overrides)
+    },
+)
 
 
 def test_percentile_nearest_rank_hand_computed() -> None:
@@ -142,3 +149,78 @@ def test_iq_record_validation_and_links(site_store: Store) -> None:
     assert total == 2 and listed[0]["source"] == "manual"
     shown = image_quality.get_iq_reading(site_store, int(created["id"]))
     assert shown["telescope_code"] == "tel-1"
+
+
+def test_nightly_summary_custom_thresholds_and_sources(site_store: Store) -> None:
+    samples = (
+        ("2027-03-04T20:00:00Z", "0.6", "dimm"),
+        ("2027-03-04T21:00:00Z", "0.9", "dimm"),
+        ("2027-03-04T22:00:00Z", "1.4", "monitor"),
+        ("2027-03-04T23:00:00Z", "1.4", "science-frame"),
+        ("2027-03-05T00:00:00Z", "2.0", "manual"),
+    )
+    for recorded_at, seeing, source in samples:
+        make_iq(site_store, recorded_at=recorded_at, seeing=seeing, source=source)
+    summary = iq_reports.nightly_iq_summary(
+        site_store,
+        site_code="cerro-alto",
+        night="2027-03-04",
+        thresholds_milli=(700, 1400, 2100),
+    )
+    # Noon-to-noon: the after-midnight 2.0 arcsec sample belongs to
+    # this night, giving seeing [600, 900, 1400, 1400, 2000].
+    assert summary["readings"] == 5
+    seeing = summary["seeing_milli_arcsec"]
+    assert seeing == {
+        "median": 1400,
+        "p10": 600,
+        "p90": 2000,
+        "min": 600,
+        "max": 2000,
+        "mean": 1260,
+    }
+    assert summary["by_source"] == {
+        "dimm": 2,
+        "monitor": 1,
+        "science-frame": 1,
+        "manual": 1,
+    }
+    below = summary["below_thresholds"]
+    assert isinstance(below, list)
+    # Strictly below: the two 1400 samples do not count at 1400.
+    assert [row["readings_below"] for row in below] == [1, 2, 5]
+    assert [row["fraction_bps"] for row in below] == [2000, 4000, 10000]
+    assert summary["ellipticity_milli_median"] is None
+    correlation = summary["seeing_wind_correlation"]
+    assert isinstance(correlation, dict)
+    assert correlation["pairs"] == 0
+    assert correlation["correlation_milli"] is None
+
+
+def test_nightly_summary_telescope_scope_and_negative_correlation(
+    site_store: Store,
+) -> None:
+    # Wind rising while seeing falls exactly linearly gives r = -1.
+    samples = (
+        ("2027-03-06T20:00:00Z", "1.2", "1.0"),
+        ("2027-03-06T21:00:00Z", "1.0", "2.0"),
+        ("2027-03-06T22:00:00Z", "0.8", "3.0"),
+        ("2027-03-06T23:00:00Z", "0.6", "4.0"),
+    )
+    for recorded_at, seeing, wind in samples:
+        make_reading(site_store, recorded_at=recorded_at, wind_speed_ms=wind)
+        make_iq(site_store, recorded_at=recorded_at, seeing=seeing, telescope_code="tel-1")
+    make_iq(site_store, recorded_at="2027-03-06T20:30:00Z", seeing="2.5", source="manual")
+    scoped = iq_reports.nightly_iq_summary(
+        site_store, site_code="cerro-alto", night="2027-03-06", telescope_code="tel-1"
+    )
+    assert scoped["readings"] == 4
+    correlation = scoped["seeing_wind_correlation"]
+    assert isinstance(correlation, dict)
+    assert correlation["correlation_milli"] == -1000
+    assert correlation["correlation"] == "-1"
+    assert correlation["correlation_squared_bps"] == 10000
+    unscoped = iq_reports.nightly_iq_summary(site_store, site_code="cerro-alto", night="2027-03-06")
+    assert unscoped["readings"] == 5
+    seeing = unscoped["seeing_milli_arcsec"]
+    assert isinstance(seeing, dict) and seeing["max"] == 2500

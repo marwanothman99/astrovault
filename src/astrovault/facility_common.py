@@ -7,6 +7,15 @@ decommissioned system, refuse a second reading at the same instant
 audit. That shape lives here once; each subsystem states its table,
 parent, and values. Timestamps are minute-aligned UTC text, so stored
 values compare exactly as text and as instants.
+
+The reading tail itself — insert, audit under the subsystem's
+action name, return the fresh row — is the shared
+``registry_common.insert_audited_row`` shape that mirror
+cleanings, image-quality readings, and throughput measurements
+also use, so an audited child row means the same thing in every
+subsystem. What stays here is the facility-specific judgement:
+the parent must be live, and one reading per parent per instant
+is a conflict naming the parent, not a silent overwrite.
 """
 
 from __future__ import annotations
@@ -103,18 +112,14 @@ def record_reading(
                 f"{spec.label}_exists",
                 f"{spec.parent_label} {parent_code} already has a {spec.label} at {at}",
             )
-        row_id = rc.insert_row(
-            store, spec.table, {spec.parent_column: parent_code, spec.at_column: at, **values}
-        )
-        store.audit_action(
+        return rc.insert_audited_row(
+            store,
+            spec.table,
+            {spec.parent_column: parent_code, spec.at_column: at, **values},
             actor,
             spec.audit_action,
-            str(row_id),
             **{spec.parent_column: parent_code, spec.at_column: at},
         )
-        row = store.query_one(f"SELECT * FROM {spec.table} WHERE id = ?", (row_id,))  # noqa: S608
-        assert row is not None  # noqa: S101 - just inserted in this transaction
-        return row
 
 
 def latest_child_sql(table: str, parent_column: str, at_column: str) -> str:

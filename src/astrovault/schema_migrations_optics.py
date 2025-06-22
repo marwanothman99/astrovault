@@ -16,6 +16,21 @@ source even when the telescope is NULL. Throughput measurements are
 one per instrument, filter, and date. Every quantity is an exact
 integer in its declared unit (see ``vocab_optics``). Append-only:
 released migrations are never edited. See ``schema.py``.
+
+CHECK constraints restate the vocabularies at the database layer:
+roles, substrates, coatings, statuses, event verbs, cleaning
+methods, and image-quality sources are closed sets, and the
+reflectivity, diameter, seeing, ellipticity, sky-brightness,
+extinction, throughput, and zeropoint columns carry their declared
+bounds. Event rows may carry a coating or measured reflectivity
+only where the verb gives them meaning — a recoating result on
+``coat``, a measurement on ``inspect`` or ``clean`` — so a stray
+value cannot be stored where no reader would look for it. Foreign
+keys point mirrors at their telescope, cleanings at their mirror
+and optional staff operator, readings at their site, telescope,
+and linked environmental reading, and measurements at their
+instrument; the optics tables join the audit and health counts
+like every other operational record.
 """
 
 from __future__ import annotations

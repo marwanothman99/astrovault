@@ -4,8 +4,14 @@ Declarations only; domain rules live in ``image_quality``,
 ``iq_reports``, ``throughput``, and ``exposure_calc``. Partial answers
 exit 1 with the full payload: the nightly IQ summary while the night
 is empty or its median seeing exceeds a declared ceiling, and the
-throughput trend while any pair's decline exceeds tolerance.
-Mutations declare the ``registry-write`` permission group.
+throughput trend while any pair's decline exceeds tolerance, and
+the per-night ``iq nights`` trend while its range holds no
+readings. ``throughput exposure`` is a read: it solves for the
+required seconds from the latest measurement (or an explicit
+throughput override) and refuses unreachable or saturating
+targets with a typed state error rather than printing a number
+nobody can take. Mutations declare the ``registry-write``
+permission group.
 """
 
 from __future__ import annotations
@@ -78,6 +84,17 @@ def _image_quality(subparsers: Any) -> None:
             ),
         ),
         cc.partial_report(
+            "nights",
+            "per-night seeing medians over a range (exit 1 while empty)",
+            iq_reports.iq_nights_report,
+            (
+                cc.site_arg(),
+                cc.opt("--from", "from_date"),
+                cc.opt("--to", "to_date"),
+                cc.telescope_arg(required=False),
+            ),
+        ),
+        cc.partial_report(
             "summary",
             "nightly IQ summary (exit 1 while empty or over ceiling)",
             iq_reports.nightly_iq_summary,
@@ -96,7 +113,7 @@ def _image_quality(subparsers: Any) -> None:
                 cc.int_arg("--max-median-seeing-milli", dest="max_median_seeing_milli"),
             ),
             paged=False,
-            omit=("threshold_milli_list",),
+            omit=("threshold_milli_list"),
             derived={"thresholds_milli": _thresholds},
         ),
     )

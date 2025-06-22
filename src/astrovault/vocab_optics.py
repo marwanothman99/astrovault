@@ -16,6 +16,53 @@ reflectivity, a recoating result, and a cleaning result may not exceed
 the cap of the coating they claim, because a number above the physical
 cap is a recording error, not a triumph. The recoat threshold is the
 predicted reflectivity below which a mirror is due for recoating.
+
+The coating table is deliberately small and physical. Aluminium is
+the workhorse primary coating: a fresh cap of 9300 bps and a steady
+25 bps per month of oxidation and dust-driven loss. Bare silver
+starts near 9900 bps but tarnishes fastest at 60 bps per month, so
+it only wins where the recoat cycle is short. Protected silver
+trades a little fresh reflectivity (9700 bps) for a third of bare
+silver's ageing rate. Gold is the infrared choice, capped at
+9800 bps and losing only 10 bps per month, while a dielectric stack
+barely ages at all (5 bps per month, cap 9950 bps) at the price of
+a narrower useful band. These are planning rates for scheduling
+recoats, not substitutes for the measured reflectivity recorded at
+inspections and cleanings; the variance between measurement and
+model is exactly the signal that a coating is ageing faster or
+slower than its declared rate.
+
+Cleaning methods are ordered by invasiveness. CO2 snow is the
+routine in-situ method and the only one normally used on an
+installed primary. A wet wash needs the mirror accessible and
+dry afterwards, and contact cleaning is the last resort because
+every contact risks the coating it is trying to save. The method
+is recorded with every cleaning so the effectiveness report can
+separate a method that stops helping from a coating that is done.
+
+Image-quality sources keep their provenance because they do not
+measure quite the same thing. A DIMM measures the free atmosphere
+above the site, a monitor may sit inside the dome's own seeing, a
+science-frame estimate includes the telescope and instrument, and
+a manual entry is an operator's judgement. The nightly summary
+counts readings by source beside its order statistics so a median
+built mostly from manual entries is never mistaken for a DIMM
+median. Seeing thresholds default to 0.8, 1.0, and 1.5 arcseconds:
+the fractions of the night below each are the numbers queue
+scheduling and proposal constraints are usually argued in.
+
+Throughput and the exposure calculator share these units with the
+detector model: throughput in basis points of incident light, the
+zeropoint as the magnitude giving one electron per second, and
+extinction in milli-magnitudes per airmass. A relative throughput
+decline worse than 500 bps between successive measurements of one
+instrument and filter fails the trend report by default, because a
+five-percent step is the size of a coating or filter problem rather
+than measurement noise. The exposure calculator's bounds keep a
+plan inside one night and one detector: target SNR, airmass, and
+pixel scale are capped at declared maxima, and the default maximum
+exposure is a full day, beyond which a target is refused as
+unreachable instead of answered with an unusable number.
 """
 
 from __future__ import annotations

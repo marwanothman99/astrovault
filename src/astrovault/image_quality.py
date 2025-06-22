@@ -11,18 +11,36 @@ correlation pairs its samples, so a link to another site or instant
 is refused rather than stored as false provenance. One reading per
 site, telescope, instant, and source: two values for one moment from
 one source cannot both be the record.
+
+Decimal text is parsed into exact milli-units and a fraction of a
+thousandth is refused rather than rounded, because a seeing of
+0.8001 arcseconds is a unit error, not a measurement. Ellipticity
+is a milli-unit fraction of one, sky brightness is
+milli-magnitudes per square arcsecond, and extinction is
+milli-magnitudes per airmass, matching the units throughput
+measurements and the exposure calculator already speak. Readings
+list newest first with site, telescope, and source filters; the
+nightly statistics themselves live in ``iq_reports``, so recording
+a reading never has to know how a night is judged.
 """
 
 from __future__ import annotations
 
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
-from astrovault import validation_text as vt
 from astrovault import vocab_optics as vo
 from astrovault.errors import conflict, missing
 from astrovault.facility_common import parse_at
 from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
+from astrovault.telescopes import require_telescope_at_site
+from astrovault.validation_text import (
+    optional_code,
+    optional_text,
+    require_actor,
+    require_choice,
+    require_code,
+)
 
 
 def enrich_iq(row: Row) -> Row:
@@ -71,10 +89,10 @@ def record_iq_reading(
     environmental_reading_id: int | None = None,
     notes: str = "",
 ) -> Row:
-    actor = vt.require_actor(actor)
-    site_code = vt.require_code(site_code, "site_code")
-    telescope_code = vt.optional_code(telescope_code, "telescope_code")
-    source = vt.require_choice(source, vo.IQ_SOURCES, "source")
+    actor = require_actor(actor)
+    site_code = require_code(site_code, "site_code")
+    telescope_code = optional_code(telescope_code, "telescope_code")
+    source = require_choice(source, vo.IQ_SOURCES, "source")
     at = parse_at(recorded_at, "recorded_at")
     linked = vn.optional_id(environmental_reading_id, "environmental_reading_id")
     values: dict[str, object] = {
@@ -108,18 +126,12 @@ def record_iq_reading(
         ),
         "source": source,
         "environmental_reading_id": linked,
-        "notes": vt.optional_text(notes, "notes"),
+        "notes": optional_text(notes, "notes"),
     }
     with store.transaction():
         store.fetch("sites", site_code, "site")
         if telescope_code is not None:
-            telescope = store.fetch("telescopes", telescope_code, "telescope")
-            if telescope["site_code"] != site_code:
-                raise conflict(
-                    "telescope_site_mismatch",
-                    f"telescope {telescope_code} is at {telescope['site_code']}, "
-                    f"not {site_code}",
-                )
+            require_telescope_at_site(store, site_code, telescope_code)
         if linked is not None:
             reading = store.query_one(
                 "SELECT site_code, recorded_at FROM environmental_readings WHERE id = ?",
@@ -147,19 +159,18 @@ def record_iq_reading(
                 "image_quality_reading_exists",
                 f"site {site_code} already has a {source} image-quality " f"reading at {at}",
             )
-        reading_id = rc.insert_row(store, "image_quality_readings", values)
-        store.audit_action(
+        row = rc.insert_audited_row(
+            store,
+            "image_quality_readings",
+            values,
             actor,
             "image_quality.record",
-            str(reading_id),
             site=site_code,
             telescope=telescope_code,
             source=source,
             recorded_at=at,
             seeing_milli_arcsec=values["seeing_milli_arcsec"],
         )
-        row = store.query_one("SELECT * FROM image_quality_readings WHERE id = ?", (reading_id,))
-        assert row is not None  # noqa: S101 - just inserted in this transaction
         return enrich_iq(row)
 
 

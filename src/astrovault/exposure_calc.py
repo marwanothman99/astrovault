@@ -21,6 +21,23 @@ needs more than the declared maximum exposure, or that would saturate
 the detector's full well in a single exposure before reaching the
 target, is refused as unreachable rather than answered with a number
 nobody can take.
+
+Two refusals are kept distinct because they ask for different
+remedies. ``snr_unreachable`` means the target needs more than the
+declared maximum exposure: split the observation, bin, or accept a
+lower signal-to-noise ratio. ``snr_unreachable_saturation`` means
+the source fills the detector's full well before the target is
+reached in one exposure: shorten sub-exposures, defocus, or use a
+neutral-density filter. Answering either with a bare number would
+hide which lever to pull. The plan also reports the derived
+zeropoint beside the measured one from the latest throughput
+measurement, so a calculator input that has drifted away from the
+photometric record is visible in the same payload. Extinction is
+applied only with a declared airmass, from the measurement or an
+explicit coefficient; an airmass with no extinction source is
+refused rather than silently treated as a transparent sky. The
+aperture is declared in whole pixels, so read and dark noise scale
+with the extraction the observer actually plans to use.
 """
 
 from __future__ import annotations

@@ -14,14 +14,24 @@ mirror takes no further events. A ``clean`` event is written by
 ``cleanings.record_cleaning`` together with the measured before/after
 row, never on its own, so the log cannot claim a cleaning nobody
 measured.
+
+Equal instants are allowed (a removal and a coating dispatch can
+share a minute), but an event earlier than the mirror's last event
+is refused, because the log is the authority for status and a
+backdated transition would make the derivation ambiguous. The
+install conflict names the mirror already holding the telescope
+and role, so the operator knows what to remove first. Completing
+a coating before the previous coating date is refused for the
+same reason: the degradation clock cannot run backwards. An
+inspection measurement above the fresh cap is refused, while one
+below prediction is recorded with its variance, which is how a
+coating ageing faster than its declared rate first shows up.
 """
 
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
-from astrovault import vocab_optics as vo
 from astrovault.errors import conflict, refuse, state
 from astrovault.facility_common import parse_at
 from astrovault.mirror_model import predicted_reflectivity_bps, require_reflectivity_within_cap
@@ -29,6 +39,8 @@ from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 from astrovault.validation_dates import parse_date
+from astrovault.validation_numbers import optional_int
+from astrovault.vocab_optics import MIRROR_COATINGS, MIRROR_EVENTS
 
 
 def check_event_order(store: Store, mirror_code: str, occurred_at: str) -> None:
@@ -142,15 +154,15 @@ def record_mirror_event(
     *,
     actor: str,
     code: str,
-    event: str,
     at: str | None = None,
+    event: str = "inspect",
     coating: str | None = None,
     reflectivity_bps: int | None = None,
     notes: str = "",
 ) -> Row:
     """Record one install/remove/coat/inspect event under the rules."""
     actor, code = vt.require_actor_code(actor, code)
-    event = vt.require_choice(event, vo.MIRROR_EVENTS, "event")
+    event = vt.require_choice(event, MIRROR_EVENTS, "event")
     if event == "clean":
         raise refuse(
             "cleaning_details_required",
@@ -158,8 +170,8 @@ def record_mirror_event(
             "reflectivity (mirror clean / cleaning record), not as a bare event",
         )
     occurred_at = parse_at(at, "at") if at else rc.now_text()
-    coating = vt.optional_choice(coating, vo.MIRROR_COATINGS, "coating")
-    reflectivity = vn.optional_int(reflectivity_bps, "reflectivity_bps", minimum=1, maximum=10_000)
+    coating = vt.optional_choice(coating, MIRROR_COATINGS, "coating")
+    reflectivity = optional_int(reflectivity_bps, "reflectivity_bps", minimum=1, maximum=10_000)
     notes = vt.optional_text(notes, "notes")
     with store.transaction():
         mirror = store.fetch("mirrors", code, "mirror")
@@ -237,6 +249,6 @@ def record_mirror_event(
 list_mirror_events = child_lister(
     "mirror_events",
     "occurred_at DESC, id DESC",
-    (("mirror_code", None), ("event", vo.MIRROR_EVENTS)),
+    (("mirror_code", None), ("event", MIRROR_EVENTS)),
     parent=("mirror_code", "mirrors", "mirror"),
 )

@@ -11,6 +11,17 @@ report judges every instrument/filter pair's latest drift, exiting 1
 while any decline exceeds the declared tolerance. A pair with a
 single measurement has no drift and does not fail the report; it is
 reported with nulls so its youth is visible.
+
+The trend judges only the latest pair per instrument and filter:
+a decline followed by a recovery — the usual signature of a
+recoat or a filter change — passes again, while the full history
+stays in the list for anyone auditing when the step happened.
+Drift is relative, in basis points of the previous measurement,
+rounded half-to-even so a long run of small steps does not drift
+systematically in one direction. A retired instrument takes no
+new measurements, and a second measurement for one instrument,
+filter, and date is a conflict: two photometric answers for one
+night cannot both be the record the exposure calculator trusts.
 """
 
 from __future__ import annotations
@@ -137,20 +148,17 @@ def record_throughput(
                 f"instrument {instrument_code} already has a {filter_name} "
                 f"throughput measurement on {measured}",
             )
-        measurement_id = rc.insert_row(store, "throughput_measurements", values)
-        store.audit_action(
+        row = rc.insert_audited_row(
+            store,
+            "throughput_measurements",
+            values,
             actor,
             "throughput.record",
-            str(measurement_id),
             instrument=instrument_code,
             filter=filter_name,
             measured_on=measured,
             throughput_bps=values["throughput_bps"],
         )
-        row = store.query_one(
-            "SELECT * FROM throughput_measurements WHERE id = ?", (measurement_id,)
-        )
-        assert row is not None  # noqa: S101 - just inserted in this transaction
         return _with_drift(store, row)
 
 

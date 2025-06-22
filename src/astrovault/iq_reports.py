@@ -16,6 +16,21 @@ Pearson sums are exact integers; only the final square root is
 floating point, reported as milli-units, beside the exact squared
 correlation in basis points. Fewer than two pairs, or zero variance
 on either side, reports no correlation rather than a spurious one.
+
+The per-night trend report is the season-scale companion: every
+noon-to-noon night with readings in a range contributes its count
+and nearest-rank median, p10, and p90 seeing, and the headline is
+the median of the nightly medians. That second-level median keeps
+one densely sampled night from dominating a season the way pooling
+every sample would, and it is again a measured nightly value rather
+than an average of averages. Both reports are partial answers
+(exit 1) while they hold no readings, and the single-night summary
+also exits 1 while its median exceeds a declared ceiling, so a
+night-quality cron can alert without parsing the payload. Scoping
+either report to one telescope keeps dome seeing from being
+averaged into the site's free-atmosphere record. Thresholds are
+validated as seeing values themselves, so a fraction-below figure
+is never computed against a bound no reading could cross.
 """
 
 from __future__ import annotations
@@ -23,12 +38,13 @@ from __future__ import annotations
 import math
 from datetime import date, timedelta
 
+from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_optics as vo
 from astrovault.errors import refuse
 from astrovault.store import Row, Store
-from astrovault.validation_dates import parse_date, parse_datetime
+from astrovault.validation_dates import parse_date, parse_datetime, parse_range
 
 
 def percentile_nearest_rank(sorted_values: list[int], percent: int) -> int:
@@ -226,4 +242,73 @@ def latest_night_seeing(store: Store) -> dict[str, object]:
         "last_night": night.isoformat(),
         "median_seeing_milli_arcsec": _median(seeing),
         "readings": len(seeing),
+    }
+
+
+def iq_nights_report(
+    store: Store,
+    *,
+    site_code: str,
+    from_date: str | None = None,
+    to_date: str | None = None,
+    telescope_code: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> dict[str, object]:
+    """Per-night seeing medians over a range, oldest night first.
+
+    The trend companion to the single-night summary: each noon-to-noon
+    night with readings reports its count and nearest-rank median,
+    p10, and p90 seeing, plus the median of the nightly medians, so a
+    season's image quality can be judged without re-reading every
+    sample. Partial (exit 1) while the range holds no readings.
+    """
+    site_code = vt.require_code(site_code, "site_code")
+    telescope_code = vt.optional_code(telescope_code, "telescope_code")
+    window = parse_range(from_date, to_date)
+    store.fetch("sites", site_code, "site")
+    if telescope_code is not None:
+        store.fetch("telescopes", telescope_code, "telescope")
+    start = f"{window.from_date.isoformat()}T12:00:00Z" if window.from_date else None
+    end = (
+        f"{(window.to_date + timedelta(days=1)).isoformat()}T12:00:00Z" if window.to_date else None
+    )
+    rows = store.query(
+        "SELECT recorded_at, seeing_milli_arcsec FROM image_quality_readings "
+        "WHERE site_code = ? AND (? IS NULL OR telescope_code = ?) "
+        "AND (? IS NULL OR recorded_at >= ?) AND (? IS NULL OR recorded_at < ?) "
+        "ORDER BY recorded_at, id",
+        (site_code, telescope_code, telescope_code, start, start, end, end),
+    )
+    by_night: dict[date, list[int]] = {}
+    for row in rows:
+        by_night.setdefault(night_of(str(row["recorded_at"])), []).append(
+            int(row["seeing_milli_arcsec"])
+        )
+    records: list[dict[str, object]] = []
+    for night in sorted(by_night):
+        seeing = sorted(by_night[night])
+        records.append(
+            {
+                "night": night.isoformat(),
+                "readings": len(seeing),
+                "median_seeing_milli_arcsec": percentile_nearest_rank(seeing, 50),
+                "p10_seeing_milli_arcsec": percentile_nearest_rank(seeing, 10),
+                "p90_seeing_milli_arcsec": percentile_nearest_rank(seeing, 90),
+                "min_seeing_milli_arcsec": seeing[0],
+                "max_seeing_milli_arcsec": seeing[-1],
+            }
+        )
+    medians = [percentile_nearest_rank(sorted(values), 50) for values in by_night.values()]
+    limit, offset = rc.page_bounds(limit, offset)
+    return {
+        "ok": bool(records),
+        "site_code": site_code,
+        "telescope_code": telescope_code,
+        **window.filters(),
+        "nights": len(records),
+        "readings": len(rows),
+        "median_of_nightly_medians_milli_arcsec": _median(medians),
+        "records": records[offset : offset + limit],
+        "total": len(records),
     }

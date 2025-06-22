@@ -17,11 +17,11 @@ from astrovault import mirror_reports, mirrors
 from astrovault.errors import ConflictError, StateError, ValidationError
 from astrovault.mirror_model import elapsed_months, predicted_reflectivity_bps, recoat_due_on
 from astrovault.store import Store
-from tests.conftest import ACTOR, call_with, raises_code
+from tests.conftest import ACTOR, factory, raises_code
 
-
-def make_mirror(store: Store, code: str = "m1-primary", **overrides: object) -> dict:
-    defaults = {
+make_mirror = factory(
+    mirrors.create_mirror,
+    {
         "code": "m1-primary",
         "telescope_code": "tel-1",
         "role": "primary",
@@ -30,8 +30,8 @@ def make_mirror(store: Store, code: str = "m1-primary", **overrides: object) -> 
         "coating": "aluminium",
         "coated_on": "2027-01-15",
         "reflectivity_bps": 9200,
-    }
-    return call_with(store, mirrors.create_mirror, defaults, {"code": code, **overrides})
+    },
+)
 
 
 def test_degradation_arithmetic_hand_computed() -> None:

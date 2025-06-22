@@ -357,6 +357,19 @@ def optics_counts(store: Store) -> dict[str, object]:
     arithmetic as the recoat-due report), cleaning/IQ/throughput
     record counts, and the median seeing of the most recent night
     with image-quality readings.
+
+    The recoat-due count judges installed and stored mirrors only:
+    a mirror already in coating is being fixed, and a retired one
+    is done, so neither should keep a health summary amber. The
+    last-night seeing figures are null until the first
+    image-quality reading exists, rather than reporting a median
+    of nothing as zero arcseconds. Counts are set-based subqueries
+    in one statement, like every other summary here, so metrics
+    stays a handful of queries however large the fleet grows. The
+    optics block is deliberately headline-only: the recoat-due and
+    optic-train reports carry the per-mirror detail an operator
+    acts on, while metrics answers whether anything needs looking
+    at today and how good last night was.
     """
     counts = _counts(
         store,

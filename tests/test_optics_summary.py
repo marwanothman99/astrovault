@@ -1,4 +1,13 @@
-"""Optics metrics/health summary and the migration 18 upgrade."""
+"""Optics metrics/health summary and the migration 18 upgrade.
+
+The summary test seeds mirrors in several statuses, a cleaning,
+image-quality readings, and a throughput measurement, then reads
+the optics block back from both metrics and health so the two
+surfaces cannot drift. The upgrade test builds a schema-17
+database, migrates it, and proves the partial unique index itself
+refuses a second installed primary at the SQL layer, below every
+domain check.
+"""
 
 import sqlite3
 from pathlib import Path

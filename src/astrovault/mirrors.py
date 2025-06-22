@@ -15,6 +15,18 @@ because a cleaning gain is not a new coating.
 
 Forecasts and the recoat-due report live in ``mirror_reports``; the
 pure degradation arithmetic lives in ``mirror_model``.
+
+Registration refuses a measured fresh reflectivity above the
+coating type's declared cap, a diameter outside the declared
+milli-metre bounds, and a telescope that is not live, because each
+of those is a recording error that would poison every later
+prediction. There is deliberately no generic status command for
+mirrors: status moves only through the event verbs, cleaning, and
+retirement, so an operator cannot seat a second primary by editing
+a field. Listing filters by telescope, role, coating, and
+substrate, and every row carries its predicted reflectivity, coat
+age, and recoat-due date as of the requested date, which makes the
+list itself the quarterly recoat-planning view.
 """
 
 from __future__ import annotations
