@@ -6,6 +6,78 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-23
+
+### Added
+
+- Optics lifecycle (schema migration 18): mirrors belong to a
+  telescope with a role (`primary`/`secondary`/`tertiary`/`fold`),
+  exact milli-metre diameter, substrate, and coating
+  (`aluminium`/`silver`/`gold`/`protected-silver`/`dielectric`) with
+  coated-on date and measured fresh reflectivity in basis points,
+  capped per coating type. Status (`installed`/`stored`/`in-coating`/
+  `retired`) moves only through the append-only, time-ordered event
+  log (`install`/`remove`/`coat`/`clean`/`inspect`): one installed
+  mirror per telescope and role (conflict naming the holder, backed
+  by a partial unique index), coating requires a removed mirror and
+  completes with the new coating and measured reflectivity, and
+  retirement refuses an installed mirror. Predicted reflectivity
+  subtracts the coating type's declared linear degradation (basis
+  points per calendar month, pro-rated by the exact fraction of the
+  month elapsed, loss floored); `mirror predict` gives the
+  prediction and exact recoat due date, `mirror recoat-due` exits 1
+  while any installed/stored mirror is below threshold (default
+  8500 bps, optional horizon), and `mirror train` reports the
+  installed train's combined reflectivity (exact floored product,
+  weakest mirror named), exiting 1 with no installed primary or any
+  installed mirror below threshold. CLI: `mirror create|show|list|
+  install|remove|coat|inspect|retire|events|clean|cleanings|predict|
+  train|recoat-due`.
+- Mirror cleanings (`co2-snow`/`wet-wash`/`contact`) record measured
+  before/after reflectivity with computed gain (negative gains
+  recorded honestly), an optional staff operator, and the model
+  prediction the before-measurement faced; a result above the
+  coating's fresh cap is refused, and the cleaning row and its
+  `clean` event write in one transaction. `cleaning effectiveness`
+  ranks mirrors by mean measured gain, worst first, with method mix
+  and last cleaning. CLI: `cleaning record|show|list|effectiveness`.
+- Image quality: readings scope to a site and optional telescope
+  there, with seeing, ellipticity, sky brightness, and extinction in
+  exact milli-units from a declared source
+  (`dimm`/`monitor`/`science-frame`/`manual`), optionally linked to
+  the environmental reading at the same site and instant. `iq
+  summary` reports a noon-to-noon night's median/p10/p90 seeing as
+  exact nearest-rank order statistics, floored fractions below
+  seeing thresholds, by-source counts, and the seeing/wind Pearson
+  correlation from exact integer sums, exiting 1 while the night is
+  empty or over a declared median ceiling; `iq nights` trends
+  per-night medians over a range with a median of nightly medians,
+  exiting 1 while the range holds no readings. CLI: `iq
+  record|show|list|summary|nights`.
+- Throughput measurements (one per instrument, filter, and date)
+  carry throughput bps, zeropoint, and extinction; recording and
+  `throughput trend` report latest-vs-previous drift (relative bps,
+  round-half-even), exiting 1 while any decline exceeds tolerance.
+  `throughput exposure` solves the documented SNR model (signal from
+  magnitude, extinction, and measured throughput; sky rate from sky
+  brightness and pixel scale; detector read/dark noise and full well
+  from a characterisation) for the ceiling whole seconds a target
+  SNR needs, refusing unreachable or saturating targets. CLI:
+  `throughput record|show|list|trend|exposure`.
+- Metrics and health gain an `optics` summary: mirrors by status,
+  recoat-due mirrors, cleaning/image-quality/throughput counts, and
+  median seeing of the most recent night with readings. Optics
+  mutations declare `registry-write` in strict mode; optics records
+  do not travel in import/export bundles.
+
+### Changed
+
+- Shared shapes: audited id-keyed child-row insert
+  (`registry_common.insert_audited_row`) behind facility readings,
+  cleanings, image-quality readings, and throughput measurements;
+  one telescope-at-site check for enclosures and image quality; a
+  shared test `factory` helper for `make_*` fixtures.
+
 ## [0.18.0] - 2026-12-23
 
 ### Added
