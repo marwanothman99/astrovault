@@ -666,6 +666,8 @@ astrovault mirror inspect m1-primary --at 2027-03-02T10:00:00Z \
   --reflectivity-bps 9100        # variance vs the model rides along
 astrovault mirror predict m1-primary --on 2027-09-01
 astrovault mirror recoat-due --horizon-days 90   # exit 1 while any due
+astrovault mirror train --telescope tel-1        # exit 1 while weak
+astrovault cleaning effectiveness                # worst mean gain first
 astrovault mirror remove m1-primary --at 2027-09-05T10:00:00Z
 astrovault mirror coat m1-primary --at 2027-09-06T10:00:00Z   # to coating
 astrovault mirror coat m1-primary --at 2027-09-20T10:00:00Z \
@@ -673,6 +675,7 @@ astrovault mirror coat m1-primary --at 2027-09-20T10:00:00Z \
 astrovault iq record --site cerro-alto --recorded-at 2027-03-01T20:00:00Z \
   --source dimm --seeing 0.8 --sky-brightness 21.5 --extinction 0.15
 astrovault iq summary --site cerro-alto --night 2027-03-01
+astrovault iq nights --site cerro-alto --from 2027-03-01 --to 2027-03-31
 astrovault throughput record --instrument cam-1 --filter V \
   --measured-on 2027-02-15 --throughput-bps 5000 --zeropoint 19.25 \
   --extinction 0.15
@@ -687,7 +690,11 @@ cron and alert on exit 1: the records are the due mirrors, worst
 predicted reflectivity first, each with its exact due date. Record a
 cleaning with both measurements every time — the gain and the
 before-variance against the degradation model are how a coating that
-is aging faster than its declared rate shows up. Feed `iq record`
+is aging faster than its declared rate shows up; `cleaning
+effectiveness` ranks mirrors by mean gain so a method or coating
+that has stopped helping is visible before the recoat decision,
+and `mirror train` names the weakest installed mirror, whose
+recoat buys back the most combined reflectivity. Feed `iq record`
 from the DIMM/monitor cron at the same instants as environmental
 readings so the nightly seeing/wind correlation has pairs to judge.
 Throughput measurements belong on the photometric-night checklist;

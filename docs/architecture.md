@@ -602,12 +602,16 @@ type, pro-rated by the exact fraction of the current monthly interval
 search over the prediction itself. Fresh-coating caps bound measured
 fresh, recoating, inspection, and cleaning-result reflectivity alike.
 A cleaning writes its measured row and the matching `clean` event in
-one transaction. Image-quality nights are noon-to-noon UTC;
+one transaction; the effectiveness report aggregates measured gains
+per mirror set-based, worst mean first. The optic-train report
+multiplies installed predictions exactly (floored) and requires an
+installed primary. Image-quality nights are noon-to-noon UTC;
 percentiles are nearest-rank order statistics over the night's
 samples, threshold fractions are floored basis points, and the
 seeing/wind correlation pairs readings at the same site and instant
 with exact integer Pearson sums (only the final root is floating
-point). The exposure calculator inverts the `detector_snr` model in
+point); the per-night trend medians nightly medians so one dense
+night cannot dominate a season. The exposure calculator inverts the `detector_snr` model in
 closed form, quantising the sky rate to milli-electrons so the SNR
 function reproduces its arithmetic exactly, and refuses targets that
 exceed the declared maximum exposure or saturate the full well.

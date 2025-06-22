@@ -925,11 +925,17 @@ never the actor, database path, or record contents.
   month elapsed, loss floored); `mirror predict` gives the prediction
   and exact recoat due date, and `mirror recoat-due` **exits 1**
   while any installed/stored mirror is predicted below threshold
-  (default 8500 bps, optional horizon). Cleanings record method
+  (default 8500 bps, optional horizon); `mirror train` reports a
+  telescope's installed optic train — combined reflectivity as the
+  exact floored product of predictions, weakest mirror named —
+  **exiting 1** with no installed primary or any installed mirror
+  below threshold. Cleanings record method
   (`co2-snow`/`wet-wash`/`contact`), measured before/after
   reflectivity, computed gain (negative gains are recorded honestly),
   and an optional staff operator; a result above the coating's
-  declared fresh cap is refused. Image-quality readings scope to a
+  declared fresh cap is refused; `cleaning effectiveness` ranks
+  mirrors by mean measured cleaning gain, worst first, with method
+  mix and last cleaning. Image-quality readings scope to a
   site and optional telescope with seeing, ellipticity, sky
   brightness, and extinction in exact milli-units from a declared
   source (`dimm`/`monitor`/`science-frame`/`manual`), optionally
@@ -938,7 +944,9 @@ never the actor, database path, or record contents.
   as exact nearest-rank order statistics, floored fractions below
   seeing thresholds, and the seeing/wind Pearson correlation from
   exact integer sums, **exiting 1** while the night is empty or over
-  a declared median ceiling. Throughput measurements (one per
+  a declared median ceiling; `iq nights` trends per-night medians
+  over a range with a median of nightly medians, **exiting 1**
+  while the range holds no readings. Throughput measurements (one per
   instrument, filter, and date) carry throughput bps, zeropoint, and
   extinction; recording and `throughput trend` report drift against
   the previous measurement, **exiting 1** while any decline exceeds
@@ -1051,9 +1059,9 @@ never the actor, database path, or record contents.
 | `cooling` | `create`, `show`, `list`, `status`, `reading`, `readings`, `deviation` (exit 1 while out of band in range) |
 | `network` | `create`, `show`, `list`, `status`, `check`, `checks`, `sla` (exit 1 below target), `transfer`, `transfer-queue` |
 | `facility` | `readiness` (exit 1 while not ready), `report` (exit 1 while any site unready) |
-| `mirror` | `create`, `show`, `list`, `install`, `remove`, `coat`, `inspect`, `retire`, `events`, `clean`, `cleanings`, `predict`, `recoat-due` (exit 1 while any due) |
-| `cleaning` | `record`, `show`, `list` |
-| `iq` | `record`, `show`, `list`, `summary` (exit 1 while empty/over ceiling) |
+| `mirror` | `create`, `show`, `list`, `install`, `remove`, `coat`, `inspect`, `retire`, `events`, `clean`, `cleanings`, `predict`, `train` (exit 1 while weak), `recoat-due` (exit 1 while any due) |
+| `cleaning` | `record`, `show`, `list`, `effectiveness` |
+| `iq` | `record`, `show`, `list`, `summary` (exit 1 while empty/over ceiling), `nights` (exit 1 while empty) |
 | `throughput` | `record`, `show`, `list`, `trend` (exit 1 on decline), `exposure` |
 | `notify` | `enqueue`, `show`, `list`, `dispatch` (dry run unless `--mark-sent`), `fail`, `requeue`, `suppress`, `unsuppress`, `suppressed`, `templates`, `scan-overdue`, `scan-run-reminders` |
 | (top level) | `health`, `metrics`, `export`, `import` |
