@@ -30,6 +30,11 @@ _CLASSIFIER_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
 
 _VERSION_LABEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
+# Modern arXiv ids are YYMM.NNNNN with an optional version; legacy ids
+# name an archive (astro-ph/9901234, math.GT/0309136).
+_ARXIV_MODERN_RE = re.compile(r"^(\d{2})(\d{2})\.(\d{4,5})(v\d+)?$")
+_ARXIV_LEGACY_RE = re.compile(r"^[a-z][a-z-]*(\.[A-Z]{2})?/\d{7}(v\d+)?$")
+
 
 def require_actor(actor: str | None) -> str:
     """Return a non-blank actor or refuse the mutation."""
@@ -190,3 +195,26 @@ def require_version_label(value: str | None, field: str = "version_label") -> st
 def escape_like(value: str) -> str:
     """Escape LIKE wildcards so user search text matches literally."""
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def optional_arxiv_id(value: str | None, field: str = "arxiv_id") -> str | None:
+    """An arXiv-shaped identifier, or None; shape only, never resolved.
+
+    Modern ``YYMM.NNNNN`` (month 01-12, optional ``vN`` version) and
+    legacy archive forms are accepted as written. A leading ``arXiv:``
+    prefix is refused rather than stripped, so the stored spelling is
+    the bare identifier, exactly as with DOIs.
+    """
+    if not value:
+        return None
+    text = require_text(value, field, max_length=64)
+    modern = _ARXIV_MODERN_RE.match(text)
+    if modern is not None:
+        if 1 <= int(modern.group(2)) <= 12:
+            return text
+    elif _ARXIV_LEGACY_RE.match(text):
+        return text
+    raise refuse(
+        "invalid_arxiv_id",
+        f"{field} must look like 2401.01234 or astro-ph/9901234: {text!r}",
+    )
