@@ -13,21 +13,22 @@ from astrovault.transients import (
     set_transient_status,
     transient_score,
 )
-from tests.conftest import ACTOR, call_with, raises_code
+from tests.conftest import ACTOR, factory, raises_code
 
 DISCOVERED = "2027-03-01T20:00:00Z"
 
 
-def make_event(store: Store, code: str = "evt-1", **overrides: object) -> dict:
-    defaults: dict[str, object] = {
-        "code": code,
+make_event = factory(
+    create_transient,
+    {
+        "code": "evt-1",
         "source": "gamma-ray-burst",
         "discovered_at": DISCOVERED,
         "position": SkyPosition(ra_sexagesimal="06:00:00", dec_sexagesimal="+10:00:00"),
         "magnitude": "15",
         "uncertainty_arcmin": "5.0",
-    }
-    return call_with(store, create_transient, defaults, overrides)
+    },
+)
 
 
 def test_priority_score_hand_computed() -> None:

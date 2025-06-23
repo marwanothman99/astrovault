@@ -8,6 +8,8 @@ result are the operator-facing singular nouns used by the audit trail.
 from __future__ import annotations
 
 from astrovault.facility import facility_counts
+from astrovault.iq_reports import latest_night_seeing
+from astrovault.mirror_reports import recoat_due_count
 from astrovault.preservation import preservation_counts
 from astrovault.safety_common import safety_counts
 from astrovault.store import Store
@@ -75,6 +77,7 @@ ENTITIES = (
     ("outage", "outage_events", "outages"),
     ("cooling_system", "cooling_systems", "cooling_systems"),
     ("network_link", "network_links", "network_links"),
+    ("mirror", "mirrors", "mirrors"),
 )
 
 
@@ -346,6 +349,51 @@ def release_counts(store: Store) -> dict[str, int]:
     )
 
 
+def optics_counts(store: Store) -> dict[str, object]:
+    """Headline optics figures, shared by metrics and health.
+
+    Mirrors by lifecycle status, mirrors due for recoating today
+    (predicted reflectivity below the default threshold, the same
+    arithmetic as the recoat-due report), cleaning/IQ/throughput
+    record counts, and the median seeing of the most recent night
+    with image-quality readings.
+
+    The recoat-due count judges installed and stored mirrors only:
+    a mirror already in coating is being fixed, and a retired one
+    is done, so neither should keep a health summary amber. The
+    last-night seeing figures are null until the first
+    image-quality reading exists, rather than reporting a median
+    of nothing as zero arcseconds. Counts are set-based subqueries
+    in one statement, like every other summary here, so metrics
+    stays a handful of queries however large the fleet grows. The
+    optics block is deliberately headline-only: the recoat-due and
+    optic-train reports carry the per-mirror detail an operator
+    acts on, while metrics answers whether anything needs looking
+    at today and how good last night was.
+    """
+    counts = _counts(
+        store,
+        "SELECT "
+        "(SELECT COUNT(*) FROM mirrors WHERE status = 'installed') "
+        "AS installed_mirrors, "
+        "(SELECT COUNT(*) FROM mirrors WHERE status = 'stored') AS stored_mirrors, "
+        "(SELECT COUNT(*) FROM mirrors WHERE status = 'in-coating') "
+        "AS in_coating_mirrors, "
+        "(SELECT COUNT(*) FROM mirrors WHERE status = 'retired') AS retired_mirrors, "
+        "(SELECT COUNT(*) FROM mirror_cleanings) AS mirror_cleanings, "
+        "(SELECT COUNT(*) FROM image_quality_readings) AS image_quality_readings, "
+        "(SELECT COUNT(*) FROM throughput_measurements) AS throughput_measurements",
+    )
+    latest = latest_night_seeing(store)
+    return {
+        **counts,
+        "recoat_due_mirrors": recoat_due_count(store),
+        "last_night": latest["last_night"],
+        "median_seeing_last_night_milli_arcsec": latest["median_seeing_milli_arcsec"],
+        "last_night_iq_readings": latest["readings"],
+    }
+
+
 def summary_counts(store: Store) -> dict[str, object]:
     """The headline summaries metrics and health both report."""
     return {
@@ -360,6 +408,7 @@ def summary_counts(store: Store) -> dict[str, object]:
         "releases": release_counts(store),
         "preservation": preservation_counts(store),
         "facilities": facility_counts(store),
+        "optics": optics_counts(store),
     }
 
 

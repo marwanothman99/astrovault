@@ -18,7 +18,7 @@ from astrovault.registry_common import Page
 from astrovault.run_lifecycle import start_run
 from astrovault.runs import consumed_minutes, create_run, get_run
 from astrovault.store import Store
-from tests.conftest import ACTOR, call_with, make_proposal, raises_code
+from tests.conftest import ACTOR, call_with, factory, make_proposal, raises_code
 from tests.test_runs import book, seed_network
 from tests.test_transients import make_event
 
@@ -33,18 +33,19 @@ def followup_store(store: Store) -> Store:
     return store
 
 
-def make_followup(store: Store, code: str = "fu-1", **overrides: object) -> dict:
-    defaults: dict[str, object] = {
+make_followup = factory(
+    create_followup,
+    {
         "actor": REQUESTER,
-        "code": code,
+        "code": "fu-1",
         "event_code": "evt-1",
         "telescope_code": "tel-1",
         "instrument_code": "cam-1",
         "allocation_id": 1,
         "requested_minutes": 60,
         "expires_at": "2027-03-05T00:00:00Z",
-    }
-    return call_with(store, create_followup, defaults, overrides)
+    },
+)
 
 
 def approved(store: Store, code: str = "fu-1", **overrides: object) -> dict:
@@ -52,25 +53,27 @@ def approved(store: Store, code: str = "fu-1", **overrides: object) -> dict:
     return approve(store, code)
 
 
-def schedule(store: Store, code: str = "fu-1", **overrides: object) -> dict:
-    defaults: dict[str, object] = {
-        "code": code,
+schedule = factory(
+    schedule_followup,
+    {
+        "code": "fu-1",
         "run_code": "run-fu",
         "starts_at": "2027-03-02T20:00:00Z",
         "observer_code": "pi-1",
-    }
-    return call_with(store, schedule_followup, defaults, overrides)
+    },
+)
 
 
-def interrupt(store: Store, code: str = "fu-1", **overrides: object) -> dict:
-    defaults: dict[str, object] = {
-        "code": code,
+interrupt = factory(
+    interrupt_run,
+    {
+        "code": "fu-1",
         "run_code": "run-1",
         "actual_minutes": 10,
         "reason": "burst",
         "at": "2027-03-01T20:30:00Z",
-    }
-    return call_with(store, interrupt_run, defaults, overrides)
+    },
+)
 
 
 def approve(store: Store, code: str = "fu-1", **overrides: object) -> dict:

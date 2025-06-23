@@ -33,7 +33,7 @@ from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
 from tests.conftest import (
     ACTOR,
-    call_with,
+    factory,
     make_institution,
     make_investigator,
     raises_code,
@@ -50,20 +50,22 @@ def seed_people(store: Store) -> None:
     make_investigator(store)
 
 
-def make_source(store: Store, code: str = "nsf-like", **overrides: object) -> dict:
-    defaults: dict[str, object] = {
-        "code": code,
+make_source = factory(
+    create_funding_source,
+    {
+        "code": "nsf-like",
         "name": "National Science Foundation",
         "kind": "government",
         "contact_email": "grants@example.org",
-    }
-    return call_with(store, create_funding_source, defaults, overrides)
+    },
+)
 
 
-def make_grant(store: Store, code: str = "grant-1", **overrides: object) -> dict:
-    """A 12,000.00 award for 2027 at 1000 bps overhead (1,200.00)."""
-    defaults: dict[str, object] = {
-        "code": code,
+make_grant = factory(
+    create_grant,
+    # A 12,000.00 award for 2027 at 1000 bps overhead (1,200.00).
+    {
+        "code": "grant-1",
         "source_code": "nsf-like",
         "title": "Exoplanet survey operations",
         "pi_code": "pi-1",
@@ -73,8 +75,8 @@ def make_grant(store: Store, code: str = "grant-1", **overrides: object) -> dict
         "ends_on": "2027-12-31",
         "overhead_bps": 1000,
         "reporting_cadence_months": 6,
-    }
-    return call_with(store, create_grant, defaults, overrides)
+    },
+)
 
 
 def seed_grant(store: Store, *, active: bool = True) -> dict:
@@ -91,17 +93,18 @@ def seed_grant(store: Store, *, active: bool = True) -> dict:
     return get_grant(store, "grant-1")
 
 
-def make_expenditure(store: Store, code: str = "exp-1", **overrides: object) -> dict:
-    defaults: dict[str, object] = {
-        "code": code,
+make_expenditure = factory(
+    create_expenditure,
+    {
+        "code": "exp-1",
         "grant_code": "grant-1",
         "category": "personnel",
         "amount_cents": 300_000,
         "spent_on": "2027-06-15",
         "payee": "Payroll",
         "description": "Researcher salary",
-    }
-    return call_with(store, create_expenditure, defaults, overrides)
+    },
+)
 
 
 def test_funding_source_lifecycle_and_close_guard(store: Store) -> None:

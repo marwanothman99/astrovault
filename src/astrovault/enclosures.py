@@ -15,6 +15,13 @@ evaluation status rides in the response). Closing is never gated by
 interlocks, conditions, fault, or status: getting a shutter shut is
 always the safe direction. Rotating requires an open shutter.
 Open-air enclosures have no shutter and refuse open/close/rotate.
+
+An enclosure may name the telescope it houses; that telescope
+must belong to the enclosure's site, checked through the shared
+``telescopes.require_telescope_at_site`` so the conflict reads
+the same as the image-quality scope check. A shuttered enclosure
+needs a positive slew rate, because a dome that cannot rotate
+cannot follow the telescope it shelters.
 """
 
 from __future__ import annotations
@@ -22,10 +29,11 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_facilities as vfac
-from astrovault.errors import conflict, refuse
+from astrovault.errors import refuse
 from astrovault.facility_common import system_values, validate_system
 from astrovault.registry_shapes import inserter, like_extra, query_lister
 from astrovault.store import Row, Store
+from astrovault.telescopes import require_telescope_at_site
 from astrovault.validation_numbers import require_int
 
 _insert = inserter("enclosures", "enclosure")
@@ -99,13 +107,7 @@ def create_enclosure(
     with store.transaction():
         store.fetch("sites", site_code, "site")
         if telescope_code is not None:
-            telescope = store.fetch("telescopes", telescope_code, "telescope")
-            if telescope["site_code"] != site_code:
-                raise conflict(
-                    "telescope_site_mismatch",
-                    f"telescope {telescope_code} is at {telescope['site_code']}, "
-                    f"not {site_code}",
-                )
+            require_telescope_at_site(store, site_code, telescope_code)
         _insert(store, values, actor, site=site_code, kind=kind)
     return get_enclosure(store, code)
 

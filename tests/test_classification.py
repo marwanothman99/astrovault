@@ -7,21 +7,21 @@ from astrovault import classifications, errors, releases, subjects
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.registry_common import Page
 from astrovault.store import Store
-from tests.conftest import ACTOR, call_with, raises_code
+from tests.conftest import ACTOR, call_with, factory, raises_code
 from tests.test_products import product
 
-
-def make_project(store: Store, code: str = "galaxies", **overrides: object) -> dict:
-    defaults: dict[str, object] = {
-        "code": code,
+make_project = factory(
+    projects.create_project,
+    {
+        "code": "galaxies",
         "name": "Galaxy Zoo",
         "source_description": "DR1 image cutouts",
         "question": "What shape is this galaxy?",
         "options": ["spiral=Spiral", "elliptical", "irregular"],
         "retirement_count": 3,
         "consensus_threshold_bps": 6667,
-    }
-    return call_with(store, projects.create_project, defaults, overrides)
+    },
+)
 
 
 def make_subject(store: Store, code: str = "subj-1", **overrides: object) -> dict:

@@ -20,7 +20,7 @@ from astrovault.notifications import (
     requeue_notification,
 )
 from astrovault.store import Store
-from tests.conftest import ACTOR, call_with, raises_code
+from tests.conftest import ACTOR, factory, raises_code
 
 VALUES = {
     "proposal_code": "prop-1",
@@ -30,14 +30,15 @@ VALUES = {
 }
 
 
-def enqueue(store: Store, **overrides: object) -> dict:
-    defaults: dict[str, object] = {
+enqueue = factory(
+    enqueue_notification,
+    {
         "kind": "proposal-decided",
         "recipient_email": "Pat@Example.org",
         "dedupe_key": "proposal-decided:prop-1:accepted",
         "values": VALUES,
-    }
-    return call_with(store, enqueue_notification, defaults, overrides)
+    },
+)
 
 
 def test_enqueue_renders_and_normalises(store: Store) -> None:

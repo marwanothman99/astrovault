@@ -22,7 +22,7 @@ from astrovault.registry_common import Page
 from astrovault.store import Store
 from tests.conftest import (
     ACTOR,
-    call_with,
+    factory,
     make_reading,
     make_site,
     raises_code,
@@ -32,15 +32,16 @@ from tests.test_facilities import event, make_enclosure, make_power, power_readi
 NIGHT = "2027-03-01T20:00:00Z"
 
 
-def make_cooling(store: Store, code: str = "hvac-1", **overrides: object) -> dict:
-    defaults = {
+make_cooling = factory(
+    cooling.create_cooling_system,
+    {
         "code": "hvac-1",
         "site_code": "cerro-alto",
         "kind": "hvac",
         "setpoint_c": "18.0",
         "tolerance_c": "1.0",
-    }
-    return call_with(store, cooling.create_cooling_system, defaults, {"code": code, **overrides})
+    },
+)
 
 
 def cooling_reading(store: Store, at: str, temperature: str, code: str = "hvac-1") -> dict:
@@ -120,14 +121,15 @@ def test_cooling_deviation_report_hand_computed(site_store: Store) -> None:
     assert total == 4 and rows[0]["temperature_c"] == "16"
 
 
-def make_link(site_store: Store, code: str = "link-1", **overrides: object) -> dict:
-    defaults = {
+make_link = factory(
+    network.create_network_link,
+    {
         "code": "link-1",
         "site_code": "cerro-alto",
         "provider": "AndesNet",
         "bandwidth_mbps": 1000,
-    }
-    return call_with(site_store, network.create_network_link, defaults, {"code": code, **overrides})
+    },
+)
 
 
 def link_check(

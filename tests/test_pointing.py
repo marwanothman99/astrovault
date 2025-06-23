@@ -3,7 +3,7 @@
 from astrovault import pointing, pointing_observations, pointing_reports
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.store import Store
-from tests.conftest import ACTOR, call_with, make_target, raises_code
+from tests.conftest import ACTOR, call_with, factory, make_target, raises_code
 
 MODEL = {
     "code": "pm-1",
@@ -21,16 +21,17 @@ def make_model(store: Store, code: str | None = None, **overrides: object) -> di
     return call_with(store, pointing.create_model, MODEL, overrides)
 
 
-def observe(store: Store, **overrides: object) -> dict:
-    defaults = {
+observe = factory(
+    pointing_observations.record_observation,
+    {
         "model_code": "pm-1",
         "recorded_at": "2027-03-01T20:00:00Z",
         "commanded_alt": "45",
         "commanded_az": "180",
         "measured_alt": "45.001",
         "measured_az": "180",
-    }
-    return call_with(store, pointing_observations.record_observation, defaults, overrides)
+    },
+)
 
 
 def test_model_creation_versions_and_terms(assets: Store) -> None:

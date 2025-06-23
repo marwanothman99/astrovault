@@ -3,6 +3,12 @@
 ``hourly_rate`` is a decimal USD amount parsed exactly into integer cents;
 the default (no rate given) is 0, meaning the telescope is not charged for.
 Allocations and observing runs price their minutes against this rate.
+
+A telescope is also the home optic train for its mirrors and the
+scope an enclosure or image-quality reading may name; both checks
+that a named telescope belongs to the stated site go through
+``require_telescope_at_site`` here, so the conflict code and
+message cannot drift between surfaces.
 """
 
 from __future__ import annotations
@@ -91,6 +97,22 @@ get_telescope, list_telescopes, set_telescope_status = entity_shapes(
     equality_column="site_code",
     guard=_guard_telescope_decommission,
 )
+
+
+def require_telescope_at_site(store: Store, site_code: str, telescope_code: str) -> Row:
+    """Fetch a telescope, refusing one hosted at a different site.
+
+    Enclosures and image-quality readings both scope a telescope to
+    its site; sharing the check keeps the conflict code and message
+    identical whichever surface the operator used.
+    """
+    telescope = store.fetch("telescopes", telescope_code, "telescope")
+    if telescope["site_code"] != site_code:
+        raise conflict(
+            "telescope_site_mismatch",
+            f"telescope {telescope_code} is at {telescope['site_code']}, not {site_code}",
+        )
+    return telescope
 
 
 def require_live_telescope(store: Store, code: str) -> Row:

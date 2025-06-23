@@ -32,8 +32,10 @@ from astrovault.cli_facilities import register_facilities
 from astrovault.cli_facility_ops import register_facility_ops
 from astrovault.cli_grants import register_grants
 from astrovault.cli_handover import register_handover
+from astrovault.cli_mirrors import register_mirrors
 from astrovault.cli_notify import register_notify
 from astrovault.cli_observing import register_observing
+from astrovault.cli_optics import register_optics
 from astrovault.cli_people import register_people
 from astrovault.cli_pipeline import register_pipeline
 from astrovault.cli_portability import register_portability
@@ -120,6 +122,8 @@ def build_parser() -> argparse.ArgumentParser:
     register_preservation(subparsers)
     register_facilities(subparsers)
     register_facility_ops(subparsers)
+    register_mirrors(subparsers)
+    register_optics(subparsers)
     return parser
 
 

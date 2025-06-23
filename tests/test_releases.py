@@ -11,19 +11,19 @@ from astrovault.errors import ConflictError, NotFoundError, StateError, Validati
 from astrovault.products import validate_product
 from astrovault.registry_common import Page
 from astrovault.store import Store
-from tests.conftest import ACTOR, call_with, make_location, raises_code
+from tests.conftest import ACTOR, factory, make_location, raises_code
 from tests.test_products import product
 
-
-def make_release(store: Store, code: str = "dr1", **overrides: object) -> dict:
-    defaults: dict[str, object] = {
-        "code": code,
+make_release = factory(
+    releases.create_release,
+    {
+        "code": "dr1",
         "name": "Data Release One",
         "version_label": "DR1",
         "description": "First public release",
         "doi": "10.12345/astrovault.dr1",
-    }
-    return call_with(store, releases.create_release, defaults, overrides)
+    },
+)
 
 
 def validated_product(store: Store, code: str, **overrides: object) -> dict:
@@ -255,7 +255,7 @@ def test_migration_15_upgrade_preserves_existing_data(tmp_path, monkeypatch) -> 
             "VALUES ('astro-inst', 'Institute', 't', 't')"
         )
     with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == LATEST_VERSION == 17
+        assert store.schema_version() == LATEST_VERSION == 18
         names = table_names(store)
         assert {
             "data_releases",

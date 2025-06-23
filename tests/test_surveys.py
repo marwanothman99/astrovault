@@ -23,25 +23,26 @@ from astrovault.survey_programs import (
     set_survey_program_status,
 )
 from astrovault.survey_visits import compliance_report, get_visit, list_visits, set_visit_status
-from tests.conftest import ACTOR, call_with, raises_code
+from tests.conftest import ACTOR, call_with, factory, raises_code
 from tests.test_maintenance import seed_assets
 from tests.test_runs import book, seed_network
 
-
-def make_field(store: Store, code: str = "field-1", **overrides: object) -> dict:
-    defaults: dict[str, object] = {
-        "code": code,
+make_field = factory(
+    create_survey_field,
+    {
+        "code": "field-1",
         "name": "Deep Field One",
         "position": SkyPosition(ra_sexagesimal="12:00:00", dec_sexagesimal="-30:00:00"),
         "radius_arcmin": "30.5",
         "priority": 2,
-    }
-    return call_with(store, create_survey_field, defaults, overrides)
+    },
+)
 
 
-def make_program(store: Store, code: str = "survey-1", **overrides: object) -> dict:
-    defaults: dict[str, object] = {
-        "code": code,
+make_program = factory(
+    create_survey_program,
+    {
+        "code": "survey-1",
         "field_code": "field-1",
         "telescope_code": "tel-1",
         "instrument_code": "cam-1",
@@ -50,8 +51,8 @@ def make_program(store: Store, code: str = "survey-1", **overrides: object) -> d
         "visit_minutes": 60,
         "starts_on": "2027-03-01",
         "ends_on": "2027-03-10",
-    }
-    return call_with(store, create_survey_program, defaults, overrides)
+    },
+)
 
 
 def make_config(store: Store, code: str, instrument_code: str, name: str) -> dict:
