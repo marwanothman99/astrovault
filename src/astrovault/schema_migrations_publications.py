@@ -112,7 +112,7 @@ PUBLICATION_MIGRATIONS: tuple[Migration, ...] = (
             "institution_code TEXT REFERENCES institutions(code), "
             f"{_TAIL}, "
             "UNIQUE (publication_code, author_order), "
-            "CHECK (author_order BETWEEN 1 AND 10000), "
+            "CHECK (author_order >= 1), "
             "CHECK (corresponding IN (0, 1)), "
             "CHECK ((investigator_code IS NOT NULL) != (external_name != '')))",
             "CREATE UNIQUE INDEX publication_authors_investigator_idx "
