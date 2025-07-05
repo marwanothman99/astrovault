@@ -32,20 +32,13 @@ recoat judgement is never made against a nonsense bound.
 
 from __future__ import annotations
 
-import calendar
 from datetime import date, timedelta
 from fractions import Fraction
 
 from astrovault import validation_numbers as vn
 from astrovault import vocab_optics as vo
 from astrovault.errors import refuse
-
-
-def _add_months(day: date, months: int) -> date:
-    """``day`` plus calendar months, clamping the day of month."""
-    total = day.year * 12 + (day.month - 1) + months
-    year, month = divmod(total, 12)
-    return date(year, month + 1, min(day.day, calendar.monthrange(year, month + 1)[1]))
+from astrovault.validation_dates import add_calendar_months
 
 
 def elapsed_months(coated_on: date, on: date) -> Fraction:
@@ -61,10 +54,10 @@ def elapsed_months(coated_on: date, on: date) -> Fraction:
             f"{on.isoformat()} is before the coating date {coated_on.isoformat()}",
         )
     whole = (on.year - coated_on.year) * 12 + (on.month - coated_on.month)
-    while _add_months(coated_on, whole) > on:
+    while add_calendar_months(coated_on, whole) > on:
         whole -= 1
-    start = _add_months(coated_on, whole)
-    interval = (_add_months(coated_on, whole + 1) - start).days
+    start = add_calendar_months(coated_on, whole)
+    interval = (add_calendar_months(coated_on, whole + 1) - start).days
     return Fraction(whole) + Fraction((on - start).days, interval)
 
 
@@ -92,7 +85,7 @@ def recoat_due_on(reflectivity_bps: int, coating: str, coated_on: date, threshol
         return coated_on
     rate = vo.COATING_DEGRADATION_BPS_PER_MONTH[coating]
     months_needed = -(-(reflectivity_bps - threshold_bps + 1) // rate)
-    low, high = coated_on, _add_months(coated_on, months_needed)
+    low, high = coated_on, add_calendar_months(coated_on, months_needed)
     while (high - low).days > 1:
         middle = low + timedelta(days=(high - low).days // 2)
         if predicted_reflectivity_bps(reflectivity_bps, coating, coated_on, middle) < threshold_bps:
