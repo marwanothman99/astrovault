@@ -29,7 +29,7 @@ inventing one.
 
 from __future__ import annotations
 
-from astrovault import bibtex, publication_authors, publications
+from astrovault import bibtex, latex_text, publication_authors, publications
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_publications as vp
@@ -113,7 +113,7 @@ def export_bibliography(
         if row["arxiv_id"]:
             fields.append(("eprint", str(row["arxiv_id"])))
             fields.append(("archivePrefix", "arXiv"))
-        chunks.append(bibtex.render_entry(entry_type, str(row["code"]), fields))
+        chunks.append(latex_text.render_entry(entry_type, str(row["code"]), fields))
     return "\n".join(chunks)
 
 

@@ -7,6 +7,7 @@ its predecessors is refused. Citation snapshots 10 -> 25 -> 25 -> 20
 (correction) move the stored count and report deltas +10/+15/0/-5.
 """
 
+from astrovault import publication_citations as citations
 from astrovault import publications
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.store import Store
@@ -154,7 +155,7 @@ def test_rejection_resubmission_and_year_kept(store: Store) -> None:
 
 def test_citation_snapshots_and_corrections(store: Store) -> None:
     make_publication(store)
-    first = publications.record_citations(
+    first = citations.record_citations(
         store,
         actor=ACTOR,
         code="pub-1",
@@ -163,7 +164,7 @@ def test_citation_snapshots_and_corrections(store: Store) -> None:
         recorded_at="2027-09-01T00:00:00Z",
     )
     assert first["previous_citation_count"] == 0 and first["delta"] == 10
-    second = publications.record_citations(
+    second = citations.record_citations(
         store,
         actor=ACTOR,
         code="pub-1",
@@ -172,7 +173,7 @@ def test_citation_snapshots_and_corrections(store: Store) -> None:
         recorded_at="2027-10-01T00:00:00Z",
     )
     assert second["delta"] == 15
-    equal = publications.record_citations(
+    equal = citations.record_citations(
         store,
         actor=ACTOR,
         code="pub-1",
@@ -182,7 +183,7 @@ def test_citation_snapshots_and_corrections(store: Store) -> None:
     )
     assert equal["delta"] == 0
     with raises_code(StateError, "citation_decrease_needs_correction"):
-        publications.record_citations(
+        citations.record_citations(
             store,
             actor=ACTOR,
             code="pub-1",
@@ -190,7 +191,7 @@ def test_citation_snapshots_and_corrections(store: Store) -> None:
             source="ads",
             recorded_at="2027-12-01T00:00:00Z",
         )
-    corrected = publications.record_citations(
+    corrected = citations.record_citations(
         store,
         actor=ACTOR,
         code="pub-1",
@@ -201,11 +202,11 @@ def test_citation_snapshots_and_corrections(store: Store) -> None:
     )
     assert corrected["delta"] == -5
     assert publications.get_publication(store, "pub-1")["citation_count"] == 20
-    rows, total = publications.list_citation_snapshots(store, "pub-1")
+    rows, total = citations.list_citation_snapshots(store, "pub-1")
     assert total == 4
     assert [row["citation_count"] for row in rows] == [20, 25, 25, 10]
     with raises_code(StateError, "snapshot_out_of_order"):
-        publications.record_citations(
+        citations.record_citations(
             store,
             actor=ACTOR,
             code="pub-1",
@@ -214,12 +215,12 @@ def test_citation_snapshots_and_corrections(store: Store) -> None:
             recorded_at="2027-11-15T00:00:00Z",
         )
     with raises_code(ValidationError, "invalid_choice"):
-        publications.record_citations(
+        citations.record_citations(
             store, actor=ACTOR, code="pub-1", citation_count=21, source="twitter"
         )
     with raises_code(ValidationError, "out_of_range"):
-        publications.record_citations(
+        citations.record_citations(
             store, actor=ACTOR, code="pub-1", citation_count=-1, source="ads"
         )
     with raises_code(NotFoundError, "publication_not_found"):
-        publications.list_citation_snapshots(store, "pub-ghost")
+        citations.list_citation_snapshots(store, "pub-ghost")

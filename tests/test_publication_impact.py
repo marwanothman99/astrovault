@@ -9,7 +9,8 @@ pub-4 (100 citations, not impact). Impact citations 40, median 10;
 accepted proposals 3, any-publication 3/3, impact 2/3 = 6666 bps.
 """
 
-from astrovault import allocations, cycles, proposals, publications, reviews
+from astrovault import allocations, cycles, proposals, reviews
+from astrovault import publication_citations as citations
 from astrovault import publication_impact as impact
 from astrovault import publication_links as links
 from astrovault.errors import ValidationError
@@ -56,7 +57,7 @@ def _decide_and_award(store: Store, code: str, awarded_on: str) -> None:
     )
 
 
-def _publish(store: Store, code: str, published_on: str, citations: int) -> None:
+def _publish(store: Store, code: str, published_on: str, count: int) -> None:
     advance(
         store,
         code,
@@ -64,11 +65,11 @@ def _publish(store: Store, code: str, published_on: str, citations: int) -> None
         ("accepted", "2025-06-01"),
         ("published", published_on),
     )
-    publications.record_citations(
+    citations.record_citations(
         store,
         actor=ACTOR,
         code=code,
-        citation_count=citations,
+        citation_count=count,
         source="ads",
         recorded_at="2027-09-01T00:00:00Z",
     )
@@ -101,7 +102,7 @@ def seed_impact(store: Store) -> None:
     _publish(store, "pub-1", "2027-08-01", 25)
     make_publication(store, "pub-2", drafted_on="2025-01-01")
     advance(store, "pub-2", ("submitted", "2025-02-01"), ("accepted", "2025-05-01"))
-    publications.record_citations(
+    citations.record_citations(
         store,
         actor=ACTOR,
         code="pub-2",
@@ -112,7 +113,7 @@ def seed_impact(store: Store) -> None:
     make_publication(store, "pub-3", drafted_on="2024-12-01")
     _publish(store, "pub-3", "2026-02-15", 10)
     make_publication(store, "pub-4", drafted_on="2026-01-01")
-    publications.record_citations(
+    citations.record_citations(
         store,
         actor=ACTOR,
         code="pub-4",

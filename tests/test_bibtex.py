@@ -8,7 +8,7 @@ seeded fuzz loop proves over random byte soup.
 import random
 import string
 
-from astrovault import bibtex
+from astrovault import bibtex, latex_text
 
 SAMPLE = r"""
 % a comment
@@ -87,12 +87,12 @@ def test_parse_never_raises_on_garbage() -> None:
 
 def test_escape_and_render_round_trip() -> None:
     title = "Braces {here} & 100% of $5 #tag under_score ~tilde ^caret \\ slash é"
-    rendered = bibtex.render_entry(
+    rendered = latex_text.render_entry(
         "article", "pub-1", [("author", "Doe, Jane"), ("title", title), ("year", "2027")]
     )
     entries, errors = bibtex.parse_bibtex(rendered)
     assert errors == []
     assert entries[0].fields["title"] == title
     assert entries[0].authors == ("Doe, Jane",)
-    assert bibtex.clean_value(r"Jalape\~no \aa \ae \oe \o \ss") == "Jalapeño å æ œ ø ß"
-    assert bibtex.split_authors("A and B and C") == ("A", "B", "C")
+    assert latex_text.clean_value(r"Jalape\~no \aa \ae \oe \o \ss") == "Jalapeño å æ œ ø ß"
+    assert latex_text.split_authors("A and B and C") == ("A", "B", "C")
