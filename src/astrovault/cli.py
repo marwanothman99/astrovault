@@ -41,6 +41,7 @@ from astrovault.cli_pipeline import register_pipeline
 from astrovault.cli_portability import register_portability
 from astrovault.cli_preservation import register_preservation
 from astrovault.cli_proposals import register_proposals
+from astrovault.cli_publications import register_publications
 from astrovault.cli_registry import register_registry
 from astrovault.cli_releases import register_releases
 from astrovault.cli_reports import register_reports
@@ -124,6 +125,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_facility_ops(subparsers)
     register_mirrors(subparsers)
     register_optics(subparsers)
+    register_publications(subparsers)
     return parser
 
 
