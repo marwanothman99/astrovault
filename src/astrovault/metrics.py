@@ -78,6 +78,7 @@ ENTITIES = (
     ("cooling_system", "cooling_systems", "cooling_systems"),
     ("network_link", "network_links", "network_links"),
     ("mirror", "mirrors", "mirrors"),
+    ("publication", "publications", "publications"),
 )
 
 
@@ -394,6 +395,37 @@ def optics_counts(store: Store) -> dict[str, object]:
     }
 
 
+def publication_counts(store: Store) -> dict[str, int]:
+    """Headline publication figures, one set-based query.
+
+    Shared by metrics and health: publications by editorial stage
+    that matters for reporting (draft pipeline, accepted, published),
+    total citations across every record and across impact-bearing
+    ones, and the authorship/link/snapshot child counts. Published
+    count and citations total are the headline pair facility
+    reporting quotes; the rest keeps the pipeline visible beside it.
+    """
+    return _counts(
+        store,
+        "SELECT "
+        "(SELECT COUNT(*) FROM publications) AS publications, "
+        "(SELECT COUNT(*) FROM publications WHERE status = 'draft') "
+        "AS draft_publications, "
+        "(SELECT COUNT(*) FROM publications WHERE status = 'accepted') "
+        "AS accepted_publications, "
+        "(SELECT COUNT(*) FROM publications WHERE status = 'published') "
+        "AS published_publications, "
+        "(SELECT COALESCE(SUM(citation_count), 0) FROM publications) "
+        "AS citations_total, "
+        "(SELECT COALESCE(SUM(citation_count), 0) FROM publications "
+        "WHERE status IN ('accepted', 'published')) AS impact_citations_total, "
+        "(SELECT COUNT(*) FROM publication_authors) AS publication_authors, "
+        "(SELECT COUNT(*) FROM citation_snapshots) AS citation_snapshots, "
+        "(SELECT COUNT(*) FROM publication_proposals) AS publication_proposal_links, "
+        "(SELECT COUNT(*) FROM publication_grants) AS publication_grant_links",
+    )
+
+
 def summary_counts(store: Store) -> dict[str, object]:
     """The headline summaries metrics and health both report."""
     return {
@@ -409,6 +441,7 @@ def summary_counts(store: Store) -> dict[str, object]:
         "preservation": preservation_counts(store),
         "facilities": facility_counts(store),
         "optics": optics_counts(store),
+        "publications": publication_counts(store),
     }
 
 
