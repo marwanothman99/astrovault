@@ -23,7 +23,6 @@ impact reports live in their sibling modules.
 from __future__ import annotations
 
 import sqlite3
-from datetime import date
 
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
@@ -298,9 +297,3 @@ def set_publication_status(
             label="publication",
         )
         return enrich_publication(updated)
-
-
-def stage_date(row: Row, status: str) -> date | None:
-    """The stored date a publication entered ``status``, if recorded."""
-    value = row[vp.PUBLICATION_STAGE_COLUMNS[status]]
-    return parse_date(str(value), status) if value is not None else None
