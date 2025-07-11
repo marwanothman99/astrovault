@@ -701,3 +701,44 @@ Throughput measurements belong on the photometric-night checklist;
 `throughput trend` exit 1 means an instrument/filter pair lost more
 than the tolerance since its previous measurement. In strict mode
 optics mutations need `registry-write`.
+
+## Publications, acknowledgements, and impact
+
+```bash
+astrovault publication create pub-1 --title "Exoplanet transits" \
+  --kind journal-article --journal "Journal of Examples" \
+  --doi 10.12345/example.1 --drafted-on 2027-01-10
+astrovault publication add-author pub-1 --investigator pi-1 --corresponding
+astrovault publication add-author pub-1 --external-name "Doe, Jane"
+astrovault publication status pub-1 submitted --on 2027-02-01
+astrovault publication status pub-1 accepted --on 2027-05-01
+astrovault publication status pub-1 published --on 2027-08-01
+astrovault publication record-citations pub-1 --count 25 --source ads \
+  --at 2027-09-01T00:00:00Z
+astrovault publication link-proposal pub-1 --proposal prop-1
+astrovault publication link-grant pub-1 --grant grant-1
+astrovault publication acknowledgement pub-1   # exit 1 while links missing
+astrovault publication impact
+astrovault publication time-to-publication
+astrovault publication unpublished --older-than-months 36  # exit 1 while any
+astrovault bibliography export > bibliography.bib
+astrovault bibliography import refs.bib --dry-run
+astrovault bibliography import refs.bib --skip-invalid  # exit 1 on failures
+```
+
+Register the publication when drafting starts, not when it appears:
+the stage dates are the time-to-publication evidence, and a paper
+registered at publication has no honest submitted date. Link the
+proposal and grant before submission so the generated acknowledgement
+is the one that goes into the manuscript; exit 1 from
+`acknowledgement` names the missing link kind. Refresh citation
+snapshots from one declared source per paper where possible — a
+falling count needs its correction reason, which is the audit trail
+for index merges. Run `publication unpublished` in the quarterly
+reporting cron and chase the oldest allocations first; a draft linked
+to the proposal does not clear it, only an accepted or published
+paper does. Export the bibliography for the annual report rather than
+maintaining a parallel .bib file, and import external bibliographies
+with `--dry-run` first so duplicate DOIs surface before anything
+commits. In strict mode publication mutations need `registry-write`
+and bibliography import needs `import`.

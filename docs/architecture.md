@@ -618,6 +618,34 @@ exceed the declared maximum exposure or saturate the full well.
 These records are operational history and do not travel in
 import/export bundles. Optics mutations declare `registry-write`.
 
+## Publication and impact rules
+
+Migration 19 adds publications with their citation-snapshot and
+author children and four many-to-many link tables (proposals,
+products, releases, grants). Editorial status is stored with a date
+column per stage; transitions re-read inside the write transaction,
+refuse out-of-order stage dates, and reset later stage dates on
+resubmission or return to draft, while CHECKs restate the main
+chain's ordering and partial unique indexes make DOI/arXiv
+uniqueness and author-order uniqueness database invariants. Citation
+counts move only through snapshots in the same transaction as the
+stored count. Acknowledgement generation is a pure rendering over
+set-based link queries (facilities and telescopes reached through
+linked proposals' allocations), sorted for determinism. Impact
+counts are distinct publications per group from a deduplicating
+subquery, so a paper linked twice into one cycle counts once;
+medians are doubled integers and shares floored basis points.
+Time-to-publication and unpublished age use whole calendar months
+with clamped anniversaries (`validation_dates`, shared with mirror
+degradation). The BibTeX parser (`bibtex`) is pure and never raises
+on text: malformed entries become entry errors and the scanner
+resynchronises; `latex_text` cleans imported values and escapes
+exported ones as exact inverses for the subset. Import runs the
+shared bulk contract (savepoint per entry, rollback by default).
+These records do not travel in import/export bundles. Publication
+mutations declare `registry-write`; bibliography import declares
+`import`.
+
 Accepted limits, recorded rather than churned: the dependency date
 cap and zero-runtime-dependency policy (SECURITY.md), actor
 attribution rather than authentication with opt-in strict mode
