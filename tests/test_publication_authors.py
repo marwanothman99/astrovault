@@ -13,15 +13,15 @@ from tests.conftest import ACTOR, raises_code
 from tests.test_publications import make_publication
 
 
+def add(store: Store, **kwargs: object) -> dict:  # type: ignore[type-arg]
+    return authors.add_author(store, actor=ACTOR, code="pub-1", **kwargs)  # type: ignore[arg-type]
+
+
 def seed_byline(store: Store) -> list[int]:
     make_publication(store)
-    first = authors.add_author(
-        store, actor=ACTOR, code="pub-1", investigator_code="pi-1", corresponding=True
-    )
-    second = authors.add_author(store, actor=ACTOR, code="pub-1", external_name="Jane Doe")
-    third = authors.add_author(
-        store, actor=ACTOR, code="pub-1", investigator_code="co-1", corresponding=True
-    )
+    first = add(store, investigator_code="pi-1", corresponding=True)
+    second = add(store, external_name="Jane Doe")
+    third = add(store, investigator_code="co-1", corresponding=True)
     return [int(first["id"]), int(second["id"]), int(third["id"])]
 
 
@@ -42,59 +42,31 @@ def test_add_author_defaults_and_display(people_store: Store) -> None:
 def test_add_author_refusals(people_store: Store) -> None:
     seed_byline(people_store)
     with raises_code(ValidationError, "author_identity_ambiguous"):
-        authors.add_author(people_store, actor=ACTOR, code="pub-1")
+        add(people_store)
     with raises_code(ValidationError, "author_identity_ambiguous"):
-        authors.add_author(
-            people_store,
-            actor=ACTOR,
-            code="pub-1",
-            investigator_code="rev-1",
-            external_name="Rue",
-        )
+        add(people_store, investigator_code="rev-1", external_name="Rue")
     with raises_code(ConflictError, "author_exists"):
-        authors.add_author(people_store, actor=ACTOR, code="pub-1", investigator_code="pi-1")
+        add(people_store, investigator_code="pi-1")
     with raises_code(ConflictError, "author_exists"):
-        authors.add_author(people_store, actor=ACTOR, code="pub-1", external_name="jane doe")
+        add(people_store, external_name="jane doe")
     with raises_code(ConflictError, "author_order_taken"):
-        authors.add_author(
-            people_store,
-            actor=ACTOR,
-            code="pub-1",
-            external_name="New Person",
-            author_order=2,
-        )
+        add(people_store, external_name="New Person", author_order=2)
     with raises_code(NotFoundError, "investigator_not_found"):
-        authors.add_author(people_store, actor=ACTOR, code="pub-1", investigator_code="ghost-1")
+        add(people_store, investigator_code="ghost-1")
     with raises_code(NotFoundError, "institution_not_found"):
-        authors.add_author(
+        add(
             people_store,
-            actor=ACTOR,
-            code="pub-1",
             external_name="New Person",
             institution_code="ghost-inst",
         )
     with raises_code(ValidationError, "out_of_range"):
-        authors.add_author(
-            people_store,
-            actor=ACTOR,
-            code="pub-1",
-            external_name="New Person",
-            author_order=0,
-        )
+        add(people_store, external_name="New Person", author_order=0)
     with raises_code(NotFoundError, "publication_not_found"):
         authors.list_authors(people_store, "pub-ghost")
     # Explicit free order is honoured, gaps and all.
-    late = authors.add_author(
-        people_store,
-        actor=ACTOR,
-        code="pub-1",
-        external_name="Late Author",
-        author_order=10,
-    )
+    late = add(people_store, external_name="Late Author", author_order=10)
     assert late["author_order"] == 10
-    appended = authors.add_author(
-        people_store, actor=ACTOR, code="pub-1", external_name="Last Author"
-    )
+    appended = add(people_store, external_name="Last Author")
     assert appended["author_order"] == 11
 
 
@@ -128,11 +100,7 @@ def test_update_and_remove_author(people_store: Store) -> None:
     assert updated["corresponding"] is True
     assert updated["institution_name"] == "Astronomy Institute"
     cleared = authors.update_author(
-        people_store,
-        actor=ACTOR,
-        code="pub-1",
-        author_id=ids[1],
-        clear_institution=True,
+        people_store, actor=ACTOR, code="pub-1", author_id=ids[1], clear_institution=True
     )
     assert cleared["institution_code"] is None
     with raises_code(ValidationError, "no_changes"):

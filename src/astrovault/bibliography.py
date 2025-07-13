@@ -35,6 +35,7 @@ from astrovault import validation_text as vt
 from astrovault import vocab_publications as vp
 from astrovault.csv_input import read_input_text
 from astrovault.errors import AstrovaultError, refuse
+from astrovault.ingest_common import IngestRollback, finish_ingest
 from astrovault.store import Store
 from astrovault.validation_dates import optional_date
 
@@ -115,13 +116,6 @@ def export_bibliography(
             fields.append(("archivePrefix", "arXiv"))
         chunks.append(latex_text.render_entry(entry_type, str(row["code"]), fields))
     return "\n".join(chunks)
-
-
-class _Rollback(Exception):
-    """Internal: unwind the import transaction carrying the report."""
-
-    def __init__(self, report: dict[str, object]) -> None:
-        self.report = report
 
 
 def _entry_year(entry: bibtex.BibEntry) -> int | None:
@@ -230,8 +224,7 @@ def import_bibliography(
                     doi = entry.fields.get("doi", "")
                     if doi and doi in seen_dois:
                         raise refuse(
-                            "doi_taken",
-                            f"entry {entry.key}: duplicate DOI in file: {doi}",
+                            "doi_taken", f"entry {entry.key}: duplicate DOI in file: {doi}"
                         )
                     if doi:
                         seen_dois.add(doi)
@@ -262,16 +255,15 @@ def import_bibliography(
                 "created": [] if rolled_back else created,
                 "failures": failures,
             }
-            if rolled_back:
-                raise _Rollback(report)
-            store.audit(
+            audit = ("bibliography.import", "bibliography_import", path)
+            return finish_ingest(
+                store,
                 actor,
-                "bibliography.import",
-                "bibliography_import",
-                path,
+                report,
+                *audit,
+                rolled_back=rolled_back,
                 applied=len(created),
                 failed=len(failures),
             )
-            return report
-    except _Rollback as rollback:
+    except IngestRollback as rollback:
         return rollback.report

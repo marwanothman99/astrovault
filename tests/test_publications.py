@@ -34,6 +34,15 @@ def advance(store: Store, code: str, *stages: tuple[str, str]) -> dict:  # type:
     return row
 
 
+def update(store: Store, **kwargs: object) -> dict:  # type: ignore[type-arg]
+    return publications.update_publication(
+        store,
+        actor=ACTOR,
+        code="pub-1",
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
 def test_create_get_list_and_defaults(store: Store) -> None:
     created = make_publication(store, doi="10.12345/example.1", arxiv_id="2401.01234")
     assert created["status"] == "draft" and created["citation_count"] == 0
@@ -80,25 +89,19 @@ def test_identifier_shapes_and_uniqueness(store: Store) -> None:
 def test_update_publication(store: Store) -> None:
     make_publication(store, doi="10.12345/example.1", year=2027)
     make_publication(store, "pub-2", doi="10.12345/example.2")
-    updated = publications.update_publication(
-        store, actor=ACTOR, code="pub-1", title="A Better Title", journal=""
-    )
+    updated = update(store, title="A Better Title", journal="")
     assert updated["title"] == "A Better Title" and updated["journal"] == ""
     assert updated["year"] == 2027  # untouched fields stay
-    cleared = publications.update_publication(
-        store, actor=ACTOR, code="pub-1", doi="", arxiv_id="", clear_year=True
-    )
+    cleared = update(store, doi="", arxiv_id="", clear_year=True)
     assert cleared["doi"] is None and cleared["year"] is None
     with raises_code(ConflictError, "doi_taken"):
-        publications.update_publication(store, actor=ACTOR, code="pub-1", doi="10.12345/example.2")
+        update(store, doi="10.12345/example.2")
     with raises_code(ValidationError, "no_changes"):
-        publications.update_publication(store, actor=ACTOR, code="pub-1")
+        update(store)
     with raises_code(ValidationError, "ambiguous_quantity"):
-        publications.update_publication(
-            store, actor=ACTOR, code="pub-1", year=2028, clear_year=True
-        )
+        update(store, year=2028, clear_year=True)
     with raises_code(ValidationError, "invalid_doi"):
-        publications.update_publication(store, actor=ACTOR, code="pub-1", doi="nope")
+        update(store, doi="nope")
 
 
 def test_lifecycle_stage_dates_and_ordering(store: Store) -> None:
@@ -109,12 +112,7 @@ def test_lifecycle_stage_dates_and_ordering(store: Store) -> None:
         advance(store, "pub-1", ("draft", "2027-01-11"))
     with raises_code(StateError, "stage_date_out_of_order"):
         advance(store, "pub-1", ("submitted", "2027-01-09"))  # before drafted
-    row = advance(
-        store,
-        "pub-1",
-        ("submitted", "2027-02-01"),
-        ("in-review", "2027-02-15"),
-    )
+    row = advance(store, "pub-1", ("submitted", "2027-02-01"), ("in-review", "2027-02-15"))
     assert row["submitted_on"] == "2027-02-01"
     assert row["review_started_on"] == "2027-02-15"
     with raises_code(StateError, "stage_date_out_of_order"):
@@ -153,51 +151,34 @@ def test_rejection_resubmission_and_year_kept(store: Store) -> None:
     assert row["year"] == 2028  # explicit year wins over published_on
 
 
+def cite(
+    store: Store,
+    count: int,
+    source: str = "ads",
+    at: str = "2027-09-01T00:00:00Z",
+    code: str = "pub-1",
+    **kwargs: str,
+) -> dict:  # type: ignore[type-arg]
+    return citations.record_citations(
+        store, actor=ACTOR, code=code, citation_count=count, source=source, recorded_at=at, **kwargs
+    )
+
+
 def test_citation_snapshots_and_corrections(store: Store) -> None:
     make_publication(store)
-    first = citations.record_citations(
-        store,
-        actor=ACTOR,
-        code="pub-1",
-        citation_count=10,
-        source="ads",
-        recorded_at="2027-09-01T00:00:00Z",
-    )
+    first = cite(store, 10, "ads", "2027-09-01T00:00:00Z")
     assert first["previous_citation_count"] == 0 and first["delta"] == 10
-    second = citations.record_citations(
-        store,
-        actor=ACTOR,
-        code="pub-1",
-        citation_count=25,
-        source="scopus",
-        recorded_at="2027-10-01T00:00:00Z",
-    )
+    second = cite(store, 25, "scopus", "2027-10-01T00:00:00Z")
     assert second["delta"] == 15
-    equal = citations.record_citations(
-        store,
-        actor=ACTOR,
-        code="pub-1",
-        citation_count=25,
-        source="ads",
-        recorded_at="2027-11-01T00:00:00Z",
-    )
+    equal = cite(store, 25, "ads", "2027-11-01T00:00:00Z")
     assert equal["delta"] == 0
     with raises_code(StateError, "citation_decrease_needs_correction"):
-        citations.record_citations(
-            store,
-            actor=ACTOR,
-            code="pub-1",
-            citation_count=20,
-            source="ads",
-            recorded_at="2027-12-01T00:00:00Z",
-        )
-    corrected = citations.record_citations(
+        cite(store, 20, "ads", "2027-12-01T00:00:00Z")
+    corrected = cite(
         store,
-        actor=ACTOR,
-        code="pub-1",
-        citation_count=20,
-        source="ads",
-        recorded_at="2027-12-01T00:00:00Z",
+        20,
+        "ads",
+        "2027-12-01T00:00:00Z",
         correction_reason="duplicate citing records merged",
     )
     assert corrected["delta"] == -5
@@ -206,14 +187,7 @@ def test_citation_snapshots_and_corrections(store: Store) -> None:
     assert total == 4
     assert [row["citation_count"] for row in rows] == [20, 25, 25, 10]
     with raises_code(StateError, "snapshot_out_of_order"):
-        citations.record_citations(
-            store,
-            actor=ACTOR,
-            code="pub-1",
-            citation_count=21,
-            source="ads",
-            recorded_at="2027-11-15T00:00:00Z",
-        )
+        cite(store, 21, "ads", "2027-11-15T00:00:00Z")
     with raises_code(ValidationError, "invalid_choice"):
         citations.record_citations(
             store, actor=ACTOR, code="pub-1", citation_count=21, source="twitter"

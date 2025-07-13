@@ -72,14 +72,31 @@ class _Scanner:
             }
         )
 
+    def peek(self) -> str:
+        """Character at the cursor, or "" at end of input."""
+        return self.text[self.pos] if self.pos < len(self.text) else ""
+
+    def expect(self, char: str) -> bool:
+        """Consume ``char`` at the cursor when present."""
+        if self.peek() != char:
+            return False
+        self.pos += 1
+        return True
+
+    def take_while(self, stops: str) -> str:
+        """Consume and return text up to any character in ``stops``."""
+        start = self.pos
+        while self.peek() and self.peek() not in stops:
+            self.pos += 1
+        return self.text[start : self.pos]
+
     def skip_space(self) -> None:
-        while self.pos < len(self.text):
-            char = self.text[self.pos]
+        while True:
+            char = self.peek()
             if char.isspace():
                 self.pos += 1
             elif char == "%":
-                while self.pos < len(self.text) and self.text[self.pos] != "\n":
-                    self.pos += 1
+                self.take_while("\n")
             else:
                 return
 
@@ -89,48 +106,37 @@ class _Scanner:
 
     def read_name(self) -> str:
         start = self.pos
-        while self.pos < len(self.text) and (
-            self.text[self.pos].isalnum() or self.text[self.pos] in "_-"
-        ):
+        while (char := self.peek()) and (char.isalnum() or char in "_-"):
             self.pos += 1
         return self.text[start : self.pos]
 
-    def read_braced(self) -> str | None:
-        """Raw contents of a {...} value at the cursor, or None."""
-        depth = 0
-        start = self.pos
-        while self.pos < len(self.text):
-            char = self.text[self.pos]
-            if char == "\\":
-                self.pos += 2
-                continue
-            if char == "{":
-                depth += 1
-            elif char == "}":
-                depth -= 1
-                if depth == 0:
-                    raw = self.text[start + 1 : self.pos]
-                    self.pos += 1
-                    return raw
-            self.pos += 1
-        return None
+    def _escaped(self, char: str) -> bool:
+        """Consume a backslash escape at the cursor, if present."""
+        if char != "\\":
+            return False
+        self.pos += 2
+        return True
 
-    def read_quoted(self) -> str | None:
+    def read_delimited(self, quoted: bool) -> str | None:
+        """Raw contents of a {...} or "..." value at the cursor.
+
+        Braces nest in both forms; a quoted value ends at a quote at
+        brace depth zero, a braced value at its matching close brace.
+        Backslash escapes never delimit. None when unterminated.
+        """
         depth = 0
         start = self.pos
-        self.pos += 1
-        while self.pos < len(self.text):
-            char = self.text[self.pos]
-            if char == "\\":
-                self.pos += 2
+        self.pos += 1 if quoted else 0
+        while char := self.peek():
+            if self._escaped(char):
                 continue
             if char == "{":
                 depth += 1
-            elif char == "}" and depth:
+            elif char == "}" and depth > (0 if quoted else 1):
                 depth -= 1
-            elif char == '"' and depth == 0:
+            elif char == ('"' if quoted else "}"):
                 raw = self.text[start + 1 : self.pos]
-                self.pos += 1
+                self.expect(char)
                 return raw
             self.pos += 1
         return None
@@ -140,18 +146,15 @@ class _Scanner:
         parts: list[str] = []
         while True:
             self.skip_space()
-            if self.pos >= len(self.text):
+            char = self.peek()
+            if not char:
                 return None
-            char = self.text[self.pos]
             if char == "{":
-                raw = self.read_braced()
+                raw = self.read_delimited(quoted=False)
             elif char == '"':
-                raw = self.read_quoted()
+                raw = self.read_delimited(quoted=True)
             else:
-                start = self.pos
-                while self.pos < len(self.text) and self.text[self.pos] not in ",}#) \t\r\n":
-                    self.pos += 1
-                token = self.text[start : self.pos]
+                token = self.take_while(",}#) \t\r\n")
                 if not token:
                     return None
                 raw = self.macros.get(token.lower(), token)
@@ -159,24 +162,21 @@ class _Scanner:
                 return None
             parts.append(raw)
             self.skip_space()
-            if self.pos < len(self.text) and self.text[self.pos] == "#":
-                self.pos += 1
+            if self.expect("#"):
                 continue
             return "".join(parts)
 
     def skip_block(self, close: str) -> bool:
         depth = 1
-        while self.pos < len(self.text):
-            char = self.text[self.pos]
-            if char == "\\":
-                self.pos += 2
+        while char := self.peek():
+            if self._escaped(char):
                 continue
             if char in "{(":
                 depth += 1
             elif char in "})":
                 depth -= 1
                 if depth == 0:
-                    self.pos += 1
+                    self.expect(char)
                     return True
             self.pos += 1
         return False
@@ -184,9 +184,9 @@ class _Scanner:
     def parse(self) -> tuple[list[BibEntry], list[dict[str, object]]]:
         while True:
             self.skip_space()
-            if self.pos >= len(self.text):
+            if not self.peek():
                 return self.entries, self.errors
-            if self.text[self.pos] != "@":
+            if self.peek() != "@":
                 # Free text between entries is commentary in BibTeX.
                 self.resync()
                 continue
@@ -194,15 +194,15 @@ class _Scanner:
 
     def parse_entry(self) -> None:
         start_line = self.line_at(self.pos)
-        self.pos += 1
+        self.expect("@")
         entry_type = self.read_name().lower()
         self.skip_space()
-        if not entry_type or self.pos >= len(self.text) or self.text[self.pos] not in "{(":
+        if not entry_type or not self.peek() or self.peek() not in "{(":
             self.error("bibtex_entry_malformed", "expected @type{key, ...}")
             self.resync()
             return
-        close = "}" if self.text[self.pos] == "{" else ")"
-        self.pos += 1
+        close = "}" if self.peek() == "{" else ")"
+        self.expect("{" if close == "}" else "(")
         if entry_type in ("comment", "preamble"):
             if not self.skip_block(close):
                 self.error("bibtex_entry_unterminated", f"unterminated @{entry_type} block")
@@ -211,10 +211,7 @@ class _Scanner:
             self.parse_string(close)
             return
         self.skip_space()
-        key_start = self.pos
-        while self.pos < len(self.text) and self.text[self.pos] not in f",{close}":
-            self.pos += 1
-        key = self.text[key_start : self.pos].strip()
+        key = self.take_while(f",{close}").strip()
         if not key:
             self.error("bibtex_key_missing", f"@{entry_type} entry has no citation key")
             self.resync()
@@ -223,23 +220,20 @@ class _Scanner:
         authors: tuple[str, ...] = ()
         while True:
             self.skip_space()
-            if self.pos >= len(self.text):
+            char = self.peek()
+            if not char:
                 self.error("bibtex_entry_unterminated", f"entry {key} is not closed", key)
                 return
-            char = self.text[self.pos]
-            if char == close:
-                self.pos += 1
+            if self.expect(close):
                 break
-            if char == ",":
-                self.pos += 1
+            if self.expect(","):
                 continue
             name = self.read_name().lower()
             self.skip_space()
-            if not name or self.pos >= len(self.text) or self.text[self.pos] != "=":
+            if not name or not self.expect("="):
                 self.error("bibtex_field_malformed", f"entry {key}: expected field = value", key)
                 self.resync()
                 return
-            self.pos += 1
             raw = self.read_value()
             if raw is None:
                 self.error(
@@ -260,20 +254,17 @@ class _Scanner:
         self.skip_space()
         name = self.read_name().lower()
         self.skip_space()
-        if not name or self.pos >= len(self.text) or self.text[self.pos] != "=":
+        if not name or not self.expect("="):
             self.error("bibtex_string_malformed", "expected @string{name = value}")
             self.resync()
             return
-        self.pos += 1
         raw = self.read_value()
         if raw is None:
             self.error("bibtex_value_unterminated", "unterminated @string value")
             return
         self.macros[name] = raw
         self.skip_space()
-        if self.pos < len(self.text) and self.text[self.pos] == close:
-            self.pos += 1
-        else:
+        if not self.expect(close):
             self.error("bibtex_string_malformed", "@string block is not closed")
             self.resync()
 

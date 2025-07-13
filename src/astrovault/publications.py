@@ -31,11 +31,7 @@ from astrovault import vocab_publications as vp
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import inserter, lister
 from astrovault.store import Row, Store
-from astrovault.validation_dates import (
-    optional_date,
-    parse_date,
-    utc_now,
-)
+from astrovault.validation_dates import optional_date, parse_date, utc_now
 
 _insert = inserter("publications", "publication")
 
@@ -61,8 +57,7 @@ def _check_identifier_free(
     )
     if holder is not None:
         raise conflict(
-            f"{label}_taken",
-            f"{label} {value} already belongs to publication {holder['code']}",
+            f"{label}_taken", f"{label} {value} already belongs to publication {holder['code']}"
         )
 
 
@@ -83,8 +78,8 @@ def create_publication(
     year: int | None = None,
     doi: str | None = None,
     arxiv_id: str | None = None,
-    drafted_on: str | None = None,
     notes: str = "",
+    drafted_on: str | None = None,
 ) -> Row:
     actor, code = vt.require_actor_code(actor, code)
     values = rc.coded_values(
@@ -185,10 +180,8 @@ def update_publication(
         changes["doi"] = vt.optional_doi(doi)
     if arxiv_id is not None:
         changes["arxiv_id"] = vt.optional_arxiv_id(arxiv_id)
-    if notes is not None:
-        changes["notes"] = vt.optional_text(notes, "notes")
-    if not changes:
-        raise refuse("no_changes", "nothing to update")
+    rc.add_notes_change(changes, notes)
+    rc.require_changes(changes)
     with store.transaction():
         store.fetch("publications", code, "publication")
         if "doi" in changes:

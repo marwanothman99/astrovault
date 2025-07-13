@@ -15,46 +15,34 @@ from astrovault.cli import main
 from tests.conftest import json_cmd, run_cmd, run_strict
 
 
+def ok(db: Path, capsys: pytest.CaptureFixture[str], command: str, actor: str = "ops") -> None:
+    assert run_cmd(db, command, actor=actor, capsys=capsys) == 0, command
+
+
 def test_publication_cli_flow(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert (
-        run_cmd(
-            db,
-            "publication create pub-1 --title 'Transits of a Distant World' "
-            "--kind journal-article --journal 'Journal of Examples' "
-            "--doi 10.12345/example.1 --arxiv-id 2401.01234 --drafted-on 2027-01-10",
-            capsys=capsys,
-        )
-        == 0
+    ok(
+        db,
+        capsys,
+        "publication create pub-1 --title 'Transits of a Distant World' "
+        "--kind journal-article --journal 'Journal of Examples' "
+        "--doi 10.12345/example.1 --arxiv-id 2401.01234 --drafted-on 2027-01-10",
     )
-    assert (
-        run_cmd(
-            db, "publication add-author pub-1 --investigator pi-1 --corresponding", capsys=capsys
-        )
-        == 0
-    )
-    assert (
-        run_cmd(db, "publication add-author pub-1 --external-name 'Doe, Jane'", capsys=capsys) == 0
-    )
+    ok(db, capsys, "publication add-author pub-1 --investigator pi-1 --corresponding")
+    ok(db, capsys, "publication add-author pub-1 --external-name 'Doe, Jane'")
     code, payload = json_cmd(db, capsys, "publication authors pub-1")
     assert code == 0 and payload["total"] == 2
     ids = [record["id"] for record in payload["records"]]
-    assert (
-        run_cmd(db, f"publication reorder-authors pub-1 --order {ids[1]},{ids[0]}", capsys=capsys)
-        == 0
+    ok(db, capsys, f"publication reorder-authors pub-1 --order {ids[1]},{ids[0]}")
+    ok(db, capsys, "publication status pub-1 submitted --on 2027-02-01")
+    ok(db, capsys, "publication status pub-1 in-review --on 2027-02-15")
+    ok(db, capsys, "publication status pub-1 accepted --on 2027-05-01")
+    ok(db, capsys, "publication status pub-1 published --on 2027-08-01")
+    ok(
+        db,
+        capsys,
+        "publication record-citations pub-1 --count 25 --source ads " "--at 2027-09-01T00:00:00Z",
     )
-    assert run_cmd(db, "publication status pub-1 submitted --on 2027-02-01", capsys=capsys) == 0
-    assert run_cmd(db, "publication status pub-1 in-review --on 2027-02-15", capsys=capsys) == 0
-    assert run_cmd(db, "publication status pub-1 accepted --on 2027-05-01", capsys=capsys) == 0
-    assert run_cmd(db, "publication status pub-1 published --on 2027-08-01", capsys=capsys) == 0
-    assert (
-        run_cmd(
-            db,
-            "publication record-citations pub-1 --count 25 --source ads --at 2027-09-01T00:00:00Z",
-            capsys=capsys,
-        )
-        == 0
-    )
-    assert run_cmd(db, "publication link-proposal pub-1 --proposal prop-1", capsys=capsys) == 0
+    ok(db, capsys, "publication link-proposal pub-1 --proposal prop-1")
     code, shown = json_cmd(db, capsys, "publication show pub-1")
     assert code == 0 and shown["status"] == "published" and shown["year"] == 2027
     assert shown["citation_count"] == 25 and shown["author_count"] == 2
@@ -68,14 +56,7 @@ def test_publication_cli_flow(db: Path, capsys: pytest.CaptureFixture[str]) -> N
 
 
 def test_publication_cli_partial_and_errors(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert (
-        run_cmd(
-            db,
-            "publication create pub-1 --title T --kind preprint --drafted-on 2027-01-10",
-            capsys=capsys,
-        )
-        == 0
-    )
+    ok(db, capsys, "publication create pub-1 --title T --kind preprint --drafted-on 2027-01-10")
     # No links yet: acknowledgement warns and exits 1, payload printed.
     code, payload = json_cmd(db, capsys, "publication acknowledgement pub-1")
     assert code == 1 and payload["ok"] is False
@@ -93,9 +74,7 @@ def test_publication_cli_partial_and_errors(db: Path, capsys: pytest.CaptureFixt
     assert run_cmd(db, "publication status pub-1 published --on 2027-02-01", capsys=capsys) == 1
     assert run_cmd(db, "publication show pub-ghost", capsys=capsys) == 1
     assert run_cmd(db, "publication update pub-1 --doi not-a-doi", capsys=capsys) == 2
-    assert (
-        run_cmd(db, "publication record-citations pub-1 --count 5 --source ads", capsys=capsys) == 0
-    )
+    ok(db, capsys, "publication record-citations pub-1 --count 5 --source ads")
     assert (
         run_cmd(db, "publication record-citations pub-1 --count 4 --source ads", capsys=capsys) == 1
     )
@@ -126,22 +105,9 @@ def test_bibliography_cli_export_import(
 
 
 def test_publication_cli_strict_permissions(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    assert run_cmd(db, "actor create root --name Root --role admin", capsys=capsys) == 0
-    assert (
-        run_cmd(
-            db, "actor create watcher --name Watcher --role observer", actor="root", capsys=capsys
-        )
-        == 0
-    )
-    assert (
-        run_cmd(
-            db,
-            "actor create operator-1 --name Operator --role operator",
-            actor="root",
-            capsys=capsys,
-        )
-        == 0
-    )
+    ok(db, capsys, "actor create root --name Root --role admin")
+    ok(db, capsys, "actor create watcher --name Watcher --role observer", actor="root")
+    ok(db, capsys, "actor create operator-1 --name Operator --role operator", actor="root")
     create = "publication create pub-1 --title T --kind report"
     assert run_strict(db, create, actor="watcher") == 1
     capsys.readouterr()

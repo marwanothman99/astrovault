@@ -23,8 +23,8 @@ def seed_bibliography(store: Store) -> None:
         arxiv_id="2401.01234",
         year=2027,
     )
-    authors.add_author(store, actor=ACTOR, code="pub-1", external_name="Doe, Jane")
-    authors.add_author(store, actor=ACTOR, code="pub-1", external_name="Smith, John")
+    for name in ("Doe, Jane", "Smith, John"):
+        authors.add_author(store, actor=ACTOR, code="pub-1", external_name=name)
     advance(
         store,
         "pub-1",
@@ -33,12 +33,7 @@ def seed_bibliography(store: Store) -> None:
         ("published", "2027-08-01"),
     )
     make_publication(
-        store,
-        "pub-2",
-        title="Alpha Results",
-        kind="preprint",
-        year=2026,
-        drafted_on="2026-01-10",
+        store, "pub-2", title="Alpha Results", kind="preprint", year=2026, drafted_on="2026-01-10"
     )
     authors.add_author(store, actor=ACTOR, code="pub-2", external_name="Doe, Jane")
     advance(store, "pub-2", ("submitted", "2026-03-01"), ("accepted", "2026-04-01"))

@@ -10,13 +10,12 @@ accepted proposals 3, any-publication 3/3, impact 2/3 = 6666 bps.
 """
 
 from astrovault import allocations, cycles, proposals, reviews
-from astrovault import publication_citations as citations
 from astrovault import publication_impact as impact
 from astrovault import publication_links as links
 from astrovault.errors import ValidationError
 from astrovault.store import Store
 from tests.conftest import ACTOR, make_institution, make_investigator, raises_code
-from tests.test_publications import advance, make_publication
+from tests.test_publications import advance, cite, make_publication
 
 
 def _accepted(store: Store, code: str, pi: str) -> None:
@@ -45,11 +44,7 @@ def _decide_and_award(store: Store, code: str, awarded_on: str) -> None:
     )
     proposals.decide_proposal(store, actor=ACTOR, code=code, decision="accepted")
     allocations.award_allocation(
-        store,
-        actor=ACTOR,
-        proposal_code=code,
-        telescope_code="tel-1",
-        allocated_hours="10",
+        store, actor=ACTOR, proposal_code=code, telescope_code="tel-1", allocated_hours="10"
     )
     store.conn.execute(
         "UPDATE allocations SET created_at = ? WHERE proposal_code = ?",
@@ -65,14 +60,7 @@ def _publish(store: Store, code: str, published_on: str, count: int) -> None:
         ("accepted", "2025-06-01"),
         ("published", published_on),
     )
-    citations.record_citations(
-        store,
-        actor=ACTOR,
-        code=code,
-        citation_count=count,
-        source="ads",
-        recorded_at="2027-09-01T00:00:00Z",
-    )
+    cite(store, count, code=code)
 
 
 def seed_impact(store: Store) -> None:
@@ -102,25 +90,11 @@ def seed_impact(store: Store) -> None:
     _publish(store, "pub-1", "2027-08-01", 25)
     make_publication(store, "pub-2", drafted_on="2025-01-01")
     advance(store, "pub-2", ("submitted", "2025-02-01"), ("accepted", "2025-05-01"))
-    citations.record_citations(
-        store,
-        actor=ACTOR,
-        code="pub-2",
-        citation_count=5,
-        source="ads",
-        recorded_at="2027-09-01T00:00:00Z",
-    )
+    cite(store, 5, code="pub-2")
     make_publication(store, "pub-3", drafted_on="2024-12-01")
     _publish(store, "pub-3", "2026-02-15", 10)
     make_publication(store, "pub-4", drafted_on="2026-01-01")
-    citations.record_citations(
-        store,
-        actor=ACTOR,
-        code="pub-4",
-        citation_count=100,
-        source="manual",
-        recorded_at="2027-09-01T00:00:00Z",
-    )
+    cite(store, 100, source="manual", code="pub-4")
     for pub, prop in (
         ("pub-1", "prop-1"),
         ("pub-2", "prop-1"),

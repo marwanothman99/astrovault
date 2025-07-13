@@ -40,6 +40,10 @@ def seed_linked(store: Store) -> None:
     make_grant(store)
 
 
+def link(store: Store, kind: str, target: str) -> dict:  # type: ignore[type-arg]
+    return links.link_publication(store, actor=ACTOR, code="pub-1", kind=kind, target_code=target)
+
+
 def test_link_unlink_all_kinds(network_store: Store) -> None:
     seed_linked(network_store)
     for kind, target in (
@@ -48,14 +52,10 @@ def test_link_unlink_all_kinds(network_store: Store) -> None:
         ("release", "dr-1"),
         ("grant", "grant-1"),
     ):
-        row = links.link_publication(
-            network_store, actor=ACTOR, code="pub-1", kind=kind, target_code=target
-        )
+        row = link(network_store, kind, target)
         assert row["linked"] is True and row["kind"] == kind
         with raises_code(ConflictError, "publication_link_exists"):
-            links.link_publication(
-                network_store, actor=ACTOR, code="pub-1", kind=kind, target_code=target
-            )
+            link(network_store, kind, target)
     grouped = links.publication_links(network_store, "pub-1")
     assert grouped["total_links"] == 4
     proposals = grouped["proposals"]
@@ -70,25 +70,17 @@ def test_link_unlink_all_kinds(network_store: Store) -> None:
             network_store, actor=ACTOR, code="pub-1", kind="product", target_code="prod-1"
         )
     with raises_code(NotFoundError, "proposal_not_found"):
-        links.link_publication(
-            network_store, actor=ACTOR, code="pub-1", kind="proposal", target_code="ghost-1"
-        )
+        link(network_store, "proposal", "ghost-1")
     with raises_code(ValidationError, "invalid_choice"):
-        links.link_publication(
-            network_store, actor=ACTOR, code="pub-1", kind="telescope", target_code="tel-1"
-        )
+        link(network_store, "telescope", "tel-1")
     with raises_code(NotFoundError, "publication_not_found"):
         links.publication_links(network_store, "pub-ghost")
 
 
 def test_acknowledgement_exact_text(network_store: Store) -> None:
     seed_linked(network_store)
-    links.link_publication(
-        network_store, actor=ACTOR, code="pub-1", kind="proposal", target_code="prop-1"
-    )
-    links.link_publication(
-        network_store, actor=ACTOR, code="pub-1", kind="grant", target_code="grant-1"
-    )
+    link(network_store, "proposal", "prop-1")
+    link(network_store, "grant", "grant-1")
     report = links.acknowledgement(network_store, "pub-1")
     assert report["ok"] is True and report["warnings"] == []
     assert report["acknowledgement"] == (
@@ -118,9 +110,7 @@ def test_acknowledgement_missing_links_warn(network_store: Store) -> None:
     ]
     assert "none recorded" in str(report["acknowledgement"])
     # Proposal without allocation: facility still missing.
-    links.link_publication(
-        network_store, actor=ACTOR, code="pub-1", kind="proposal", target_code="prop-1"
-    )
+    link(network_store, "proposal", "prop-1")
     network_store.conn.execute("DELETE FROM allocations")
     report = links.acknowledgement(network_store, "pub-1")
     assert report["warnings"] == [

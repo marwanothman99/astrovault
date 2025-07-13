@@ -18,14 +18,14 @@ claim, and a reorder compacts them when the operator chooses.
 
 from __future__ import annotations
 
-import sqlite3
+from sqlite3 import IntegrityError
 
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
-from astrovault import vocab_publications as vp
 from astrovault.errors import conflict, missing, refuse
 from astrovault.store import Row, Store
+from astrovault.vocab_publications import MAX_AUTHOR_ORDER
 
 _SELECT = (
     "SELECT a.*, i.full_name AS investigator_name, "
@@ -41,15 +41,24 @@ def _enrich(row: Row) -> Row:
     return row
 
 
+def _max_order(store: Store, code: str) -> int:
+    """Highest current author order on a publication (0 when none)."""
+    top = store.query_one(
+        "SELECT COALESCE(MAX(author_order), 0) AS top FROM publication_authors "
+        "WHERE publication_code = ?",
+        (code,),
+    )
+    assert top is not None  # noqa: S101 - aggregate always returns a row
+    return int(top["top"])
+
+
 def _fetch_author(store: Store, publication_code: str, author_id: int) -> Row:
     row = store.query_one(
-        f"{_SELECT} WHERE a.publication_code = ? AND a.id = ?",
-        (publication_code, author_id),
+        f"{_SELECT} WHERE a.publication_code = ? AND a.id = ?", (publication_code, author_id)
     )
     if row is None:
         raise missing(
-            "author_not_found",
-            f"author {author_id} not found on publication {publication_code}",
+            "author_not_found", f"author {author_id} not found on publication {publication_code}"
         )
     return _enrich(row)
 
@@ -94,10 +103,9 @@ def add_author(
     external_name = vt.optional_text(external_name, "external_name", max_length=500)
     if bool(investigator_code) == bool(external_name):
         raise refuse(
-            "author_identity_ambiguous",
-            "give exactly one of investigator_code or external_name",
+            "author_identity_ambiguous", "give exactly one of investigator_code or external_name"
         )
-    order = vn.optional_int(author_order, "author_order", minimum=1, maximum=vp.MAX_AUTHOR_ORDER)
+    order = vn.optional_int(author_order, "author_order", minimum=1, maximum=MAX_AUTHOR_ORDER)
     institution_code = vt.optional_code(institution_code, "institution_code")
     notes = vt.optional_text(notes, "notes")
     with store.transaction():
@@ -132,13 +140,7 @@ def add_author(
         if institution_code is not None:
             store.fetch("institutions", institution_code, "institution")
         if order is None:
-            top = store.query_one(
-                "SELECT COALESCE(MAX(author_order), 0) AS top FROM publication_authors "
-                "WHERE publication_code = ?",
-                (code,),
-            )
-            assert top is not None  # noqa: S101 - aggregate always returns a row
-            order = int(top["top"]) + 1
+            order = _max_order(store, code) + 1
         else:
             holder = store.query_one(
                 "SELECT id FROM publication_authors "
@@ -171,7 +173,7 @@ def add_author(
                 investigator_code=investigator_code,
                 external_name=external_name or None,
             )
-        except sqlite3.IntegrityError as exc:
+        except IntegrityError as exc:
             raise conflict("author_conflict", f"author conflicts on {code}: {exc}") from exc
         return _fetch_author(store, code, int(row["id"]))
 
@@ -204,10 +206,8 @@ def update_author(
         changes["institution_code"] = None
     elif institution_code is not None:
         changes["institution_code"] = institution_code
-    if notes is not None:
-        changes["notes"] = vt.optional_text(notes, "notes")
-    if not changes:
-        raise refuse("no_changes", "nothing to update")
+    rc.add_notes_change(changes, notes)
+    rc.require_changes(changes)
     with store.transaction():
         store.fetch("publications", code, "publication")
         _fetch_author(store, code, author_id)
@@ -258,8 +258,7 @@ def parse_author_order(text: str) -> list[int]:
         stripped = part.strip()
         if not stripped.isdigit():
             raise refuse(
-                "invalid_author_order",
-                f"order must be comma-separated author ids: {text!r}",
+                "invalid_author_order", f"order must be comma-separated author ids: {text!r}"
             )
         ids.append(vn.require_id(int(stripped), "author_id"))
     return ids
@@ -296,13 +295,7 @@ def reorder_authors(
                 f"order must list exactly the author ids of {code}: "
                 f"current {current}, given {ids}",
             )
-        top = store.query_one(
-            "SELECT COALESCE(MAX(author_order), 0) AS top FROM publication_authors "
-            "WHERE publication_code = ?",
-            (code,),
-        )
-        assert top is not None  # noqa: S101 - aggregate always returns a row
-        staging = int(top["top"]) + len(ids) + 1
+        staging = _max_order(store, code) + len(ids) + 1
         for position, author_id in enumerate(ids, start=1):
             store.conn.execute(
                 "UPDATE publication_authors SET author_order = ?, updated_at = ? " "WHERE id = ?",

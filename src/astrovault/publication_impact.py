@@ -212,10 +212,7 @@ def unpublished_allocations(
     any stand (the CLI exits 1).
     """
     horizon = vn.require_int(
-        older_than_months,
-        "older_than_months",
-        minimum=0,
-        maximum=vp.MAX_UNPUBLISHED_MONTHS,
+        older_than_months, "older_than_months", minimum=0, maximum=vp.MAX_UNPUBLISHED_MONTHS
     )
     limit, offset = rc.page_bounds(limit, offset)
     moment = parse_as_of_date(as_of)

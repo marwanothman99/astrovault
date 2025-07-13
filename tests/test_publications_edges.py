@@ -58,11 +58,7 @@ def test_link_integrity_error_becomes_conflict(
     monkeypatch.setattr(links.rc, "insert_row", _raise_integrity)
     with raises_code(ConflictError, "publication_link_exists"):
         links.link_publication(
-            network_store,
-            actor=ACTOR,
-            code="pub-1",
-            kind="proposal",
-            target_code="prop-1",
+            network_store, actor=ACTOR, code="pub-1", kind="proposal", target_code="prop-1"
         )
 
 

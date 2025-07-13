@@ -28,6 +28,8 @@ from __future__ import annotations
 
 import sqlite3
 import string
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 from astrovault import registry_common as rc
 from astrovault import validation_text as vt
@@ -45,14 +47,23 @@ def _spec(kind: str) -> tuple[str, str, str, str]:
     return vp.PUBLICATION_LINKS[kind]
 
 
-def link_publication(store: Store, *, actor: str, code: str, kind: str, target_code: str) -> Row:
-    """Link one publication to one proposal/product/release/grant."""
-    actor, code = vt.require_actor_code(actor, code)
+@contextmanager
+def _link_transaction(
+    store: Store, code: str, kind: str, target_code: str
+) -> Iterator[tuple[str, str, str, str]]:
+    """Validate a link pair and fetch both ends inside one transaction."""
     table, target_table, label, column = _spec(kind)
     target_code = vt.require_code(target_code, column)
     with store.transaction():
         store.fetch("publications", code, "publication")
         store.fetch(target_table, target_code, label)
+        yield table, label, column, target_code
+
+
+def link_publication(store: Store, *, actor: str, code: str, kind: str, target_code: str) -> Row:
+    """Link one publication to one proposal/product/release/grant."""
+    actor, code = vt.require_actor_code(actor, code)
+    with _link_transaction(store, code, kind, target_code) as (table, label, column, target_code):
         existing = store.query_one(
             f"SELECT added_by, added_at FROM {table} "  # noqa: S608
             f"WHERE publication_code = ? AND {column} = ?",
@@ -64,18 +75,7 @@ def link_publication(store: Store, *, actor: str, code: str, kind: str, target_c
                 f"publication {code} is already linked to {label} {target_code}",
             )
         try:
-            rc.insert_row(
-                store,
-                table,
-                {
-                    "publication_code": code,
-                    column: target_code,
-                    "added_by": actor,
-                    "added_at": rc.now_text(),
-                },
-                stamp_created=False,
-                stamp_updated=False,
-            )
+            rc.insert_link_row(store, table, actor, publication_code=code, **{column: target_code})
         except sqlite3.IntegrityError as exc:
             raise conflict(
                 "publication_link_exists",
@@ -93,11 +93,7 @@ def link_publication(store: Store, *, actor: str, code: str, kind: str, target_c
 def unlink_publication(store: Store, *, actor: str, code: str, kind: str, target_code: str) -> Row:
     """Remove one link; a pair that is not linked is not-found."""
     actor, code = vt.require_actor_code(actor, code)
-    table, target_table, label, column = _spec(kind)
-    target_code = vt.require_code(target_code, column)
-    with store.transaction():
-        store.fetch("publications", code, "publication")
-        store.fetch(target_table, target_code, label)
+    with _link_transaction(store, code, kind, target_code) as (table, label, column, target_code):
         cursor = store.conn.execute(
             f"DELETE FROM {table} WHERE publication_code = ? AND {column} = ?",  # noqa: S608
             (code, target_code),

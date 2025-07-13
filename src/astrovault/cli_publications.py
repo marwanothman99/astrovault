@@ -28,6 +28,8 @@ from astrovault.vocab_publications import (
 )
 
 _AUTHOR_ID = cc.arg("author_id", type=int)
+_KIND = cc.choice("--kind", PUBLICATION_KINDS)
+_YEAR = cc.int_arg("--year")
 _CORRESPONDING = cc.arg("--corresponding", action="store_true", help="corresponding author")
 _LINK_TARGETS = (
     ("proposal", "--proposal", "proposal_code"),
@@ -77,7 +79,7 @@ def register_publications(subparsers: Any) -> None:
                 cc.req("--title"),
                 cc.choice("--kind", PUBLICATION_KINDS, required=True),
                 cc.text_arg("--journal"),
-                cc.int_arg("--year"),
+                _YEAR,
                 cc.opt("--doi"),
                 cc.opt("--arxiv-id", "arxiv_id"),
                 cc.opt("--drafted-on", "drafted_on"),
@@ -91,8 +93,8 @@ def register_publications(subparsers: Any) -> None:
             "publications",
             publications.list_publications,
             extra_args=(
-                cc.choice("--kind", PUBLICATION_KINDS),
-                cc.int_arg("--year"),
+                _KIND,
+                _YEAR,
             ),
         ),
         cc.code_mutate(
@@ -100,9 +102,9 @@ def register_publications(subparsers: Any) -> None:
             "correct bibliographic metadata (empty doi/arxiv/journal clears)",
             publications.update_publication,
             cc.opt("--title"),
-            cc.choice("--kind", PUBLICATION_KINDS),
+            _KIND,
             cc.opt("--journal"),
-            cc.int_arg("--year"),
+            _YEAR,
             cc.arg("--clear-year", action="store_true", dest="clear_year"),
             cc.opt("--doi"),
             cc.opt("--arxiv-id", "arxiv_id"),
@@ -227,8 +229,8 @@ def register_publications(subparsers: Any) -> None:
             "export accepted/published publications as BibTeX",
             bibliography.export_bibliography,
             (
-                cc.choice("--kind", PUBLICATION_KINDS),
-                cc.int_arg("--year"),
+                _KIND,
+                _YEAR,
                 cc.choice("--status", IMPACT_STATUSES),
             ),
             kind="text",

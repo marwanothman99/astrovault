@@ -271,6 +271,34 @@ def apply_update(
     return store.fetch(table, code, label)
 
 
+def require_changes(changes: Mapping[str, object]) -> None:
+    """Refuse an update that changes nothing, with the shared code."""
+    if not changes:
+        raise refuse("no_changes", "nothing to update")
+
+
+def add_notes_change(changes: dict[str, object], notes: str | None) -> None:
+    """Fold an optional notes correction into an update's changes."""
+    if notes is not None:
+        changes["notes"] = vt.optional_text(notes, "notes")
+
+
+def insert_link_row(store: Store, table: str, actor: str, **pair: object) -> None:
+    """Insert one many-to-many link row stamped with who added it.
+
+    Link tables (release items, publication links) carry ``added_by``
+    and ``added_at`` instead of the created/updated tail; stating the
+    stamp shape once keeps every link writer identical.
+    """
+    insert_row(
+        store,
+        table,
+        {**pair, "added_by": actor, "added_at": now_text()},
+        stamp_created=False,
+        stamp_updated=False,
+    )
+
+
 def ensure_absent(store: Store, table: str, code: str, label: str) -> None:
     if store.exists(table, code):
         raise conflict(f"{label}_exists", f"{label} already exists: {code}")

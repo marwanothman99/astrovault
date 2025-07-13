@@ -43,11 +43,7 @@ def test_publications_metrics_and_health(network_store: Store) -> None:
     )
     authors.add_author(network_store, actor=ACTOR, code="pub-1", investigator_code="pi-1")
     links.link_publication(
-        network_store,
-        actor=ACTOR,
-        code="pub-1",
-        kind="proposal",
-        target_code="prop-1",
+        network_store, actor=ACTOR, code="pub-1", kind="proposal", target_code="prop-1"
     )
     make_publication(network_store, "pub-2", kind="preprint")
     summary = metrics(network_store)["publications"]
