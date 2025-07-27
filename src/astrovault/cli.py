@@ -17,7 +17,9 @@ import sqlite3
 import sys
 import threading
 import time
+import traceback
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import Any
 
 from astrovault import __version__, actors
@@ -56,7 +58,15 @@ from astrovault.health import health
 from astrovault.metrics import metrics
 from astrovault.render import render_json, render_report, render_row, render_rows
 from astrovault.store import Row, Store
-from astrovault.structured_log import log_event, logging_enabled
+from astrovault.structured_log import (
+    LEVELS,
+    LogConfig,
+    configure_logging,
+    log_event,
+    logging_enabled,
+    resolve_correlation_id,
+    resolve_level,
+)
 from astrovault.validation_text import require_actor
 
 # A handler returns (payload, kind) where kind is "row", "rows", "data",
@@ -78,6 +88,29 @@ def build_parser() -> argparse.ArgumentParser:
         "--log-json",
         action="store_true",
         help="log command start/finish as JSON lines on stderr (or ASTROVAULT_LOG_JSON=1)",
+    )
+    parser.add_argument(
+        "--log-level",
+        choices=LEVELS,
+        default=None,
+        help="enable logging at this level (or ASTROVAULT_LOG_LEVEL); "
+        "text format unless --log-json",
+    )
+    parser.add_argument(
+        "--log-file",
+        default=None,
+        help="also append log records to this file (created 0600)",
+    )
+    parser.add_argument(
+        "--correlation-id",
+        default=None,
+        help="correlation id for this invocation's logs and error events "
+        "(default: a fresh uuid4 hex)",
+    )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="print a traceback for unexpected internal errors",
     )
     parser.add_argument(
         "--strict-actors",
@@ -185,14 +218,43 @@ def main(argv: Sequence[str] | None = None) -> int:
     action = getattr(args, "action", None)
     if action:
         command = f"{command} {action}"
-    log = logging_enabled(bool(args.log_json))
+    try:
+        level = resolve_level(args.log_level)
+        correlation_id = resolve_correlation_id(args.correlation_id)
+    except AstrovaultError as error:
+        print(f"error [{error.code}]: {error.message}", file=sys.stderr)
+        return error.exit_code
+    args.correlation_id = correlation_id
+    args.command_name = command
+    json_logs = logging_enabled(bool(args.log_json))
+    actor = (args.actor or os.environ.get("ASTROVAULT_ACTOR") or "").strip() or None
+    config = LogConfig(
+        level=level or "info",
+        json_format=json_logs,
+        correlation_id=correlation_id,
+        command=command,
+        actor=actor,
+        db_name=Path(db_path).name,
+        log_file=args.log_file,
+        enabled=json_logs or level is not None or bool(args.log_file),
+    )
     started = time.monotonic()
-    if log:
-        log_event("command_start", command=command)
-    exit_code = _run(args, db_path, handler)
-    if log:
-        duration_ms = round((time.monotonic() - started) * 1000, 3)
-        log_event("command_finish", command=command, exit_code=exit_code, duration_ms=duration_ms)
+    try:
+        with configure_logging(config):
+            log_event(
+                "command_parsed",
+                level="debug",
+                mutating=bool(args.mutating),
+                permission=str(args.permission),
+            )
+            log_event("command_start")
+            exit_code = _run(args, db_path, handler)
+            duration_ms = round((time.monotonic() - started) * 1000, 3)
+            log_event("command_finish", exit_code=exit_code, duration_ms=duration_ms)
+    except AstrovaultError as error:
+        # Only log-file setup can raise here; _run handles its own errors.
+        print(f"error [{error.code}]: {error.message}", file=sys.stderr)
+        return error.exit_code
     return exit_code
 
 
@@ -223,13 +285,25 @@ def _run(args: argparse.Namespace, db_path: str, handler: Handler) -> int:
             payload, kind = result[0], result[1]
             exit_code = result[2] if len(result) > 2 else 0
     except AstrovaultError as error:
+        log_event("command_error", level="error", error_code=error.code, exit_code=error.exit_code)
         if args.json:
             print(render_json(error.as_dict()), file=sys.stderr)
         else:
             print(f"error [{error.code}]: {error.message}", file=sys.stderr)
         return error.exit_code
     except (OSError, sqlite3.Error) as error:
+        log_event("command_error", level="error", error_code="environment_error", exit_code=2)
         print(f"error [environment_error]: {error}", file=sys.stderr)
+        return 2
+    except Exception as error:
+        log_event("command_error", level="error", error_code="internal_error", exit_code=2)
+        print(
+            f"error [internal_error]: unexpected {type(error).__name__}: {error} "
+            f"(correlation_id={args.correlation_id})",
+            file=sys.stderr,
+        )
+        if args.debug:
+            traceback.print_exc()
         return 2
     _emit(payload, kind, bool(args.json))
     return exit_code

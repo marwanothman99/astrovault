@@ -17,6 +17,10 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 - `--actor` ACTOR — actor recorded in the audit trail
 - `--json` — emit JSON instead of text
 - `--log-json` — log command start/finish as JSON lines on stderr (or ASTROVAULT_LOG_JSON=1)
+- `--log-level` LOG_LEVEL — one of: `debug`, `info`, `warning`, `error`; enable logging at this level (or ASTROVAULT_LOG_LEVEL); text format unless --log-json
+- `--log-file` LOG_FILE — also append log records to this file (created 0600)
+- `--correlation-id` CORRELATION_ID — correlation id for this invocation's logs and error events (default: a fresh uuid4 hex)
+- `--debug` — print a traceback for unexpected internal errors
 - `--strict-actors` — require a registered active actor with the command's permission group for mutations (or ASTROVAULT_STRICT_ACTORS=1)
 - `--version` — show program's version number and exit
 

@@ -19,6 +19,7 @@ from typing import Any
 
 from astrovault.errors import missing, unusable
 from astrovault.schema import CODE_TABLES, LATEST_VERSION, MIGRATIONS
+from astrovault.structured_log import log_mutation
 from astrovault.validation_dates import format_datetime, utc_now
 from astrovault.validation_text import require_actor
 
@@ -33,6 +34,9 @@ class Store:
         self._conn: sqlite3.Connection | None = None
         self._depth = 0
         self._savepoints = 0
+        # Mutation log records buffered until the outermost commit, so
+        # a rolled-back mutation never appears in the log stream.
+        self._pending_mutation_logs: list[tuple[str, str, str]] = []
 
     def connect(self) -> sqlite3.Connection:
         if self._conn is not None:
@@ -170,9 +174,13 @@ class Store:
             yield conn
         except BaseException:
             conn.execute("ROLLBACK")
+            self._pending_mutation_logs.clear()
             raise
         else:
             conn.execute("COMMIT")
+            pending, self._pending_mutation_logs = self._pending_mutation_logs, []
+            for action, entity, entity_id in pending:
+                log_mutation(action, entity, entity_id)
         finally:
             self._depth = 0
 
@@ -189,6 +197,7 @@ class Store:
                 "savepoint_without_transaction", "savepoint requires an open transaction"
             )
         self._savepoints += 1
+        buffered = len(self._pending_mutation_logs)
         name = f"astrovault_sp_{self._savepoints}"
         conn = self.conn
         conn.execute(f"SAVEPOINT {name}")
@@ -197,6 +206,7 @@ class Store:
         except BaseException:
             conn.execute(f"ROLLBACK TO {name}")
             conn.execute(f"RELEASE {name}")
+            del self._pending_mutation_logs[buffered:]
             raise
         else:
             conn.execute(f"RELEASE {name}")
@@ -252,6 +262,10 @@ class Store:
                 format_datetime(utc_now()),
             ),
         )
+        if self._depth > 0:
+            self._pending_mutation_logs.append((action, entity, entity_id))
+        else:
+            log_mutation(action, entity, entity_id)
 
     def audit_action(
         self,
