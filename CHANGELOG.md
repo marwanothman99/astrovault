@@ -6,6 +6,82 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-23
+
+### Added
+
+- Publications (schema migration 19): a code-keyed registry with a
+  kind vocabulary (`journal-article`/`conference-proceeding`/
+  `preprint`/`thesis`/`book-chapter`/`report`) and an editorial
+  lifecycle (`draft`/`submitted`/`in-review`/`accepted`/`published`/
+  `rejected`/`withdrawn`) recording a date per stage, stage dates
+  ordered against the previous stage, resubmission and return-to-
+  draft clearing later stages, and publication filling a missing
+  year. Journal/venue text, year, a shape-validated unique nullable
+  DOI, and a nullable arXiv identifier (modern `YYMM.NNNNN` and
+  legacy archive forms) are recorded; identifier conflicts name the
+  holder. Citation counts move only through time-ordered
+  `citation_snapshots` (source vocabulary, previous count and delta
+  reported); a decrease requires a correction reason. CLI:
+  `publication create|show|list|update|status|record-citations|
+  citations`.
+- Authorship: `publication_authors` rows carry an investigator or an
+  external name (exactly one), a per-publication unique author
+  order, a corresponding flag (multiple corresponding authors are
+  recorded, not refused), and an optional affiliation institution
+  defaulting to the investigator's. Duplicate investigators or
+  external names and occupied orders are refused naming the holder;
+  `publication reorder-authors` rewrites the byline to 1..n
+  atomically from an exact permutation of author ids. CLI:
+  `publication add-author|authors|update-author|remove-author|
+  reorder-authors`.
+- Links and acknowledgements: many-to-many links to proposals,
+  data products, releases, and grants, duplicates refused and
+  referenced codes validated (`publication link-*|unlink-*|links`).
+  `publication acknowledgement` renders deterministic text from a
+  template over the linked proposals (with cycle), grants (with
+  source), and the facilities/telescopes reached through proposal
+  allocations; missing links render as `none recorded`, warn, and
+  exit 1 with the full payload.
+- Impact tracking: `publication impact` reports impact-bearing
+  (accepted/published) publications per cycle, PI institution, and
+  telescope (through awarded allocations, each paper counted once
+  per group), citation totals and exact doubled medians, and the
+  fraction of accepted proposals with a linked publication in basis
+  points (any status and impact-bearing). `publication
+  time-to-publication` measures exact whole calendar months (plus
+  remainder days) from the earliest awarded allocation to the
+  published date. `publication unpublished` lists awarded
+  allocations older than a horizon (default 36 months) with no
+  accepted/published linked paper, exiting 1 while any stand.
+- Bibliography: `bibliography export` renders deterministic BibTeX
+  for accepted/published publications sorted by first author, year,
+  and title, escaping braces, `& % $ # _`, backslash, tilde, and
+  caret and writing other Unicode as UTF-8; arXiv identifiers export
+  as `eprint` with `archivePrefix`. `bibliography import` parses a
+  BibTeX subset (nested braces, quoted values, `@string` macros,
+  `#` concatenation, comments) with a pure parser that never raises:
+  malformed entries, duplicate keys, and duplicate DOIs are entry
+  errors, and the bulk contract rolls back by default with
+  `--skip-invalid` partial commit and `--dry-run` validation,
+  exiting 1 when any entry fails.
+- Metrics and health gain a `publications` summary: totals by
+  status, citation totals (all and impact-bearing), authors,
+  citation snapshots, and proposal/grant link counts. Publication
+  mutations declare `registry-write` in strict mode and bibliography
+  import declares `import`; publication records do not travel in
+  import/export bundles.
+
+### Changed
+
+- Shared shapes: calendar-month arithmetic
+  (`validation_dates.add_calendar_months`/`whole_calendar_months`)
+  behind mirror prediction and time-to-publication; link-row insert,
+  notes/no-changes update handling, and the ingest
+  commit-or-rollback/audit tail (`ingest_common.finish_ingest`)
+  shared with releases and the existing ingesters; BibTeX scanner
+  cursor helpers (`peek`/`expect`/`take_while`).
+
 ## [0.19.0] - 2026-12-23
 
 ### Added
