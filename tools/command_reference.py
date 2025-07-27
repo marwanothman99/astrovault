@@ -94,6 +94,14 @@ PARTIAL_EXIT = {
     "network sla": "exits 1 while any link is below its SLA target or unchecked",
     "facility readiness": "exits 1 while the site is not ready",
     "facility report": "exits 1 while any site is not ready",
+    "mirror train": "exits 1 while the optic train is weak",
+    "mirror recoat-due": "exits 1 while any mirror is due for recoating",
+    "iq summary": "exits 1 while the night is empty or over the seeing ceiling",
+    "iq nights": "exits 1 while the range holds no readings",
+    "throughput trend": "exits 1 while any decline exceeds tolerance",
+    "publication acknowledgement": "exits 1 while proposal/grant/facility links are missing",
+    "publication unpublished": "exits 1 while old allocations lack an impact publication",
+    "bibliography import": "exits 1 when any entry fails",
 }
 
 

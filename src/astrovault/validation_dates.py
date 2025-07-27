@@ -113,21 +113,42 @@ def parse_date_window(
     return starts, ends
 
 
-def add_months(day: date, months: int) -> date:
-    """``day`` plus whole calendar months, clamping the day of month.
+def add_calendar_months(day: date, months: int) -> date:
+    """``day`` plus calendar months, clamping the day of month.
 
     Adding months keeps the day where possible and clamps to the
     last day of the target month otherwise, so 2027-01-31 plus one
     month is 2027-02-28 (2028-02-29 in a leap year), never
-    2027-03-03. Shared by data-rights embargoes and grant reporting
-    schedules.
+    2027-03-03. The unbounded arithmetic core shared by embargoes,
+    grant schedules, mirror degradation, and publication impact;
+    callers with a declared bound validate before calling.
     """
-    months = require_int(months, "months", minimum=0, maximum=1200)
     total = day.year * 12 + (day.month - 1) + months
     year, month = divmod(total, 12)
     month += 1
     clamped = min(day.day, calendar.monthrange(year, month)[1])
     return date(year, month, clamped)
+
+
+def add_months(day: date, months: int) -> date:
+    """Bounded :func:`add_calendar_months` for declared month counts."""
+    return add_calendar_months(day, require_int(months, "months", minimum=0, maximum=1200))
+
+
+def whole_calendar_months(start: date, end: date) -> int:
+    """Whole calendar months from ``start`` to ``end`` (may be negative).
+
+    The largest count whose clamped monthly anniversary is not after
+    ``end``: 2027-01-31 to 2027-02-28 is one whole month, to
+    2027-02-27 is none. Before ``start`` the count is the negated
+    whole months of the reversed span.
+    """
+    if end < start:
+        return -whole_calendar_months(end, start)
+    whole = (end.year - start.year) * 12 + (end.month - start.month)
+    while add_calendar_months(start, whole) > end:
+        whole -= 1
+    return whole
 
 
 def parse_as_of_date(as_of: str | None) -> date:

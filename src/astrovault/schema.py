@@ -18,7 +18,8 @@ release; new structure arrives as a new entry in the newest data module
 ``schema_migrations_releases`` for version 15, and
 ``schema_migrations_preservation`` for version 16, and
 ``schema_migrations_facilities`` for version 17, and
-``schema_migrations_optics`` for version 18, a new module per era so
+``schema_migrations_optics`` for version 18, and
+``schema_migrations_publications`` for version 19, a new module per era so
 no file grows without bound). The store checks contiguity and applies
 all pending migrations in one transaction (all-or-nothing upgrade).
 """
@@ -36,6 +37,7 @@ from astrovault.schema_migrations_optics import OPTICS_MIGRATIONS
 from astrovault.schema_migrations_pipeline import PIPELINE_MIGRATIONS
 from astrovault.schema_migrations_portability import PORTABILITY_MIGRATIONS
 from astrovault.schema_migrations_preservation import PRESERVATION_MIGRATIONS
+from astrovault.schema_migrations_publications import PUBLICATION_MIGRATIONS
 from astrovault.schema_migrations_releases import RELEASE_MIGRATIONS
 from astrovault.schema_migrations_safety import SAFETY_MIGRATIONS
 from astrovault.schema_migrations_staff import STAFF_MIGRATIONS
@@ -61,6 +63,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     *PRESERVATION_MIGRATIONS,
     *FACILITY_MIGRATIONS,
     *OPTICS_MIGRATIONS,
+    *PUBLICATION_MIGRATIONS,
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]
@@ -122,5 +125,6 @@ CODE_TABLES = frozenset(
         "cooling_systems",
         "network_links",
         "mirrors",
+        "publications",
     }
 )

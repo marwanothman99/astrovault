@@ -807,8 +807,8 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault mirror clean` | `code` — required; `--cleaned-at` CLEANED_AT — required; `--method` METHOD — required; one of: `co2-snow`, `wet-wash`, `contact`; `--before-bps` REFLECTIVITY_BEFORE_BPS — required; `--after-bps` REFLECTIVITY_AFTER_BPS — required; `--operator` OPERATOR_STAFF_CODE; `--notes` NOTES | Record a cleaning with measured reflectivity either side. |
 | `astrovault mirror cleanings` | `--mirror` MIRROR_CODE — required; `--method` METHOD — one of: `co2-snow`, `wet-wash`, `contact`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List a mirror's cleanings, newest first. |
 | `astrovault mirror predict` | `code` — required; `--on` ON_DATE; `--threshold-bps` THRESHOLD_BPS — default `8500` | Predicted reflectivity and recoat date on a date. |
-| `astrovault mirror train` | `--telescope` TELESCOPE_CODE — required; `--as-of` AS_OF; `--threshold-bps` THRESHOLD_BPS — default `8500` | Installed optic train combined reflectivity (exit 1 if weak). |
-| `astrovault mirror recoat-due` | `--telescope` TELESCOPE_CODE; `--threshold-bps` THRESHOLD_BPS — default `8500`; `--as-of` AS_OF; `--horizon-days` HORIZON_DAYS; `--limit` LIMIT — default `100`; `--offset` OFFSET | Mirrors due for recoating (exit 1 while any are due). |
+| `astrovault mirror train` | `--telescope` TELESCOPE_CODE — required; `--as-of` AS_OF; `--threshold-bps` THRESHOLD_BPS — default `8500` | Installed optic train combined reflectivity (exit 1 if weak). Partial answer: exits 1 while the optic train is weak. |
+| `astrovault mirror recoat-due` | `--telescope` TELESCOPE_CODE; `--threshold-bps` THRESHOLD_BPS — default `8500`; `--as-of` AS_OF; `--horizon-days` HORIZON_DAYS; `--limit` LIMIT — default `100`; `--offset` OFFSET | Mirrors due for recoating (exit 1 while any are due). Partial answer: exits 1 while any mirror is due for recoating. |
 ## cleaning
 
 | Command | Arguments | Description |
@@ -824,8 +824,8 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault iq record` | `--site` SITE_CODE — required; `--telescope` TELESCOPE_CODE; `--recorded-at` RECORDED_AT — required; `--source` SOURCE — required; one of: `dimm`, `monitor`, `science-frame`, `manual`; `--seeing` SEEING — required; `--ellipticity` ELLIPTICITY; `--sky-brightness` SKY_BRIGHTNESS; `--extinction` EXTINCTION; `--environmental-reading-id` ENVIRONMENTAL_READING_ID; `--notes` NOTES | Record an image-quality reading at a site. |
 | `astrovault iq show` | `id` — required | Show one image-quality reading. |
 | `astrovault iq list` | `--site` SITE_CODE; `--telescope` TELESCOPE_CODE; `--source` SOURCE — one of: `dimm`, `monitor`, `science-frame`, `manual`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List image-quality readings, newest first. |
-| `astrovault iq nights` | `--site` SITE_CODE — required; `--from` FROM_DATE; `--to` TO_DATE; `--telescope` TELESCOPE_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Per-night seeing medians over a range (exit 1 while empty). |
-| `astrovault iq summary` | `--site` SITE_CODE — required; `--night` NIGHT; `--telescope` TELESCOPE_CODE; `--threshold-milli` THRESHOLD_MILLI_LIST — seeing threshold in milli-arcsec (repeatable); `--max-median-seeing-milli` MAX_MEDIAN_SEEING_MILLI | Nightly IQ summary (exit 1 while empty or over ceiling). |
+| `astrovault iq nights` | `--site` SITE_CODE — required; `--from` FROM_DATE; `--to` TO_DATE; `--telescope` TELESCOPE_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | Per-night seeing medians over a range (exit 1 while empty). Partial answer: exits 1 while the range holds no readings. |
+| `astrovault iq summary` | `--site` SITE_CODE — required; `--night` NIGHT; `--telescope` TELESCOPE_CODE; `--threshold-milli` THRESHOLD_MILLI_LIST — seeing threshold in milli-arcsec (repeatable); `--max-median-seeing-milli` MAX_MEDIAN_SEEING_MILLI | Nightly IQ summary (exit 1 while empty or over ceiling). Partial answer: exits 1 while the night is empty or over the seeing ceiling. |
 ## throughput
 
 | Command | Arguments | Description |
@@ -833,5 +833,40 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault throughput record` | `--instrument` INSTRUMENT_CODE — required; `--filter` FILTER_NAME — required; one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--measured-on` MEASURED_ON — required; `--throughput-bps` THROUGHPUT_BPS — required; `--zeropoint` ZEROPOINT — required; `--extinction` EXTINCTION; `--notes` NOTES | Record a throughput measurement for an instrument/filter. |
 | `astrovault throughput show` | `id` — required | Show one throughput measurement with drift. |
 | `astrovault throughput list` | `--instrument` INSTRUMENT_CODE; `--filter` FILTER_NAME — one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List throughput measurements, newest first. |
-| `astrovault throughput trend` | `--instrument` INSTRUMENT_CODE; `--filter` FILTER_NAME — one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--max-decline-bps` MAX_DECLINE_BPS — default `500`; `--limit` LIMIT — default `100`; `--offset` OFFSET | Latest-vs-previous drift per pair (exit 1 on decline). |
+| `astrovault throughput trend` | `--instrument` INSTRUMENT_CODE; `--filter` FILTER_NAME — one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--max-decline-bps` MAX_DECLINE_BPS — default `500`; `--limit` LIMIT — default `100`; `--offset` OFFSET | Latest-vs-previous drift per pair (exit 1 on decline). Partial answer: exits 1 while any decline exceeds tolerance. |
 | `astrovault throughput exposure` | `--instrument` INSTRUMENT_CODE — required; `--filter` FILTER_NAME — required; one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; `--magnitude` MAGNITUDE — required; `--target-snr` TARGET_SNR — required; `--sky-brightness` SKY_BRIGHTNESS — required; `--pixel-scale` PIXEL_SCALE — required; `--detector` DETECTOR_CODE; `--throughput-bps` THROUGHPUT_BPS; `--airmass` AIRMASS; `--extinction` EXTINCTION; `--aperture-pixels` APERTURE_PIXELS — default `1`; `--max-seconds` MAX_SECONDS — default `86400`; `--reference-flux-e-per-s` REFERENCE_FLUX_E_PER_S; `--read-noise-milli-e` READ_NOISE_MILLI_E; `--dark-micro-e-per-s-per-pixel` DARK_MICRO_E_PER_S_PER_PIXEL | Required exposure seconds for a target SNR. |
+## publication
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault publication create` | `code` — required; `--title` TITLE — required; `--kind` KIND — required; one of: `journal-article`, `conference-proceeding`, `preprint`, `thesis`, `book-chapter`, `report`; `--journal` JOURNAL; `--year` YEAR; `--doi` DOI; `--arxiv-id` ARXIV_ID; `--drafted-on` DRAFTED_ON; `--notes` NOTES | Register a draft publication. |
+| `astrovault publication show` | `code` — required | Show one publication with counts. |
+| `astrovault publication list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--kind` KIND — one of: `journal-article`, `conference-proceeding`, `preprint`, `thesis`, `book-chapter`, `report`; `--year` YEAR | List publications. |
+| `astrovault publication update` | `code` — required; `--title` TITLE; `--kind` KIND — one of: `journal-article`, `conference-proceeding`, `preprint`, `thesis`, `book-chapter`, `report`; `--journal` JOURNAL; `--year` YEAR; `--clear-year`; `--doi` DOI; `--arxiv-id` ARXIV_ID; `--notes` NOTES | Correct bibliographic metadata (empty doi/arxiv/journal clears). |
+| `astrovault publication status` | `code` — required; `status` — required; one of: `draft`, `submitted`, `in-review`, `accepted`, `published`, `rejected`, `withdrawn`; `--on` ON_DATE; `--reason` REASON | Move a publication through its editorial lifecycle. |
+| `astrovault publication add-author` | `code` — required; `--investigator` INVESTIGATOR_CODE; `--external-name` EXTERNAL_NAME; `--order` AUTHOR_ORDER; `--corresponding` — corresponding author; `--institution` INSTITUTION_CODE; `--notes` NOTES | Add an author (investigator or external name). |
+| `astrovault publication authors` | `code` — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | List a publication's byline in order. |
+| `astrovault publication update-author` | `code` — required; `author_id` — required; `--corresponding` — mark corresponding; `--no-corresponding` — default `True`; unmark corresponding; `--institution` INSTITUTION_CODE; `--clear-institution`; `--notes` NOTES | Change an author's corresponding flag or affiliation. |
+| `astrovault publication remove-author` | `code` — required; `author_id` — required | Remove one author by id. |
+| `astrovault publication reorder-authors` | `code` — required; `--order` ORDER — required | Rewrite the byline order from author ids (3,1,2). |
+| `astrovault publication record-citations` | `code` — required; `--count` CITATION_COUNT — required; `--source` SOURCE — required; one of: `ads`, `scopus`, `web-of-science`, `google-scholar`, `publisher`, `manual`, `other`; `--at` RECORDED_AT; `--correction-reason` CORRECTION_REASON; `--notes` NOTES | Record a citation snapshot from a named source. |
+| `astrovault publication citations` | `code` — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | List citation snapshots, newest first. |
+| `astrovault publication link-proposal` | `code` — required; `--proposal` PROPOSAL_CODE — required | Link a publication to a proposal. |
+| `astrovault publication unlink-proposal` | `code` — required; `--proposal` PROPOSAL_CODE — required | Unlink a publication from a proposal. |
+| `astrovault publication link-product` | `code` — required; `--product` PRODUCT_CODE — required | Link a publication to a product. |
+| `astrovault publication unlink-product` | `code` — required; `--product` PRODUCT_CODE — required | Unlink a publication from a product. |
+| `astrovault publication link-release` | `code` — required; `--release` RELEASE_CODE — required | Link a publication to a release. |
+| `astrovault publication unlink-release` | `code` — required; `--release` RELEASE_CODE — required | Unlink a publication from a release. |
+| `astrovault publication link-grant` | `code` — required; `--grant` GRANT_CODE — required | Link a publication to a grant. |
+| `astrovault publication unlink-grant` | `code` — required; `--grant` GRANT_CODE — required | Unlink a publication from a grant. |
+| `astrovault publication links` | `code` — required | List every link of a publication. |
+| `astrovault publication acknowledgement` | `code` — required; `--template` TEMPLATE | Generate the acknowledgement text (exit 1 while links missing). Partial answer: exits 1 while proposal/grant/facility links are missing. |
+| `astrovault publication impact` | — | Impact counts per cycle, institution, and telescope. |
+| `astrovault publication time-to-publication` | `--limit` LIMIT — default `100`; `--offset` OFFSET | Whole months from earliest award to publication. |
+| `astrovault publication unpublished` | `--older-than-months` OLDER_THAN_MONTHS — default `36`; `--as-of` AS_OF; `--limit` LIMIT — default `100`; `--offset` OFFSET | Old awarded allocations with no impact publication (exit 1 while any). Partial answer: exits 1 while old allocations lack an impact publication. |
+## bibliography
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault bibliography export` | `--kind` KIND — one of: `journal-article`, `conference-proceeding`, `preprint`, `thesis`, `book-chapter`, `report`; `--year` YEAR; `--status` STATUS — one of: `accepted`, `published` | Export accepted/published publications as BibTeX. |
+| `astrovault bibliography import` | `path` — required; input file, or - for stdin; `--status` STATUS — one of: `draft`, `submitted`, `in-review`, `accepted`, `published`, `rejected`, `withdrawn`; default `published`; `--skip-invalid`; `--dry-run` | Import a BibTeX file (exit 1 when any entry fails). Partial answer: exits 1 when any entry fails. |

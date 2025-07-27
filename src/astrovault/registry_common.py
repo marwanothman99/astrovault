@@ -67,6 +67,8 @@ _ID_TABLES = frozenset(
         "mirror_cleanings",
         "image_quality_readings",
         "throughput_measurements",
+        "citation_snapshots",
+        "publication_authors",
     }
 )
 
@@ -116,6 +118,10 @@ _INSERT_TABLES = (
         "release_items",
         "product_copies",
         "outage_affected_systems",
+        "publication_proposals",
+        "publication_products",
+        "publication_releases",
+        "publication_grants",
     }
 )
 
@@ -263,6 +269,34 @@ def apply_update(
     update_row(store, table, code, values)
     store.audit_action(actor, action, code, detail)
     return store.fetch(table, code, label)
+
+
+def require_changes(changes: Mapping[str, object]) -> None:
+    """Refuse an update that changes nothing, with the shared code."""
+    if not changes:
+        raise refuse("no_changes", "nothing to update")
+
+
+def add_notes_change(changes: dict[str, object], notes: str | None) -> None:
+    """Fold an optional notes correction into an update's changes."""
+    if notes is not None:
+        changes["notes"] = vt.optional_text(notes, "notes")
+
+
+def insert_link_row(store: Store, table: str, actor: str, **pair: object) -> None:
+    """Insert one many-to-many link row stamped with who added it.
+
+    Link tables (release items, publication links) carry ``added_by``
+    and ``added_at`` instead of the created/updated tail; stating the
+    stamp shape once keeps every link writer identical.
+    """
+    insert_row(
+        store,
+        table,
+        {**pair, "added_by": actor, "added_at": now_text()},
+        stamp_created=False,
+        stamp_updated=False,
+    )
 
 
 def ensure_absent(store: Store, table: str, code: str, label: str) -> None:
@@ -618,6 +652,8 @@ _SEARCH_COLUMNS = frozenset(
         "kind",
         "provider",
         "cause",
+        "journal",
+        "arxiv_id",
     }
 )
 _EQUALITY_COLUMNS = frozenset(
@@ -695,5 +731,9 @@ _EQUALITY_COLUMNS = frozenset(
         "mirror_code",
         "operator_staff_code",
         "method",
+        "publication_code",
+        "year",
+        "corresponding",
+        "author_order",
     }
 )

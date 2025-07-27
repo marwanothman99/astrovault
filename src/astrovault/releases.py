@@ -141,17 +141,8 @@ def add_release_item(store: Store, *, actor: str, code: str, product_code: str) 
                 "release_item_exists",
                 f"product {product_code} is already an item of release {code}",
             )
-        rc.insert_row(
-            store,
-            "release_items",
-            {
-                "release_code": code,
-                "product_code": product_code,
-                "added_by": actor,
-                "added_at": rc.now_text(),
-            },
-            stamp_created=False,
-            stamp_updated=False,
+        rc.insert_link_row(
+            store, "release_items", actor, release_code=code, product_code=product_code
         )
         store.audit_action(actor, "release.add_item", code, product=product_code)
         item = next(
@@ -171,8 +162,7 @@ def remove_release_item(store: Store, *, actor: str, code: str, product_code: st
         )
         if cursor.rowcount == 0:
             raise missing(
-                "release_item_not_found",
-                f"product {product_code} is not an item of release {code}",
+                "release_item_not_found", f"product {product_code} is not an item of release {code}"
             )
         store.audit_action(actor, "release.remove_item", code, product=product_code)
         remaining = _enrich(store, dict(release))["item_count"]

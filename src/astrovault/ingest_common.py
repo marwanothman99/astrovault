@@ -41,11 +41,35 @@ RowKwargs = Callable[[object], dict[str, object]]
 ApplyRow = Callable[[Store, str, dict[str, object]], Mapping[str, int]]
 
 
-class _Rollback(Exception):
-    """Internal: unwind the ingest transaction carrying the report."""
+class IngestRollback(Exception):
+    """Unwind an ingest transaction carrying its report (shared)."""
 
     def __init__(self, report: dict[str, object]) -> None:
         self.report = report
+
+
+def finish_ingest(
+    store: Store,
+    actor: str,
+    report: dict[str, object],
+    audit_action: str,
+    audit_entity: str,
+    source: str,
+    *,
+    rolled_back: bool,
+    **detail: object,
+) -> dict[str, object]:
+    """Commit-or-rollback tail shared by every bulk import.
+
+    A rolled-back report unwinds its transaction via
+    :class:`IngestRollback` (caught by the caller, which returns the
+    report); a committed one audits the import in the same
+    transaction and returns the report.
+    """
+    if rolled_back:
+        raise IngestRollback(report)
+    store.audit(actor, audit_action, audit_entity, source, **detail)
+    return report
 
 
 def resolve_format(path: str, input_format: str | None) -> str:
@@ -180,19 +204,19 @@ def ingester(spec: IngestSpec) -> Callable[..., dict[str, object]]:
                     **{name: 0 if rolled_back else count for name, count in counters.items()},
                     "failures": failures,
                 }
-                if rolled_back:
-                    raise _Rollback(report)
-                store.audit(
+                return finish_ingest(
+                    store,
                     actor,
+                    report,
                     spec.audit_action,
                     spec.audit_entity,
                     path,
+                    rolled_back=rolled_back,
                     applied=applied,
                     failed=len(failures),
                     format=fmt,
                 )
-                return report
-        except _Rollback as rollback:
+        except IngestRollback as rollback:
             return rollback.report
 
     return ingest

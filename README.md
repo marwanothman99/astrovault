@@ -53,7 +53,11 @@ and outages, cooling deviation, network SLA and transfer estimates,
 and a composite per-site readiness report), optics lifecycle and
 image quality (mirrors with coating degradation and recoat planning,
 measured cleanings, nightly seeing statistics with seeing/wind
-correlation, throughput trend, and an exposure-time calculator), and
+correlation, throughput trend, and an exposure-time calculator),
+publications and impact tracking (editorial lifecycle with stage
+dates, ordered authorship, citation snapshots, proposal/product/
+release/grant links, generated acknowledgements, impact and
+time-to-publication reports, and BibTeX export/import), and
 opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
@@ -186,6 +190,16 @@ uv run astrovault throughput record --instrument cam-1 --filter V \
 uv run astrovault throughput trend --instrument cam-1
 uv run astrovault throughput exposure --instrument cam-1 --filter V \
   --magnitude 20 --target-snr 10 --sky-brightness 21.5 --pixel-scale 0.5
+uv run astrovault publication create pub-1 --title "Exoplanet transits" \
+  --kind journal-article --journal "Journal of Examples" \
+  --doi 10.12345/example.1 --drafted-on 2027-01-10
+uv run astrovault publication add-author pub-1 --investigator pi-1 --corresponding
+uv run astrovault publication status pub-1 submitted --on 2027-02-01
+uv run astrovault publication status pub-1 accepted --on 2027-05-01
+uv run astrovault publication status pub-1 published --on 2027-08-01
+uv run astrovault publication record-citations pub-1 --count 25 --source ads \
+  --at 2027-09-01T00:00:00Z
+uv run astrovault publication link-proposal pub-1 --proposal prop-1
 uv run astrovault program create pub-night --site cerro-alto --name "Public Night" \
   --kind public-night --starts-at 2027-04-10T20:00:00Z \
   --ends-at 2027-04-10T23:00:00Z --capacity 40 --ticket-price 12.50 --guide pi-1
@@ -263,6 +277,10 @@ uv run astrovault milestone create ms-1 --grant grant-1 --title Release \
   --due-on 2027-06-30
 uv run astrovault milestone submit ms-1 --evidence archive:release-1
 uv run astrovault milestone accept ms-1
+uv run astrovault publication link-grant pub-1 --grant grant-1
+uv run astrovault publication acknowledgement pub-1
+uv run astrovault publication impact
+uv run astrovault bibliography export
 uv run astrovault agreement create agree-1 --institution astro-inst \
   --kind facility-access --starts-on 2027-01-01 --ends-on 2027-12-31 \
   --guaranteed-minutes-per-cycle 600
@@ -956,6 +974,40 @@ never the actor, database path, or record contents.
   and full well from a characterisation) for the ceiling whole
   seconds a target SNR needs, refusing unreachable or saturating
   targets. Optics mutations need `registry-write` in strict mode.
+- **Publications and impact** (migration 19): a publication has a
+  kind (`journal-article`/`conference-proceeding`/`preprint`/`thesis`/
+  `book-chapter`/`report`), venue text, year, and shape-validated,
+  unique-when-present DOI and arXiv identifiers. Status walks
+  `draft -> submitted -> in-review -> accepted -> published` (with
+  `rejected`/`withdrawn` branches, resubmission, and return to draft),
+  stamping a date at every stage; stage dates may not run backwards.
+  Authorship is an ordered byline of registered investigators or
+  external names — unique order, multiple corresponding authors
+  recorded as declared, affiliation defaulting to the investigator's
+  institution — reordered atomically by author id. Citation counts
+  move only through dated snapshots naming their source; a falling
+  count needs a correction reason. Publications link many-to-many to
+  proposals, products, releases, and grants; `publication
+  acknowledgement` renders deterministic text from those links (a
+  custom template may use `{proposals}`, `{grants}`, `{facilities}`,
+  `{telescopes}`, `{publication}`, `{title}`) and **exits 1** while
+  proposal, grant, or facility links are missing. `publication
+  impact` counts distinct accepted/published papers and citations per
+  cycle, PI institution, and telescope (through awarded allocations),
+  with exact doubled medians and floored basis-point shares of
+  accepted proposals carrying a publication; `publication
+  time-to-publication` measures whole calendar months from earliest
+  award to publication; `publication unpublished` **exits 1** while
+  awarded allocations older than the horizon (default 36 months) have
+  no accepted/published paper. `bibliography export` renders
+  accepted/published work as BibTeX sorted by author/year/title with
+  deterministic escaping (Unicode written as UTF-8); `bibliography
+  import` parses the documented BibTeX subset (nested braces, quoted
+  values, `@string` macros, concatenation) under the bulk contract —
+  rollback by default, `--skip-invalid` partial, `--dry-run`
+  validation — refusing duplicate keys and DOIs per entry and
+  **exiting 1** on any failure. Publication mutations need
+  `registry-write` in strict mode; bibliography import needs `import`.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -985,7 +1037,9 @@ never the actor, database path, or record contents.
   (operational/fault enclosures, open shutters, overloaded power
   systems, ongoing outages, out-of-band cooling, fault links), and
   an `optics` summary (mirrors by status, recoat-due mirrors,
-  median seeing of the latest night with IQ readings),
+  median seeing of the latest night with IQ readings), and a
+  `publications` summary (published count, citations total, authors,
+  snapshots, links),
   informational in health — neither degrades database health.
 
 ## Commands
@@ -1063,6 +1117,8 @@ never the actor, database path, or record contents.
 | `cleaning` | `record`, `show`, `list`, `effectiveness` |
 | `iq` | `record`, `show`, `list`, `summary` (exit 1 while empty/over ceiling), `nights` (exit 1 while empty) |
 | `throughput` | `record`, `show`, `list`, `trend` (exit 1 on decline), `exposure` |
+| `publication` | `create`, `show`, `list`, `update`, `status`, `add-author`, `authors`, `update-author`, `remove-author`, `reorder-authors`, `record-citations`, `citations`, `link-proposal`/`unlink-proposal`, `link-product`/`unlink-product`, `link-release`/`unlink-release`, `link-grant`/`unlink-grant`, `links`, `acknowledgement` (exit 1 while links missing), `impact`, `time-to-publication`, `unpublished` (exit 1 while old allocations stand) |
+| `bibliography` | `export` (accepted/published BibTeX), `import` (exit 1 on entry failures) |
 | `notify` | `enqueue`, `show`, `list`, `dispatch` (dry run unless `--mark-sent`), `fail`, `requeue`, `suppress`, `unsuppress`, `suppressed`, `templates`, `scan-overdue`, `scan-run-reminders` |
 | (top level) | `health`, `metrics`, `export`, `import` |
 
