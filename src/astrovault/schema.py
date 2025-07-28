@@ -19,7 +19,8 @@ release; new structure arrives as a new entry in the newest data module
 ``schema_migrations_preservation`` for version 16, and
 ``schema_migrations_facilities`` for version 17, and
 ``schema_migrations_optics`` for version 18, and
-``schema_migrations_publications`` for version 19, a new module per era so
+``schema_migrations_publications`` for version 19, and
+``schema_migrations_observability`` for version 20, a new module per era so
 no file grows without bound). The store checks contiguity and applies
 all pending migrations in one transaction (all-or-nothing upgrade).
 """
@@ -32,6 +33,7 @@ from astrovault.schema_migrations_data import REGISTRY_MIGRATIONS, Migration
 from astrovault.schema_migrations_engineering import ENGINEERING_MIGRATIONS
 from astrovault.schema_migrations_facilities import FACILITY_MIGRATIONS
 from astrovault.schema_migrations_grants import GRANT_MIGRATIONS
+from astrovault.schema_migrations_observability import OBSERVABILITY_MIGRATIONS
 from astrovault.schema_migrations_operations import OPERATIONS_MIGRATIONS
 from astrovault.schema_migrations_optics import OPTICS_MIGRATIONS
 from astrovault.schema_migrations_pipeline import PIPELINE_MIGRATIONS
@@ -64,6 +66,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     *FACILITY_MIGRATIONS,
     *OPTICS_MIGRATIONS,
     *PUBLICATION_MIGRATIONS,
+    *OBSERVABILITY_MIGRATIONS,
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]

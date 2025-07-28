@@ -874,3 +874,11 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | --- | --- | --- |
 | `astrovault bibliography export` | `--kind` KIND — one of: `journal-article`, `conference-proceeding`, `preprint`, `thesis`, `book-chapter`, `report`; `--year` YEAR; `--status` STATUS — one of: `accepted`, `published` | Export accepted/published publications as BibTeX. |
 | `astrovault bibliography import` | `path` — required; input file, or - for stdin; `--status` STATUS — one of: `draft`, `submitted`, `in-review`, `accepted`, `published`, `rejected`, `withdrawn`; default `published`; `--skip-invalid`; `--dry-run` | Import a BibTeX file (exit 1 when any entry fails). Partial answer: exits 1 when any entry fails. |
+## errors
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault errors list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--error-code` ERROR_CODE | List recorded errors, newest first. |
+| `astrovault errors show` | `id` — required | Show one recorded error. |
+| `astrovault errors summary` | — | Error totals grouped by code and exit code. |
+| `astrovault errors prune` | `--older-than-days` OLDER_THAN_DAYS — required | Delete recorded errors older than a retention horizon. |

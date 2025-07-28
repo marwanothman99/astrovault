@@ -10,9 +10,11 @@ failure instead of a cheerful ``ok`` over a corrupt file.
 from __future__ import annotations
 
 from astrovault import __version__
+from astrovault.error_events import recent_error_count
 from astrovault.metrics import ENTITIES, summary_counts
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
+from astrovault.structured_log import current_config
 
 
 def health(store: Store) -> dict[str, object]:
@@ -71,12 +73,34 @@ def health(store: Store) -> dict[str, object]:
         ("publication_products", "publication_products"),
         ("publication_releases", "publication_releases"),
         ("publication_grants", "publication_grants"),
+        ("error_events", "error_events"),
     ]
     counts_sql = ", ".join(
         f"(SELECT COUNT(*) FROM {table}) AS {label}"  # noqa: S608 - static names
         for label, table in count_tables
     )
     counts = store.query_one(f"SELECT {counts_sql}")
+    summaries = summary_counts(store)
+    config = current_config()
+    pipeline = summaries["pipeline"]
+    engineering = summaries["engineering"]
+    assert isinstance(pipeline, dict) and isinstance(engineering, dict)  # noqa: S101
+    observability: dict[str, object] = {
+        "error_events_last_24h": recent_error_count(store),
+        "error_events_total": (counts or {}).get("error_events", 0),
+        "pending_notifications": pipeline["pending_notifications"],
+        "queued_jobs": pipeline["queued_jobs"],
+        "open_alerts": engineering["open_alerts"],
+        "logging": config.summary()
+        if config is not None
+        else {
+            "enabled": False,
+            "level": "info",
+            "format": "text",
+            "correlation_id": None,
+            "log_file": None,
+        },
+    }
     return {
         "status": "degraded" if degraded else "ok",
         "version": __version__,
@@ -85,5 +109,6 @@ def health(store: Store) -> dict[str, object]:
         "checks": checks,
         "counts": counts or {},
         # Informational only: engaged interlocks do not degrade DB health.
-        **summary_counts(store),
+        **summaries,
+        "observability": observability,
     }
