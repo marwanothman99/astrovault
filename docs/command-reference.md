@@ -29,7 +29,6 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | Command | Arguments | Description |
 | --- | --- | --- |
 | `astrovault health` | — | Report version and record counts. Partial answer: exits 1 when a database check fails (degraded). |
-| `astrovault metrics` | — | Record counts by status for the main entities. |
 ## site
 
 | Command | Arguments | Description |
@@ -874,6 +873,11 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | --- | --- | --- |
 | `astrovault bibliography export` | `--kind` KIND — one of: `journal-article`, `conference-proceeding`, `preprint`, `thesis`, `book-chapter`, `report`; `--year` YEAR; `--status` STATUS — one of: `accepted`, `published` | Export accepted/published publications as BibTeX. |
 | `astrovault bibliography import` | `path` — required; input file, or - for stdin; `--status` STATUS — one of: `draft`, `submitted`, `in-review`, `accepted`, `published`, `rejected`, `withdrawn`; default `published`; `--skip-invalid`; `--dry-run` | Import a BibTeX file (exit 1 when any entry fails). Partial answer: exits 1 when any entry fails. |
+## top level
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault metrics` | `--format` FORMAT — one of: `json`, `prometheus`; output format (default: report text, or JSON with --json); `--output` OUTPUT — write the exposition to this file atomically instead of stdout | Record counts by status for the main entities. |
 ## errors
 
 | Command | Arguments | Description |

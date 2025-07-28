@@ -57,7 +57,6 @@ from astrovault.cli_visitors import register_visitors
 from astrovault.error_events import record_error_event
 from astrovault.errors import AstrovaultError
 from astrovault.health import health
-from astrovault.metrics import metrics
 from astrovault.render import render_json, render_report, render_row, render_rows
 from astrovault.store import Row, Store
 from astrovault.structured_log import (
@@ -126,11 +125,6 @@ def build_parser() -> argparse.ArgumentParser:
     health_parser = subparsers.add_parser("health", help="report version and record counts")
     health_parser.set_defaults(handler=_health, mutating=False, permission="read")
 
-    metrics_parser = subparsers.add_parser(
-        "metrics", help="record counts by status for the main entities"
-    )
-    metrics_parser.set_defaults(handler=_metrics, mutating=False, permission="read")
-
     register_registry(subparsers)
     register_people(subparsers)
     register_proposals(subparsers)
@@ -184,10 +178,6 @@ def _cached_parser() -> argparse.ArgumentParser:
 def _health(store: Store, args: argparse.Namespace) -> HandlerResult:
     report = health(store)
     return report, "report", 0 if report["status"] == "ok" else 1
-
-
-def _metrics(store: Store, args: argparse.Namespace) -> tuple[Any, str]:
-    return metrics(store), "report"
 
 
 def _emit(payload: Any, kind: str, as_json: bool) -> None:
