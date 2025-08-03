@@ -33,18 +33,6 @@ from astrovault.validation_numbers import require_int
 
 MAX_GUARANTEED_MINUTES = 100_000 * 60
 
-# Awarded allocation minutes per institution, joined as ``aw``; shared
-# by the summary and expiring reports so the award definition (only
-# ``awarded`` allocations, through the PI's institution) exists once.
-_AWARDED_MINUTES_JOIN = (
-    "LEFT JOIN (SELECT i.institution_code AS institution_code, "
-    "SUM(al.allocated_minutes) AS allocated_minutes "
-    "FROM allocations al JOIN proposals p ON p.code = al.proposal_code "
-    "JOIN investigators i ON i.code = p.pi_code "
-    "WHERE al.status = 'awarded' GROUP BY i.institution_code) aw "
-    "ON aw.institution_code = a.institution_code "
-)
-
 _insert = inserter("partner_agreements", "partner_agreement")
 
 
@@ -206,19 +194,23 @@ def compliance_report(
     }
 
 
-def _inkind_sums() -> str:
-    """Pledged/received/verified in-kind aggregates, defined once."""
-    return ", ".join(
-        f"COALESCE(SUM(CASE WHEN status = '{status}' THEN valued_cents END), 0) "
-        f"AS {status}_cents"
-        for status in ("pledged", "received", "verified")
-    )
+# Pledged/received/verified in-kind aggregates, inlined as literal
+# SQL at both call sites below so no query is assembled from
+# fragments: COALESCE(SUM(CASE WHEN status = 'pledged' THEN
+# valued_cents END), 0) AS pledged_cents, and likewise received and
+# verified.
 
 
 def inkind_totals(store: Store, agreement_code: str) -> Row:
     """Pledged/received/verified in-kind cents for one agreement."""
     row = store.query_one(
-        "SELECT " + _inkind_sums() + ", COUNT(*) AS contribution_count "
+        "SELECT COALESCE(SUM(CASE WHEN status = 'pledged' "
+        "THEN valued_cents END), 0) AS pledged_cents, "
+        "COALESCE(SUM(CASE WHEN status = 'received' "
+        "THEN valued_cents END), 0) AS received_cents, "
+        "COALESCE(SUM(CASE WHEN status = 'verified' "
+        "THEN valued_cents END), 0) AS verified_cents, "
+        "COUNT(*) AS contribution_count "
         "FROM inkind_contributions WHERE agreement_code = ?",
         (agreement_code,),
     )
@@ -237,16 +229,26 @@ def agreement_summary(store: Store, *, as_of: str | None = None) -> Row:
     """
     moment = vd.parse_as_of_date(as_of)
     rows = store.query(
-        "SELECT a.*, "  # noqa: S608 - static fragments, values bound
+        "SELECT a.*, "
         "COALESCE(aw.allocated_minutes, 0) AS allocated_minutes_total, "
         "COALESCE(ik.pledged_cents, 0) AS inkind_pledged_cents, "
         "COALESCE(ik.received_cents, 0) AS inkind_received_cents, "
         "COALESCE(ik.verified_cents, 0) AS inkind_verified_cents "
         "FROM partner_agreements a "
-        + _AWARDED_MINUTES_JOIN
-        + "LEFT JOIN (SELECT agreement_code, "
-        + _inkind_sums()
-        + " FROM inkind_contributions GROUP BY agreement_code) ik "
+        "LEFT JOIN (SELECT i.institution_code AS institution_code, "
+        "SUM(al.allocated_minutes) AS allocated_minutes "
+        "FROM allocations al JOIN proposals p ON p.code = al.proposal_code "
+        "JOIN investigators i ON i.code = p.pi_code "
+        "WHERE al.status = 'awarded' GROUP BY i.institution_code) aw "
+        "ON aw.institution_code = a.institution_code "
+        "LEFT JOIN (SELECT agreement_code, "
+        "COALESCE(SUM(CASE WHEN status = 'pledged' "
+        "THEN valued_cents END), 0) AS pledged_cents, "
+        "COALESCE(SUM(CASE WHEN status = 'received' "
+        "THEN valued_cents END), 0) AS received_cents, "
+        "COALESCE(SUM(CASE WHEN status = 'verified' "
+        "THEN valued_cents END), 0) AS verified_cents "
+        "FROM inkind_contributions GROUP BY agreement_code) ik "
         "ON ik.agreement_code = a.code "
         "ORDER BY a.institution_code, a.code"
     )
@@ -286,8 +288,13 @@ def expiring_agreements(store: Store, *, as_of: str | None = None, within_days: 
     rows = store.query(
         "SELECT a.*, COALESCE(aw.allocated_minutes, 0) AS allocated_minutes_total "
         "FROM partner_agreements a "
-        + _AWARDED_MINUTES_JOIN
-        + "WHERE a.status = 'active' AND a.ends_on >= ? AND a.ends_on <= ? "
+        "LEFT JOIN (SELECT i.institution_code AS institution_code, "
+        "SUM(al.allocated_minutes) AS allocated_minutes "
+        "FROM allocations al JOIN proposals p ON p.code = al.proposal_code "
+        "JOIN investigators i ON i.code = p.pi_code "
+        "WHERE al.status = 'awarded' GROUP BY i.institution_code) aw "
+        "ON aw.institution_code = a.institution_code "
+        "WHERE a.status = 'active' AND a.ends_on >= ? AND a.ends_on <= ? "
         "ORDER BY a.ends_on, a.code",
         (moment.isoformat(), horizon.isoformat()),
     )

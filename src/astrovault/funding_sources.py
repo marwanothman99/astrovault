@@ -13,7 +13,6 @@ from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_funding_releases as vf
 from astrovault.errors import state
-from astrovault.grant_budget import expenditure_sums
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 
@@ -44,10 +43,8 @@ def create_funding_source(
 def _guard_source_close(store: Store, source: Row, status: str) -> None:
     if status != "closed":
         return
-    placeholders = ", ".join("?" for _ in vf.GRANT_LIVE_STATUSES)
     row = store.query_one(
-        f"SELECT COUNT(*) AS n FROM grants WHERE source_code = ? "  # noqa: S608
-        f"AND status IN ({placeholders})",
+        "SELECT COUNT(*) AS n FROM grants WHERE source_code = ? " "AND status IN (?, ?)",
         (source["code"], *vf.GRANT_LIVE_STATUSES),
     )
     live = int(row["n"]) if row else 0
@@ -83,7 +80,7 @@ def funding_summary(store: Store) -> Row:
     grants yet report zeros, never vanish.
     """
     rows = store.query(
-        "SELECT f.*, "  # noqa: S608 - static fragment, values bound
+        "SELECT f.*, "
         "COALESCE(g.grant_count, 0) AS grant_count, "
         "COALESCE(g.live_grants, 0) AS live_grants, "
         "COALESCE(g.finished_grants, 0) AS finished_grants, "
@@ -97,8 +94,11 @@ def funding_summary(store: Store) -> Row:
         "SUM(total_amount_cents) AS award_cents "
         "FROM grants GROUP BY source_code) g ON g.source_code = f.code "
         "LEFT JOIN (SELECT gr.source_code AS source_code, "
-        + expenditure_sums("ex")
-        + " FROM expenditures ex JOIN grants gr ON gr.code = ex.grant_code "
+        "COALESCE(SUM(CASE WHEN ex.status IN ('approved', 'reimbursed') "
+        "THEN ex.amount_cents END), 0) AS spent_cents, "
+        "COALESCE(SUM(CASE WHEN ex.status = 'recorded' "
+        "THEN ex.amount_cents END), 0) AS pending_cents "
+        "FROM expenditures ex JOIN grants gr ON gr.code = ex.grant_code "
         "GROUP BY gr.source_code) e ON e.source_code = f.code "
         "ORDER BY f.kind, f.code"
     )

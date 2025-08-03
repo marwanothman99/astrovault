@@ -24,7 +24,6 @@ from astrovault import validation_text as vt
 from astrovault.errors import conflict, state
 from astrovault.people import require_active_pi
 from astrovault.registry_shapes import entity_shapes, inserter
-from astrovault.runs import DURATION_SQL
 from astrovault.store import Row, Store
 from astrovault.vocab_coordination import RESEARCH_PROGRAM_STATUSES, RESEARCH_PROGRAM_TRANSITIONS
 
@@ -129,13 +128,15 @@ def program_progress(store: Store, code: str) -> dict[str, object]:
     code = vt.require_code(code)
     program = store.fetch("research_programs", code, "research_program")
     totals = store.query_one(
-        "SELECT COUNT(DISTINCT p.code) AS proposals, "  # noqa: S608 - static duration SQL
+        "SELECT COUNT(DISTINCT p.code) AS proposals, "
         "COALESCE(SUM(p.requested_minutes), 0) AS requested_minutes, "
         "(SELECT COALESCE(SUM(a.allocated_minutes), 0) FROM allocations a "
         "JOIN proposals ap ON ap.code = a.proposal_code "
         "WHERE ap.program_code = :code AND a.status = 'awarded') AS allocated_minutes, "
         "(SELECT COALESCE(SUM(CASE WHEN r.status = 'completed' "
-        f"THEN COALESCE(r.actual_minutes, {DURATION_SQL}) ELSE 0 END), 0) "
+        "THEN COALESCE(r.actual_minutes, "
+        "CAST((julianday(r.ends_at) - julianday(r.starts_at)) * 1440 + 0.5 "
+        "AS INTEGER)) ELSE 0 END), 0) "
         "FROM observing_runs r JOIN allocations ra ON ra.id = r.allocation_id "
         "JOIN proposals rp ON rp.code = ra.proposal_code "
         "WHERE rp.program_code = :code) AS used_minutes, "

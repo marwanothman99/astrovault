@@ -13,6 +13,8 @@ its category.
 
 from __future__ import annotations
 
+import json
+
 from astrovault import registry_common as rc
 from astrovault.errors import conflict, missing
 from astrovault.grants import MAX_TOTAL_CENTS, budget_totals, fetch_live_grant, overhead_expected_cents
@@ -22,21 +24,18 @@ from astrovault.validation_numbers import parse_exact_bounded, parse_money_cents
 from astrovault.validation_text import optional_text, require_actor_code, require_choice
 from astrovault.vocab_funding_releases import BUDGET_CATEGORIES
 
-
-def expenditure_sums(alias: str = "") -> str:
-    """Counted-spent and pending SQL aggregates over expenditures.
-
-    The one definition every report shares: spent is approved +
-    reimbursed, pending is recorded-but-undecided, rejected counts
-    nowhere. ``alias`` qualifies the columns when the query joins.
-    """
-    prefix = f"{alias}." if alias else ""
-    return (
-        f"COALESCE(SUM(CASE WHEN {prefix}status IN ('approved', 'reimbursed') "
-        f"THEN {prefix}amount_cents END), 0) AS spent_cents, "
-        f"COALESCE(SUM(CASE WHEN {prefix}status = 'recorded' "
-        f"THEN {prefix}amount_cents END), 0) AS pending_cents"
-    )
+# Counted-spent and pending aggregates over expenditures, as literal
+# SQL per alias the reports join under: spent is approved +
+# reimbursed, pending is recorded-but-undecided, rejected counts
+# nowhere. Callers inline the matching literal into their query so
+# no SQL is assembled from fragments; these constants are the
+# reference text each inlined copy must match.
+EXPENDITURE_SUMS = (
+    "COALESCE(SUM(CASE WHEN status IN ('approved', 'reimbursed') "
+    "THEN amount_cents END), 0) AS spent_cents, "
+    "COALESCE(SUM(CASE WHEN status = 'recorded' "
+    "THEN amount_cents END), 0) AS pending_cents"
+)
 
 
 def counted_spent_cents(store: Store, grant_code: str, category: str) -> int:
@@ -194,15 +193,18 @@ def list_budget_lines(
     if not rows:
         return rows, total
     grant_codes = sorted({str(row["grant_code"]) for row in rows})
-    placeholders = ", ".join("?" for _ in grant_codes)
     spent = {
         (str(row["grant_code"]), str(row["category"])): row
         for row in store.query(
-            "SELECT grant_code, category, "  # noqa: S608 - placeholder count only, values bound
-            + expenditure_sums()
-            + f" FROM expenditures WHERE grant_code IN ({placeholders}) "
+            "SELECT grant_code, category, "
+            "COALESCE(SUM(CASE WHEN status IN ('approved', 'reimbursed') "
+            "THEN amount_cents END), 0) AS spent_cents, "
+            "COALESCE(SUM(CASE WHEN status = 'recorded' "
+            "THEN amount_cents END), 0) AS pending_cents "
+            "FROM expenditures "
+            "WHERE grant_code IN (SELECT value FROM json_each(?)) "
             "GROUP BY grant_code, category",
-            tuple(grant_codes),
+            (json.dumps(grant_codes),),
         )
     }
     for row in rows:

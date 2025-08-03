@@ -105,23 +105,11 @@ def assign_policy(store: Store, *, actor: str, product_code: str, policy_code: s
         return store.fetch("data_products", product_code, "product")
 
 
-# Archived, policy-assigned products with their copy tallies: the one
-# set-based shape compliance and the metrics counts both read.
-_TALLY = (
-    "SELECT p.code AS product_code, p.preservation_policy_code AS policy_code, "
-    "pol.copies_required AS copies_required, "
-    "COUNT(c.id) AS copies, "
-    "COALESCE(SUM(CASE WHEN c.copy_role = 'offsite' THEN 1 ELSE 0 END), 0) "
-    "AS offsite_copies "
-    "FROM data_products p "
-    "JOIN preservation_policies pol ON pol.code = p.preservation_policy_code "
-    "LEFT JOIN product_copies c ON c.product_code = p.code "
-    "WHERE p.status = 'archived' "
-    "AND (:policy_code IS NULL OR p.preservation_policy_code = :policy_code) "
-    "GROUP BY p.code, p.preservation_policy_code, pol.copies_required"
-)
-_UNDER = "copies < copies_required"
-_NO_OFFSITE = "copies_required >= 2 AND offsite_copies = 0"
+# Archived, policy-assigned products with their copy tallies: the
+# named ``tally`` CTE is written out literally in compliance_report
+# and preservation_counts so no query is assembled from fragments.
+# Under-replicated is ``copies < copies_required``; without-offsite
+# is ``copies_required >= 2 AND offsite_copies = 0``.
 
 
 def _policy_page(store: Store, policy_code: str | None, limit: int, offset: int) -> tuple[int, int]:
@@ -149,16 +137,57 @@ def compliance_report(
     limit, offset = _policy_page(store, policy_code, limit, offset)
     params = {"policy_code": policy_code}
     summary = store.query_one(
-        f"SELECT COUNT(*) AS checked, "  # noqa: S608 - static fragments
-        f"COALESCE(SUM(CASE WHEN {_UNDER} THEN 1 ELSE 0 END), 0) AS under_replicated, "
-        f"COALESCE(SUM(CASE WHEN {_NO_OFFSITE} THEN 1 ELSE 0 END), 0) AS without_offsite, "
-        f"COALESCE(SUM(CASE WHEN {_UNDER} OR {_NO_OFFSITE} THEN 1 ELSE 0 END), 0) "
-        f"AS non_compliant FROM ({_TALLY})",
+        """
+        WITH tally AS (
+        SELECT p.code AS product_code,
+               p.preservation_policy_code AS policy_code,
+               pol.copies_required AS copies_required,
+               COUNT(c.id) AS copies,
+               COALESCE(SUM(CASE WHEN c.copy_role = 'offsite'
+                            THEN 1 ELSE 0 END), 0) AS offsite_copies
+        FROM data_products p
+        JOIN preservation_policies pol
+          ON pol.code = p.preservation_policy_code
+        LEFT JOIN product_copies c ON c.product_code = p.code
+        WHERE p.status = 'archived'
+          AND (:policy_code IS NULL
+               OR p.preservation_policy_code = :policy_code)
+        GROUP BY p.code, p.preservation_policy_code, pol.copies_required
+        )
+        SELECT COUNT(*) AS checked,
+          COALESCE(SUM(CASE WHEN copies < copies_required THEN 1 ELSE 0 END), 0)
+            AS under_replicated,
+          COALESCE(SUM(CASE WHEN copies_required >= 2 AND offsite_copies = 0 THEN 1 ELSE 0 END), 0)
+            AS without_offsite,
+          COALESCE(SUM(CASE WHEN copies < copies_required
+                        OR copies_required >= 2 AND offsite_copies = 0
+                        THEN 1 ELSE 0 END), 0) AS non_compliant
+        FROM tally
+        """,
         params,
     )
     rows = store.query(
-        f"SELECT * FROM ({_TALLY}) WHERE {_UNDER} OR {_NO_OFFSITE} "  # noqa: S608
-        "ORDER BY product_code LIMIT :limit OFFSET :offset",
+        """
+        WITH tally AS (
+        SELECT p.code AS product_code,
+               p.preservation_policy_code AS policy_code,
+               pol.copies_required AS copies_required,
+               COUNT(c.id) AS copies,
+               COALESCE(SUM(CASE WHEN c.copy_role = 'offsite'
+                            THEN 1 ELSE 0 END), 0) AS offsite_copies
+        FROM data_products p
+        JOIN preservation_policies pol
+          ON pol.code = p.preservation_policy_code
+        LEFT JOIN product_copies c ON c.product_code = p.code
+        WHERE p.status = 'archived'
+          AND (:policy_code IS NULL
+               OR p.preservation_policy_code = :policy_code)
+        GROUP BY p.code, p.preservation_policy_code, pol.copies_required
+        )
+        SELECT * FROM tally
+        WHERE copies < copies_required OR copies_required >= 2 AND offsite_copies = 0
+        ORDER BY product_code LIMIT :limit OFFSET :offset
+        """,
         {**params, "limit": limit, "offset": offset},
     )
     for row in rows:
@@ -252,17 +281,19 @@ def preservation_counts(store: Store) -> dict[str, int]:
     offsite-less assigned products, unassigned archived products,
     and open media migrations: the numbers an operator watches.
     """
-    fixity = ", ".join(
-        f"(SELECT COUNT(*) FROM product_copies WHERE fixity_status = '{status}') "  # noqa: S608
-        f"AS fixity_{status}_copies"
-        for status in vr.FIXITY_STATUSES
-    )
     row = store.query_one(
-        "SELECT "  # noqa: S608 - fixity statuses are declared vocabulary
+        "SELECT "
         "(SELECT COUNT(*) FROM preservation_policies WHERE status = 'active') "
         "AS active_preservation_policies, "
         "(SELECT COUNT(*) FROM product_copies) AS product_copies, "
-        f"{fixity}, "
+        "(SELECT COUNT(*) FROM product_copies "
+        "WHERE fixity_status = 'unknown') AS fixity_unknown_copies, "
+        "(SELECT COUNT(*) FROM product_copies "
+        "WHERE fixity_status = 'ok') AS fixity_ok_copies, "
+        "(SELECT COUNT(*) FROM product_copies "
+        "WHERE fixity_status = 'mismatch') AS fixity_mismatch_copies, "
+        "(SELECT COUNT(*) FROM product_copies "
+        "WHERE fixity_status = 'missing') AS fixity_missing_copies, "
         "(SELECT COUNT(*) FROM data_products WHERE status = 'archived' "
         "AND preservation_policy_code IS NULL) AS unassigned_archived_products, "
         "(SELECT COUNT(*) FROM media_migrations "
@@ -273,10 +304,30 @@ def preservation_counts(store: Store) -> dict[str, int]:
         "AS running_fixity_audits"
     )
     tally = store.query_one(
-        f"SELECT COALESCE(SUM(CASE WHEN {_UNDER} THEN 1 ELSE 0 END), 0) "  # noqa: S608
-        f"AS under_replicated, "
-        f"COALESCE(SUM(CASE WHEN {_NO_OFFSITE} THEN 1 ELSE 0 END), 0) "
-        f"AS without_offsite FROM ({_TALLY})",
+        """
+        WITH tally AS (
+        SELECT p.code AS product_code,
+               p.preservation_policy_code AS policy_code,
+               pol.copies_required AS copies_required,
+               COUNT(c.id) AS copies,
+               COALESCE(SUM(CASE WHEN c.copy_role = 'offsite'
+                            THEN 1 ELSE 0 END), 0) AS offsite_copies
+        FROM data_products p
+        JOIN preservation_policies pol
+          ON pol.code = p.preservation_policy_code
+        LEFT JOIN product_copies c ON c.product_code = p.code
+        WHERE p.status = 'archived'
+          AND (:policy_code IS NULL
+               OR p.preservation_policy_code = :policy_code)
+        GROUP BY p.code, p.preservation_policy_code, pol.copies_required
+        )
+        SELECT COALESCE(SUM(CASE WHEN copies < copies_required THEN 1 ELSE 0 END), 0)
+                 AS under_replicated,
+               COALESCE(SUM(CASE WHEN copies_required >= 2
+                            AND offsite_copies = 0 THEN 1 ELSE 0 END), 0)
+                 AS without_offsite
+        FROM tally
+        """,
         {"policy_code": None},
     )
     assert row is not None and tally is not None  # noqa: S101

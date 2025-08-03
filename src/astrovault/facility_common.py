@@ -81,6 +81,9 @@ class ReadingSpec:
     parent_column: str
     at_column: str
     audit_action: str
+    # The duplicate-instant probe as one literal query per subsystem,
+    # declared with the spec so no identifier is interpolated.
+    duplicate_sql: str
 
 
 def record_reading(
@@ -102,11 +105,7 @@ def record_reading(
     with store.transaction():
         parent = store.fetch(spec.parent_table, parent_code, spec.parent_label)
         require_live_system(parent, spec.parent_label, "recording a reading")
-        duplicate = store.query_one(
-            f"SELECT id FROM {spec.table} "  # noqa: S608
-            f"WHERE {spec.parent_column} = ? AND {spec.at_column} = ?",
-            (parent_code, at),
-        )
+        duplicate = store.query_one(spec.duplicate_sql, (parent_code, at))
         if duplicate is not None:
             raise conflict(
                 f"{spec.label}_exists",
@@ -120,20 +119,6 @@ def record_reading(
             spec.audit_action,
             **{spec.parent_column: parent_code, spec.at_column: at},
         )
-
-
-def latest_child_sql(table: str, parent_column: str, at_column: str) -> str:
-    """SQL fragment: each parent's newest child row at or before ``:at``.
-
-    Bind ``at`` (NULL for the newest overall). The window ranks within
-    each parent, so callers join once instead of querying per system.
-    Table/column names are internal constants, never caller input.
-    """
-    return (
-        f"SELECT *, ROW_NUMBER() OVER (PARTITION BY {parent_column} "  # noqa: S608
-        f"ORDER BY {at_column} DESC, id DESC) AS rank FROM {table} "
-        f"WHERE (:at IS NULL OR {at_column} <= :at)"
-    )
 
 
 def reading_recorder(spec: ReadingSpec) -> Callable[..., Row]:

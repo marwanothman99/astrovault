@@ -10,6 +10,7 @@ enforce, so a brief can never disagree with the roster it summarises.
 
 from __future__ import annotations
 
+import json
 from typing import cast
 
 from astrovault import handovers, nightlog, oncall, roster_reports, staffing
@@ -67,14 +68,13 @@ def _page(limit: int, offset: int) -> tuple[int, int]:
 def _latest_certifications(store: Store, staff_codes: list[str]) -> dict[tuple[str, str], Row]:
     if not staff_codes:
         return {}
-    marks = ", ".join("?" for _ in staff_codes)
     rows = store.query(
-        "SELECT c.* FROM staff_certifications c "  # noqa: S608
-        f"WHERE c.staff_code IN ({marks}) AND c.id = ("
+        "SELECT c.* FROM staff_certifications c "
+        "WHERE c.staff_code IN (SELECT value FROM json_each(?)) AND c.id = ("
         "SELECT c2.id FROM staff_certifications c2 "
         "WHERE c2.staff_code = c.staff_code AND c2.certification = c.certification "
         "ORDER BY c2.expires_on DESC, c2.id DESC LIMIT 1)",
-        tuple(staff_codes),
+        (json.dumps(list(staff_codes)),),
     )
     return {(str(row["staff_code"]), str(row["certification"])): row for row in rows}
 
@@ -135,17 +135,22 @@ def roster_calendar(
     if member is not None:
         store.fetch("staff_members", member, "staff_member")
     kind = optional_choice(shift_kind, SHIFT_KINDS, "shift_kind")
-    fragment, params = rc.equals_clauses(
-        {"s.site_code": site, "s.staff_code": member, "s.shift_kind": kind}
-    )
     shifts = store.query(
-        "SELECT s.*, m.full_name FROM shifts s "  # noqa: S608 - static fragment, bound values
+        "SELECT s.*, m.full_name FROM shifts s "
         "JOIN staff_members m ON m.code = s.staff_code "
-        "WHERE s.status IN ('scheduled', 'active', 'completed') AND "
-        + fragment
-        + " AND s.starts_at < :to_ts AND s.ends_at > :from_ts "
+        "WHERE s.status IN ('scheduled', 'active', 'completed') "
+        "AND (:site_code IS NULL OR s.site_code = :site_code) "
+        "AND (:staff_code IS NULL OR s.staff_code = :staff_code) "
+        "AND (:shift_kind IS NULL OR s.shift_kind = :shift_kind) "
+        "AND s.starts_at < :to_ts AND s.ends_at > :from_ts "
         "ORDER BY s.starts_at, s.code LIMIT 5000",
-        {**params, "from_ts": span.from_ts, "to_ts": span.to_ts_exclusive},
+        {
+            "site_code": site,
+            "staff_code": member,
+            "shift_kind": kind,
+            "from_ts": span.from_ts,
+            "to_ts": span.to_ts_exclusive,
+        },
     )
     stamp = _ical_stamp(format_datetime(utc_now()))
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Astrovault//Roster//EN"]

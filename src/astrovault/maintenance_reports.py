@@ -51,16 +51,6 @@ def set_maintenance_interval(
         }
 
 
-_DUE_ASSETS_SQL = """
-    SELECT 'site' AS scope_type, code AS scope_code, name FROM sites
-        WHERE status != 'decommissioned'
-    UNION ALL
-    SELECT 'telescope', code, name FROM telescopes WHERE status != 'decommissioned'
-    UNION ALL
-    SELECT 'instrument', code, name FROM instruments WHERE status != 'retired'
-"""
-
-
 def maintenance_due(
     store: Store, *, as_of: str | None = None, interval_days: int | None = None
 ) -> dict[str, object]:
@@ -79,7 +69,7 @@ def maintenance_due(
         else None
     )
     rows = store.query(
-        "SELECT a.scope_type, a.scope_code, a.name, "  # noqa: S608 - static asset union
+        "SELECT a.scope_type, a.scope_code, a.name, "
         "COALESCE(:override, c.interval_days, :default_days) AS interval_days, "
         "last.ends_at AS last_preventive_ends_at, "
         "CASE WHEN last.ends_at IS NULL THEN NULL "
@@ -87,7 +77,14 @@ def maintenance_due(
         "CASE WHEN last.ends_at IS NULL THEN NULL "
         "ELSE date(last.ends_at, '+' || "
         "COALESCE(:override, c.interval_days, :default_days) || ' days') END AS due_on "
-        f"FROM ({_DUE_ASSETS_SQL}) a "
+        "FROM (SELECT 'site' AS scope_type, code AS scope_code, name FROM sites "
+        "WHERE status != 'decommissioned' "
+        "UNION ALL "
+        "SELECT 'telescope', code, name FROM telescopes "
+        "WHERE status != 'decommissioned' "
+        "UNION ALL "
+        "SELECT 'instrument', code, name FROM instruments "
+        "WHERE status != 'retired') a "
         "LEFT JOIN asset_maintenance_config c "
         "ON c.scope_type = a.scope_type AND c.scope_code = a.scope_code "
         "LEFT JOIN (SELECT scope_type, scope_code, MAX(ends_at) AS ends_at "
@@ -104,7 +101,12 @@ def maintenance_due(
             "as_of": as_of_text,
         },
     )
-    checked = store.query_one(f"SELECT COUNT(*) AS n FROM ({_DUE_ASSETS_SQL})")  # noqa: S608
+    checked = store.query_one(
+        "SELECT COUNT(*) AS n FROM ("
+        "SELECT code FROM sites WHERE status != 'decommissioned' "
+        "UNION ALL SELECT code FROM telescopes WHERE status != 'decommissioned' "
+        "UNION ALL SELECT code FROM instruments WHERE status != 'retired')"
+    )
     return {
         "as_of": as_of_text,
         "default_interval_days": DEFAULT_PREVENTIVE_INTERVAL_DAYS,

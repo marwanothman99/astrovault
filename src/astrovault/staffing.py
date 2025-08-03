@@ -21,8 +21,6 @@ from astrovault.validation_dates import parse_date, parse_range
 from astrovault.validation_numbers import require_int
 from astrovault.vocab_coordination import SHIFT_KINDS, SHIFT_LIVE_STATUSES
 
-_LIVE_SQL = ", ".join(f"'{status}'" for status in SHIFT_LIVE_STATUSES)
-
 
 def set_staffing_requirement(
     store: Store, *, actor: str, site_code: str, shift_kind: str, min_staff: int
@@ -85,10 +83,10 @@ def coverage_report(
     rostered = {
         str(row["shift_kind"]): int(row["n"])
         for row in store.query(
-            "SELECT shift_kind, COUNT(DISTINCT staff_code) AS n FROM shifts "  # noqa: S608
-            f"WHERE site_code = ? AND status IN ({_LIVE_SQL}) "
+            "SELECT shift_kind, COUNT(DISTINCT staff_code) AS n FROM shifts "
+            "WHERE site_code = ? AND status IN (?, ?, ?) "
             "AND starts_at < ? AND ends_at > ? GROUP BY shift_kind",
-            (site_code, day_end, day_start),
+            (site_code, *SHIFT_LIVE_STATUSES, day_end, day_start),
         )
     }
     kinds = [kind_filter] if kind_filter else list(SHIFT_KINDS)
@@ -137,12 +135,12 @@ def coverage_range_report(
             f"coverage range spans {days} days; at most 62 are reported at once",
         )
     kind_filter = vt.optional_choice(shift_kind, SHIFT_KINDS, "shift_kind")
-    kinds_sql = ", ".join(f"('{kind}')" for kind in SHIFT_KINDS)
     rows = store.query(
-        "WITH RECURSIVE calendar(day) AS ("  # noqa: S608
+        "WITH RECURSIVE calendar(day) AS ("
         "SELECT :from_date UNION ALL "
         "SELECT date(day, '+1 day') FROM calendar WHERE day < :to_date), "
-        f"kinds(kind) AS (VALUES {kinds_sql}) "
+        "kinds(kind) AS (VALUES ('night'), ('day'), ('maintenance'), "
+        "('on-call'), ('visitor-program')) "
         "SELECT calendar.day AS date, kinds.kind AS shift_kind, "
         "COALESCE(req.min_staff, 0) AS min_staff, "
         "COUNT(DISTINCT s.staff_code) AS rostered_staff "
@@ -150,7 +148,7 @@ def coverage_range_report(
         "LEFT JOIN site_staffing_requirements req "
         "ON req.site_code = :site AND req.shift_kind = kinds.kind "
         "LEFT JOIN shifts s ON s.site_code = :site AND s.shift_kind = kinds.kind "
-        f"AND s.status IN ({_LIVE_SQL}) "
+        "AND s.status IN (:live_0, :live_1, :live_2) "
         "AND s.starts_at < date(calendar.day, '+1 day') || 'T00:00:00Z' "
         "AND s.ends_at > calendar.day || 'T00:00:00Z' "
         "WHERE (:kind IS NULL OR kinds.kind = :kind) "
@@ -161,6 +159,7 @@ def coverage_range_report(
             "from_date": span.from_date.isoformat(),
             "to_date": span.to_date.isoformat(),
             "kind": kind_filter,
+            **{f"live_{index}": status for index, status in enumerate(SHIFT_LIVE_STATUSES)},
         },
     )
     for row in rows:

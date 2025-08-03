@@ -23,7 +23,6 @@ from astrovault.safety_common import (
     RunAssets,
     require_scope_asset,
     runs_for_scope,
-    scope_match_sql,
 )
 from astrovault.store import Row, Store
 from astrovault.validation_text import optional_text, require_actor_code, require_choice, require_text
@@ -151,8 +150,12 @@ get_interlock, list_interlocks = read_shapes(
 def engaged_interlocks_for_run(store: Store, assets: RunAssets) -> list[Row]:
     """Engaged interlocks covering a run's site, telescope, or instrument."""
     return store.query(
-        "SELECT code, scope_type, scope_code, interlock_type, reason, engaged_by "  # noqa: S608
-        f"FROM safety_interlocks WHERE status = 'engaged' AND {scope_match_sql()} "
+        "SELECT code, scope_type, scope_code, interlock_type, reason, engaged_by "
+        "FROM safety_interlocks WHERE status = 'engaged' AND "
+        "((scope_type = 'site' AND scope_code = :scope_site) "
+        "OR (scope_type = 'telescope' AND scope_code = :scope_telescope) "
+        "OR (:scope_instrument IS NOT NULL AND scope_type = 'instrument' "
+        "AND scope_code = :scope_instrument)) "
         "ORDER BY engaged_at, code",
         assets.scope_params(),
     )

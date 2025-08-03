@@ -10,6 +10,7 @@ in every subsystem.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 
 from astrovault.store import Row, Store
@@ -68,19 +69,12 @@ def require_scope_asset(store: Store, scope: AssetScope) -> Row:
     return store.fetch(table, scope.scope_code, label)
 
 
-def scope_match_sql(alias: str = "") -> str:
-    """SQL fragment: a scoped row (``alias``) covers the bound run assets.
-
-    Bind with ``RunAssets.scope_params``. A site scope matches through the
-    run telescope's site, so site-wide safety state covers every telescope
-    hosted there; an instrument scope only matches runs booking it.
-    """
-    return (
-        f"(({alias}scope_type = 'site' AND {alias}scope_code = :scope_site) "
-        f"OR ({alias}scope_type = 'telescope' AND {alias}scope_code = :scope_telescope) "
-        f"OR (:scope_instrument IS NOT NULL AND {alias}scope_type = 'instrument' "
-        f"AND {alias}scope_code = :scope_instrument))"
-    )
+# The scope-match fragment every scoped query inlines as literal SQL:
+# a site scope matches through the run telescope's site, so site-wide
+# safety state covers every telescope hosted there; an instrument
+# scope only matches runs booking it. Bind RunAssets.scope_params.
+# It is written out at each call site (interlocks, maintenance,
+# survey generation) so no query is assembled from fragments.
 
 
 @dataclass(frozen=True)
@@ -92,7 +86,7 @@ class RunAssets:
     instrument_code: str | None = None
 
     def scope_params(self) -> dict[str, object]:
-        """Bound parameters for :func:`scope_match_sql`."""
+        """Bound parameters for the inlined scope-match fragment."""
         return {
             "scope_site": self.site_code,
             "scope_telescope": self.telescope_code,
@@ -113,24 +107,23 @@ def runs_for_scope(
     ``statuses`` comes only from declared vocabularies in domain code;
     every value is bound. Adjacency is not overlap.
     """
-    placeholders = ", ".join(f":status_{index}" for index in range(len(statuses)))
     params: dict[str, object] = {
         "scope_type": scope.scope_type,
         "scope_code": scope.scope_code,
         "starts_at": starts_at,
         "ends_at": ends_at,
+        "statuses_json": json.dumps(list(statuses)),
     }
-    params.update({f"status_{index}": status for index, status in enumerate(statuses)})
     return [
         dict(row)
         for row in store.conn.execute(
-            "SELECT r.code, r.status, r.telescope_code, r.instrument_code, "  # noqa: S608
+            "SELECT r.code, r.status, r.telescope_code, r.instrument_code, "
             "r.starts_at, r.ends_at FROM observing_runs r "
             "JOIN telescopes t ON t.code = r.telescope_code "
             "WHERE ((:scope_type = 'site' AND t.site_code = :scope_code) "
             "OR (:scope_type = 'telescope' AND r.telescope_code = :scope_code) "
             "OR (:scope_type = 'instrument' AND r.instrument_code = :scope_code)) "
-            f"AND r.status IN ({placeholders}) "
+            "AND r.status IN (SELECT value FROM json_each(:statuses_json)) "
             "AND (:starts_at IS NULL OR (r.starts_at < :ends_at AND r.ends_at > :starts_at)) "
             "ORDER BY r.starts_at, r.code",
             params,
@@ -150,10 +143,9 @@ def run_matches_scope(run: Row, site_code: str, scope: AssetScope) -> bool:
 
 def safety_counts(store: Store) -> dict[str, int]:
     """Headline safety state for metrics and health, in one query."""
-    open_placeholders = ", ".join("?" for _ in INCIDENT_OPEN_STATUSES)
     row = store.query_one(
-        "SELECT "  # noqa: S608 - placeholder count from a declared tuple
-        f"(SELECT COUNT(*) FROM incidents WHERE status IN ({open_placeholders})) "
+        "SELECT "
+        "(SELECT COUNT(*) FROM incidents WHERE status IN (?, ?)) "
         "AS open_incidents, "
         "(SELECT COUNT(*) FROM safety_interlocks WHERE status = 'engaged') "
         "AS engaged_interlocks, "

@@ -30,6 +30,7 @@ _record = fc.reading_recorder(
         "network_link_code",
         "checked_at",
         "network.check",
+        "SELECT id FROM link_checks WHERE network_link_code = ? AND checked_at = ?",
     )
 )
 

@@ -721,17 +721,13 @@ def test_budget_lines_enriched_with_spend(grant_store: Store) -> None:
     assert overhead["remaining_cents"] == 120_000
 
 
-def test_expenditure_sums_fragment() -> None:
-    from astrovault.grant_budget import expenditure_sums
+def test_expenditure_sums_literal() -> None:
+    from astrovault.grant_budget import EXPENDITURE_SUMS
 
-    plain = expenditure_sums()
-    assert "status IN ('approved', 'reimbursed')" in plain
-    assert "status = 'recorded'" in plain
-    assert plain.endswith("AS pending_cents")
-    aliased = expenditure_sums("ex")
-    assert "ex.status IN ('approved', 'reimbursed')" in aliased
-    assert "ex.amount_cents" in aliased
-    assert "rejected" not in aliased
+    assert "status IN ('approved', 'reimbursed')" in EXPENDITURE_SUMS
+    assert "status = 'recorded'" in EXPENDITURE_SUMS
+    assert EXPENDITURE_SUMS.endswith("AS pending_cents")
+    assert "rejected" not in EXPENDITURE_SUMS
 
 
 def test_funding_summary_empty_book(store: Store) -> None:

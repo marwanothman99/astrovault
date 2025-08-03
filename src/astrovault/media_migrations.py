@@ -70,8 +70,8 @@ def plan_migration(
         destination = store.fetch("archive_locations", to_location_code, "archive_location")
         require_active_location(destination, "media migrates only to active locations")
         open_row = store.query_one(
-            "SELECT code FROM media_migrations WHERE from_location_code = ? "  # noqa: S608
-            f"AND status IN ({', '.join('?' for _ in vr.MEDIA_MIGRATION_OPEN_STATUSES)})",
+            "SELECT code FROM media_migrations WHERE from_location_code = ? "
+            "AND status IN (?, ?, ?)",
             (from_location_code, *vr.MEDIA_MIGRATION_OPEN_STATUSES),
         )
         if open_row is not None:

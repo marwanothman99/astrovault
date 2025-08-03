@@ -178,7 +178,7 @@ def test_metrics_and_health_include_releases(db: Path, capsys) -> None:  # type:
     assert metrics["releases"]["pending_classifications"] == 1
     assert metrics["releases"]["consensus_subjects"] == 0
     health = run_json(db, capsys, "health")
-    assert health["status"] == "ok" and health["schema_version"] == 19
+    assert health["status"] == "ok" and health["schema_version"] == 20
     assert health["counts"]["data_releases"] == 1
     assert health["counts"]["classification_options"] == 2
     assert health["counts"]["classifications"] == 1

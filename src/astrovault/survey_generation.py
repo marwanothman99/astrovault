@@ -34,14 +34,18 @@ def _blocking_windows(store: Store, program: Row, first: str, last: str) -> list
     )
     params = assets.scope_params()
     params.update({"first": first, "last": last})
-    live = ", ".join(f":live_{index}" for index in range(len(MAINTENANCE_LIVE_STATUSES)))
     params.update(
         {f"live_{index}": status for index, status in enumerate(MAINTENANCE_LIVE_STATUSES)}
     )
     return store.query(
-        "SELECT code, scope_type, scope_code, starts_at, ends_at "  # noqa: S608
-        f"FROM maintenance_windows WHERE blocks_scheduling = 1 AND status IN ({live}) "
-        f"AND {sc.scope_match_sql()} AND starts_at < :last AND ends_at > :first "
+        "SELECT code, scope_type, scope_code, starts_at, ends_at "
+        "FROM maintenance_windows WHERE blocks_scheduling = 1 "
+        "AND status IN (:live_0, :live_1) AND "
+        "((scope_type = 'site' AND scope_code = :scope_site) "
+        "OR (scope_type = 'telescope' AND scope_code = :scope_telescope) "
+        "OR (:scope_instrument IS NOT NULL AND scope_type = 'instrument' "
+        "AND scope_code = :scope_instrument)) "
+        "AND starts_at < :last AND ends_at > :first "
         "ORDER BY starts_at, code",
         params,
     )

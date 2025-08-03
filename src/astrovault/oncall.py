@@ -17,7 +17,6 @@ from astrovault.store import Store
 from astrovault.validation_text import require_code
 from astrovault.vocab_coordination import SHIFT_LIVE_STATUSES
 
-_LIVE_SQL = ", ".join(f"'{status}'" for status in SHIFT_LIVE_STATUSES)
 MAX_GAP_RANGE_MINUTES = 366 * 24 * 60
 
 _SELECT = (
@@ -43,10 +42,10 @@ def on_call_at(store: Store, *, site_code: str, at: str | None = None) -> dict[s
     moment = _instant(at)
     stamp = vd.format_datetime(moment)
     rows = store.query(
-        _SELECT
-        + f"WHERE s.site_code = ? AND s.shift_kind = 'on-call' AND s.status IN ({_LIVE_SQL}) "
+        _SELECT + "WHERE s.site_code = ? AND s.shift_kind = 'on-call' "
+        "AND s.status IN (?, ?, ?) "
         "AND s.starts_at <= ? AND s.ends_at > ? ORDER BY s.starts_at, s.code",
-        (site_code, stamp, stamp),
+        (site_code, *SHIFT_LIVE_STATUSES, stamp, stamp),
     )
     return {
         "site_code": site_code,
@@ -63,10 +62,10 @@ def next_on_call(store: Store, *, site_code: str, at: str | None = None) -> dict
     moment = _instant(at)
     stamp = vd.format_datetime(moment)
     row = store.query_one(
-        _SELECT
-        + f"WHERE s.site_code = ? AND s.shift_kind = 'on-call' AND s.status IN ({_LIVE_SQL}) "
+        _SELECT + "WHERE s.site_code = ? AND s.shift_kind = 'on-call' "
+        "AND s.status IN (?, ?, ?) "
         "AND s.starts_at > ? ORDER BY s.starts_at, s.code LIMIT 1",
-        (site_code, stamp),
+        (site_code, *SHIFT_LIVE_STATUSES, stamp),
     )
     return {"site_code": site_code, "at": stamp, "next": row, "found": row is not None}
 
@@ -83,10 +82,15 @@ def coverage_gaps(
         too_long_code="oncall_range_too_long",
     )
     rows = store.query(
-        "SELECT starts_at, ends_at FROM shifts WHERE site_code = ? "  # noqa: S608
-        f"AND shift_kind = 'on-call' AND status IN ({_LIVE_SQL}) "
+        "SELECT starts_at, ends_at FROM shifts WHERE site_code = ? "
+        "AND shift_kind = 'on-call' AND status IN (?, ?, ?) "
         "AND starts_at < ? AND ends_at > ? ORDER BY starts_at, ends_at",
-        (site_code, vd.format_datetime(ends), vd.format_datetime(starts)),
+        (
+            site_code,
+            *SHIFT_LIVE_STATUSES,
+            vd.format_datetime(ends),
+            vd.format_datetime(starts),
+        ),
     )
     gaps: list[dict[str, object]] = []
     cursor = starts

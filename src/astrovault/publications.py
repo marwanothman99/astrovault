@@ -51,10 +51,12 @@ def _check_identifier_free(
     """Refuse an identifier another publication already claims."""
     if value is None:
         return
-    holder = store.query_one(
-        f"SELECT code FROM publications WHERE {column} = ? AND code != ?",  # noqa: S608
-        (value, code),
-    )
+    # Closed mapping: the two identifier columns, as literal queries.
+    queries = {
+        "doi": "SELECT code FROM publications WHERE doi = ? AND code != ?",
+        "arxiv_id": "SELECT code FROM publications WHERE arxiv_id = ? AND code != ?",
+    }
+    holder = store.query_one(queries[column], (value, code))
     if holder is not None:
         raise conflict(
             f"{label}_taken", f"{label} {value} already belongs to publication {holder['code']}"
