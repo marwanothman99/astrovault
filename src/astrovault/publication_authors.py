@@ -214,10 +214,18 @@ def update_author(
         if institution_code is not None:
             store.fetch("institutions", institution_code, "institution")
         changes["updated_at"] = rc.now_text()
-        assignments = ", ".join(f"{column} = ?" for column in changes)
+        current = _fetch_author(store, code, author_id)
+        merged = {**current, **changes}
         store.conn.execute(
-            f"UPDATE publication_authors SET {assignments} WHERE id = ?",  # noqa: S608
-            (*changes.values(), author_id),
+            "UPDATE publication_authors SET corresponding = ?, "
+            "institution_code = ?, notes = ?, updated_at = ? WHERE id = ?",
+            (
+                merged["corresponding"],
+                merged["institution_code"],
+                merged["notes"],
+                merged["updated_at"],
+                author_id,
+            ),
         )
         store.audit_action(
             actor,

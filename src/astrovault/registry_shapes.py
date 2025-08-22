@@ -228,10 +228,12 @@ def insert_audited(
         rc.ensure_absent(store, table, str(values["code"]), label)
         email = str(values["email"]) if unique_email else None
         if email is not None:
-            duplicate = store.query_one(
-                f"SELECT code FROM {table} WHERE email = ?",  # noqa: S608
-                (email,),
-            )
+            # Closed mapping: the two unique-email tables, literal SQL.
+            email_queries = {
+                "investigators": "SELECT code FROM investigators WHERE email = ?",
+                "staff_members": "SELECT code FROM staff_members WHERE email = ?",
+            }
+            duplicate = store.query_one(email_queries[table], (email,))
             if duplicate is not None:
                 raise conflict(
                     "email_taken", f"email {email} already belongs to {label} {duplicate['code']}"

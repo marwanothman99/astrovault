@@ -53,38 +53,59 @@ def _median_x2(values: list[int]) -> int | None:
 
 
 def _grouped(store: Store, dimension: str) -> list[Row]:
-    """Distinct impact publications/citations per cycle/institution/telescope."""
-    joins = {
-        "cycle": (
-            "p.cycle_code AS group_code, c.name AS group_name",
-            "JOIN proposals p ON p.code = l.proposal_code "
-            "JOIN observing_cycles c ON c.code = p.cycle_code",
-        ),
-        "institution": (
-            "i.institution_code AS group_code, inst.name AS group_name",
-            "JOIN proposals p ON p.code = l.proposal_code "
-            "JOIN investigators i ON i.code = p.pi_code "
-            "JOIN institutions inst ON inst.code = i.institution_code",
-        ),
-        "telescope": (
-            "a.telescope_code AS group_code, t.name AS group_name",
-            "JOIN allocations a ON a.proposal_code = l.proposal_code "
-            "AND a.status = 'awarded' "
-            "JOIN telescopes t ON t.code = a.telescope_code",
-        ),
+    """Distinct impact publications/citations per cycle/institution/telescope.
+
+    One literal query per dimension (closed mapping): the grouping
+    join differs, everything else — distinct publications, published
+    subset, citation total — is stated identically in each.
+    """
+    queries = {
+        "cycle": """
+            SELECT group_code, group_name, COUNT(*) AS publications,
+              SUM(status = 'published') AS published,
+              SUM(citation_count) AS citations
+            FROM (SELECT DISTINCT p.cycle_code AS group_code,
+                    c.name AS group_name, pub.code, pub.status,
+                    pub.citation_count
+                  FROM publication_proposals l
+                  JOIN publications pub ON pub.code = l.publication_code
+                    AND pub.status IN ('accepted', 'published')
+                  JOIN proposals p ON p.code = l.proposal_code
+                  JOIN observing_cycles c ON c.code = p.cycle_code)
+            GROUP BY group_code, group_name ORDER BY group_code
+            """,
+        "institution": """
+            SELECT group_code, group_name, COUNT(*) AS publications,
+              SUM(status = 'published') AS published,
+              SUM(citation_count) AS citations
+            FROM (SELECT DISTINCT i.institution_code AS group_code,
+                    inst.name AS group_name, pub.code, pub.status,
+                    pub.citation_count
+                  FROM publication_proposals l
+                  JOIN publications pub ON pub.code = l.publication_code
+                    AND pub.status IN ('accepted', 'published')
+                  JOIN proposals p ON p.code = l.proposal_code
+                  JOIN investigators i ON i.code = p.pi_code
+                  JOIN institutions inst ON inst.code = i.institution_code)
+            GROUP BY group_code, group_name ORDER BY group_code
+            """,
+        "telescope": """
+            SELECT group_code, group_name, COUNT(*) AS publications,
+              SUM(status = 'published') AS published,
+              SUM(citation_count) AS citations
+            FROM (SELECT DISTINCT a.telescope_code AS group_code,
+                    t.name AS group_name, pub.code, pub.status,
+                    pub.citation_count
+                  FROM publication_proposals l
+                  JOIN publications pub ON pub.code = l.publication_code
+                    AND pub.status IN ('accepted', 'published')
+                  JOIN allocations a ON a.proposal_code = l.proposal_code
+                    AND a.status = 'awarded'
+                  JOIN telescopes t ON t.code = a.telescope_code)
+            GROUP BY group_code, group_name ORDER BY group_code
+            """,
     }
-    select, join = joins[dimension]
-    return store.query(
-        "SELECT group_code, group_name, COUNT(*) AS publications, "  # noqa: S608
-        "SUM(status = 'published') AS published, "
-        "SUM(citation_count) AS citations FROM ("
-        f"SELECT DISTINCT {select}, pub.code, pub.status, pub.citation_count "
-        "FROM publication_proposals l "
-        "JOIN publications pub ON pub.code = l.publication_code "
-        "AND pub.status IN ('accepted', 'published') "
-        f"{join}) "
-        "GROUP BY group_code, group_name ORDER BY group_code"
-    )
+    return store.query(queries[dimension])
 
 
 def impact_report(store: Store) -> dict[str, object]:

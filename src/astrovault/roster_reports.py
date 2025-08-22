@@ -21,8 +21,6 @@ from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int
 from astrovault.vocab_coordination import CERTIFICATIONS, SHIFT_KINDS, SHIFT_LIVE_STATUSES, STAFF_ROLES
 
-_LIVE_SQL = ", ".join(f"'{status}'" for status in SHIFT_LIVE_STATUSES)
-
 
 def workload_report(
     store: Store,
@@ -50,46 +48,69 @@ def workload_report(
         "site": site,
         "from_ts": span.from_ts,
         "to_ts": span.to_ts_exclusive,
+        **{f"live_{index}": status for index, status in enumerate(SHIFT_LIVE_STATUSES)},
     }
-    where = (
-        "WHERE (:site IS NULL OR s.site_code = :site) "
-        "AND (:from_ts IS NULL OR s.starts_at >= :from_ts) "
-        "AND (:to_ts IS NULL OR s.starts_at < :to_ts)"
-    )
-    minutes = "CAST((julianday(s.ends_at) - julianday(s.starts_at)) * 1440 + 0.5 AS INTEGER)"
-    live = f"s.status IN ({_LIVE_SQL})"
-    select = (
-        "s.staff_code, m.full_name, m.staff_role, "
-        f"SUM(CASE WHEN {live} THEN 1 ELSE 0 END) AS shift_count, "
-        f"COALESCE(SUM(CASE WHEN {live} THEN {minutes} END), 0) AS total_minutes, "
-        f"COALESCE(SUM(CASE WHEN {live} AND s.shift_kind = 'night' "
-        f"THEN {minutes} END), 0) AS night_minutes, "
-        f"COALESCE(SUM(CASE WHEN {live} AND s.shift_kind = 'on-call' "
-        f"THEN {minutes} END), 0) AS on_call_minutes, "
-        "SUM(CASE WHEN s.status = 'completed' THEN 1 ELSE 0 END) AS completed_count, "
-        "SUM(CASE WHEN s.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_count, "
-        "SUM(CASE WHEN s.status = 'no-show' THEN 1 ELSE 0 END) AS no_show_count"
-    )
     limit, offset = rc.page_bounds(limit, offset)
-    grouped = (
-        "FROM shifts s JOIN staff_members m ON m.code = s.staff_code "
-        f"{where} GROUP BY s.staff_code, m.full_name, m.staff_role"
-    )
+    # Literal queries throughout: live statuses are bound named
+    # parameters, the grouped shape is a named CTE written in full.
     rows = store.query(
-        f"SELECT {select} {grouped} ORDER BY total_minutes DESC, s.staff_code "
-        "LIMIT :limit OFFSET :offset",
+        """
+        SELECT s.staff_code, m.full_name, m.staff_role,
+          SUM(CASE WHEN s.status IN (:live_0, :live_1, :live_2)
+                   THEN 1 ELSE 0 END) AS shift_count,
+          COALESCE(SUM(CASE WHEN s.status IN (:live_0, :live_1, :live_2)
+            THEN CAST((julianday(s.ends_at) - julianday(s.starts_at))
+                      * 1440 + 0.5 AS INTEGER) END), 0) AS total_minutes,
+          COALESCE(SUM(CASE WHEN s.status IN (:live_0, :live_1, :live_2)
+                             AND s.shift_kind = 'night'
+            THEN CAST((julianday(s.ends_at) - julianday(s.starts_at))
+                      * 1440 + 0.5 AS INTEGER) END), 0) AS night_minutes,
+          COALESCE(SUM(CASE WHEN s.status IN (:live_0, :live_1, :live_2)
+                             AND s.shift_kind = 'on-call'
+            THEN CAST((julianday(s.ends_at) - julianday(s.starts_at))
+                      * 1440 + 0.5 AS INTEGER) END), 0) AS on_call_minutes,
+          SUM(CASE WHEN s.status = 'completed' THEN 1 ELSE 0 END)
+            AS completed_count,
+          SUM(CASE WHEN s.status = 'cancelled' THEN 1 ELSE 0 END)
+            AS cancelled_count,
+          SUM(CASE WHEN s.status = 'no-show' THEN 1 ELSE 0 END)
+            AS no_show_count
+        FROM shifts s JOIN staff_members m ON m.code = s.staff_code
+        WHERE (:site IS NULL OR s.site_code = :site)
+          AND (:from_ts IS NULL OR s.starts_at >= :from_ts)
+          AND (:to_ts IS NULL OR s.starts_at < :to_ts)
+        GROUP BY s.staff_code, m.full_name, m.staff_role
+        ORDER BY total_minutes DESC, s.staff_code
+        LIMIT :limit OFFSET :offset
+        """,
         {**params, "limit": limit, "offset": offset},
     )
     counted = store.query_one(
-        f"SELECT COUNT(*) AS n FROM (SELECT 1 {grouped})",  # noqa: S608
+        """
+        SELECT COUNT(*) AS n FROM (
+          SELECT 1 FROM shifts s
+          JOIN staff_members m ON m.code = s.staff_code
+          WHERE (:site IS NULL OR s.site_code = :site)
+            AND (:from_ts IS NULL OR s.starts_at >= :from_ts)
+            AND (:to_ts IS NULL OR s.starts_at < :to_ts)
+          GROUP BY s.staff_code, m.full_name, m.staff_role)
+        """,
         params,
     )
     total = int(counted["n"]) if counted else 0
     totals = store.query_one(
-        f"SELECT COUNT(DISTINCT s.staff_code) AS staff_count, "  # noqa: S608
-        f"COALESCE(SUM(CASE WHEN {live} THEN {minutes} END), 0) AS total_minutes, "
-        f"SUM(CASE WHEN {live} THEN 1 ELSE 0 END) AS shift_count "
-        f"FROM shifts s {where}",
+        """
+        SELECT COUNT(DISTINCT s.staff_code) AS staff_count,
+          COALESCE(SUM(CASE WHEN s.status IN (:live_0, :live_1, :live_2)
+            THEN CAST((julianday(s.ends_at) - julianday(s.starts_at))
+                      * 1440 + 0.5 AS INTEGER) END), 0) AS total_minutes,
+          SUM(CASE WHEN s.status IN (:live_0, :live_1, :live_2)
+                   THEN 1 ELSE 0 END) AS shift_count
+        FROM shifts s
+        WHERE (:site IS NULL OR s.site_code = :site)
+          AND (:from_ts IS NULL OR s.starts_at >= :from_ts)
+          AND (:to_ts IS NULL OR s.starts_at < :to_ts)
+        """,
         params,
     )
     return {

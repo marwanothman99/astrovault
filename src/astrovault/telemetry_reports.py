@@ -93,25 +93,33 @@ def stale_channels(
     moment = parse_datetime(as_of, "as_of") if as_of else utc_now()
     stamp = format_datetime(moment)
     limit, offset = rc.page_bounds(limit, offset)
-    grouped = (
-        "FROM telemetry_channels c "
-        "LEFT JOIN telemetry_readings r ON r.channel_code = c.code "
-        "WHERE c.status = 'active' GROUP BY c.code "
-        "HAVING MAX(r.recorded_at) IS NULL OR MAX(r.recorded_at) < "
-        "strftime('%Y-%m-%dT%H:%M:%SZ', :as_of, "
-        "'-' || (c.sampling_seconds * 3) || ' seconds')"
+    count = store.query_one(
+        """
+        SELECT COUNT(*) AS n FROM (
+          SELECT c.code FROM telemetry_channels c
+          LEFT JOIN telemetry_readings r ON r.channel_code = c.code
+          WHERE c.status = 'active' GROUP BY c.code
+          HAVING MAX(r.recorded_at) IS NULL OR MAX(r.recorded_at) <
+            strftime('%Y-%m-%dT%H:%M:%SZ', :as_of,
+                     '-' || (c.sampling_seconds * 3) || ' seconds'))
+        """,
+        {"as_of": stamp},
     )
-    count_sql = f"SELECT COUNT(*) AS n FROM (SELECT c.code {grouped})"  # noqa: S608
-    count = store.query_one(count_sql, {"as_of": stamp})
     total = int(count["n"]) if count else 0
     rows = store.query(
-        "SELECT c.code AS channel_code, c.scope_type, c.scope_code, c.unit, "
-        "c.sampling_seconds, MAX(r.recorded_at) AS last_recorded_at, "
-        "CAST((julianday(:as_of) - julianday(MAX(r.recorded_at))) * 86400 + 0.5 "
-        f"AS INTEGER) AS age_seconds {grouped} "
-        "ORDER BY c.code LIMIT :limit OFFSET :offset",
+        """
+        SELECT c.code AS channel_code, c.scope_type, c.scope_code, c.unit,
+          c.sampling_seconds, MAX(r.recorded_at) AS last_recorded_at,
+          CAST((julianday(:as_of) - julianday(MAX(r.recorded_at))) * 86400
+               + 0.5 AS INTEGER) AS age_seconds
+        FROM telemetry_channels c
+        LEFT JOIN telemetry_readings r ON r.channel_code = c.code
+        WHERE c.status = 'active' GROUP BY c.code
+        HAVING MAX(r.recorded_at) IS NULL OR MAX(r.recorded_at) <
+          strftime('%Y-%m-%dT%H:%M:%SZ', :as_of,
+                   '-' || (c.sampling_seconds * 3) || ' seconds')
+        ORDER BY c.code LIMIT :limit OFFSET :offset
+        """,
         {"as_of": stamp, "limit": limit, "offset": offset},
     )
-    for row in rows:
-        row["stale_after_seconds"] = int(row["sampling_seconds"]) * 3
     return {"as_of": stamp, "stale_count": total, "channels": rows}

@@ -19,6 +19,7 @@ from typing import Any
 
 from astrovault.errors import missing, unusable
 from astrovault.schema import CODE_TABLES, LATEST_VERSION, MIGRATIONS
+from astrovault.sql_literals import EXISTS_BY_CODE_SQL, FETCH_BY_CODE_SQL
 from astrovault.structured_log import log_mutation
 from astrovault.validation_dates import format_datetime, utc_now
 from astrovault.validation_text import require_actor
@@ -224,7 +225,7 @@ class Store:
         """Fetch one row by code from an allowlisted table or raise NotFound."""
         if table not in CODE_TABLES:
             raise unusable("unknown_table", f"unknown table {table!r}")
-        row = self.query_one(f"SELECT * FROM {table} WHERE code = ?", (code,))  # noqa: S608
+        row = self.query_one(FETCH_BY_CODE_SQL[table], (code,))
         if row is None:
             raise missing(f"{label}_not_found", f"{label} not found: {code}")
         return row
@@ -232,7 +233,7 @@ class Store:
     def exists(self, table: str, code: str) -> bool:
         if table not in CODE_TABLES:
             raise unusable("unknown_table", f"unknown table {table!r}")
-        row = self.query_one(f"SELECT 1 AS ok FROM {table} WHERE code = ?", (code,))  # noqa: S608
+        row = self.query_one(EXISTS_BY_CODE_SQL[table], (code,))
         return row is not None
 
     def audit(

@@ -130,7 +130,11 @@ def paged_section(
     every value travels in the bound ``params``.
     """
     limit, offset = rc.page_bounds(*page)
-    count = store.query_one(f"SELECT COUNT(*) AS n FROM ({sql})", params)  # noqa: S608
+    # sql is a static literal written by report code (paged_section
+    # contract); every value travels in bound params.
+    count = store.query_one(
+        f"SELECT COUNT(*) AS n FROM ({sql})", params  # noqa: S608 - static report SQL
+    )
     rows = store.query(
         f"{sql} ORDER BY {order_by} LIMIT :page_limit OFFSET :page_offset",
         {**params, "page_limit": limit, "page_offset": offset},

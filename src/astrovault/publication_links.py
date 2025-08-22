@@ -60,15 +60,68 @@ def _link_transaction(
         yield table, label, column, target_code
 
 
+# Closed mappings of literal SQL per link kind: no table or column
+# identifier is interpolated. The kinds are exactly
+# vocab_publications.PUBLICATION_LINKS.
+_LINK_EXISTS_SQL = {
+    "proposal": (
+        "SELECT added_by, added_at FROM publication_proposals WHERE "
+        "publication_code = ? AND proposal_code = ?"
+    ),
+    "product": (
+        "SELECT added_by, added_at FROM publication_products WHERE "
+        "publication_code = ? AND product_code = ?"
+    ),
+    "release": (
+        "SELECT added_by, added_at FROM publication_releases WHERE "
+        "publication_code = ? AND release_code = ?"
+    ),
+    "grant": (
+        "SELECT added_by, added_at FROM publication_grants WHERE "
+        "publication_code = ? AND grant_code = ?"
+    ),
+}
+_LINK_DELETE_SQL = {
+    "proposal": (
+        "DELETE FROM publication_proposals WHERE publication_code = ? AND " "proposal_code = ?"
+    ),
+    "product": "DELETE FROM publication_products WHERE publication_code = ? AND product_code = ?",
+    "release": "DELETE FROM publication_releases WHERE publication_code = ? AND release_code = ?",
+    "grant": "DELETE FROM publication_grants WHERE publication_code = ? AND grant_code = ?",
+}
+_LINK_LIST_SQL = {
+    "proposal": (
+        "SELECT l.proposal_code AS code, p.title AS label, p.cycle_code "
+        "AS detail, l.added_by, l.added_at FROM publication_proposals l "
+        "JOIN proposals p ON p.code = l.proposal_code WHERE "
+        "l.publication_code = ? ORDER BY l.proposal_code"
+    ),
+    "product": (
+        "SELECT l.product_code AS code, p.product_type AS label, p.status "
+        "AS detail, l.added_by, l.added_at FROM publication_products l "
+        "JOIN data_products p ON p.code = l.product_code WHERE "
+        "l.publication_code = ? ORDER BY l.product_code"
+    ),
+    "release": (
+        "SELECT l.release_code AS code, p.name AS label, p.version_label "
+        "AS detail, l.added_by, l.added_at FROM publication_releases l "
+        "JOIN data_releases p ON p.code = l.release_code WHERE "
+        "l.publication_code = ? ORDER BY l.release_code"
+    ),
+    "grant": (
+        "SELECT l.grant_code AS code, p.title AS label, p.status AS "
+        "detail, l.added_by, l.added_at FROM publication_grants l JOIN "
+        "grants p ON p.code = l.grant_code WHERE l.publication_code = ? "
+        "ORDER BY l.grant_code"
+    ),
+}
+
+
 def link_publication(store: Store, *, actor: str, code: str, kind: str, target_code: str) -> Row:
     """Link one publication to one proposal/product/release/grant."""
     actor, code = vt.require_actor_code(actor, code)
     with _link_transaction(store, code, kind, target_code) as (table, label, column, target_code):
-        existing = store.query_one(
-            f"SELECT added_by, added_at FROM {table} "  # noqa: S608
-            f"WHERE publication_code = ? AND {column} = ?",
-            (code, target_code),
-        )
+        existing = store.query_one(_LINK_EXISTS_SQL[kind], (code, target_code))
         if existing is not None:
             raise conflict(
                 "publication_link_exists",
@@ -94,10 +147,7 @@ def unlink_publication(store: Store, *, actor: str, code: str, kind: str, target
     """Remove one link; a pair that is not linked is not-found."""
     actor, code = vt.require_actor_code(actor, code)
     with _link_transaction(store, code, kind, target_code) as (table, label, column, target_code):
-        cursor = store.conn.execute(
-            f"DELETE FROM {table} WHERE publication_code = ? AND {column} = ?",  # noqa: S608
-            (code, target_code),
-        )
+        cursor = store.conn.execute(_LINK_DELETE_SQL[kind], (code, target_code))
         if cursor.rowcount == 0:
             raise missing(
                 "publication_link_not_found",
@@ -112,30 +162,14 @@ def unlink_publication(store: Store, *, actor: str, code: str, kind: str, target
         }
 
 
-# Detail columns per link kind for the links report: the target's
-# human label beside its code, in one set-based query per kind.
-_LINK_DETAILS = {
-    "proposal": ("p.title AS label, p.cycle_code AS detail", "proposals p"),
-    "product": ("p.product_type AS label, p.status AS detail", "data_products p"),
-    "release": ("p.name AS label, p.version_label AS detail", "data_releases p"),
-    "grant": ("p.title AS label, p.status AS detail", "grants p"),
-}
-
-
 def publication_links(store: Store, code: str) -> dict[str, object]:
     """Every link of one publication, grouped by kind, code-sorted."""
     code = vt.require_code(code)
     store.fetch("publications", code, "publication")
     grouped: dict[str, object] = {"publication_code": code}
     total = 0
-    for kind, (table, _target, _label, column) in vp.PUBLICATION_LINKS.items():
-        detail, joined = _LINK_DETAILS[kind]
-        rows = store.query(
-            f"SELECT l.{column} AS code, {detail}, l.added_by, l.added_at "  # noqa: S608
-            f"FROM {table} l JOIN {joined} ON p.code = l.{column} "
-            "WHERE l.publication_code = ? ORDER BY l." + column,
-            (code,),
-        )
+    for kind in vp.PUBLICATION_LINKS:
+        rows = store.query(_LINK_LIST_SQL[kind], (code,))
         grouped[f"{kind}s"] = rows
         total += len(rows)
     grouped["total_links"] = total
