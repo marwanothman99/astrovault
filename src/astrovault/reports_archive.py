@@ -9,6 +9,12 @@ Location capacity/used bytes are current location state, not
 date-bounded; the product counts beside them are in-range products
 archived there. Growth buckets are creation months (``YYYY-MM``) with
 running cumulative counts computed in SQL.
+
+Holdings totals and the by-type/by-status sections come from one
+literal dimension-union statement: each product contributes one row
+per dimension, with its embargo indicators computed once in the
+population CTE, and a single aggregate groups them. No SQL is
+assembled from fragments.
 """
 
 from __future__ import annotations
@@ -32,27 +38,58 @@ _FIELDS = (
     "archived_bytes",
 )
 
-_AGGREGATES = (
-    "COUNT(*) AS products, COALESCE(SUM(p.size_bytes), 0) AS bytes, "
-    "COALESCE(SUM(p.status != 'withdrawn' AND (p.proprietary_until IS NULL "
-    "OR p.proprietary_until < :as_of)), 0) AS public_count, "
-    "COALESCE(SUM(CASE WHEN p.status != 'withdrawn' AND "
-    "(p.proprietary_until IS NULL OR p.proprietary_until < :as_of) "
-    "THEN p.size_bytes ELSE 0 END), 0) AS public_bytes, "
-    "COALESCE(SUM(p.status != 'withdrawn' AND p.proprietary_until >= :as_of), 0) "
-    "AS embargoed_count, "
-    "COALESCE(SUM(CASE WHEN p.status != 'withdrawn' "
-    "AND p.proprietary_until >= :as_of THEN p.size_bytes ELSE 0 END), 0) "
-    "AS embargoed_bytes, "
-    "COALESCE(SUM(p.status = 'withdrawn'), 0) AS withdrawn_count, "
-    "COALESCE(SUM(CASE WHEN p.status = 'withdrawn' THEN p.size_bytes "
-    "ELSE 0 END), 0) AS withdrawn_bytes, "
-    "COALESCE(SUM(p.status = 'archived'), 0) AS archived_count, "
-    "COALESCE(SUM(CASE WHEN p.status = 'archived' THEN p.size_bytes "
-    "ELSE 0 END), 0) AS archived_bytes"
-)
 
-_WHERE = "WHERE " + rp.ts_in_range("p.created_at")
+def _holdings(store: Store, params: dict[str, object]) -> list[Row]:
+    """Totals/by-type/by-status holdings in one dimension-union query."""
+    return store.query(
+        """
+        WITH population AS (
+          SELECT p.product_type AS product_type, p.status AS status,
+                 p.size_bytes AS size_bytes,
+                 (p.status != 'withdrawn'
+                  AND (p.proprietary_until IS NULL
+                       OR p.proprietary_until < :as_of)) AS is_public,
+                 (p.status != 'withdrawn'
+                  AND p.proprietary_until >= :as_of) AS is_embargoed,
+                 (p.status = 'withdrawn') AS is_withdrawn,
+                 (p.status = 'archived') AS is_archived
+          FROM data_products p
+          WHERE (:from_ts IS NULL OR p.created_at >= :from_ts)
+            AND (:to_ts IS NULL OR p.created_at < :to_ts)
+        ),
+        dimension_rows AS (
+          SELECT 'total' AS dimension, '' AS dimension_key, size_bytes,
+                 is_public, is_embargoed, is_withdrawn, is_archived
+          FROM population
+          UNION ALL
+          SELECT 'by_type', product_type, size_bytes,
+                 is_public, is_embargoed, is_withdrawn, is_archived
+          FROM population
+          UNION ALL
+          SELECT 'by_status', status, size_bytes,
+                 is_public, is_embargoed, is_withdrawn, is_archived
+          FROM population
+        )
+        SELECT dimension, dimension_key,
+               COUNT(*) AS products,
+               COALESCE(SUM(size_bytes), 0) AS bytes,
+               COALESCE(SUM(is_public), 0) AS public_count,
+               COALESCE(SUM(CASE WHEN is_public THEN size_bytes ELSE 0 END), 0)
+                 AS public_bytes,
+               COALESCE(SUM(is_embargoed), 0) AS embargoed_count,
+               COALESCE(SUM(CASE WHEN is_embargoed THEN size_bytes ELSE 0 END), 0)
+                 AS embargoed_bytes,
+               COALESCE(SUM(is_withdrawn), 0) AS withdrawn_count,
+               COALESCE(SUM(CASE WHEN is_withdrawn THEN size_bytes ELSE 0 END), 0)
+                 AS withdrawn_bytes,
+               COALESCE(SUM(is_archived), 0) AS archived_count,
+               COALESCE(SUM(CASE WHEN is_archived THEN size_bytes ELSE 0 END), 0)
+                 AS archived_bytes
+        FROM dimension_rows
+        GROUP BY dimension, dimension_key
+        """,
+        params,
+    )
 
 
 def embargo_counts(store: Store, *, on_date: str) -> dict[str, int]:
@@ -62,11 +99,9 @@ def embargo_counts(store: Store, *, on_date: str) -> dict[str, int]:
     about what embargoed means.
     """
     on = parse_date(on_date, "on_date").isoformat()
-    row = store.query_one(
-        f"SELECT {_AGGREGATES} FROM data_products p",  # noqa: S608
-        {"as_of": on, "from_ts": None, "to_ts": None},
-    )
-    counts = rp.int_fields(row, _FIELDS)
+    rows = _holdings(store, {"as_of": on, "from_ts": None, "to_ts": None})
+    total = next((row for row in rows if row["dimension"] == "total"), None)
+    counts = rp.int_fields(total, _FIELDS)
     return {
         "public_count": counts["public_count"],
         "embargoed_count": counts["embargoed_count"],
@@ -77,40 +112,41 @@ def embargo_counts(store: Store, *, on_date: str) -> dict[str, int]:
     }
 
 
-def _grouped(
-    store: Store, params: dict[str, object], key: str, expression: str, limit: int, offset: int
-) -> Row:
-    rows, total = rp.paged_section(
-        store,
-        f"SELECT {expression} AS {key}, {_AGGREGATES} "  # noqa: S608
-        f"FROM data_products p {_WHERE} GROUP BY {expression}",
-        params,
-        order_by=key,
-        page=(limit, offset),
-    )
-    records = [{key: row[key], **rp.int_fields(row, _FIELDS)} for row in rows]
-    return rp.section(records, total, limit, offset)
+def _dimension_section(rows: list[Row], dimension: str, key: str, limit: int, offset: int) -> Row:
+    records = [
+        {key: row["dimension_key"], **rp.int_fields(row, _FIELDS)}
+        for row in rows
+        if row["dimension"] == dimension
+    ]
+    records.sort(key=lambda record: str(record[key]))
+    return rp.page_records(records, limit, offset)
 
 
 def _by_location(store: Store, params: dict[str, object], limit: int, offset: int) -> Row:
     """Every location (even empty) plus an ``unassigned`` row when needed."""
-    sql = (
-        "SELECT keys.location_code AS location_code, l.medium AS medium, "  # noqa: S608
-        "l.status AS location_status, l.capacity_bytes AS capacity_bytes, "
-        "l.used_bytes AS used_bytes, "
-        "COUNT(p.code) AS products, COALESCE(SUM(p.size_bytes), 0) AS bytes "
-        "FROM (SELECT code AS location_code FROM archive_locations "
-        "UNION SELECT 'unassigned' WHERE EXISTS ("
-        "SELECT 1 FROM data_products p WHERE p.archive_location_code IS NULL AND "
-        + rp.ts_in_range("p.created_at")
-        + ")) keys "
-        "LEFT JOIN archive_locations l ON l.code = keys.location_code "
-        "LEFT JOIN data_products p ON (p.archive_location_code = keys.location_code "
-        "OR (keys.location_code = 'unassigned' AND p.archive_location_code IS NULL)) AND "
-        + rp.ts_in_range("p.created_at")
-        + " GROUP BY keys.location_code, l.medium, l.status, "
-        "l.capacity_bytes, l.used_bytes"
-    )
+    sql = """
+        SELECT keys.location_code AS location_code, l.medium AS medium,
+               l.status AS location_status,
+               l.capacity_bytes AS capacity_bytes,
+               l.used_bytes AS used_bytes,
+               COUNT(p.code) AS products,
+               COALESCE(SUM(p.size_bytes), 0) AS bytes
+        FROM (SELECT code AS location_code FROM archive_locations
+              UNION SELECT 'unassigned' WHERE EXISTS (
+                SELECT 1 FROM data_products p
+                WHERE p.archive_location_code IS NULL
+                  AND (:from_ts IS NULL OR p.created_at >= :from_ts)
+                  AND (:to_ts IS NULL OR p.created_at < :to_ts))) keys
+        LEFT JOIN archive_locations l ON l.code = keys.location_code
+        LEFT JOIN data_products p
+          ON (p.archive_location_code = keys.location_code
+              OR (keys.location_code = 'unassigned'
+                  AND p.archive_location_code IS NULL))
+         AND (:from_ts IS NULL OR p.created_at >= :from_ts)
+         AND (:to_ts IS NULL OR p.created_at < :to_ts)
+        GROUP BY keys.location_code, l.medium, l.status,
+                 l.capacity_bytes, l.used_bytes
+        """
     rows, total = rp.paged_section(
         store, sql, params, order_by="location_code", page=(limit, offset)
     )
@@ -132,12 +168,18 @@ def _by_location(store: Store, params: dict[str, object], limit: int, offset: in
 def _growth(store: Store, params: dict[str, object], limit: int, offset: int) -> Row:
     rows, total = rp.paged_section(
         store,
-        "SELECT month, products, bytes, "  # noqa: S608
-        "SUM(products) OVER (ORDER BY month) AS cumulative_products, "
-        "SUM(bytes) OVER (ORDER BY month) AS cumulative_bytes FROM ("
-        "SELECT substr(p.created_at, 1, 7) AS month, COUNT(*) AS products, "
-        f"COALESCE(SUM(p.size_bytes), 0) AS bytes FROM data_products p {_WHERE} "
-        "GROUP BY month)",
+        """
+        SELECT month, products, bytes,
+               SUM(products) OVER (ORDER BY month) AS cumulative_products,
+               SUM(bytes) OVER (ORDER BY month) AS cumulative_bytes
+        FROM (SELECT substr(p.created_at, 1, 7) AS month,
+                     COUNT(*) AS products,
+                     COALESCE(SUM(p.size_bytes), 0) AS bytes
+              FROM data_products p
+              WHERE (:from_ts IS NULL OR p.created_at >= :from_ts)
+                AND (:to_ts IS NULL OR p.created_at < :to_ts)
+              GROUP BY month)
+        """,
         params,
         order_by="month",
         page=(limit, offset),
@@ -161,11 +203,9 @@ def archive_report(
     limit, offset = window.limit, window.offset
     as_of_date = rp.as_of_date(as_of)
     params: dict[str, object] = {"as_of": as_of_date, **span.params()}
-    totals_row = store.query_one(
-        f"SELECT {_AGGREGATES} FROM data_products p {_WHERE}",  # noqa: S608
-        params,
-    )
-    totals: dict[str, Any] = rp.int_fields(totals_row, _FIELDS)
+    holdings = _holdings(store, params)
+    total_row = next((row for row in holdings if row["dimension"] == "total"), None)
+    totals: dict[str, Any] = rp.int_fields(total_row, _FIELDS)
     locations = store.query_one(
         "SELECT COUNT(*) AS locations, "
         "COALESCE(SUM(capacity_bytes), 0) AS capacity_bytes, "
@@ -173,8 +213,8 @@ def archive_report(
     )
     totals.update(rp.int_fields(locations, ("locations", "capacity_bytes", "used_bytes")))
     sections = {
-        "by_type": _grouped(store, params, "product_type", "p.product_type", limit, offset),
-        "by_status": _grouped(store, params, "status", "p.status", limit, offset),
+        "by_type": _dimension_section(holdings, "by_type", "product_type", limit, offset),
+        "by_status": _dimension_section(holdings, "by_status", "status", limit, offset),
         "by_location": _by_location(store, params, limit, offset),
         "growth_by_month": _growth(store, params, limit, offset),
     }

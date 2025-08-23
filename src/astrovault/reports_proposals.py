@@ -11,6 +11,11 @@ ever-submitted requested over allocated, so it can exceed 10000 bps;
 acceptance is accepted over decided (accepted + rejected). Review
 scores are the reviews of the population proposals: count, min, max,
 and mean in exact tenths (``None`` when there are no reviews).
+
+Totals, the three grouped sections, and reviews-by-recommendation
+come from one literal dimension-union statement: each proposal and
+each review contributes one row per dimension, and single aggregates
+group them. No SQL is assembled from fragments.
 """
 
 from __future__ import annotations
@@ -36,47 +41,15 @@ _FIELDS = (
     "review_score_total",
 )
 
-_POPULATION = (
-    "WITH population AS ("
-    "SELECT p.*, COALESCE(alloc.allocated_minutes, 0) AS allocated_minutes "
-    "FROM proposals p LEFT JOIN ("
-    "SELECT proposal_code, SUM(allocated_minutes) AS allocated_minutes "
-    "FROM allocations WHERE status = 'awarded' GROUP BY proposal_code"
-    ") alloc ON alloc.proposal_code = p.code "
-    "WHERE (:cycle IS NULL OR p.cycle_code = :cycle) AND "
-    + rp.ts_in_range("COALESCE(p.submitted_at, p.created_at)")
-    + ") "
+_DIMENSIONS = (
+    ("by_cycle", "cycle_code"),
+    ("by_science_category", "science_category"),
+    ("by_institution", "institution_code"),
 )
-
-_AGGREGATES = (
-    "COUNT(*) AS total_proposals, "
-    "COALESCE(SUM(p.status = 'draft'), 0) AS draft_proposals, "
-    "COALESCE(SUM(p.status != 'draft'), 0) AS ever_submitted, "
-    "COALESCE(SUM(p.status = 'submitted'), 0) AS submitted_proposals, "
-    "COALESCE(SUM(p.status = 'under_review'), 0) AS under_review_proposals, "
-    "COALESCE(SUM(p.status = 'accepted'), 0) AS accepted_proposals, "
-    "COALESCE(SUM(p.status = 'rejected'), 0) AS rejected_proposals, "
-    "COALESCE(SUM(p.status = 'withdrawn'), 0) AS withdrawn_proposals, "
-    "COALESCE(SUM(p.requested_minutes), 0) AS requested_minutes, "
-    "COALESCE(SUM(CASE WHEN p.status != 'draft' THEN p.requested_minutes "
-    "ELSE 0 END), 0) AS requested_submitted_minutes, "
-    "COALESCE(SUM(p.allocated_minutes), 0) AS allocated_minutes"
-)
-
-# Dimension sections: key name -> (select expression, join, group expression).
-_DIMENSIONS: dict[str, tuple[str, str, str]] = {
-    "by_cycle": ("cycle_code", "", "p.cycle_code"),
-    "by_science_category": ("science_category", "", "p.science_category"),
-    "by_institution": (
-        "institution_code",
-        "JOIN investigators pi ON pi.code = p.pi_code ",
-        "pi.institution_code",
-    ),
-}
 
 
 def _decorate(row: Row, key: str | None) -> dict[str, Any]:
-    record: dict[str, Any] = {key: row[key]} if key else {}
+    record: dict[str, Any] = {key: row["dimension_key"]} if key else {}
     record.update(rp.int_fields(row, _FIELDS))
     decided = record["accepted_proposals"] + record["rejected_proposals"]
     record["acceptance_rate_bps"] = rp.basis_points(record["accepted_proposals"], decided)
@@ -92,48 +65,110 @@ def _decorate(row: Row, key: str | None) -> dict[str, Any]:
     return record
 
 
-def _review_join(group: str | None) -> str:
-    """Per-group review aggregates joined onto the population aggregate."""
-    if group is None:
-        return (
-            "LEFT JOIN (SELECT COUNT(*) AS review_count, "
-            "COALESCE(SUM(r.score), 0) AS review_score_total, "
-            "MIN(r.score) AS review_score_min, MAX(r.score) AS review_score_max "
-            "FROM reviews r JOIN population p2 ON p2.code = r.proposal_code) rev ON 1 = 1"
+def _dimension_rows(store: Store, params: dict[str, object]) -> list[Row]:
+    """Every totals/section aggregate in one dimension-union query."""
+    return store.query(
+        """
+        WITH population AS (
+          SELECT p.code AS code, p.cycle_code AS cycle_code,
+                 p.science_category AS science_category,
+                 pi.institution_code AS institution_code,
+                 p.status AS status,
+                 p.requested_minutes AS requested_minutes,
+                 COALESCE(alloc.allocated_minutes, 0) AS allocated_minutes
+          FROM proposals p
+          JOIN investigators pi ON pi.code = p.pi_code
+          LEFT JOIN (SELECT proposal_code,
+                            SUM(allocated_minutes) AS allocated_minutes
+                     FROM allocations WHERE status = 'awarded'
+                     GROUP BY proposal_code) alloc
+            ON alloc.proposal_code = p.code
+          WHERE (:cycle IS NULL OR p.cycle_code = :cycle)
+            AND (:from_ts IS NULL
+                 OR COALESCE(p.submitted_at, p.created_at) >= :from_ts)
+            AND (:to_ts IS NULL
+                 OR COALESCE(p.submitted_at, p.created_at) < :to_ts)
+        ),
+        proposal_rows AS (
+          SELECT 'total' AS dimension, '' AS dimension_key,
+                 status, requested_minutes, allocated_minutes FROM population
+          UNION ALL
+          SELECT 'by_cycle', cycle_code,
+                 status, requested_minutes, allocated_minutes FROM population
+          UNION ALL
+          SELECT 'by_science_category', science_category,
+                 status, requested_minutes, allocated_minutes FROM population
+          UNION ALL
+          SELECT 'by_institution', institution_code,
+                 status, requested_minutes, allocated_minutes FROM population
+        ),
+        review_rows AS (
+          SELECT 'total' AS dimension, '' AS dimension_key, r.score AS score
+          FROM reviews r JOIN population p ON p.code = r.proposal_code
+          UNION ALL
+          SELECT 'by_cycle', p.cycle_code, r.score
+          FROM reviews r JOIN population p ON p.code = r.proposal_code
+          UNION ALL
+          SELECT 'by_science_category', p.science_category, r.score
+          FROM reviews r JOIN population p ON p.code = r.proposal_code
+          UNION ALL
+          SELECT 'by_institution', p.institution_code, r.score
+          FROM reviews r JOIN population p ON p.code = r.proposal_code
+          UNION ALL
+          SELECT 'reviews_by_recommendation', r.recommendation, r.score
+          FROM reviews r JOIN population p ON p.code = r.proposal_code
+        ),
+        proposal_groups AS (
+          SELECT dimension, dimension_key,
+                 COUNT(*) AS total_proposals,
+                 COALESCE(SUM(status = 'draft'), 0) AS draft_proposals,
+                 COALESCE(SUM(status != 'draft'), 0) AS ever_submitted,
+                 COALESCE(SUM(status = 'submitted'), 0) AS submitted_proposals,
+                 COALESCE(SUM(status = 'under_review'), 0)
+                   AS under_review_proposals,
+                 COALESCE(SUM(status = 'accepted'), 0) AS accepted_proposals,
+                 COALESCE(SUM(status = 'rejected'), 0) AS rejected_proposals,
+                 COALESCE(SUM(status = 'withdrawn'), 0) AS withdrawn_proposals,
+                 COALESCE(SUM(requested_minutes), 0) AS requested_minutes,
+                 COALESCE(SUM(CASE WHEN status != 'draft'
+                                   THEN requested_minutes ELSE 0 END), 0)
+                   AS requested_submitted_minutes,
+                 COALESCE(SUM(allocated_minutes), 0) AS allocated_minutes
+          FROM proposal_rows
+          GROUP BY dimension, dimension_key
+        ),
+        review_groups AS (
+          SELECT dimension, dimension_key,
+                 COUNT(*) AS review_count,
+                 COALESCE(SUM(score), 0) AS review_score_total,
+                 MIN(score) AS review_score_min,
+                 MAX(score) AS review_score_max
+          FROM review_rows
+          GROUP BY dimension, dimension_key
         )
-    join = "JOIN investigators pi ON pi.code = p2.pi_code " if "pi." in group else ""
-    group2 = group.replace("p.", "p2.")
-    return (
-        "LEFT JOIN (SELECT "  # noqa: S608 - static dimension expressions only
-        f"{group2} AS group_key, COUNT(*) AS review_count, "
-        "COALESCE(SUM(r.score), 0) AS review_score_total, "
-        "MIN(r.score) AS review_score_min, MAX(r.score) AS review_score_max "
-        f"FROM reviews r JOIN population p2 ON p2.code = r.proposal_code {join}"
-        f"GROUP BY {group2}) rev ON rev.group_key = {group}"
+        SELECT pg.dimension AS dimension, pg.dimension_key AS dimension_key,
+               pg.total_proposals, pg.draft_proposals, pg.ever_submitted,
+               pg.submitted_proposals, pg.under_review_proposals,
+               pg.accepted_proposals, pg.rejected_proposals,
+               pg.withdrawn_proposals, pg.requested_minutes,
+               pg.requested_submitted_minutes, pg.allocated_minutes,
+               COALESCE(rg.review_count, 0) AS review_count,
+               COALESCE(rg.review_score_total, 0) AS review_score_total,
+               rg.review_score_min, rg.review_score_max
+        FROM proposal_groups pg
+        LEFT JOIN review_groups rg
+          ON rg.dimension = pg.dimension
+         AND rg.dimension_key = pg.dimension_key
+        UNION ALL
+        SELECT rg.dimension, rg.dimension_key,
+               0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+               rg.review_count, rg.review_score_total,
+               rg.review_score_min, rg.review_score_max
+        FROM review_groups rg
+        WHERE rg.dimension = 'reviews_by_recommendation'
+        """,
+        params,
     )
-
-
-def _query(
-    store: Store, params: dict[str, object], dimension: str | None, limit: int, offset: int
-) -> tuple[list[dict[str, Any]], int]:
-    if dimension is None:
-        sql = (
-            _POPULATION + f"SELECT {_AGGREGATES}, rev.review_count, rev.review_score_total, "  # noqa: S608
-            "rev.review_score_min, rev.review_score_max "
-            f"FROM population p {_review_join(None)}"
-        )
-        row = store.query_one(sql, params)
-        return [_decorate(row or {}, None)], 1
-    key, join, group = _DIMENSIONS[dimension]
-    sql = (
-        _POPULATION + f"SELECT {group} AS {key}, {_AGGREGATES}, "  # noqa: S608
-        "COALESCE(rev.review_count, 0) AS review_count, "
-        "COALESCE(rev.review_score_total, 0) AS review_score_total, "
-        "rev.review_score_min, rev.review_score_max "
-        f"FROM population p {join}{_review_join(group)} GROUP BY {group}"
-    )
-    rows, total = rp.paged_section(store, sql, params, order_by=key, page=(limit, offset))
-    return [_decorate(row, key) for row in rows], total
 
 
 def proposals_report(
@@ -145,22 +180,20 @@ def proposals_report(
     span = window.span()
     limit, offset = window.limit, window.offset
     params: dict[str, object] = {"cycle": cycle, **span.params()}
-    totals = _query(store, params, None, limit, offset)[0][0]
+    rows = _dimension_rows(store, params)
+    total_row = next((row for row in rows if row["dimension"] == "total"), {})
+    totals = _decorate(total_row, None)
     sections: dict[str, Row] = {}
-    for dimension in _DIMENSIONS:
-        records, total = _query(store, params, dimension, limit, offset)
-        sections[dimension] = rp.section(records, total, limit, offset)
-    recommendations, rec_total = rp.paged_section(
-        store,
-        _POPULATION + "SELECT r.recommendation AS recommendation, COUNT(*) AS reviews "
-        "FROM reviews r JOIN population p ON p.code = r.proposal_code "
-        "GROUP BY r.recommendation",
-        params,
-        order_by="recommendation",
-        page=(limit, offset),
-    )
-    sections["reviews_by_recommendation"] = rp.section(
-        [dict(row) for row in recommendations], rec_total, limit, offset
-    )
+    for dimension, key in _DIMENSIONS:
+        records = [_decorate(row, key) for row in rows if row["dimension"] == dimension]
+        records.sort(key=lambda record: str(record[key]))
+        sections[dimension] = rp.page_records(records, limit, offset)
+    recommendations = [
+        {"recommendation": row["dimension_key"], "reviews": int(row["review_count"])}
+        for row in rows
+        if row["dimension"] == "reviews_by_recommendation"
+    ]
+    recommendations.sort(key=lambda record: str(record["recommendation"]))
+    sections["reviews_by_recommendation"] = rp.page_records(recommendations, limit, offset)
     filters: dict[str, object] = {"cycle_code": cycle, **span.filters()}
     return rp.envelope("proposals", filters, totals, sections)

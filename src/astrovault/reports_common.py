@@ -40,6 +40,7 @@ __all__ = [
     "mean_tenths",
     "merge_totals",
     "optional_equals",
+    "page_records",
     "paged_section",
     "section",
     "ts_in_range",
@@ -133,13 +134,26 @@ def paged_section(
     # sql is a static literal written by report code (paged_section
     # contract); every value travels in bound params.
     count = store.query_one(
-        f"SELECT COUNT(*) AS n FROM ({sql})", params  # noqa: S608 - static report SQL
+        f"SELECT COUNT(*) AS n FROM ({sql})",  # noqa: S608 - static report SQL contract
+        params,
     )
     rows = store.query(
         f"{sql} ORDER BY {order_by} LIMIT :page_limit OFFSET :page_offset",
         {**params, "page_limit": limit, "page_offset": offset},
     )
     return rows, int(count["n"]) if count else 0
+
+
+def page_records(records: list[dict[str, Any]], limit: int, offset: int) -> Row:
+    """Page already-grouped aggregate records from a multi-dimension query.
+
+    Some reports compute totals and several grouped sections in one
+    literal dimension-union statement; the grouped rows (never raw
+    table rows) are sorted by the caller and paged here, with the
+    same bounds validation as :func:`paged_section`.
+    """
+    limit, offset = rc.page_bounds(limit, offset)
+    return section(records[offset : offset + limit], len(records), limit, offset)
 
 
 def envelope(
