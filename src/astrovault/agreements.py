@@ -218,6 +218,23 @@ def inkind_totals(store: Store, agreement_code: str) -> Row:
     return row
 
 
+def _awarded_minutes_by_institution(store: Store) -> dict[str, int]:
+    """Awarded allocation minutes per PI institution, all cycles."""
+    rows = store.query(
+        "SELECT i.institution_code AS institution_code, "
+        "SUM(al.allocated_minutes) AS allocated_minutes "
+        "FROM allocations al JOIN proposals p ON p.code = al.proposal_code "
+        "JOIN investigators i ON i.code = p.pi_code "
+        "WHERE al.status = 'awarded' GROUP BY i.institution_code"
+    )
+    return {str(row["institution_code"]): int(row["allocated_minutes"]) for row in rows}
+
+
+def _attach_awarded(rows: list[Row], awarded: dict[str, int]) -> None:
+    for row in rows:
+        row["allocated_minutes_total"] = awarded.get(str(row["institution_code"]), 0)
+
+
 def agreement_summary(store: Store, *, as_of: str | None = None) -> Row:
     """Every agreement with its guarantee, awards, and in-kind totals.
 
@@ -230,17 +247,10 @@ def agreement_summary(store: Store, *, as_of: str | None = None) -> Row:
     moment = vd.parse_as_of_date(as_of)
     rows = store.query(
         "SELECT a.*, "
-        "COALESCE(aw.allocated_minutes, 0) AS allocated_minutes_total, "
         "COALESCE(ik.pledged_cents, 0) AS inkind_pledged_cents, "
         "COALESCE(ik.received_cents, 0) AS inkind_received_cents, "
         "COALESCE(ik.verified_cents, 0) AS inkind_verified_cents "
         "FROM partner_agreements a "
-        "LEFT JOIN (SELECT i.institution_code AS institution_code, "
-        "SUM(al.allocated_minutes) AS allocated_minutes "
-        "FROM allocations al JOIN proposals p ON p.code = al.proposal_code "
-        "JOIN investigators i ON i.code = p.pi_code "
-        "WHERE al.status = 'awarded' GROUP BY i.institution_code) aw "
-        "ON aw.institution_code = a.institution_code "
         "LEFT JOIN (SELECT agreement_code, "
         "COALESCE(SUM(CASE WHEN status = 'pledged' "
         "THEN valued_cents END), 0) AS pledged_cents, "
@@ -252,6 +262,7 @@ def agreement_summary(store: Store, *, as_of: str | None = None) -> Row:
         "ON ik.agreement_code = a.code "
         "ORDER BY a.institution_code, a.code"
     )
+    _attach_awarded(rows, _awarded_minutes_by_institution(store))
     agreements = [enrich_agreement(row, moment) for row in rows]
     return {
         "as_of": moment.isoformat(),
@@ -286,18 +297,12 @@ def expiring_agreements(store: Store, *, as_of: str | None = None, within_days: 
     within_days = require_int(within_days, "within_days", minimum=0, maximum=3650)
     horizon = moment + timedelta(days=within_days)
     rows = store.query(
-        "SELECT a.*, COALESCE(aw.allocated_minutes, 0) AS allocated_minutes_total "
-        "FROM partner_agreements a "
-        "LEFT JOIN (SELECT i.institution_code AS institution_code, "
-        "SUM(al.allocated_minutes) AS allocated_minutes "
-        "FROM allocations al JOIN proposals p ON p.code = al.proposal_code "
-        "JOIN investigators i ON i.code = p.pi_code "
-        "WHERE al.status = 'awarded' GROUP BY i.institution_code) aw "
-        "ON aw.institution_code = a.institution_code "
+        "SELECT a.* FROM partner_agreements a "
         "WHERE a.status = 'active' AND a.ends_on >= ? AND a.ends_on <= ? "
         "ORDER BY a.ends_on, a.code",
         (moment.isoformat(), horizon.isoformat()),
     )
+    _attach_awarded(rows, _awarded_minutes_by_institution(store))
     agreements = [enrich_agreement(row, moment) for row in rows]
     return {
         "as_of": moment.isoformat(),

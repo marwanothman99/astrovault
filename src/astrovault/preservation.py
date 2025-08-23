@@ -105,11 +105,44 @@ def assign_policy(store: Store, *, actor: str, product_code: str, policy_code: s
         return store.fetch("data_products", product_code, "product")
 
 
-# Archived, policy-assigned products with their copy tallies: the
-# named ``tally`` CTE is written out literally in compliance_report
-# and preservation_counts so no query is assembled from fragments.
-# Under-replicated is ``copies < copies_required``; without-offsite
-# is ``copies_required >= 2 AND offsite_copies = 0``.
+# Archived, policy-assigned products with their copy tallies come
+# from one literal grouped query (_tally_rows); compliance and the
+# headline counts derive from those rows. Under-replicated is
+# ``copies < copies_required``; without-offsite is
+# ``copies_required >= 2 AND offsite_copies = 0``.
+
+
+def _tally_rows(store: Store, policy_code: str | None) -> list[Row]:
+    """Copy tallies for archived, policy-assigned products, by code."""
+    return store.query(
+        """
+        SELECT p.code AS product_code,
+               p.preservation_policy_code AS policy_code,
+               pol.copies_required AS copies_required,
+               COUNT(c.id) AS copies,
+               COALESCE(SUM(CASE WHEN c.copy_role = 'offsite'
+                            THEN 1 ELSE 0 END), 0) AS offsite_copies
+        FROM data_products p
+        JOIN preservation_policies pol
+          ON pol.code = p.preservation_policy_code
+        LEFT JOIN product_copies c ON c.product_code = p.code
+        WHERE p.status = 'archived'
+          AND (:policy_code IS NULL
+               OR p.preservation_policy_code = :policy_code)
+        GROUP BY p.code, p.preservation_policy_code, pol.copies_required
+        ORDER BY p.code
+        """,
+        {"policy_code": policy_code},
+    )
+
+
+def _tally_reasons(row: Row) -> list[str]:
+    reasons = []
+    if int(row["copies"]) < int(row["copies_required"]):
+        reasons.append("under_replicated")
+    if int(row["copies_required"]) >= 2 and int(row["offsite_copies"]) == 0:
+        reasons.append("no_offsite_copy")
+    return reasons
 
 
 def _policy_page(store: Store, policy_code: str | None, limit: int, offset: int) -> tuple[int, int]:
@@ -135,68 +168,18 @@ def compliance_report(
     """
     policy_code = vt.optional_code(policy_code, "policy_code")
     limit, offset = _policy_page(store, policy_code, limit, offset)
-    params = {"policy_code": policy_code}
-    summary = store.query_one(
-        """
-        WITH tally AS (
-        SELECT p.code AS product_code,
-               p.preservation_policy_code AS policy_code,
-               pol.copies_required AS copies_required,
-               COUNT(c.id) AS copies,
-               COALESCE(SUM(CASE WHEN c.copy_role = 'offsite'
-                            THEN 1 ELSE 0 END), 0) AS offsite_copies
-        FROM data_products p
-        JOIN preservation_policies pol
-          ON pol.code = p.preservation_policy_code
-        LEFT JOIN product_copies c ON c.product_code = p.code
-        WHERE p.status = 'archived'
-          AND (:policy_code IS NULL
-               OR p.preservation_policy_code = :policy_code)
-        GROUP BY p.code, p.preservation_policy_code, pol.copies_required
-        )
-        SELECT COUNT(*) AS checked,
-          COALESCE(SUM(CASE WHEN copies < copies_required THEN 1 ELSE 0 END), 0)
-            AS under_replicated,
-          COALESCE(SUM(CASE WHEN copies_required >= 2 AND offsite_copies = 0 THEN 1 ELSE 0 END), 0)
-            AS without_offsite,
-          COALESCE(SUM(CASE WHEN copies < copies_required
-                        OR copies_required >= 2 AND offsite_copies = 0
-                        THEN 1 ELSE 0 END), 0) AS non_compliant
-        FROM tally
-        """,
-        params,
-    )
-    rows = store.query(
-        """
-        WITH tally AS (
-        SELECT p.code AS product_code,
-               p.preservation_policy_code AS policy_code,
-               pol.copies_required AS copies_required,
-               COUNT(c.id) AS copies,
-               COALESCE(SUM(CASE WHEN c.copy_role = 'offsite'
-                            THEN 1 ELSE 0 END), 0) AS offsite_copies
-        FROM data_products p
-        JOIN preservation_policies pol
-          ON pol.code = p.preservation_policy_code
-        LEFT JOIN product_copies c ON c.product_code = p.code
-        WHERE p.status = 'archived'
-          AND (:policy_code IS NULL
-               OR p.preservation_policy_code = :policy_code)
-        GROUP BY p.code, p.preservation_policy_code, pol.copies_required
-        )
-        SELECT * FROM tally
-        WHERE copies < copies_required OR copies_required >= 2 AND offsite_copies = 0
-        ORDER BY product_code LIMIT :limit OFFSET :offset
-        """,
-        {**params, "limit": limit, "offset": offset},
-    )
-    for row in rows:
-        reasons = []
-        if int(row["copies"]) < int(row["copies_required"]):
-            reasons.append("under_replicated")
-        if int(row["copies_required"]) >= 2 and int(row["offsite_copies"]) == 0:
-            reasons.append("no_offsite_copy")
-        row["reasons"] = reasons
+    tally = _tally_rows(store, policy_code)
+    non_compliant_rows = []
+    under_replicated = 0
+    without_offsite = 0
+    for row in tally:
+        reasons = _tally_reasons(row)
+        under_replicated += "under_replicated" in reasons
+        without_offsite += "no_offsite_copy" in reasons
+        if reasons:
+            row["reasons"] = reasons
+            non_compliant_rows.append(row)
+    rows = non_compliant_rows[offset : offset + limit]
     unassigned = store.query(
         "SELECT code AS product_code FROM data_products WHERE status = 'archived' "
         "AND preservation_policy_code IS NULL ORDER BY code LIMIT ? OFFSET ?",
@@ -206,16 +189,16 @@ def compliance_report(
         "SELECT COUNT(*) AS n FROM data_products WHERE status = 'archived' "
         "AND preservation_policy_code IS NULL"
     )
-    assert summary is not None and unassigned_total is not None  # noqa: S101
-    non_compliant = int(summary["non_compliant"])
+    assert unassigned_total is not None  # noqa: S101 - aggregate row
+    non_compliant = len(non_compliant_rows)
     return {
         "ok": non_compliant == 0,
         "policy_code": policy_code,
-        "checked_products": int(summary["checked"]),
-        "compliant_products": int(summary["checked"]) - non_compliant,
+        "checked_products": len(tally),
+        "compliant_products": len(tally) - non_compliant,
         "non_compliant_count": non_compliant,
-        "under_replicated_count": int(summary["under_replicated"]),
-        "without_offsite_count": int(summary["without_offsite"]),
+        "under_replicated_count": under_replicated,
+        "without_offsite_count": without_offsite,
         "non_compliant": rows,
         "unassigned_archived_count": int(unassigned_total["n"]),
         "unassigned_archived": [str(row["product_code"]) for row in unassigned],
@@ -303,35 +286,10 @@ def preservation_counts(store: Store) -> dict[str, int]:
         "(SELECT COUNT(*) FROM fixity_audits WHERE status = 'running') "
         "AS running_fixity_audits"
     )
-    tally = store.query_one(
-        """
-        WITH tally AS (
-        SELECT p.code AS product_code,
-               p.preservation_policy_code AS policy_code,
-               pol.copies_required AS copies_required,
-               COUNT(c.id) AS copies,
-               COALESCE(SUM(CASE WHEN c.copy_role = 'offsite'
-                            THEN 1 ELSE 0 END), 0) AS offsite_copies
-        FROM data_products p
-        JOIN preservation_policies pol
-          ON pol.code = p.preservation_policy_code
-        LEFT JOIN product_copies c ON c.product_code = p.code
-        WHERE p.status = 'archived'
-          AND (:policy_code IS NULL
-               OR p.preservation_policy_code = :policy_code)
-        GROUP BY p.code, p.preservation_policy_code, pol.copies_required
-        )
-        SELECT COALESCE(SUM(CASE WHEN copies < copies_required THEN 1 ELSE 0 END), 0)
-                 AS under_replicated,
-               COALESCE(SUM(CASE WHEN copies_required >= 2
-                            AND offsite_copies = 0 THEN 1 ELSE 0 END), 0)
-                 AS without_offsite
-        FROM tally
-        """,
-        {"policy_code": None},
-    )
-    assert row is not None and tally is not None  # noqa: S101
+    tally = _tally_rows(store, None)
+    assert row is not None  # noqa: S101 - aggregate row
     counts = {key: int(value) for key, value in row.items()}
-    counts["under_replicated_products"] = int(tally["under_replicated"])
-    counts["products_without_offsite"] = int(tally["without_offsite"])
+    reasons = [_tally_reasons(tally_row) for tally_row in tally]
+    counts["under_replicated_products"] = sum("under_replicated" in r for r in reasons)
+    counts["products_without_offsite"] = sum("no_offsite_copy" in r for r in reasons)
     return counts

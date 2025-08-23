@@ -112,31 +112,52 @@ def create_enclosure(
     return get_enclosure(store, code)
 
 
+def _derived_rows(store: Store, *, code: str | None, site_code: str | None) -> list[Row]:
+    """Enclosures with derived event state, by code and/or site.
+
+    One literal statement serves get and facility readiness; the
+    list surface shares the same derived columns via
+    ``ENCLOSURE_SELECT``.
+    """
+    return store.query(
+        """
+        SELECT e.*,
+               (SELECT ev.event FROM enclosure_events ev
+                WHERE ev.enclosure_code = e.code
+                  AND ev.event IN ('open', 'close')
+                ORDER BY ev.occurred_at DESC, ev.id DESC
+                LIMIT 1) AS last_shutter_event,
+               (SELECT ev.event FROM enclosure_events ev
+                WHERE ev.enclosure_code = e.code
+                  AND ev.event IN ('fault', 'cleared')
+                ORDER BY ev.occurred_at DESC, ev.id DESC
+                LIMIT 1) AS last_fault_event,
+               (SELECT ev.azimuth_milli_deg FROM enclosure_events ev
+                WHERE ev.enclosure_code = e.code
+                  AND ev.azimuth_milli_deg IS NOT NULL
+                ORDER BY ev.occurred_at DESC, ev.id DESC
+                LIMIT 1) AS current_azimuth_milli_deg,
+               (SELECT ev.event FROM enclosure_events ev
+                WHERE ev.enclosure_code = e.code
+                ORDER BY ev.occurred_at DESC, ev.id DESC
+                LIMIT 1) AS last_event,
+               (SELECT MAX(ev.occurred_at) FROM enclosure_events ev
+                WHERE ev.enclosure_code = e.code) AS last_event_at
+        FROM enclosures e
+        WHERE (:code IS NULL OR e.code = :code)
+          AND (:site_code IS NULL OR e.site_code = :site_code)
+        ORDER BY e.code
+        """,
+        {"code": code, "site_code": site_code},
+    )
+
+
 def get_enclosure(store: Store, code: str) -> Row:
     code = vt.require_code(code)
     store.fetch("enclosures", code, "enclosure")
-    row = store.query_one(
-        """
-        SELECT e.*,
-    (SELECT ev.event FROM enclosure_events ev WHERE ev.enclosure_code = e.code
-     AND ev.event IN ('open', 'close') ORDER BY ev.occurred_at DESC, ev.id DESC
-     LIMIT 1) AS last_shutter_event,
-    (SELECT ev.event FROM enclosure_events ev WHERE ev.enclosure_code = e.code
-     AND ev.event IN ('fault', 'cleared')
-     ORDER BY ev.occurred_at DESC, ev.id DESC LIMIT 1) AS last_fault_event,
-    (SELECT ev.azimuth_milli_deg FROM enclosure_events ev
-     WHERE ev.enclosure_code = e.code AND ev.azimuth_milli_deg IS NOT NULL
-     ORDER BY ev.occurred_at DESC, ev.id DESC LIMIT 1) AS current_azimuth_milli_deg,
-    (SELECT ev.event FROM enclosure_events ev WHERE ev.enclosure_code = e.code
-     ORDER BY ev.occurred_at DESC, ev.id DESC LIMIT 1) AS last_event,
-    (SELECT MAX(ev.occurred_at) FROM enclosure_events ev
-     WHERE ev.enclosure_code = e.code) AS last_event_at
-        FROM enclosures e WHERE e.code = ?
-        """,
-        (code,),
-    )
-    assert row is not None  # noqa: S101 - existence checked above
-    return enrich_enclosure(row)
+    rows = _derived_rows(store, code=code, site_code=None)
+    assert rows  # noqa: S101 - existence checked above
+    return enrich_enclosure(rows[0])
 
 
 list_enclosures = query_lister(
@@ -171,24 +192,5 @@ def set_enclosure_status(store: Store, *, actor: str, code: str, status: str) ->
 
 def enclosure_rows(store: Store, site_code: str) -> list[Row]:
     """Every enclosure at one site with derived state (readiness)."""
-    rows = store.query(
-        """
-        SELECT e.*,
-    (SELECT ev.event FROM enclosure_events ev WHERE ev.enclosure_code = e.code
-     AND ev.event IN ('open', 'close') ORDER BY ev.occurred_at DESC, ev.id DESC
-     LIMIT 1) AS last_shutter_event,
-    (SELECT ev.event FROM enclosure_events ev WHERE ev.enclosure_code = e.code
-     AND ev.event IN ('fault', 'cleared')
-     ORDER BY ev.occurred_at DESC, ev.id DESC LIMIT 1) AS last_fault_event,
-    (SELECT ev.azimuth_milli_deg FROM enclosure_events ev
-     WHERE ev.enclosure_code = e.code AND ev.azimuth_milli_deg IS NOT NULL
-     ORDER BY ev.occurred_at DESC, ev.id DESC LIMIT 1) AS current_azimuth_milli_deg,
-    (SELECT ev.event FROM enclosure_events ev WHERE ev.enclosure_code = e.code
-     ORDER BY ev.occurred_at DESC, ev.id DESC LIMIT 1) AS last_event,
-    (SELECT MAX(ev.occurred_at) FROM enclosure_events ev
-     WHERE ev.enclosure_code = e.code) AS last_event_at
-        FROM enclosures e WHERE e.site_code = ? ORDER BY e.code
-        """,
-        (site_code,),
-    )
+    rows = _derived_rows(store, code=None, site_code=site_code)
     return [enrich_enclosure(row) for row in rows]
