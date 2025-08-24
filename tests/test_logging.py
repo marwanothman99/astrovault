@@ -31,6 +31,13 @@ SITE = [
 ]
 
 
+def json_config() -> LogConfig:
+    """The enabled JSON configuration the direct-logging tests share."""
+    return LogConfig(
+        json_format=True, correlation_id="corr-123456", command="site create", enabled=True
+    )
+
+
 def json_lines(err: str) -> list[dict[str, object]]:
     return [json.loads(line) for line in err.splitlines() if line.startswith("{")]
 
@@ -185,9 +192,7 @@ def test_unallowlisted_fields_are_dropped(capsys: pytest.CaptureFixture[str]) ->
 def test_rolled_back_mutation_is_not_logged(
     store: Store, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    config = LogConfig(
-        json_format=True, correlation_id="corr-123456", command="site create", enabled=True
-    )
+    config = json_config()
     with configure_logging(config):
         with pytest.raises(RuntimeError, match="boom"), store.transaction():
             store.audit("ops-lead", "site.create", "site", "ghost")
@@ -205,9 +210,7 @@ def test_rolled_back_mutation_is_not_logged(
 def test_audit_outside_transaction_logs_immediately(
     store: Store, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    config = LogConfig(
-        json_format=True, correlation_id="corr-123456", command="site create", enabled=True
-    )
+    config = json_config()
     with configure_logging(config):
         store.audit("ops-lead", "site.create", "site", "solo")
     records = json_lines(capsys.readouterr().err)

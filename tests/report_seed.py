@@ -41,7 +41,7 @@ def seed_report_scenario(store: Store) -> None:
         columns = ", ".join(row)
         marks = ", ".join("?" for _ in row)
         store.conn.execute(
-            f"INSERT INTO {table}({columns}) VALUES ({marks})",  # noqa: S608
+            f"INSERT INTO {table}({columns}) VALUES ({marks})",  # noqa: S608 - test-only seed tables/columns declared in this module
             tuple(row.values()),
         )
 

@@ -134,19 +134,8 @@ def test_cli_records_typed_errors(blank_db: Path, capsys: pytest.CaptureFixture[
             "UPDATE error_events SET occurred_at = '2020-01-01T00:00:00Z' "
             "WHERE error_code = 'site_not_found'"
         )
-    code = main(
-        [
-            "--db",
-            str(blank_db),
-            "--actor",
-            "ops-lead",
-            "--json",
-            "errors",
-            "prune",
-            "--older-than-days",
-            "30",
-        ]
-    )
+    prune_argv = ["--db", str(blank_db), "--actor", "ops-lead", "--json"]
+    code = main([*prune_argv, "errors", "prune", "--older-than-days", "30"])
     assert code == 0
     # The actor_required failure above was recorded too, and is recent.
     assert json.loads(capsys.readouterr().out)["deleted"] == 1
