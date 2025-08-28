@@ -95,11 +95,26 @@ Astrovault is layered so each rule has exactly one home:
    `vocab_operations.REPORT_CATALOGUE` and a guard test compares its filters
    with the parser, as another compares the generated
    `docs/command-reference.md` with every leaf command and flag.
-6. **Observability** (`structured_log.py`, `metrics.py`, `health.py`) —
-   opt-in JSON-lines command logging, set-based counts by status, and a
-   health report that runs `integrity_check` and `foreign_key_check`,
-   confirms schema currency, and reports the journal mode. Logging never
-   includes actor, paths, or record contents.
+6. **Observability** (`structured_log.py`, `metrics.py`,
+   `metrics_prometheus.py`, `error_events.py`, `health.py`) — opt-in
+   stdlib logging (levels, text or JSON lines, per-invocation
+   correlation id, stderr plus an optional `0600` append file),
+   set-based counts by status, Prometheus text exposition, a local
+   error ledger (migration 20), and a health report that runs
+   `integrity_check` and `foreign_key_check`, confirms schema
+   currency, and reports the journal mode plus an observability block
+   (recent/total error events, pending notifications, queued jobs,
+   open alerts, resolved log configuration). Log records carry an
+   allowlisted field set only — actor when known and the database
+   basename, never its directory, payloads, or audit detail — and
+   mutation events are buffered inside the write transaction and
+   flushed only on commit, so rolled-back work is never logged as
+   done. The CLI records typed errors and unexpected exceptions
+   (`internal_error`, exit 2, traceback only with `--debug`) into
+   `error_events` best-effort: a recording failure notes itself on
+   stderr and never masks the original error. There is no HTTP
+   server or exporter; Prometheus exposition is a file for cron /
+   textfile-collector scraping.
 
 ## Transactions
 
@@ -139,7 +154,9 @@ float) and dropped the float columns.
 `errors.py` defines typed errors with stable codes and the exit status each
 maps to: validation and environment problems exit 2; not-found, conflict,
 invalid-state, and permission failures exit 1. The CLI prints
-`error [code]: message` (or JSON) to stderr and returns that status.
+`error [code]: message` (or JSON) to stderr, records the failure in the
+`error_events` ledger under the invocation's correlation id, and returns
+that status. Unexpected exceptions become `internal_error` (exit 2).
 
 ## Queries
 
@@ -149,10 +166,15 @@ limit/offset paging. The one extra list filter is a typed
 `(column, value)` equality pair checked against a static column allowlist
 with the value always bound — callers cannot pass raw SQL fragments, and
 table/column identifiers only ever come from the allowlist frozensets.
-No query runs inside a loop over rows, and aggregates (allocation sums,
-review counts, metrics, and every report figure) are computed by SQL
-rather than by loading tables into Python; report totals sum the same
-per-group aggregates in SQL, never by re-adding section rows in Python.
+Generic fetch/exists/count queries are closed mappings of literal SQL
+(`sql_literals.py`, key sets guard-tested against the allowlists), and
+report families that need totals plus several groupings use one
+literal dimension-union statement per family instead of assembling
+SQL from fragments. No query runs inside a loop over rows, and
+aggregates (allocation sums, review counts, metrics, and every report
+figure) are computed by SQL rather than by loading tables into
+Python; where one dimension-union query returns totals and sections
+together, only the grouped rows are sorted and paged in Python.
 
 ## Proposal round rules
 
@@ -650,5 +672,6 @@ Accepted limits, recorded rather than churned: the dependency date
 cap and zero-runtime-dependency policy (SECURITY.md), actor
 attribution rather than authentication with opt-in strict mode
 (SECURITY.md), CLI-shaped observability (structured logs, metrics,
-health — no server or exporter), and the single-file SQLite ceiling
+health, Prometheus text exposition, error ledger — no server or
+exporter), and the single-file SQLite ceiling
 (one writer-serialised database per network; see README).

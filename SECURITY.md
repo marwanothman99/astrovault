@@ -71,7 +71,10 @@ creation require an actor and are audited; in strict mode they need the
 ## Input handling
 
 All SQL values are bound parameters. Identifiers (table and column names in
-list queries) come only from closed allowlists in the code. LIKE search text
+list queries) come only from closed allowlists in the code; generic
+fetch/exists/count queries are closed mappings of literal SQL per table,
+and the remaining string-built queries each carry a suppression naming
+their allowlist, ratcheted by a hygiene test. LIKE search text
 is escaped so wildcards match literally. Money is integer USD cents parsed
 exactly with `Decimal`; fractional cents are refused, as are decimal hours
 that are not a whole number of minutes (time is stored as integer
@@ -81,6 +84,33 @@ bundles and CSV as untrusted input: unknown fields and entities are
 refused, every row is validated and created through the domain rules, and
 CSV export guards spreadsheet formula injection (leading `=`, `+`, `-`,
 `@` text is single-quote prefixed).
+
+## Logs, metrics, and the error ledger
+
+Logging is opt-in (`--log-json`/`ASTROVAULT_LOG_JSON`, `--log-level`/
+`ASTROVAULT_LOG_LEVEL`, or `--log-file`) and silent otherwise. When enabled,
+records carry only an allowlisted field set: timestamp, level, event,
+correlation id, command, the claimed actor when known, and the database
+basename — never its directory, record payloads, audit detail, or
+secrets; fields outside the allowlist are dropped at the logging choke
+point. Mutation events name entity/action/id only and are emitted only
+for committed work (a rolled-back transaction logs no mutation). A
+`--log-file` is appended to and created/tightened to `0600`, like the
+database; treat it as operational data, since actor codes and entity ids
+are visible in it.
+
+The `error_events` ledger (migration 20) stores each recorded failure's
+time, correlation id, command, error code, exit code, actor when known,
+and the error message truncated to 500 characters. Error messages can
+name codes and values an operator supplied, so the ledger inherits the
+database's sensitivity: protect the file, and prune with `errors prune`
+on a retention schedule if that matters. Recording is best-effort and
+never masks the original error.
+
+Prometheus output is a text file, not a server: `metrics --format
+prometheus --output PATH` writes atomically at `0600` for a
+textfile collector or cron scrape. Astrovault opens no listening socket
+and there is still no authentication — see the actor model above.
 
 ## Secrets
 

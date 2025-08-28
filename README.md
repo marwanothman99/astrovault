@@ -18,7 +18,9 @@ capacity-checked bookings and waitlist promotion; allocation credits with
 a reconciled ledger; invoicing with exact tax and payments; import/export of the registries as
 versioned JSON bundles or per-entity CSV; checksum-verified backup and
 atomic restore; registered actors with roles and opt-in strict-mode
-permission enforcement; a full audit trail; verified health and metrics;
+permission enforcement; a full audit trail; verified health and metrics,
+structured logging with correlation ids, Prometheus text exposition, and a
+local error ledger;
 reporting and analytics over utilisation, proposals, the archive, billing,
 safety, and observers; a planning-grade astronomy engine (sidereal time,
 alt-az, Sun/Moon approximations, twilight, target visibility) with
@@ -291,6 +293,8 @@ uv run astrovault export --output bundle.json
 uv run astrovault backup create backups/nightly.db
 uv run astrovault health
 uv run astrovault metrics
+uv run astrovault metrics --format prometheus --output metrics.prom
+uv run astrovault errors summary
 uv run astrovault report catalogue
 uv run astrovault report utilisation --from 2027-03-01 --to 2027-03-31
 uv run astrovault report proposals --cycle cycle-2027a
@@ -301,11 +305,18 @@ uv run astrovault report observers
 uv run astrovault --json site list
 ```
 
-Global flags (`--db`, `--actor`, `--json`, `--log-json`, `--strict-actors`)
-come before the command group. `ASTROVAULT_DB` and `ASTROVAULT_ACTOR` provide
-defaults; see `.env.example`. `--log-json` (or `ASTROVAULT_LOG_JSON=1`) emits one JSON log
-line per command start/finish on stderr — command, exit code, duration;
-never the actor, database path, or record contents.
+Global flags (`--db`, `--actor`, `--json`, `--log-json`, `--log-level`,
+`--log-file`, `--correlation-id`, `--debug`, `--strict-actors`) come before
+the command group. `ASTROVAULT_DB` and `ASTROVAULT_ACTOR` provide defaults; see
+`.env.example`. Logging is opt-in and silent by default: `--log-json` (or
+`ASTROVAULT_LOG_JSON=1`), `--log-level debug|info|warning|error` (or
+`ASTROVAULT_LOG_LEVEL`), or `--log-file PATH` enables stdlib logging to stderr
+(and appends to the file, created/tightened to `0600`, when given). Each
+invocation carries a correlation id — a fresh uuid4 hex, or a validated
+`--correlation-id` override — and records carry only documented fields:
+timestamp, level, event, correlation id, command, actor when known, and
+the database basename (never its directory); mutation events name the
+entity/action/id only, never payloads or audit detail.
 
 ## Concepts
 
@@ -1012,10 +1023,29 @@ never the actor, database path, or record contents.
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
   `--since`, `--until`).
-- **Health and metrics**: `astrovault health` verifies the database
-  (`integrity_check`, `foreign_key_check`, schema currency, journal mode)
-  and exits 1 with status `degraded` when a check fails; `astrovault metrics`
-  reports counts by status for the main entities; both include a
+- **Health, metrics, and errors**: `astrovault health` verifies the database
+  (`integrity_check`, `foreign_key_check`, schema currency, journal mode),
+  exits 1 with status `degraded` when a check fails, and carries an
+  `observability` block (error events in the last 24 hours and in total,
+  pending notifications, queued jobs, open alerts, and the resolved log
+  configuration — recorded errors are informational and do not degrade
+  database health). `astrovault metrics` reports counts by status for the
+  main entities as text or JSON (`--format json`); `--format prometheus`
+  renders deterministic Prometheus text exposition (HELP/TYPE, entity and
+  summary gauges, audit-action and error-code counters, no histograms —
+  a CLI measures no request latencies worth bucketing), and `--output
+  PATH` writes any format atomically at `0600`. There is no HTTP server
+  or exporter: scrape by running it from cron into a textfile-collector
+  directory. Typed errors and unexpected exceptions are recorded in a
+  local `error_events` ledger (schema migration 20: time, correlation
+  id, command, error code, exit code, message truncated to 500
+  characters, actor when known); `errors list|show|summary` read it
+  (grouped by code and exit code) and `errors prune
+  --older-than-days N` deletes past a retention horizon, audited, with
+  the deleted count. Unexpected exceptions print `internal_error` and
+  exit 2, with a traceback only under `--debug`; recording is
+  best-effort and never masks the original error. Both health and
+  metrics include a
   `staffing` summary (active shifts, open handovers, pending swaps,
   on-call now, understaffed sites today), a `safety` summary (open incidents, engaged interlocks, active/planned
   maintenance windows), a `billing` summary (open programs,
@@ -1120,7 +1150,8 @@ never the actor, database path, or record contents.
 | `publication` | `create`, `show`, `list`, `update`, `status`, `add-author`, `authors`, `update-author`, `remove-author`, `reorder-authors`, `record-citations`, `citations`, `link-proposal`/`unlink-proposal`, `link-product`/`unlink-product`, `link-release`/`unlink-release`, `link-grant`/`unlink-grant`, `links`, `acknowledgement` (exit 1 while links missing), `impact`, `time-to-publication`, `unpublished` (exit 1 while old allocations stand) |
 | `bibliography` | `export` (accepted/published BibTeX), `import` (exit 1 on entry failures) |
 | `notify` | `enqueue`, `show`, `list`, `dispatch` (dry run unless `--mark-sent`), `fail`, `requeue`, `suppress`, `unsuppress`, `suppressed`, `templates`, `scan-overdue`, `scan-run-reminders` |
-| (top level) | `health`, `metrics`, `export`, `import` |
+| `errors` | `list`, `show`, `summary`, `prune` (audited retention) |
+| (top level) | `health`, `metrics` (`--format json|prometheus`, `--output`), `export`, `import` |
 
 List commands accept `--limit`, `--offset`, `--search`, and `--status`
 plus entity-specific filters (for example `proposal list --cycle`).
@@ -1131,10 +1162,14 @@ tests so it cannot drift.
 ## Errors and exit codes
 
 Failures are typed errors with stable codes, printed to stderr as
-`error [code]: message`, or as JSON with `--json`. Exit 0 means the command
-answered, 1 a negative or partial answer (not found, conflict, invalid state
-transition), and 2 unusable input or environment (validation failures,
-missing actor, unusable database). Nothing is silently clamped or defaulted:
+`error [code]: message`, or as JSON with `--json`, and recorded in the
+local error ledger with the invocation's correlation id (argparse's own
+usage errors happen before a command exists and are not recorded). Exit 0
+means the command answered, 1 a negative or partial answer (not found,
+conflict, invalid state transition), and 2 unusable input or environment
+(validation failures, missing actor, unusable database, or an unexpected
+`internal_error` — traceback only with `--debug`). Nothing is silently
+clamped or defaulted:
 invalid coordinates, fractional cents, fractional minutes, unknown statuses, and blank required
 fields all fail loudly.
 
