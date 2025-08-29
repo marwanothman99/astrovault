@@ -109,7 +109,8 @@ def stale_channels(
     rows = store.query(
         """
         SELECT c.code AS channel_code, c.scope_type, c.scope_code, c.unit,
-          c.sampling_seconds, MAX(r.recorded_at) AS last_recorded_at,
+          c.sampling_seconds, c.sampling_seconds * 3 AS stale_after_seconds,
+          MAX(r.recorded_at) AS last_recorded_at,
           CAST((julianday(:as_of) - julianday(MAX(r.recorded_at))) * 86400
                + 0.5 AS INTEGER) AS age_seconds
         FROM telemetry_channels c
