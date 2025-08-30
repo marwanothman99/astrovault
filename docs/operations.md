@@ -13,10 +13,13 @@ astrovault health
 ```
 
 `health` verifies the database — `integrity_check`, `foreign_key_check`,
-schema currency, and journal mode — and reports headline record counts. It
-exits 0 when every check passes and 1 with status `degraded` (report still
-printed) when one fails, which makes it suitable as a container
-healthcheck.
+schema currency, and journal mode — and reports headline record counts
+plus an `observability` block: error events in the last 24 hours and in
+total, pending notifications, queued jobs, open alerts, and the resolved
+log configuration. Recorded errors are informational; they do not
+degrade database health. It exits 0 when every check passes and 1 with
+status `degraded` (report still printed) when one fails, which makes it
+suitable as a container healthcheck.
 
 ## Permissions
 
@@ -194,15 +197,60 @@ run-start audit entry but do not block; watch for repeated
 health signal. `metrics` and `health` carry a `safety` summary for
 dashboards: open incidents, engaged interlocks, active/planned windows.
 
-## Logging and metrics
+## Logging, metrics, and errors
 
-Pass `--log-json` or set `ASTROVAULT_LOG_JSON=1` for one JSON object per
-command start/finish on stderr (command, exit code, duration in
-milliseconds). Actor identities, database paths, and record contents are
-never logged. `astrovault metrics` prints counts by status for the main
-entities plus review and audit totals, suitable for scraping into a
-dashboard, including exact archive used/capacity bytes; `astrovault health`
-remains the lightweight liveness probe.
+Logging is opt-in and silent by default. Enable it per invocation with
+`--log-json` (JSON lines), `--log-level debug|info|warning|error` (text
+lines unless `--log-json` is also given), or `--log-file PATH` (also
+append to that file, created/tightened to `0600`); `ASTROVAULT_LOG_JSON=1`
+and `ASTROVAULT_LOG_LEVEL` set the defaults. Every invocation gets a
+correlation id (uuid4 hex, or a validated `--correlation-id` override —
+pass your scheduler's request id to join logs across systems). Records
+carry timestamp, level, event, correlation id, command, actor when
+known, and the database basename only; mutation events name
+entity/action/id, error events the error code and exit code, and finish
+events the duration. Payloads, audit detail, secrets, and database
+directories are never logged, and rolled-back mutations are not logged
+as done. At `debug`, a `command_parsed` record also names the declared
+permission group. An unusable log file or an invalid level/correlation
+id is a typed refusal (exit 2) before the command runs.
+
+```bash
+astrovault --log-level info --log-file /var/log/astrovault.log health
+ASTROVAULT_LOG_JSON=1 astrovault --correlation-id cron-20271223-001 metrics
+```
+
+`astrovault metrics` prints counts by status for the main entities plus
+review and audit totals, including exact archive used/capacity bytes;
+`--format json` forces JSON, and `--format prometheus` renders
+Prometheus text exposition (entity/summary gauges, audit-action and
+error-code counters, deterministic ordering, escaped labels). There is
+no HTTP exporter to scrape: run it from cron into a node-exporter
+textfile directory, atomically and at `0600`:
+
+```bash
+# crontab: refresh the textfile every five minutes
+*/5 * * * * astrovault metrics --format prometheus \
+  --output /var/lib/node_exporter/textfile/astrovault.prom
+```
+
+Failures are recorded in the local error ledger. Inspect and retain:
+
+```bash
+astrovault errors summary                 # totals by code and exit code
+astrovault errors list --limit 20         # newest first
+astrovault errors list --error-code internal_error
+astrovault errors show 42
+astrovault --actor ops-lead errors prune --older-than-days 90
+```
+
+`errors prune` is an audited mutation (actor required; admin group in
+strict mode) and reports how many rows it deleted; schedule it with the
+same cron that scrapes metrics. Unexpected exceptions surface as
+`internal_error` (exit 2) with the correlation id in the message; add
+`--debug` to see the traceback. `astrovault health` remains the lightweight
+liveness probe, and its `observability.error_events_last_24h` is the
+figure to alert on.
 
 ## Visitor programs and bookings
 

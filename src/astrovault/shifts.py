@@ -29,8 +29,6 @@ from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, parse_time_window
 
-_LIVE_SQL = ", ".join(f"'{status}'" for status in vc.SHIFT_LIVE_STATUSES)
-
 
 def _enrich(row: Row) -> Row:
     starts = parse_datetime(str(row["starts_at"]), "starts_at")
@@ -57,10 +55,17 @@ def check_staff_availability(
     staff_code = str(member["code"])
     starts_text, ends_text = format_datetime(starts), format_datetime(ends)
     clash = store.query_one(
-        f"SELECT code, starts_at, ends_at FROM shifts WHERE staff_code = ? "  # noqa: S608
-        f"AND status IN ({_LIVE_SQL}) AND starts_at < ? AND ends_at > ? "
+        "SELECT code, starts_at, ends_at FROM shifts WHERE staff_code = ? "
+        "AND status IN (?, ?, ?) AND starts_at < ? AND ends_at > ? "
         "AND (? IS NULL OR code != ?) ORDER BY starts_at LIMIT 1",
-        (staff_code, ends_text, starts_text, exclude_shift_code, exclude_shift_code),
+        (
+            staff_code,
+            *vc.SHIFT_LIVE_STATUSES,
+            ends_text,
+            starts_text,
+            exclude_shift_code,
+            exclude_shift_code,
+        ),
     )
     if clash is not None:
         raise conflict(
@@ -73,16 +78,28 @@ def check_staff_availability(
         return
     neighbours = (
         store.query_one(
-            f"SELECT code, ends_at AS edge FROM shifts WHERE staff_code = ? "  # noqa: S608
-            f"AND status IN ({_LIVE_SQL}) AND ends_at <= ? "
+            "SELECT code, ends_at AS edge FROM shifts WHERE staff_code = ? "
+            "AND status IN (?, ?, ?) AND ends_at <= ? "
             "AND (? IS NULL OR code != ?) ORDER BY ends_at DESC LIMIT 1",
-            (staff_code, starts_text, exclude_shift_code, exclude_shift_code),
+            (
+                staff_code,
+                *vc.SHIFT_LIVE_STATUSES,
+                starts_text,
+                exclude_shift_code,
+                exclude_shift_code,
+            ),
         ),
         store.query_one(
-            f"SELECT code, starts_at AS edge FROM shifts WHERE staff_code = ? "  # noqa: S608
-            f"AND status IN ({_LIVE_SQL}) AND starts_at >= ? "
+            "SELECT code, starts_at AS edge FROM shifts WHERE staff_code = ? "
+            "AND status IN (?, ?, ?) AND starts_at >= ? "
             "AND (? IS NULL OR code != ?) ORDER BY starts_at LIMIT 1",
-            (staff_code, ends_text, exclude_shift_code, exclude_shift_code),
+            (
+                staff_code,
+                *vc.SHIFT_LIVE_STATUSES,
+                ends_text,
+                exclude_shift_code,
+                exclude_shift_code,
+            ),
         ),
     )
     for neighbour, gap in (
@@ -229,10 +246,16 @@ def require_duty_operator(
     """
     member = staff_domain.require_active_staff(store, staff_code)
     covering = store.query_one(
-        f"SELECT code FROM shifts WHERE staff_code = ? AND site_code = ? "  # noqa: S608
-        f"AND shift_kind = 'night' AND status IN ({_LIVE_SQL}) "
+        "SELECT code FROM shifts WHERE staff_code = ? AND site_code = ? "
+        "AND shift_kind = 'night' AND status IN (?, ?, ?) "
         "AND starts_at <= ? AND ends_at >= ? ORDER BY starts_at LIMIT 1",
-        (staff_code, site_code, format_datetime(starts), format_datetime(ends)),
+        (
+            staff_code,
+            site_code,
+            *vc.SHIFT_LIVE_STATUSES,
+            format_datetime(starts),
+            format_datetime(ends),
+        ),
     )
     if covering is None:
         raise conflict(

@@ -25,7 +25,6 @@ from astrovault.errors import refuse
 from astrovault.facility_common import (
     ReadingSpec,
     facility_shapes,
-    latest_child_sql,
     optional_parent,
     parse_at,
     partial_report,
@@ -65,6 +64,7 @@ _record = reading_recorder(
         "cooling_system_code",
         "recorded_at",
         "cooling.reading",
+        "SELECT id FROM cooling_readings WHERE cooling_system_code = ? AND recorded_at = ?",
     )
 )
 
@@ -184,12 +184,13 @@ def cooling_latest_rows(store: Store, *, at: str | None) -> list[Row]:
     site (directly, or through a mounted instrument).
     """
     rows = store.query(
-        "SELECT c.code AS cooling_system_code, c.site_code, c.instrument_code, "  # noqa: S608
+        "SELECT c.code AS cooling_system_code, c.site_code, c.instrument_code, "
         "c.kind, c.status, c.setpoint_tenths_c, c.tolerance_tenths_c, "
         "r.recorded_at, r.temperature_tenths_c FROM cooling_systems c "
-        "LEFT JOIN ("
-        + latest_child_sql("cooling_readings", "cooling_system_code", "recorded_at")
-        + ") r "
+        "LEFT JOIN (SELECT *, ROW_NUMBER() OVER "
+        "(PARTITION BY cooling_system_code ORDER BY recorded_at DESC, id DESC) "
+        "AS rank FROM cooling_readings "
+        "WHERE (:at IS NULL OR recorded_at <= :at)) r "
         "ON r.cooling_system_code = c.code AND r.rank = 1 ORDER BY c.code",
         {"at": at},
     )

@@ -17,7 +17,9 @@ import sqlite3
 import sys
 import threading
 import time
+import traceback
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import Any
 
 from astrovault import __version__, actors
@@ -34,6 +36,7 @@ from astrovault.cli_grants import register_grants
 from astrovault.cli_handover import register_handover
 from astrovault.cli_mirrors import register_mirrors
 from astrovault.cli_notify import register_notify
+from astrovault.cli_observability import register_observability
 from astrovault.cli_observing import register_observing
 from astrovault.cli_optics import register_optics
 from astrovault.cli_people import register_people
@@ -51,12 +54,20 @@ from astrovault.cli_surveys import register_surveys
 from astrovault.cli_tac import register_tac
 from astrovault.cli_telemetry import register_telemetry
 from astrovault.cli_visitors import register_visitors
+from astrovault.error_events import record_error_event
 from astrovault.errors import AstrovaultError
 from astrovault.health import health
-from astrovault.metrics import metrics
 from astrovault.render import render_json, render_report, render_row, render_rows
 from astrovault.store import Row, Store
-from astrovault.structured_log import log_event, logging_enabled
+from astrovault.structured_log import (
+    LEVELS,
+    LogConfig,
+    configure_logging,
+    log_event,
+    logging_enabled,
+    resolve_correlation_id,
+    resolve_level,
+)
 from astrovault.validation_text import require_actor
 
 # A handler returns (payload, kind) where kind is "row", "rows", "data",
@@ -80,6 +91,29 @@ def build_parser() -> argparse.ArgumentParser:
         help="log command start/finish as JSON lines on stderr (or ASTROVAULT_LOG_JSON=1)",
     )
     parser.add_argument(
+        "--log-level",
+        choices=LEVELS,
+        default=None,
+        help="enable logging at this level (or ASTROVAULT_LOG_LEVEL); "
+        "text format unless --log-json",
+    )
+    parser.add_argument(
+        "--log-file",
+        default=None,
+        help="also append log records to this file (created 0600)",
+    )
+    parser.add_argument(
+        "--correlation-id",
+        default=None,
+        help="correlation id for this invocation's logs and error events "
+        "(default: a fresh uuid4 hex)",
+    )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="print a traceback for unexpected internal errors",
+    )
+    parser.add_argument(
         "--strict-actors",
         action="store_true",
         help="require a registered active actor with the command's permission "
@@ -90,11 +124,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     health_parser = subparsers.add_parser("health", help="report version and record counts")
     health_parser.set_defaults(handler=_health, mutating=False, permission="read")
-
-    metrics_parser = subparsers.add_parser(
-        "metrics", help="record counts by status for the main entities"
-    )
-    metrics_parser.set_defaults(handler=_metrics, mutating=False, permission="read")
 
     register_registry(subparsers)
     register_people(subparsers)
@@ -126,6 +155,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_mirrors(subparsers)
     register_optics(subparsers)
     register_publications(subparsers)
+    register_observability(subparsers)
     return parser
 
 
@@ -148,10 +178,6 @@ def _cached_parser() -> argparse.ArgumentParser:
 def _health(store: Store, args: argparse.Namespace) -> HandlerResult:
     report = health(store)
     return report, "report", 0 if report["status"] == "ok" else 1
-
-
-def _metrics(store: Store, args: argparse.Namespace) -> tuple[Any, str]:
-    return metrics(store), "report"
 
 
 def _emit(payload: Any, kind: str, as_json: bool) -> None:
@@ -185,14 +211,53 @@ def main(argv: Sequence[str] | None = None) -> int:
     action = getattr(args, "action", None)
     if action:
         command = f"{command} {action}"
-    log = logging_enabled(bool(args.log_json))
+    args.command_name = command
+    # A refused correlation override still records under a generated id;
+    # the operator's invalid value is never stored as an identifier.
+    try:
+        correlation_id = resolve_correlation_id(args.correlation_id)
+    except AstrovaultError as error:
+        args.correlation_id = resolve_correlation_id(None)
+        _record_error(args, db_path, error.code, error.exit_code, error.message)
+        print(f"error [{error.code}]: {error.message}", file=sys.stderr)
+        return error.exit_code
+    args.correlation_id = correlation_id
+    try:
+        level = resolve_level(args.log_level)
+    except AstrovaultError as error:
+        _record_error(args, db_path, error.code, error.exit_code, error.message)
+        print(f"error [{error.code}]: {error.message}", file=sys.stderr)
+        return error.exit_code
+    json_logs = logging_enabled(bool(args.log_json))
+    actor = (args.actor or os.environ.get("ASTROVAULT_ACTOR") or "").strip() or None
+    config = LogConfig(
+        level=level or "info",
+        json_format=json_logs,
+        correlation_id=correlation_id,
+        command=command,
+        actor=actor,
+        db_name=Path(db_path).name,
+        log_file=args.log_file,
+        enabled=json_logs or level is not None or bool(args.log_file),
+    )
     started = time.monotonic()
-    if log:
-        log_event("command_start", command=command)
-    exit_code = _run(args, db_path, handler)
-    if log:
-        duration_ms = round((time.monotonic() - started) * 1000, 3)
-        log_event("command_finish", command=command, exit_code=exit_code, duration_ms=duration_ms)
+    try:
+        with configure_logging(config):
+            log_event(
+                "command_parsed",
+                level="debug",
+                mutating=bool(args.mutating),
+                permission=str(args.permission),
+            )
+            log_event("command_start")
+            exit_code = _run(args, db_path, handler)
+            duration_ms = round((time.monotonic() - started) * 1000, 3)
+            log_event("command_finish", exit_code=exit_code, duration_ms=duration_ms)
+    except AstrovaultError as error:
+        # Only log-file setup can raise here; _run handles its own errors.
+        _record_error(args, db_path, error.code, error.exit_code, error.message)
+        print(f"error [{error.code}]: {error.message}", file=sys.stderr)
+        return error.exit_code
     return exit_code
 
 
@@ -212,6 +277,28 @@ def _authorize(store: Store, args: argparse.Namespace) -> None:
     actors.authorize(store, args.actor, args.permission)
 
 
+def _record_error(
+    args: argparse.Namespace, db_path: str, code: str, exit_code: int, message: str
+) -> None:
+    """Best-effort ledger write; failure notes itself, never masks the error."""
+    try:
+        with Store(db_path) as store:
+            record_error_event(
+                store,
+                correlation_id=args.correlation_id,
+                command=args.command_name,
+                error_code=code,
+                exit_code=exit_code,
+                message=message,
+                actor=(args.actor or os.environ.get("ASTROVAULT_ACTOR") or "").strip() or None,
+            )
+    except Exception as recording_error:  # the original error stands regardless
+        print(
+            f"note: could not record error event [{code}]: {recording_error}",
+            file=sys.stderr,
+        )
+
+
 def _run(args: argparse.Namespace, db_path: str, handler: Handler) -> int:
     try:
         if args.mutating:
@@ -223,13 +310,28 @@ def _run(args: argparse.Namespace, db_path: str, handler: Handler) -> int:
             payload, kind = result[0], result[1]
             exit_code = result[2] if len(result) > 2 else 0
     except AstrovaultError as error:
+        log_event("command_error", level="error", error_code=error.code, exit_code=error.exit_code)
+        _record_error(args, db_path, error.code, error.exit_code, error.message)
         if args.json:
             print(render_json(error.as_dict()), file=sys.stderr)
         else:
             print(f"error [{error.code}]: {error.message}", file=sys.stderr)
         return error.exit_code
     except (OSError, sqlite3.Error) as error:
+        log_event("command_error", level="error", error_code="environment_error", exit_code=2)
+        _record_error(args, db_path, "environment_error", 2, str(error))
         print(f"error [environment_error]: {error}", file=sys.stderr)
+        return 2
+    except Exception as error:
+        log_event("command_error", level="error", error_code="internal_error", exit_code=2)
+        _record_error(args, db_path, "internal_error", 2, f"{type(error).__name__}: {error}")
+        print(
+            f"error [internal_error]: unexpected {type(error).__name__}: {error} "
+            f"(correlation_id={args.correlation_id})",
+            file=sys.stderr,
+        )
+        if args.debug:
+            traceback.print_exc()
         return 2
     _emit(payload, kind, bool(args.json))
     return exit_code

@@ -58,9 +58,9 @@ def insert_maintenance_window(store: Store, *, actor: str, spec: WindowSpec) -> 
     if spec.assigned_to is not None:
         store.fetch("investigators", spec.assigned_to, "investigator")
     clash = store.query_one(
-        "SELECT code, starts_at, ends_at FROM maintenance_windows "  # noqa: S608
+        "SELECT code, starts_at, ends_at FROM maintenance_windows "
         "WHERE scope_type = ? AND scope_code = ? "
-        f"AND status IN ({', '.join('?' for _ in vo.MAINTENANCE_LIVE_STATUSES)}) "
+        "AND status IN (?, ?) "
         "AND starts_at < ? AND ends_at > ? ORDER BY starts_at LIMIT 1",
         (
             spec.scope.scope_type,
@@ -202,23 +202,40 @@ def set_maintenance_status(store: Store, *, actor: str, code: str, status: str) 
         return get_maintenance_window(store, code)
 
 
+def blocking_windows(
+    store: Store, assets: sc.RunAssets, *, starts_text: str, ends_text: str
+) -> list[Row]:
+    """Live blocking windows overlapping a span, soonest first.
+
+    Shared by run scheduling (first window refuses) and survey
+    generation (every window marks its slots as conflicts), so the
+    scope-matching rule lives in exactly one literal query.
+    """
+    params = assets.scope_params()
+    params.update({"starts_at": starts_text, "ends_at": ends_text})
+    params.update(
+        {f"live_{index}": status for index, status in enumerate(vo.MAINTENANCE_LIVE_STATUSES)}
+    )
+    return store.query(
+        "SELECT code, scope_type, scope_code, kind, starts_at, ends_at "
+        "FROM maintenance_windows WHERE blocks_scheduling = 1 "
+        "AND status IN (:live_0, :live_1) AND "
+        "((scope_type = 'site' AND scope_code = :scope_site) "
+        "OR (scope_type = 'telescope' AND scope_code = :scope_telescope) "
+        "OR (:scope_instrument IS NOT NULL AND scope_type = 'instrument' "
+        "AND scope_code = :scope_instrument)) "
+        "AND starts_at < :ends_at AND ends_at > :starts_at "
+        "ORDER BY starts_at, code",
+        params,
+    )
+
+
 def blocking_window_for_run(
     store: Store, assets: sc.RunAssets, *, starts_text: str, ends_text: str
 ) -> Row | None:
     """The live blocking window covering a run, if any (site scope included)."""
-    params = assets.scope_params()
-    params.update({"starts_at": starts_text, "ends_at": ends_text})
-    live = ", ".join(f":live_{index}" for index in range(len(vo.MAINTENANCE_LIVE_STATUSES)))
-    params.update(
-        {f"live_{index}": status for index, status in enumerate(vo.MAINTENANCE_LIVE_STATUSES)}
-    )
-    return store.query_one(
-        "SELECT code, scope_type, scope_code, kind, starts_at, ends_at "  # noqa: S608
-        f"FROM maintenance_windows WHERE blocks_scheduling = 1 AND status IN ({live}) "
-        f"AND {sc.scope_match_sql()} AND starts_at < :ends_at AND ends_at > :starts_at "
-        "ORDER BY starts_at LIMIT 1",
-        params,
-    )
+    windows = blocking_windows(store, assets, starts_text=starts_text, ends_text=ends_text)
+    return windows[0] if windows else None
 
 
 def ensure_no_blocking_window(

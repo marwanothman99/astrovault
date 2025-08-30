@@ -48,7 +48,11 @@ def select_entities(names: str | None) -> tuple[EntitySpec, ...]:
 
 def entity_rows(store: Store, spec: EntitySpec) -> list[Row]:
     columns = ", ".join(spec.columns)
-    return store.query(f"SELECT {columns} FROM {spec.table} ORDER BY code")  # noqa: S608
+    # Table/columns come from the closed ENTITIES declaration in
+    # portability_specs; no values are interpolated.
+    return store.query(
+        f"SELECT {columns} FROM {spec.table} ORDER BY code"  # noqa: S608 - ENTITIES allowlist
+    )
 
 
 def build_bundle(store: Store, specs: tuple[EntitySpec, ...]) -> dict[str, object]:

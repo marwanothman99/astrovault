@@ -17,6 +17,11 @@ different days, and each is stated rather than hidden:
 
 ``--institution`` filters invoices and credits, ``--site`` filters
 visitor programs; both codes are validated either way.
+
+Invoice totals and the by-institution/by-month sections come from
+one literal dimension-union statement over the invoice, payment,
+and draft populations; visitor totals and its section likewise.
+No SQL is assembled from fragments.
 """
 
 from __future__ import annotations
@@ -24,8 +29,8 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import reports_common as rp
+from astrovault.reports_billing_sections import credits_section, visitor_parts
 from astrovault.store import Row, Store
-from astrovault.vocab_operations import CREDIT_KINDS
 
 _INVOICE_FIELDS = (
     "invoices",
@@ -39,201 +44,150 @@ _INVOICE_FIELDS = (
     "void_invoices",
 )
 
-# In-range issued/paid invoices with payments-to-as-of attached.
-_INVOICES = (
-    "WITH inv_pop AS ("  # noqa: S608
-    "SELECT i.*, COALESCE(p.paid_cents, 0) AS paid_to_as_of "
-    "FROM invoices i LEFT JOIN ("
-    "SELECT invoice_code, SUM(amount_cents) AS paid_cents FROM invoice_payments "
-    "WHERE paid_on <= :as_of GROUP BY invoice_code"
-    ") p ON p.invoice_code = i.code "
-    "WHERE i.status IN ('issued', 'paid') "
-    "AND "
-    + rp.optional_equals("i.institution_code", "institution")
-    + " AND "
-    + rp.date_in_range("i.issued_on")
-    + ") "
-)
-_INVOICE_AGG = (
-    "COUNT(*) AS invoices, COALESCE(SUM(i.total_cents), 0) AS invoiced_cents, "
-    "COALESCE(SUM(i.total_cents - i.paid_to_as_of), 0) AS outstanding_cents, "
-    "COALESCE(SUM(i.status = 'issued' AND i.due_on < :as_of "
-    "AND i.total_cents > i.paid_to_as_of), 0) AS overdue_invoices, "
-    "COALESCE(SUM(CASE WHEN i.status = 'issued' AND i.due_on < :as_of "
-    "AND i.total_cents > i.paid_to_as_of "
-    "THEN i.total_cents - i.paid_to_as_of ELSE 0 END), 0) AS overdue_cents"
-)
-_INVOICE_COLUMNS = (
-    "COALESCE(inv.invoices, 0) AS invoices, "
-    "COALESCE(inv.invoiced_cents, 0) AS invoiced_cents, "
-    "COALESCE(pay.paid_cents, 0) AS paid_cents, "
-    "COALESCE(pay.payments, 0) AS payments, "
-    "COALESCE(inv.outstanding_cents, 0) AS outstanding_cents, "
-    "COALESCE(inv.overdue_invoices, 0) AS overdue_invoices, "
-    "COALESCE(inv.overdue_cents, 0) AS overdue_cents"
-)
-_PAYMENTS = (
-    "SELECT i.institution_code AS institution_code, "
-    "substr(p.paid_on, 1, 7) AS month, COUNT(*) AS payments, "
-    "COALESCE(SUM(p.amount_cents), 0) AS paid_cents "
-    "FROM invoice_payments p JOIN invoices i ON i.code = p.invoice_code "
-    "WHERE "
-    + rp.optional_equals("i.institution_code", "institution")
-    + " AND "
-    + rp.date_in_range("p.paid_on")
-    + " GROUP BY i.institution_code, month"
-)
-_DRAFTS = (
-    "SELECT institution_code, "  # noqa: S608
-    "COALESCE(SUM(status = 'draft'), 0) AS draft_invoices, "
-    "COALESCE(SUM(status = 'void'), 0) AS void_invoices FROM invoices "
-    "WHERE status IN ('draft', 'void') "
-    "AND "
-    + rp.optional_equals("institution_code", "institution")
-    + " AND "
-    + rp.ts_in_range("created_at")
-    + " GROUP BY institution_code"
+_MONTH_FIELDS = tuple(
+    field for field in _INVOICE_FIELDS if field not in ("draft_invoices", "void_invoices")
 )
 
 
-def _invoice_totals(store: Store, params: dict[str, object]) -> dict[str, int]:
-    row = store.query_one(
-        _INVOICES + f"SELECT {_INVOICE_AGG} FROM inv_pop i",  # noqa: S608
+def _invoice_rows(store: Store, params: dict[str, object]) -> list[Row]:
+    """Totals/by-institution/by-month invoice aggregates, one query.
+
+    The by-institution dimension lists every institution (zero-filled),
+    the by-month dimension every month with invoices or payments, and
+    the total dimension the whole filtered population.
+    """
+    return store.query(
+        """
+        WITH invoice_pop AS (
+          SELECT i.institution_code AS institution_code,
+                 substr(i.issued_on, 1, 7) AS month,
+                 i.status AS status, i.due_on AS due_on,
+                 i.total_cents AS total_cents,
+                 COALESCE(p.paid_cents, 0) AS paid_to_as_of
+          FROM invoices i
+          LEFT JOIN (SELECT invoice_code, SUM(amount_cents) AS paid_cents
+                     FROM invoice_payments
+                     WHERE paid_on <= :as_of
+                     GROUP BY invoice_code) p ON p.invoice_code = i.code
+          WHERE i.status IN ('issued', 'paid')
+            AND (:institution IS NULL OR i.institution_code = :institution)
+            AND (:from_date IS NULL OR i.issued_on >= :from_date)
+            AND (:to_date IS NULL OR i.issued_on <= :to_date)
+        ),
+        payment_pop AS (
+          SELECT i.institution_code AS institution_code,
+                 substr(p.paid_on, 1, 7) AS month,
+                 p.amount_cents AS amount_cents
+          FROM invoice_payments p
+          JOIN invoices i ON i.code = p.invoice_code
+          WHERE (:institution IS NULL OR i.institution_code = :institution)
+            AND (:from_date IS NULL OR p.paid_on >= :from_date)
+            AND (:to_date IS NULL OR p.paid_on <= :to_date)
+        ),
+        draft_pop AS (
+          SELECT institution_code, status
+          FROM invoices
+          WHERE status IN ('draft', 'void')
+            AND (:institution IS NULL OR institution_code = :institution)
+            AND (:from_ts IS NULL OR created_at >= :from_ts)
+            AND (:to_ts IS NULL OR created_at < :to_ts)
+        ),
+        invoice_rows AS (
+          SELECT 'total' AS dimension, NULL AS institution_code,
+                 NULL AS month, status, due_on, total_cents, paid_to_as_of
+          FROM invoice_pop
+          UNION ALL
+          SELECT 'by_institution', institution_code, NULL,
+                 status, due_on, total_cents, paid_to_as_of FROM invoice_pop
+          UNION ALL
+          SELECT 'by_month', NULL, month,
+                 status, due_on, total_cents, paid_to_as_of FROM invoice_pop
+        ),
+        payment_rows AS (
+          SELECT 'total' AS dimension, NULL AS institution_code,
+                 NULL AS month, amount_cents FROM payment_pop
+          UNION ALL
+          SELECT 'by_institution', institution_code, NULL,
+                 amount_cents FROM payment_pop
+          UNION ALL
+          SELECT 'by_month', NULL, month, amount_cents FROM payment_pop
+        ),
+        draft_rows AS (
+          SELECT 'total' AS dimension, NULL AS institution_code,
+                 NULL AS month, status FROM draft_pop
+          UNION ALL
+          SELECT 'by_institution', institution_code, NULL,
+                 status FROM draft_pop
+        ),
+        keys AS (
+          SELECT dimension, institution_code, month FROM invoice_rows
+          UNION
+          SELECT dimension, institution_code, month FROM payment_rows
+          UNION
+          SELECT dimension, institution_code, month FROM draft_rows
+          UNION
+          SELECT 'by_institution', code, NULL FROM institutions
+          WHERE (:institution IS NULL OR code = :institution)
+        ),
+        invoice_groups AS (
+          SELECT dimension, institution_code, month,
+                 COUNT(*) AS invoices,
+                 COALESCE(SUM(total_cents), 0) AS invoiced_cents,
+                 COALESCE(SUM(total_cents - paid_to_as_of), 0)
+                   AS outstanding_cents,
+                 COALESCE(SUM(status = 'issued' AND due_on < :as_of
+                              AND total_cents > paid_to_as_of), 0)
+                   AS overdue_invoices,
+                 COALESCE(SUM(CASE WHEN status = 'issued'
+                                    AND due_on < :as_of
+                                    AND total_cents > paid_to_as_of
+                                   THEN total_cents - paid_to_as_of
+                                   ELSE 0 END), 0) AS overdue_cents
+          FROM invoice_rows
+          GROUP BY dimension, institution_code, month
+        ),
+        payment_groups AS (
+          SELECT dimension, institution_code, month,
+                 COUNT(*) AS payments,
+                 COALESCE(SUM(amount_cents), 0) AS paid_cents
+          FROM payment_rows
+          GROUP BY dimension, institution_code, month
+        ),
+        draft_groups AS (
+          SELECT dimension, institution_code, month,
+                 COALESCE(SUM(status = 'draft'), 0) AS draft_invoices,
+                 COALESCE(SUM(status = 'void'), 0) AS void_invoices
+          FROM draft_rows
+          GROUP BY dimension, institution_code, month
+        )
+        SELECT keys.dimension AS dimension,
+               keys.institution_code AS institution_code,
+               keys.month AS month,
+               COALESCE(inv.invoices, 0) AS invoices,
+               COALESCE(inv.invoiced_cents, 0) AS invoiced_cents,
+               COALESCE(pay.paid_cents, 0) AS paid_cents,
+               COALESCE(pay.payments, 0) AS payments,
+               COALESCE(inv.outstanding_cents, 0) AS outstanding_cents,
+               COALESCE(inv.overdue_invoices, 0) AS overdue_invoices,
+               COALESCE(inv.overdue_cents, 0) AS overdue_cents,
+               COALESCE(d.draft_invoices, 0) AS draft_invoices,
+               COALESCE(d.void_invoices, 0) AS void_invoices
+        FROM keys
+        LEFT JOIN invoice_groups inv
+          ON inv.dimension = keys.dimension
+         AND inv.institution_code IS keys.institution_code
+         AND inv.month IS keys.month
+        LEFT JOIN payment_groups pay
+          ON pay.dimension = keys.dimension
+         AND pay.institution_code IS keys.institution_code
+         AND pay.month IS keys.month
+        LEFT JOIN draft_groups d
+          ON d.dimension = keys.dimension
+         AND d.institution_code IS keys.institution_code
+         AND d.month IS keys.month
+        """,
         params,
     )
-    paid = store.query_one(
-        "SELECT COALESCE(SUM(payments), 0) AS payments, "  # noqa: S608
-        "COALESCE(SUM(paid_cents), 0) AS paid_cents "
-        f"FROM ({_PAYMENTS})",
-        params,
-    )
-    drafts = store.query_one(
-        "SELECT COALESCE(SUM(draft_invoices), 0) AS draft_invoices, "  # noqa: S608
-        f"COALESCE(SUM(void_invoices), 0) AS void_invoices FROM ({_DRAFTS})",
-        params,
-    )
-    totals = rp.merge_totals(row, paid, drafts)
-    return {field: totals.get(field, 0) for field in _INVOICE_FIELDS}
-
-
-def _by_institution(store: Store, params: dict[str, object], limit: int, offset: int) -> Row:
-    sql = (
-        _INVOICES  # noqa: S608
-        + "SELECT inst.code AS institution_code, "
-        + _INVOICE_COLUMNS
-        + ", "  # noqa: S608
-        "COALESCE(d.draft_invoices, 0) AS draft_invoices, "
-        "COALESCE(d.void_invoices, 0) AS void_invoices "
-        "FROM institutions inst "
-        "LEFT JOIN (SELECT i.institution_code AS institution_code, "
-        f"{_INVOICE_AGG} FROM inv_pop i GROUP BY i.institution_code) inv "
-        "ON inv.institution_code = inst.code "
-        "LEFT JOIN (SELECT institution_code, SUM(payments) AS payments, "
-        f"SUM(paid_cents) AS paid_cents FROM ({_PAYMENTS}) "
-        "GROUP BY institution_code) pay ON pay.institution_code = inst.code "
-        f"LEFT JOIN ({_DRAFTS}) d ON d.institution_code = inst.code "
-        "WHERE " + rp.optional_equals("inst.code", "institution")
-    )
-    rows, total = rp.paged_section(
-        store, sql, params, order_by="institution_code", page=(limit, offset)
-    )
-    records = [
-        {"institution_code": row["institution_code"], **rp.int_fields(row, _INVOICE_FIELDS)}
-        for row in rows
-    ]
-    return rp.section(records, total, limit, offset)
-
-
-def _by_month(store: Store, params: dict[str, object], limit: int, offset: int) -> Row:
-    sql = (
-        _INVOICES  # noqa: S608
-        + "SELECT keys.month AS month, "
-        + _INVOICE_COLUMNS
-        + " "  # noqa: S608
-        "FROM (SELECT substr(issued_on, 1, 7) AS month FROM inv_pop "
-        f"UNION SELECT month FROM ({_PAYMENTS})) keys "
-        "LEFT JOIN (SELECT substr(i.issued_on, 1, 7) AS month, "
-        f"{_INVOICE_AGG} FROM inv_pop i GROUP BY month) inv ON inv.month = keys.month "
-        "LEFT JOIN (SELECT month, SUM(payments) AS payments, "
-        f"SUM(paid_cents) AS paid_cents FROM ({_PAYMENTS}) GROUP BY month) pay "
-        "ON pay.month = keys.month"
-    )
-    rows, total = rp.paged_section(store, sql, params, order_by="month", page=(limit, offset))
-    fields = tuple(f for f in _INVOICE_FIELDS if f not in ("draft_invoices", "void_invoices"))
-    records = [{"month": row["month"], **rp.int_fields(row, fields)} for row in rows]
-    return rp.section(records, total, limit, offset)
-
-
-def _credits(store: Store, params: dict[str, object], limit: int, offset: int) -> Row:
-    kind_columns = ", ".join(
-        f"COALESCE(SUM(CASE WHEN t.kind = '{kind}' THEN t.delta_minutes "
-        f"ELSE 0 END), 0) AS {kind.replace('-', '_')}_minutes"
-        for kind in CREDIT_KINDS
-    )
-    sql = (
-        "SELECT inst.code AS institution_code, "  # noqa: S608
-        f"{kind_columns}, COALESCE(SUM(t.delta_minutes), 0) AS net_minutes, "
-        "COALESCE(a.balance_minutes, 0) AS balance_minutes "
-        "FROM institutions inst "
-        "LEFT JOIN credit_accounts a ON a.institution_code = inst.code "
-        "LEFT JOIN credit_transactions t ON t.institution_code = inst.code AND "
-        + rp.ts_in_range("t.created_at")
-        + " WHERE "
-        + rp.optional_equals("inst.code", "institution")
-        + " "
-        "GROUP BY inst.code, a.balance_minutes"
-    )
-    rows, total = rp.paged_section(
-        store, sql, params, order_by="institution_code", page=(limit, offset)
-    )
-    fields = (
-        *(f"{kind.replace('-', '_')}_minutes" for kind in CREDIT_KINDS),
-        "net_minutes",
-        "balance_minutes",
-    )
-    records = [
-        {"institution_code": row["institution_code"], **rp.int_fields(row, fields)} for row in rows
-    ]
-    return rp.section(records, total, limit, offset)
-
-
-_VISITOR_FIELDS = (
-    "programs",
-    "bookings",
-    "seated_party_size",
-    "gross_cents",
-    "revenue_cents",
-    "refund_cents",
-)
-_VISITOR_AGG = (
-    "COUNT(DISTINCT p.code) AS programs, COUNT(b.code) AS bookings, "
-    "COALESCE(SUM(CASE WHEN b.status IN ('confirmed', 'checked-in') "
-    "THEN b.party_size ELSE 0 END), 0) AS seated_party_size, "
-    "COALESCE(SUM(b.amount_cents), 0) AS gross_cents, "
-    "COALESCE(SUM(CASE WHEN b.status IN ('confirmed', 'checked-in', 'no-show') "
-    "THEN b.amount_cents - b.refund_cents ELSE 0 END), 0) AS revenue_cents, "
-    "COALESCE(SUM(b.refund_cents), 0) AS refund_cents"
-)
-_VISITOR_FROM = (
-    "FROM visitor_programs p LEFT JOIN bookings b ON b.program_code = p.code "
-    "WHERE " + rp.optional_equals("p.site_code", "site") + " AND " + rp.ts_in_range("p.starts_at")
-)
-
-
-def _visitor(store: Store, params: dict[str, object], limit: int, offset: int) -> Row:
-    rows, total = rp.paged_section(
-        store,
-        f"SELECT p.site_code AS site_code, p.kind AS kind, {_VISITOR_AGG} "
-        f"{_VISITOR_FROM} GROUP BY p.site_code, p.kind",
-        params,
-        order_by="site_code, kind",
-        page=(limit, offset),
-    )
-    records = [
-        {"site_code": row["site_code"], "kind": row["kind"], **rp.int_fields(row, _VISITOR_FIELDS)}
-        for row in rows
-    ]
-    return rp.section(records, total, limit, offset)
 
 
 def billing_report(
@@ -259,30 +213,48 @@ def billing_report(
         "as_of": as_of_date,
         **span.params(),
     }
-    totals: dict[str, Any] = dict(_invoice_totals(store, params))
+    invoice_rows = _invoice_rows(store, params)
+    total_row = next((row for row in invoice_rows if row["dimension"] == "total"), None)
+    totals: dict[str, Any] = rp.int_fields(total_row, _INVOICE_FIELDS)
+    by_institution = [
+        {"institution_code": row["institution_code"], **rp.int_fields(row, _INVOICE_FIELDS)}
+        for row in invoice_rows
+        if row["dimension"] == "by_institution"
+    ]
+    by_institution.sort(key=lambda record: str(record["institution_code"]))
+    by_month = [
+        {"month": row["month"], **rp.int_fields(row, _MONTH_FIELDS)}
+        for row in invoice_rows
+        if row["dimension"] == "by_month"
+    ]
+    by_month.sort(key=lambda record: str(record["month"]))
     credit_row = store.query_one(
-        "SELECT COALESCE(SUM(t.delta_minutes), 0) AS credit_net_minutes "
-        "FROM credit_transactions t WHERE "
-        + rp.optional_equals("t.institution_code", "institution")
-        + " AND "
-        + rp.ts_in_range("t.created_at"),
+        """
+        SELECT COALESCE(SUM(t.delta_minutes), 0) AS credit_net_minutes
+        FROM credit_transactions t
+        WHERE (:institution IS NULL OR t.institution_code = :institution)
+          AND (:from_ts IS NULL OR t.created_at >= :from_ts)
+          AND (:to_ts IS NULL OR t.created_at < :to_ts)
+        """,
         params,
     )
     balance_row = store.query_one(
-        "SELECT COALESCE(SUM(balance_minutes), 0) AS credit_balance_minutes "
-        "FROM credit_accounts WHERE " + rp.optional_equals("institution_code", "institution"),
+        """
+        SELECT COALESCE(SUM(balance_minutes), 0) AS credit_balance_minutes
+        FROM credit_accounts
+        WHERE (:institution IS NULL OR institution_code = :institution)
+        """,
         params,
     )
-    visitor_row = store.query_one(f"SELECT {_VISITOR_AGG} {_VISITOR_FROM}", params)
+    visitor, visitor_section = visitor_parts(store, params, limit, offset)
     totals.update(rp.int_fields(credit_row, ("credit_net_minutes",)))
     totals.update(rp.int_fields(balance_row, ("credit_balance_minutes",)))
-    visitor = rp.int_fields(visitor_row, _VISITOR_FIELDS)
     totals.update({f"visitor_{key}": value for key, value in visitor.items()})
     sections = {
-        "invoices_by_institution": _by_institution(store, params, limit, offset),
-        "invoices_by_month": _by_month(store, params, limit, offset),
-        "credits_by_institution": _credits(store, params, limit, offset),
-        "visitor_by_site_kind": _visitor(store, params, limit, offset),
+        "invoices_by_institution": rp.page_records(by_institution, limit, offset),
+        "invoices_by_month": rp.page_records(by_month, limit, offset),
+        "credits_by_institution": credits_section(store, params, limit, offset),
+        "visitor_by_site_kind": visitor_section,
     }
     filters: dict[str, object] = {
         "institution_code": institution,

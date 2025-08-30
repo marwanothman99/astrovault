@@ -16,6 +16,12 @@ zero denominator = 0): ``completion_rate_bps`` and
 ``weather_loss_rate_bps`` share the terminal denominator (completed +
 weather-lost + cancelled + interrupted runs);
 ``actual_vs_allocated_bps`` is completed minutes over allocated minutes.
+
+Totals and all three sections come from one literal
+dimension-union statement over the union of the allocation and run
+key sets, so a telescope/site/cycle with allocations but no runs in
+range (or runs whose allocation was later declined) still gets its
+row, zero-filled. No SQL is assembled from fragments.
 """
 
 from __future__ import annotations
@@ -23,7 +29,6 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import reports_common as rp
-from astrovault.runs import DURATION_SQL
 from astrovault.store import Row, Store
 
 _RUN_FIELDS = (
@@ -41,56 +46,6 @@ _RUN_FIELDS = (
     "interrupted_runs",
     "interrupted_minutes",
 )
-
-# Grouping dimensions: (key columns, allocation key exprs, run key exprs).
-# Static SQL fragments only; filter values are always bound parameters.
-_DIMENSIONS: dict[str, tuple[tuple[str, ...], str, str]] = {
-    "by_telescope": (
-        ("site_code", "telescope_code"),
-        "t.site_code, a.telescope_code",
-        "t.site_code, r.telescope_code",
-    ),
-    "by_site": (("site_code",), "t.site_code", "t.site_code"),
-    "by_cycle": (("cycle_code",), "p.cycle_code", "p.cycle_code"),
-}
-
-_ALLOC_FROM = (
-    "FROM allocations a JOIN proposals p ON p.code = a.proposal_code "
-    "JOIN telescopes t ON t.code = a.telescope_code "
-)
-_RUN_FROM = (
-    "FROM observing_runs r JOIN allocations a ON a.id = r.allocation_id "
-    "JOIN proposals p ON p.code = a.proposal_code "
-    "JOIN telescopes t ON t.code = r.telescope_code "
-)
-_FILTERS = (
-    "(:site IS NULL OR t.site_code = :site) "
-    "AND (:telescope IS NULL OR {tel} = :telescope) "
-    "AND (:cycle IS NULL OR p.cycle_code = :cycle)"
-)
-
-
-def _run_aggregates() -> str:
-    parts = ["COUNT(*) AS total_runs"]
-    for status, label in (
-        ("scheduled", "scheduled"),
-        ("in_progress", "in_progress"),
-        ("weather_lost", "weather_lost"),
-        ("cancelled", "cancelled"),
-    ):
-        parts.append(f"COALESCE(SUM(r.status = '{status}'), 0) AS {label}_runs")
-        parts.append(
-            f"COALESCE(SUM(CASE WHEN r.status = '{status}' THEN {DURATION_SQL} "
-            f"ELSE 0 END), 0) AS {label}_minutes"
-        )
-    for status in ("completed", "interrupted"):
-        parts.append(f"COALESCE(SUM(r.status = '{status}'), 0) AS {status}_runs")
-        parts.append(
-            f"COALESCE(SUM(CASE WHEN r.status = '{status}' "
-            f"THEN COALESCE(r.actual_minutes, {DURATION_SQL}) ELSE 0 END), 0) "
-            f"AS {status}_minutes"
-        )
-    return ", ".join(parts)
 
 
 def _decorate(row: Row, keys: tuple[str, ...]) -> dict[str, Any]:
@@ -111,32 +66,148 @@ def _decorate(row: Row, keys: tuple[str, ...]) -> dict[str, Any]:
     return record
 
 
-def _section_sql(keys: tuple[str, ...], alloc_keys: str, run_keys: str) -> str:
-    """Grouped allocated+run aggregates over the union of both key sets.
+_DIMENSIONS = (
+    ("by_telescope", ("site_code", "telescope_code")),
+    ("by_site", ("site_code",)),
+    ("by_cycle", ("cycle_code",)),
+)
 
-    A telescope/site/cycle with allocations but no runs in range (or runs
-    whose allocation was later declined) still gets its row, with the
-    missing side zero-filled.
-    """
-    run_columns = ", ".join(f"COALESCE(run.{field}, 0) AS {field}" for field in _RUN_FIELDS)
-    alloc_where = "WHERE a.status = 'awarded' AND " + _FILTERS.format(tel="a.telescope_code")
-    run_where = (
-        "WHERE " + _FILTERS.format(tel="r.telescope_code") + f" AND {rp.ts_in_range('r.starts_at')}"
-    )
-    return (
-        f"SELECT {', '.join(f'keys.{key} AS {key}' for key in keys)}, "  # noqa: S608
-        "COALESCE(alloc.allocated_minutes, 0) AS allocated_minutes, "
-        f"{run_columns} FROM ("
-        f"SELECT {alloc_keys} {_ALLOC_FROM}{alloc_where} GROUP BY {alloc_keys} "
-        f"UNION SELECT {run_keys} {_RUN_FROM}{run_where} GROUP BY {run_keys}"
-        ") keys LEFT JOIN ("
-        f"SELECT {alloc_keys}, SUM(a.allocated_minutes) AS allocated_minutes "
-        f"{_ALLOC_FROM}{alloc_where} GROUP BY {alloc_keys}) alloc ON "
-        + " AND ".join(f"alloc.{key} = keys.{key}" for key in keys)
-        + " LEFT JOIN ("
-        f"SELECT {run_keys}, {_run_aggregates()} "
-        f"{_RUN_FROM}{run_where} GROUP BY {run_keys}) run ON "
-        + " AND ".join(f"run.{key} = keys.{key}" for key in keys)
+
+def _dimension_rows(store: Store, params: dict[str, object]) -> list[Row]:
+    """Totals/by-telescope/by-site/by-cycle in one dimension-union query."""
+    return store.query(
+        """
+        WITH allocation_pop AS (
+          SELECT t.site_code AS site_code, a.telescope_code AS telescope_code,
+                 p.cycle_code AS cycle_code,
+                 a.allocated_minutes AS allocated_minutes
+          FROM allocations a
+          JOIN proposals p ON p.code = a.proposal_code
+          JOIN telescopes t ON t.code = a.telescope_code
+          WHERE a.status = 'awarded'
+            AND (:site IS NULL OR t.site_code = :site)
+            AND (:telescope IS NULL OR a.telescope_code = :telescope)
+            AND (:cycle IS NULL OR p.cycle_code = :cycle)
+        ),
+        run_pop AS (
+          SELECT t.site_code AS site_code, r.telescope_code AS telescope_code,
+                 p.cycle_code AS cycle_code, r.status AS status,
+                 CAST((julianday(r.ends_at) - julianday(r.starts_at))
+                      * 1440 + 0.5 AS INTEGER) AS window_minutes,
+                 COALESCE(r.actual_minutes,
+                          CAST((julianday(r.ends_at) - julianday(r.starts_at))
+                               * 1440 + 0.5 AS INTEGER)) AS actual_minutes
+          FROM observing_runs r
+          JOIN allocations a ON a.id = r.allocation_id
+          JOIN proposals p ON p.code = a.proposal_code
+          JOIN telescopes t ON t.code = r.telescope_code
+          WHERE (:site IS NULL OR t.site_code = :site)
+            AND (:telescope IS NULL OR r.telescope_code = :telescope)
+            AND (:cycle IS NULL OR p.cycle_code = :cycle)
+            AND (:from_ts IS NULL OR r.starts_at >= :from_ts)
+            AND (:to_ts IS NULL OR r.starts_at < :to_ts)
+        ),
+        allocation_rows AS (
+          SELECT 'total' AS dimension, NULL AS site_code,
+                 NULL AS telescope_code, NULL AS cycle_code,
+                 allocated_minutes FROM allocation_pop
+          UNION ALL
+          SELECT 'by_telescope', site_code, telescope_code, NULL,
+                 allocated_minutes FROM allocation_pop
+          UNION ALL
+          SELECT 'by_site', site_code, NULL, NULL,
+                 allocated_minutes FROM allocation_pop
+          UNION ALL
+          SELECT 'by_cycle', NULL, NULL, cycle_code,
+                 allocated_minutes FROM allocation_pop
+        ),
+        run_rows AS (
+          SELECT 'total' AS dimension, NULL AS site_code,
+                 NULL AS telescope_code, NULL AS cycle_code,
+                 status, window_minutes, actual_minutes FROM run_pop
+          UNION ALL
+          SELECT 'by_telescope', site_code, telescope_code, NULL,
+                 status, window_minutes, actual_minutes FROM run_pop
+          UNION ALL
+          SELECT 'by_site', site_code, NULL, NULL,
+                 status, window_minutes, actual_minutes FROM run_pop
+          UNION ALL
+          SELECT 'by_cycle', NULL, NULL, cycle_code,
+                 status, window_minutes, actual_minutes FROM run_pop
+        ),
+        keys AS (
+          SELECT dimension, site_code, telescope_code, cycle_code
+          FROM allocation_rows
+          UNION
+          SELECT dimension, site_code, telescope_code, cycle_code
+          FROM run_rows
+        ),
+        allocation_groups AS (
+          SELECT dimension, site_code, telescope_code, cycle_code,
+                 SUM(allocated_minutes) AS allocated_minutes
+          FROM allocation_rows
+          GROUP BY dimension, site_code, telescope_code, cycle_code
+        ),
+        run_groups AS (
+          SELECT dimension, site_code, telescope_code, cycle_code,
+                 COUNT(*) AS total_runs,
+                 COALESCE(SUM(status = 'scheduled'), 0) AS scheduled_runs,
+                 COALESCE(SUM(CASE WHEN status = 'scheduled'
+                                   THEN window_minutes ELSE 0 END), 0)
+                   AS scheduled_minutes,
+                 COALESCE(SUM(status = 'in_progress'), 0) AS in_progress_runs,
+                 COALESCE(SUM(CASE WHEN status = 'in_progress'
+                                   THEN window_minutes ELSE 0 END), 0)
+                   AS in_progress_minutes,
+                 COALESCE(SUM(status = 'completed'), 0) AS completed_runs,
+                 COALESCE(SUM(CASE WHEN status = 'completed'
+                                   THEN actual_minutes ELSE 0 END), 0)
+                   AS completed_minutes,
+                 COALESCE(SUM(status = 'weather_lost'), 0) AS weather_lost_runs,
+                 COALESCE(SUM(CASE WHEN status = 'weather_lost'
+                                   THEN window_minutes ELSE 0 END), 0)
+                   AS weather_lost_minutes,
+                 COALESCE(SUM(status = 'cancelled'), 0) AS cancelled_runs,
+                 COALESCE(SUM(CASE WHEN status = 'cancelled'
+                                   THEN window_minutes ELSE 0 END), 0)
+                   AS cancelled_minutes,
+                 COALESCE(SUM(status = 'interrupted'), 0) AS interrupted_runs,
+                 COALESCE(SUM(CASE WHEN status = 'interrupted'
+                                   THEN actual_minutes ELSE 0 END), 0)
+                   AS interrupted_minutes
+          FROM run_rows
+          GROUP BY dimension, site_code, telescope_code, cycle_code
+        )
+        SELECT keys.dimension AS dimension, keys.site_code AS site_code,
+               keys.telescope_code AS telescope_code,
+               keys.cycle_code AS cycle_code,
+               COALESCE(alloc.allocated_minutes, 0) AS allocated_minutes,
+               COALESCE(run.total_runs, 0) AS total_runs,
+               COALESCE(run.scheduled_runs, 0) AS scheduled_runs,
+               COALESCE(run.scheduled_minutes, 0) AS scheduled_minutes,
+               COALESCE(run.in_progress_runs, 0) AS in_progress_runs,
+               COALESCE(run.in_progress_minutes, 0) AS in_progress_minutes,
+               COALESCE(run.completed_runs, 0) AS completed_runs,
+               COALESCE(run.completed_minutes, 0) AS completed_minutes,
+               COALESCE(run.weather_lost_runs, 0) AS weather_lost_runs,
+               COALESCE(run.weather_lost_minutes, 0) AS weather_lost_minutes,
+               COALESCE(run.cancelled_runs, 0) AS cancelled_runs,
+               COALESCE(run.cancelled_minutes, 0) AS cancelled_minutes,
+               COALESCE(run.interrupted_runs, 0) AS interrupted_runs,
+               COALESCE(run.interrupted_minutes, 0) AS interrupted_minutes
+        FROM keys
+        LEFT JOIN allocation_groups alloc
+          ON alloc.dimension = keys.dimension
+         AND alloc.site_code IS keys.site_code
+         AND alloc.telescope_code IS keys.telescope_code
+         AND alloc.cycle_code IS keys.cycle_code
+        LEFT JOIN run_groups run
+          ON run.dimension = keys.dimension
+         AND run.site_code IS keys.site_code
+         AND run.telescope_code IS keys.telescope_code
+         AND run.cycle_code IS keys.cycle_code
+        """,
+        params,
     )
 
 
@@ -161,32 +232,14 @@ def utilisation_report(
         "cycle": cycle,
         **span.params(),
     }
+    rows = _dimension_rows(store, params)
+    total_row = next((row for row in rows if row["dimension"] == "total"), {})
+    totals = _decorate(total_row, ())
     sections: dict[str, Row] = {}
-    for name, (keys, alloc_keys, run_keys) in _DIMENSIONS.items():
-        rows, total = rp.paged_section(
-            store,
-            _section_sql(keys, alloc_keys, run_keys),
-            params,
-            order_by=", ".join(keys),
-            page=(limit, offset),
-        )
-        sections[name] = rp.section([_decorate(row, keys) for row in rows], total, limit, offset)
-    allocated = store.query_one(
-        "SELECT COALESCE(SUM(a.allocated_minutes), 0) AS allocated_minutes "
-        + _ALLOC_FROM
-        + "WHERE a.status = 'awarded' AND "
-        + _FILTERS.format(tel="a.telescope_code"),
-        params,
-    )
-    runs = store.query_one(
-        f"SELECT {_run_aggregates()} "
-        + _RUN_FROM
-        + "WHERE "
-        + _FILTERS.format(tel="r.telescope_code")
-        + f" AND {rp.ts_in_range('r.starts_at')}",
-        params,
-    )
-    totals = _decorate({**(runs or {}), **(allocated or {})}, ())
+    for dimension, keys in _DIMENSIONS:
+        records = [_decorate(row, keys) for row in rows if row["dimension"] == dimension]
+        records.sort(key=lambda record: tuple(str(record[key]) for key in keys))
+        sections[dimension] = rp.page_records(records, limit, offset)
     filters: dict[str, object] = {
         "site_code": site,
         "telescope_code": telescope,

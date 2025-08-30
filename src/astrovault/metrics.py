@@ -12,6 +12,7 @@ from astrovault.iq_reports import latest_night_seeing
 from astrovault.mirror_reports import recoat_due_count
 from astrovault.preservation import preservation_counts
 from astrovault.safety_common import safety_counts
+from astrovault.sql_literals import STATUS_COUNTS_SQL
 from astrovault.store import Store
 from astrovault.telemetry_reports import stale_channels
 
@@ -143,33 +144,31 @@ def staffing_counts(store: Store) -> dict[str, int]:
     )
 
 
-_PIPELINE_STATUS_COUNTS = (
-    ("pipeline_jobs", "queued", "queued_jobs"),
-    ("pipeline_jobs", "running", "running_jobs"),
-    ("pipeline_jobs", "failed", "failed_jobs"),
-    ("notifications", "pending", "pending_notifications"),
-    ("notifications", "failed", "failed_notifications"),
-    ("notifications", "suppressed", "suppressed_notifications"),
-    ("instrument_configs", "active", "active_configs"),
-)
-
-
 def pipeline_counts(store: Store) -> dict[str, int]:
     """Headline pipeline/outbox figures, one set-based query.
 
     Shared by metrics and health, like ``staffing_counts``: jobs queued,
     running, and failed, queued jobs blocked on unfinished dependencies,
-    notifications pending/failed/suppressed, and active configs. The
-    plain status counts are generated from the declared table above;
-    only the blocked-jobs join is written out.
+    notifications pending/failed/suppressed, and active configs, all as
+    one literal statement.
     """
-    simple = ", ".join(
-        f"(SELECT COUNT(*) FROM {table} WHERE status = '{status}') AS {alias}"  # noqa: S608
-        for table, status, alias in _PIPELINE_STATUS_COUNTS
-    )
     return _counts(
         store,
-        f"SELECT {simple}, "  # noqa: S608
+        "SELECT "
+        "(SELECT COUNT(*) FROM pipeline_jobs WHERE status = 'queued') "
+        "AS queued_jobs, "
+        "(SELECT COUNT(*) FROM pipeline_jobs WHERE status = 'running') "
+        "AS running_jobs, "
+        "(SELECT COUNT(*) FROM pipeline_jobs WHERE status = 'failed') "
+        "AS failed_jobs, "
+        "(SELECT COUNT(*) FROM notifications WHERE status = 'pending') "
+        "AS pending_notifications, "
+        "(SELECT COUNT(*) FROM notifications WHERE status = 'failed') "
+        "AS failed_notifications, "
+        "(SELECT COUNT(*) FROM notifications WHERE status = 'suppressed') "
+        "AS suppressed_notifications, "
+        "(SELECT COUNT(*) FROM instrument_configs WHERE status = 'active') "
+        "AS active_configs, "
         "(SELECT COUNT(DISTINCT j.code) FROM pipeline_jobs j "
         "JOIN job_dependencies d ON d.job_code = j.code "
         "JOIN pipeline_jobs dep ON dep.code = d.depends_on_code "
@@ -446,13 +445,12 @@ def summary_counts(store: Store) -> dict[str, object]:
 
 
 def metrics(store: Store) -> dict[str, object]:
-    union = " UNION ALL ".join(
-        f"SELECT '{label}' AS entity, status, COUNT(*) AS n FROM {table} GROUP BY status"  # noqa: S608
-        for label, table, _count in ENTITIES
-    )
+    # One literal by-status query per entity (sql_literals), so no
+    # table name is interpolated; each is an indexed GROUP BY status.
     by_status: dict[str, dict[str, int]] = {label: {} for label, _t, _c in ENTITIES}
-    for row in store.query(union):
-        by_status[str(row["entity"])][str(row["status"])] = int(row["n"])
+    for label, _table, _count in ENTITIES:
+        for row in store.query(STATUS_COUNTS_SQL[label]):
+            by_status[label][str(row["status"])] = int(row["n"])
     totals = store.query_one(
         "SELECT (SELECT COUNT(*) FROM reviews) AS reviews, "
         "(SELECT COUNT(*) FROM audit_log) AS audit_entries, "

@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.schema import CODE_TABLES
+from astrovault.sql_literals import FETCH_BY_ID_SQL
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, utc_now
 from astrovault.validation_numbers import require_int
@@ -87,7 +88,7 @@ def fetch_by_id(store: Store, table: str, row_id: int, label: str) -> Row:
     """Fetch one id-keyed row from an allowlisted table or raise NotFound."""
     if table not in _ID_TABLES:
         raise refuse("unknown_table", f"cannot fetch from {table!r}")
-    row = store.query_one(f"SELECT * FROM {table} WHERE id = ?", (row_id,))  # noqa: S608
+    row = store.query_one(FETCH_BY_ID_SQL[table], (row_id,))
     if row is None:
         raise missing(f"{label}_not_found", f"{label} not found: {row_id}")
     return row
@@ -156,7 +157,9 @@ def insert_row(
             raise refuse("unknown_column", f"cannot insert column {column!r}")
     placeholders = ", ".join("?" for _ in columns)
     cursor = store.conn.execute(
-        f"INSERT INTO {table}({', '.join(columns)}) VALUES ({placeholders})",  # noqa: S608
+        # Table in _INSERT_TABLES, columns plain identifiers from
+        # domain code (_COLUMN_RE); every value is bound.
+        f"INSERT INTO {table}({', '.join(columns)}) VALUES ({placeholders})",  # noqa: S608 - _INSERT_TABLES/_COLUMN_RE allowlists
         tuple(row[column] for column in columns),
     )
     return int(cursor.lastrowid or 0)
@@ -189,7 +192,7 @@ def insert_audited_row(
     """
     row_id = insert_row(store, table, values)
     store.audit_action(actor, action, str(row_id), detail, **extra)
-    row = store.query_one(f"SELECT * FROM {table} WHERE id = ?", (row_id,))  # noqa: S608
+    row = store.query_one(FETCH_BY_ID_SQL[table], (row_id,))
     assert row is not None  # noqa: S101 - just inserted in this transaction
     return row
 
@@ -244,7 +247,9 @@ def update_row(
             raise refuse("unknown_column", f"cannot update column {column!r}")
     assignments = ", ".join(f"{column} = ?" for column in row)
     store.conn.execute(
-        f"UPDATE {table} SET {assignments} WHERE {key_column} = ?",  # noqa: S608
+        # Table/key in _UPDATE_KEYS, columns plain identifiers from
+        # domain code (_COLUMN_RE); every value is bound.
+        f"UPDATE {table} SET {assignments} WHERE {key_column} = ?",  # noqa: S608 - _UPDATE_KEYS/_COLUMN_RE allowlists
         (*row.values(), key_value),
     )
 
@@ -454,13 +459,18 @@ def list_rows(
     where = f"WHERE {fragment} AND (:pattern IS NULL OR ({search_sql}))"
     params["pattern"] = pattern
     count = store.conn.execute(
-        f"SELECT COUNT(*) AS n FROM {table} {where}",  # noqa: S608
+        # Table in CODE_TABLES; filter/search columns in the
+        # _EQUALITY_COLUMNS/_SEARCH_COLUMNS allowlists; values bound.
+        f"SELECT COUNT(*) AS n FROM {table} {where}",  # noqa: S608 - CODE_TABLES/column allowlists
         params,
     ).fetchone()
     rows = [
         dict(row)
         for row in store.conn.execute(
-            f"SELECT * FROM {table} {where} ORDER BY code LIMIT :limit OFFSET :offset",  # noqa: S608
+            # Table in CODE_TABLES; filter/search columns in the
+            # _EQUALITY_COLUMNS/_SEARCH_COLUMNS allowlists; values bound.
+            f"SELECT * FROM {table} {where} ORDER BY code "  # noqa: S608 - CODE_TABLES/column allowlists
+            "LIMIT :limit OFFSET :offset",
             {**params, "limit": limit, "offset": offset},
         ).fetchall()
     ]

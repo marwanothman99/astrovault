@@ -43,7 +43,6 @@ _NOTIFICATION_COLUMNS = (
     "last_error TEXT NOT NULL DEFAULT ''",
     "updated_at TEXT NOT NULL",
 )
-_NOTIFICATION_COLUMN_NAMES = ", ".join(column.split()[0] for column in _NOTIFICATION_COLUMNS)
 _NOTIFICATION_KINDS = (
     "'proposal-decided', 'allocation-awarded', 'run-reminder', "
     "'incident-critical', 'invoice-issued', 'invoice-overdue', "
@@ -207,8 +206,12 @@ SURVEY_MIGRATIONS: tuple[Migration, ...] = (
             + ", CHECK (status IN ('pending', 'sent', 'failed', 'suppressed'))"
             + ", CHECK (attempts >= 0)"
             + ", CHECK (status != 'sent' OR sent_at IS NOT NULL))",
-            f"INSERT INTO notifications_new({_NOTIFICATION_COLUMN_NAMES}) "  # noqa: S608
-            f"SELECT {_NOTIFICATION_COLUMN_NAMES} FROM notifications",
+            "INSERT INTO notifications_new(id, kind, recipient_email, subject, "
+            "body, status, dedupe_key, created_at, sent_at, attempts, "
+            "last_error, updated_at) "
+            "SELECT id, kind, recipient_email, subject, body, status, "
+            "dedupe_key, created_at, sent_at, attempts, last_error, "
+            "updated_at FROM notifications",
             "DROP TABLE notifications",
             "ALTER TABLE notifications_new RENAME TO notifications",
             "CREATE INDEX notifications_status_idx ON notifications(status, created_at, id)",

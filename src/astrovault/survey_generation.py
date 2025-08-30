@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from astrovault import maintenance
 from astrovault import registry_common as rc
 from astrovault import safety_common as sc
 from astrovault import validation_dates as vd
@@ -21,7 +22,6 @@ from astrovault.store import Row, Store
 from astrovault.survey_programs import MAX_VISITS_PLANNED
 from astrovault.validation_numbers import require_int
 from astrovault.validation_text import require_actor_code
-from astrovault.vocab_operations import MAINTENANCE_LIVE_STATUSES
 
 
 def _blocking_windows(store: Store, program: Row, first: str, last: str) -> list[Row]:
@@ -32,19 +32,7 @@ def _blocking_windows(store: Store, program: Row, first: str, last: str) -> list
         str(program["telescope_code"]),
         program["instrument_code"],
     )
-    params = assets.scope_params()
-    params.update({"first": first, "last": last})
-    live = ", ".join(f":live_{index}" for index in range(len(MAINTENANCE_LIVE_STATUSES)))
-    params.update(
-        {f"live_{index}": status for index, status in enumerate(MAINTENANCE_LIVE_STATUSES)}
-    )
-    return store.query(
-        "SELECT code, scope_type, scope_code, starts_at, ends_at "  # noqa: S608
-        f"FROM maintenance_windows WHERE blocks_scheduling = 1 AND status IN ({live}) "
-        f"AND {sc.scope_match_sql()} AND starts_at < :last AND ends_at > :first "
-        "ORDER BY starts_at, code",
-        params,
-    )
+    return maintenance.blocking_windows(store, assets, starts_text=first, ends_text=last)
 
 
 def generate_visits(

@@ -112,10 +112,9 @@ get_program, list_programs = read_shapes(
 
 def seated_seats(store: Store, program_code: str) -> int:
     """Party sizes currently occupying seats (confirmed plus checked-in)."""
-    placeholders = ", ".join("?" for _ in vo.BOOKING_SEATED_STATUSES)
     row = store.query_one(
-        f"SELECT COALESCE(SUM(party_size), 0) AS seats FROM bookings "  # noqa: S608
-        f"WHERE program_code = ? AND status IN ({placeholders})",
+        "SELECT COALESCE(SUM(party_size), 0) AS seats FROM bookings "
+        "WHERE program_code = ? AND status IN (?, ?)",
         (program_code, *vo.BOOKING_SEATED_STATUSES),
     )
     return int(row["seats"]) if row else 0
@@ -236,13 +235,20 @@ def program_report(store: Store, code: str) -> dict[str, object]:
     refund recorded on the program, including cancelled bookings.
     """
     program = get_program(store, code)
-    columns = ", ".join(
-        f"SUM(CASE WHEN status = '{status}' THEN 1 ELSE 0 END) AS n_{index}, "
-        f"SUM(CASE WHEN status = '{status}' THEN party_size ELSE 0 END) AS p_{index}"
-        for index, status in enumerate(vo.BOOKING_STATUSES)
-    )
+    # One literal aggregate pair per declared booking status, in
+    # BOOKING_STATUSES order (n_0/p_0 confirmed, n_1/p_1 waitlisted,
+    # n_2/p_2 cancelled, n_3/p_3 checked-in, n_4/p_4 no-show).
     row = store.query_one(
-        f"SELECT {columns}, "  # noqa: S608 - static status vocabulary only
+        "SELECT SUM(CASE WHEN status = 'confirmed' THEN 1 ELSE 0 END) AS n_0, "
+        "SUM(CASE WHEN status = 'confirmed' THEN party_size ELSE 0 END) AS p_0, "
+        "SUM(CASE WHEN status = 'waitlisted' THEN 1 ELSE 0 END) AS n_1, "
+        "SUM(CASE WHEN status = 'waitlisted' THEN party_size ELSE 0 END) AS p_1, "
+        "SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS n_2, "
+        "SUM(CASE WHEN status = 'cancelled' THEN party_size ELSE 0 END) AS p_2, "
+        "SUM(CASE WHEN status = 'checked-in' THEN 1 ELSE 0 END) AS n_3, "
+        "SUM(CASE WHEN status = 'checked-in' THEN party_size ELSE 0 END) AS p_3, "
+        "SUM(CASE WHEN status = 'no-show' THEN 1 ELSE 0 END) AS n_4, "
+        "SUM(CASE WHEN status = 'no-show' THEN party_size ELSE 0 END) AS p_4, "
         "COALESCE(SUM(CASE WHEN status IN ('confirmed', 'checked-in', 'no-show') "
         "THEN amount_cents - refund_cents ELSE 0 END), 0) AS revenue_cents, "
         "COALESCE(SUM(refund_cents), 0) AS refunded_cents "

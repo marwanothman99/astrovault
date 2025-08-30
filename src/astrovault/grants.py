@@ -18,6 +18,8 @@ unaccepted.
 
 from __future__ import annotations
 
+import json
+
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
@@ -205,22 +207,22 @@ def list_grants(
         return rows, total
     # Two grouped queries enrich the whole page; never a query per grant.
     codes = tuple(str(row["code"]) for row in rows)
-    placeholders = ", ".join("?" for _ in codes)
     totals = {
         str(row["grant_code"]): row
         for row in store.query(
-            "SELECT grant_code, SUM(allocated_cents) AS allocated_cents, "  # noqa: S608
-            + _OVERHEAD_SUM
-            + ", "
+            "SELECT grant_code, SUM(allocated_cents) AS allocated_cents, "
+            "COALESCE(SUM(CASE WHEN category = 'overhead' "
+            "THEN allocated_cents END), 0) AS overhead_allocated_cents, "
             "COUNT(*) AS budget_line_count FROM grant_budget_lines "
-            f"WHERE grant_code IN ({placeholders}) GROUP BY grant_code",
-            codes,
+            "WHERE grant_code IN (SELECT value FROM json_each(?)) "
+            "GROUP BY grant_code",
+            (json.dumps(list(codes)),),
         )
     }
     counts = {
         str(row["grant_code"]): row
         for row in store.query(
-            "SELECT g.code AS grant_code, "  # noqa: S608
+            "SELECT g.code AS grant_code, "
             "(SELECT COUNT(*) FROM grant_milestones m WHERE m.grant_code = g.code) "
             "AS milestone_count, "
             "(SELECT COUNT(*) FROM grant_milestones m WHERE m.grant_code = g.code "
@@ -230,8 +232,8 @@ def list_grants(
             "AS milestones_overdue, "
             "(SELECT COUNT(*) FROM expenditures e WHERE e.grant_code = g.code "
             "AND e.status = 'recorded') AS pending_expenditures "
-            f"FROM grants g WHERE g.code IN ({placeholders})",
-            codes,
+            "FROM grants g WHERE g.code IN (SELECT value FROM json_each(?))",
+            (json.dumps(list(codes)),),
         )
     }
     empty_totals: Row = {

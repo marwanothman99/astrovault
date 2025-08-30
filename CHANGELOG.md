@@ -6,6 +6,49 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-23
+
+### Added
+
+- Structured logging on the standard library `logging` module,
+  opt-in and silent by default: `--log-level debug|info|warning|error`
+  (or `ASTROVAULT_LOG_LEVEL`), the existing `--log-json` /
+  `ASTROVAULT_LOG_JSON=1` for JSON lines, text lines otherwise, stderr
+  handler plus optional `--log-file PATH` append (created/tightened
+  to `0600`). Every invocation carries a correlation id (uuid4 hex,
+  or a validated `--correlation-id` override); records carry only
+  timestamp, level, event, correlation id, command, actor when
+  known, and the database basename. Mutation events (entity/action/
+  id, no payloads) flush only on transaction commit; error events
+  carry the error code and exit code. Invalid level/correlation id
+  and unusable log files are typed refusals.
+- Prometheus exposition: `metrics --format prometheus` renders
+  deterministic text exposition with HELP/TYPE, entity and summary
+  gauges, and audit-action/error-code counters (no histograms);
+  `--format json` preserves the JSON metrics payload, and
+  `--output PATH` writes any format atomically at `0600`. No HTTP
+  server or exporter — scrape by cron into a textfile directory.
+- Local error tracking (schema migration 20): an `error_events`
+  ledger records typed errors and unexpected exceptions with time,
+  correlation id, command, error code, exit code, message truncated
+  to 500 characters, and actor when known. CLI: `errors
+  list|show|summary|prune` (prune is an audited retention delete
+  reporting its count). Unexpected exceptions print
+  `internal_error` and exit 2, traceback only with `--debug`;
+  recording is best-effort and never masks the original error.
+  Health gains an `observability` block (error events last 24h and
+  total, pending notifications, queued jobs, open alerts, resolved
+  log configuration); recorded errors do not degrade health.
+
+### Changed
+
+- SQL literalisation: fragment-built queries were converted to
+  literal named-CTE statements, closed mappings of literal SQL per
+  table (`sql_literals.py`), and dimension-union report queries.
+  S608 suppressions fell from 103 to 7, each remaining site naming
+  its allowlist and ratcheted by a hygiene guard test; duplication
+  ceilings ratcheted down and the coverage floor raised to 99.84.
+
 ## [0.20.0] - 2026-12-23
 
 ### Added

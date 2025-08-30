@@ -165,10 +165,9 @@ def get_project(store: Store, code: str) -> Row:
 def _guard_project_complete(store: Store, project: Row, status: str) -> None:
     if status != "completed":
         return
-    placeholders = ", ".join("?" for _ in vf.SUBJECT_OPEN_STATUSES)
     row = store.query_one(
-        f"SELECT COUNT(*) AS n FROM classification_subjects "  # noqa: S608
-        f"WHERE project_code = ? AND status IN ({placeholders})",
+        "SELECT COUNT(*) AS n FROM classification_subjects "
+        "WHERE project_code = ? AND status IN (?, ?)",
         (project["code"], *vf.SUBJECT_OPEN_STATUSES),
     )
     open_subjects = int(row["n"]) if row else 0

@@ -168,9 +168,9 @@ def test_handover_and_nightlog_cli(db: Path, capsys: pytest.CaptureFixture[str])
     assert payload["corrected_by_entry_ids"] == [correction["id"]]
     # The night log surface has no mutation commands at all.
     parser = build_parser()
-    groups = next(a for a in parser._actions if getattr(a, "choices", None))
+    groups = next(a for a in parser._actions if isinstance(getattr(a, "choices", None), dict))
     nightlog_parser = groups.choices["nightlog"]
-    sub = next(a for a in nightlog_parser._actions if getattr(a, "choices", None))
+    sub = next(a for a in nightlog_parser._actions if isinstance(getattr(a, "choices", None), dict))
     assert set(sub.choices) == {"add", "show", "list"}
 
 

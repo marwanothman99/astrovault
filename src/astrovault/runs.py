@@ -88,8 +88,11 @@ def fetch_run(store: Store, code: str) -> Row:
 def consumed_minutes(store: Store, allocation_id: int, *, exclude_code: str | None = None) -> int:
     """Minutes an allocation has committed, per the accounting rules above."""
     row = store.query_one(
-        "SELECT COALESCE(SUM(CASE WHEN r.status IN ('completed', 'interrupted') "  # noqa: S608
-        f"THEN COALESCE(r.actual_minutes, {DURATION_SQL}) ELSE {DURATION_SQL} END), 0) "
+        "SELECT COALESCE(SUM(CASE WHEN r.status IN ('completed', 'interrupted') "
+        "THEN COALESCE(r.actual_minutes, "
+        "CAST((julianday(r.ends_at) - julianday(r.starts_at)) * 1440 + 0.5 AS INTEGER)) "
+        "ELSE CAST((julianday(r.ends_at) - julianday(r.starts_at)) * 1440 + 0.5 "
+        "AS INTEGER) END), 0) "
         "AS total FROM observing_runs r WHERE r.allocation_id = ? "
         "AND r.status IN ('scheduled', 'in_progress', 'completed', 'interrupted') "
         "AND (? IS NULL OR r.code != ?)",
@@ -101,12 +104,27 @@ def consumed_minutes(store: Store, allocation_id: int, *, exclude_code: str | No
 def _check_overlap(
     store: Store, *, column: str, value: str, label: str, starts_text: str, ends_text: str
 ) -> None:
-    # ``column`` comes only from the static tuple in create_run.
-    blocking = ", ".join("?" for _ in RUN_BLOCKING_STATUSES)
+    # Closed mapping: one literal query per overlap column create_run
+    # can name; no column identifier is ever interpolated.
+    queries = {
+        "instrument_code": (
+            "SELECT code FROM observing_runs WHERE instrument_code = ? "
+            "AND status IN (?, ?, ?, ?) AND starts_at < ? AND ends_at > ? "
+            "ORDER BY starts_at LIMIT 1"
+        ),
+        "telescope_code": (
+            "SELECT code FROM observing_runs WHERE telescope_code = ? "
+            "AND status IN (?, ?, ?, ?) AND starts_at < ? AND ends_at > ? "
+            "ORDER BY starts_at LIMIT 1"
+        ),
+        "observer_code": (
+            "SELECT code FROM observing_runs WHERE observer_code = ? "
+            "AND status IN (?, ?, ?, ?) AND starts_at < ? AND ends_at > ? "
+            "ORDER BY starts_at LIMIT 1"
+        ),
+    }
     clash = store.query_one(
-        f"SELECT code FROM observing_runs WHERE {column} = ? "  # noqa: S608
-        f"AND status IN ({blocking}) AND starts_at < ? AND ends_at > ? "
-        "ORDER BY starts_at LIMIT 1",
+        queries[column],
         (value, *RUN_BLOCKING_STATUSES, ends_text, starts_text),
     )
     if clash is not None:

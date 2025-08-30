@@ -21,7 +21,6 @@ from astrovault.facility_common import (
     ReadingSpec,
     facility_shapes,
     insert_at_site,
-    latest_child_sql,
     optional_at,
     optional_parent,
     parse_at,
@@ -45,6 +44,7 @@ _record = reading_recorder(
         "power_system_code",
         "recorded_at",
         "power.reading",
+        "SELECT id FROM power_readings WHERE power_system_code = ? AND recorded_at = ?",
     )
 )
 
@@ -128,10 +128,13 @@ def power_load_rows(store: Store, *, site_code: str | None, at: str | None) -> l
     same numbers. ``at`` bounds readings to at-or-before that instant.
     """
     rows = store.query(
-        "SELECT p.code AS power_system_code, p.site_code, p.kind, p.status, "  # noqa: S608
+        "SELECT p.code AS power_system_code, p.site_code, p.kind, p.status, "
         "p.capacity_watts, r.recorded_at, r.load_watts, r.voltage_tenths, "
         "r.frequency_milli_hz FROM power_systems p "
-        f"LEFT JOIN ({latest_child_sql('power_readings', 'power_system_code', 'recorded_at')}) r "
+        "LEFT JOIN (SELECT *, ROW_NUMBER() OVER "
+        "(PARTITION BY power_system_code ORDER BY recorded_at DESC, id DESC) "
+        "AS rank FROM power_readings "
+        "WHERE (:at IS NULL OR recorded_at <= :at)) r "
         "ON r.power_system_code = p.code AND r.rank = 1 "
         "WHERE (:site_code IS NULL OR p.site_code = :site_code) ORDER BY p.code",
         {"site_code": site_code, "at": at},

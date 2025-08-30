@@ -40,7 +40,23 @@ _COUNTS_SQL = (
 
 def _fetch(store: Store, code: str) -> Row:
     row = store.query_one(
-        f"SELECT h.*, {_COUNTS_SQL} FROM handovers h WHERE h.code = ?",  # noqa: S608
+        """
+        SELECT h.*,
+          (SELECT COUNT(*) FROM handover_items i
+           WHERE i.handover_code = h.code) AS item_count,
+          (SELECT COUNT(*) FROM handover_items i
+           WHERE i.handover_code = h.code
+           AND i.status != 'resolved') AS open_item_count,
+          (SELECT COUNT(*) FROM handover_items i
+           WHERE i.handover_code = h.code
+           AND i.severity = 'critical' AND i.status = 'open')
+           AS unacknowledged_critical_count,
+          (SELECT COUNT(DISTINCT i.incident_code) FROM handover_items i
+           JOIN incidents inc ON inc.code = i.incident_code
+           WHERE i.handover_code = h.code
+           AND inc.status IN ('open', 'investigating')) AS open_incident_count
+        FROM handovers h WHERE h.code = ?
+        """,
         (code,),
     )
     if row is None:

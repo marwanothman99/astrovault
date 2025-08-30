@@ -26,7 +26,11 @@ _COLUMNS = (
     "e.*, (SELECT GROUP_CONCAT(c.id) FROM night_log_entries c "
     "WHERE c.corrects_entry_id = e.id) AS corrected_by_entry_ids"
 )
-_SELECT = f"SELECT {_COLUMNS} FROM night_log_entries e"  # noqa: S608
+_SELECT = (
+    "SELECT e.*, (SELECT GROUP_CONCAT(c.id) FROM night_log_entries c "
+    "WHERE c.corrects_entry_id = e.id) AS corrected_by_entry_ids "
+    "FROM night_log_entries e"
+)
 
 
 def _enrich(row: Row) -> Row:

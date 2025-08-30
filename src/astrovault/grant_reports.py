@@ -29,7 +29,6 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from astrovault.grant_budget import expenditure_sums
 from astrovault.grants import enrich_grant
 from astrovault.store import Row, Store
 from astrovault.validation_dates import add_months, parse_date, utc_now
@@ -103,9 +102,12 @@ def burn_rate_report(store: Store, code: str, *, as_of: str | None = None) -> Ro
     total_months = max(whole_months(starts, ends + timedelta(days=1)), 1)
     elapsed_months = min(whole_months(starts, moment), total_months)
     rows = store.query(
-        "SELECT b.category AS category, b.allocated_cents AS allocated_cents, "  # noqa: S608 - static fragment, values bound
-        + expenditure_sums("e")
-        + " FROM grant_budget_lines b LEFT JOIN expenditures e "
+        "SELECT b.category AS category, b.allocated_cents AS allocated_cents, "
+        "COALESCE(SUM(CASE WHEN e.status IN ('approved', 'reimbursed') "
+        "THEN e.amount_cents END), 0) AS spent_cents, "
+        "COALESCE(SUM(CASE WHEN e.status = 'recorded' "
+        "THEN e.amount_cents END), 0) AS pending_cents "
+        "FROM grant_budget_lines b LEFT JOIN expenditures e "
         "ON e.grant_code = b.grant_code AND e.category = b.category "
         "WHERE b.grant_code = ? GROUP BY b.category, b.allocated_cents "
         "ORDER BY b.category",

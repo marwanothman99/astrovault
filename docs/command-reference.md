@@ -17,6 +17,10 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 - `--actor` ACTOR — actor recorded in the audit trail
 - `--json` — emit JSON instead of text
 - `--log-json` — log command start/finish as JSON lines on stderr (or ASTROVAULT_LOG_JSON=1)
+- `--log-level` LOG_LEVEL — one of: `debug`, `info`, `warning`, `error`; enable logging at this level (or ASTROVAULT_LOG_LEVEL); text format unless --log-json
+- `--log-file` LOG_FILE — also append log records to this file (created 0600)
+- `--correlation-id` CORRELATION_ID — correlation id for this invocation's logs and error events (default: a fresh uuid4 hex)
+- `--debug` — print a traceback for unexpected internal errors
 - `--strict-actors` — require a registered active actor with the command's permission group for mutations (or ASTROVAULT_STRICT_ACTORS=1)
 - `--version` — show program's version number and exit
 
@@ -25,7 +29,6 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | Command | Arguments | Description |
 | --- | --- | --- |
 | `astrovault health` | — | Report version and record counts. Partial answer: exits 1 when a database check fails (degraded). |
-| `astrovault metrics` | — | Record counts by status for the main entities. |
 ## site
 
 | Command | Arguments | Description |
@@ -870,3 +873,16 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | --- | --- | --- |
 | `astrovault bibliography export` | `--kind` KIND — one of: `journal-article`, `conference-proceeding`, `preprint`, `thesis`, `book-chapter`, `report`; `--year` YEAR; `--status` STATUS — one of: `accepted`, `published` | Export accepted/published publications as BibTeX. |
 | `astrovault bibliography import` | `path` — required; input file, or - for stdin; `--status` STATUS — one of: `draft`, `submitted`, `in-review`, `accepted`, `published`, `rejected`, `withdrawn`; default `published`; `--skip-invalid`; `--dry-run` | Import a BibTeX file (exit 1 when any entry fails). Partial answer: exits 1 when any entry fails. |
+## top level
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault metrics` | `--format` FORMAT — one of: `json`, `prometheus`; output format (default: report text, or JSON with --json); `--output` OUTPUT — write the exposition to this file atomically instead of stdout | Record counts by status for the main entities. |
+## errors
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault errors list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--error-code` ERROR_CODE | List recorded errors, newest first. |
+| `astrovault errors show` | `id` — required | Show one recorded error. |
+| `astrovault errors summary` | — | Error totals grouped by code and exit code. |
+| `astrovault errors prune` | `--older-than-days` OLDER_THAN_DAYS — required | Delete recorded errors older than a retention horizon. |
