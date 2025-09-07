@@ -112,7 +112,7 @@ def list_tables(store: Store, *, as_of: str | None = None) -> tuple[list[Row], i
                 "description": spec.description,
                 "access_rule": spec.access_rule,
                 "columns": len(spec.columns),
-                "visible_rows": int(counted["n"]) if counted else 0,
+                "visible_rows": int(counted["n"]) if counted is not None else 0,
                 "as_of": judged,
             }
         )
