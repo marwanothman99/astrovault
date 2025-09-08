@@ -16,7 +16,7 @@ from astrovault.errors import EnvironmentProblemError, ValidationError
 from astrovault.store import Store
 from astrovault.vo_adql import AdqlError, tokenize
 from astrovault.vo_adql_parse import parse_adql
-from astrovault.vo_query import execute_query, validate_adql
+from astrovault.vo_query import _math_available, execute_query, validate_adql
 from tests.conftest import make_target, raises_code
 
 
@@ -193,6 +193,8 @@ UNSUPPORTED = [
     "SELECT code FROM (SELECT code FROM targets) t",
     "SELECT code FROM targets WHERE code IN (SELECT code FROM targets)",
     "SELECT code FROM targets WHERE EXISTS (SELECT 1 FROM targets)",
+    "SELECT code FROM targets WHERE (SELECT code FROM targets) = 'm31'",
+    "SELECT code FROM join",
     "SELECT code FROM targets WHERE magnitude + 1 < 5",
     "SELECT code FROM targets WHERE magnitude < 5 - 1",
     "SELECT code FROM targets WHERE magnitude / 2 < 5",
@@ -257,6 +259,13 @@ PARSE_ERRORS = [
     "CIRCLE('ICRS', 10, 40, 1)) = 1",
     "SELECT code FROM targets WHERE magnitude = 9999999999999999999",
     "SELECT code FROM targets WHERE magnitude = 1e999",
+    "SELECT code FROM targets WHERE magnitude < -x",
+    "SELECT code FROM targets WHERE 5 IS NULL",
+    "SELECT code FROM targets WHERE magnitude 5",
+    "SELECT code FROM targets WHERE CONTAINS(POINT('ICRS', ra_deg, dec_deg), "
+    "POINT('ICRS', ra_deg, dec_deg)) = 1",
+    "SELECT code FROM targets WHERE CONTAINS(POINT('ICRS', ra_deg, dec_deg), "
+    "CIRCLE('ICRS', 'x', 40, 1)) = 1",
     "SELECT code FROM targets WHERE code = 'm31' # comment",
 ]
 
@@ -351,6 +360,17 @@ def test_contains_without_sqlite_math_is_typed(store: Store, monkeypatch) -> Non
             "SELECT code FROM targets WHERE CONTAINS(POINT('ICRS', ra_deg, dec_deg), "
             "CIRCLE('ICRS', 10, 40, 1)) = 1",
         )
+
+
+def test_math_probe_reports_missing_functions() -> None:
+    import sqlite3
+    from types import SimpleNamespace
+
+    class BrokenConnection:
+        def execute(self, _sql: str) -> None:
+            raise sqlite3.OperationalError("no such function: asin")
+
+    assert _math_available(SimpleNamespace(conn=BrokenConnection())) is False  # type: ignore[arg-type]
 
 
 def test_fuzz_parser_never_tracebacks(store: Store) -> None:

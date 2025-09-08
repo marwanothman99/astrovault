@@ -119,7 +119,7 @@ def list_tables(store: Store, *, as_of: str | None = None) -> tuple[list[Row], i
     return rows, len(rows)
 
 
-def list_columns(table: str) -> tuple[list[Row], int]:
+def list_columns(_store: Store, table: str) -> tuple[list[Row], int]:
     """Column specs of one catalogue table, in declared order."""
     spec = get_table(table)
     rows = [{"table": spec.name, **column.as_row()} for column in spec.columns]

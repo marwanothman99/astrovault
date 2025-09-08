@@ -115,6 +115,7 @@ CATALOGUE_TABLES = (
             ("code", "char", "", "meta.id", "stable publication code"),
             ("title", "char", "", "meta.title", "publication title"),
             ("kind", "char", "", "meta.code", "journal-article/preprint/thesis/..."),
+            ("status", "char", "", "meta.code", "editorial status (published in this view)"),
             ("journal", "char", "", "meta.bib.journal", "journal or venue text"),
             ("year", "int", "yr", "time", "publication year, if recorded"),
             ("doi", "char", "", "meta.ref.doi", "digital object identifier, if recorded"),

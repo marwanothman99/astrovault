@@ -102,12 +102,13 @@ class _Parser:
 
     @property
     def _peek(self) -> Token:
-        return self._tokens[self._index]
+        # Clamped at the eof token: advancing past the end keeps
+        # reporting end-of-query instead of indexing off the list.
+        return self._tokens[min(self._index, len(self._tokens) - 1)]
 
     def _advance(self) -> Token:
         token = self._peek
-        if token.kind != "eof":
-            self._index += 1
+        self._index += 1
         return token
 
     def _accept_keyword(self, word: str) -> bool:

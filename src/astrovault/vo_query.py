@@ -113,8 +113,7 @@ class _Compiler:
         if isinstance(operand, ColumnRef):
             spec = self.column(operand)
             return f't."{spec.name}"', spec
-        if other is None:
-            raise parse_error("a comparison needs at least one column", operand.position)
+        assert other is not None  # noqa: S101 - parser bars literal/literal comparisons
         return self._bind(operand, other), None
 
     def expr(self, expr: Expr) -> str:
