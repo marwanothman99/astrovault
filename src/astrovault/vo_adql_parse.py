@@ -166,7 +166,8 @@ class _Parser:
                 raise parse_error("give TOP or LIMIT, not both", self._peek.position)
             limit = self._row_limit()
         self._finish()
-        return Query(columns, table.text, table.position, where, order_by, limit)
+        table_name = str(table.value) if table.kind == "qident" else table.text
+        return Query(columns, table_name, table.position, where, order_by, limit)
 
     def _finish(self) -> None:
         if self._accept(";") and self._peek.kind != "eof":
