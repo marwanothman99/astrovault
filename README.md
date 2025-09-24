@@ -59,7 +59,10 @@ correlation, throughput trend, and an exposure-time calculator),
 publications and impact tracking (editorial lifecycle with stage
 dates, ordered authorship, citation snapshots, proposal/product/
 release/grant links, generated acknowledgements, impact and
-time-to-publication reports, and BibTeX export/import), and
+time-to-publication reports, and BibTeX export/import), Virtual Observatory style data access (a declared catalogue of
+queryable tables with embargo-gated public views, cone search, an
+ADQL subset parser compiling to parameterised read-only SQL,
+VOTable/CSV/JSON export, and owner-scoped saved queries), and
 opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
@@ -1019,6 +1022,50 @@ entity/action/id only, never payloads or audit detail.
   validation — refusing duplicate keys and DOIs per entry and
   **exiting 1** on any failure. Publication mutations need
   `registry-write` in strict mode; bibliography import needs `import`.
+- **Virtual Observatory data access** (migration 21): `vo tables`
+  lists the declared catalogue — `targets`, `exposures`, `products`,
+  `publications`, `subjects`, `telescopes`, `sites` — with column
+  specs (datatype, unit, UCD-like tag) via `vo columns`. Only public
+  data is exposed, enforced in the query layer on every read:
+  validated/archived products whose proprietary embargo has passed
+  (judged `--as-of` a date, default today UTC; the embargo covers
+  `proprietary_until` inclusively), exposures and classification
+  subjects only through a public product, publications only once
+  published, targets only while active, facilities only while not
+  decommissioned. Internal columns (product file paths and
+  checksums, subject gold answers, hourly rates) are absent from
+  the catalogue, so no query can select them. `vo cone --ra --dec
+  --radius-deg` searches active targets with an SQL bounding box
+  (RA wrap and polar caps handled) plus exact separation
+  post-filter, sorted nearest-first and paged against a total;
+  subjects carry no position, so targets are the cone-searchable
+  catalogue. `vo query` runs a documented ADQL subset —
+  `SELECT [TOP n] columns|* FROM table [WHERE ...] [ORDER BY ...]
+  [LIMIT n]` with comparisons, `IN`, `LIKE`, `BETWEEN`, `IS NULL`,
+  `AND`/`OR`/`NOT`, parentheses, and
+  `CONTAINS(POINT('ICRS', ra_deg, dec_deg), CIRCLE('ICRS', ra, dec,
+  radius))` — parsed by a pure tokenizer/recursive-descent parser
+  and compiled to parameterised SQL over allowlisted identifiers
+  with every value bound, executed read-only (`PRAGMA query_only`).
+  Joins, subqueries, grouping, functions, and arithmetic are
+  refused as `adql_unsupported` naming the construct; malformed
+  subset syntax is `adql_parse_error` with the character position.
+  Results cap at `--max-rows` (default 1000, maximum 10000);
+  truncation is reported and **exits 1**, never silent. Cone and
+  query results export as VOTable XML (documented subset: `TABLE`,
+  `FIELD` with datatype/unit/UCD, `TR`/`TD`, escaped, nulls empty),
+  CSV, or JSON via `--format`, or atomically to `--output` at
+  `0600`. Saved queries (`vo save-query|list-queries|show-query|
+  update-query|delete-query|run-saved`) are validated at save time,
+  carry an owner actor and a `public`/`private` sharing flag
+  (private queries are visible only to their owner, in strict and
+  non-strict mode alike; anonymous readers see public ones), and
+  record run count and last run — running one is an audited
+  mutation, so it needs an actor (`registry-write` in strict mode).
+  Health and metrics carry a `vo` summary (saved queries, public
+  saved queries, recorded runs). There is no TAP/HTTP service:
+  this is the catalogue, query language, and export layer a TAP
+  endpoint would sit on, driven from the CLI.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -1069,7 +1116,8 @@ entity/action/id only, never payloads or audit detail.
   an `optics` summary (mirrors by status, recoat-due mirrors,
   median seeing of the latest night with IQ readings), and a
   `publications` summary (published count, citations total, authors,
-  snapshots, links),
+  snapshots, links), and a `vo` summary (saved queries, public saved
+  queries, recorded runs),
   informational in health — neither degrades database health.
 
 ## Commands
@@ -1151,6 +1199,7 @@ entity/action/id only, never payloads or audit detail.
 | `bibliography` | `export` (accepted/published BibTeX), `import` (exit 1 on entry failures) |
 | `notify` | `enqueue`, `show`, `list`, `dispatch` (dry run unless `--mark-sent`), `fail`, `requeue`, `suppress`, `unsuppress`, `suppressed`, `templates`, `scan-overdue`, `scan-run-reminders` |
 | `errors` | `list`, `show`, `summary`, `prune` (audited retention) |
+| `vo` | `tables`, `columns`, `cone`, `query` (exit 1 when truncated), `save-query`, `list-queries`, `show-query`, `update-query`, `delete-query`, `run-saved` (exit 1 when truncated) |
 | (top level) | `health`, `metrics` (`--format json|prometheus`, `--output`), `export`, `import` |
 
 List commands accept `--limit`, `--offset`, `--search`, and `--status`
