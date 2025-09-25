@@ -23,27 +23,11 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 
+from astrovault import vo_adql as ast
 from astrovault.errors import refuse, unusable
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int
-from astrovault.vo_adql import (
-    And,
-    Between,
-    ColumnRef,
-    Compare,
-    Contains,
-    Expr,
-    InList,
-    IsNull,
-    Like,
-    Literal,
-    Not,
-    Operand,
-    Or,
-    Query,
-    parse_error,
-    unsupported,
-)
+from astrovault.vo_adql import parse_error, unsupported
 from astrovault.vo_adql_parse import parse_adql
 from astrovault.vo_catalogue import ColumnSpec, TableSpec, get_table, resolve_as_of
 from astrovault.vocab_vo import VO_DEFAULT_MAX_ROWS, VO_MAX_ROWS
@@ -79,7 +63,7 @@ class _Compiler:
         self._spec = spec
         self._params: list[object] = []
 
-    def column(self, ref: ColumnRef) -> ColumnSpec:
+    def column(self, ref: ast.ColumnRef) -> ColumnSpec:
         if ref.qualifier is not None and ref.qualifier.lower() != self._spec.name:
             raise parse_error(
                 f"qualifier {ref.qualifier!r} does not name table {self._spec.name}",
@@ -94,7 +78,7 @@ class _Compiler:
             )
         return spec
 
-    def _bind(self, literal: Literal, column: ColumnSpec) -> str:
+    def _bind(self, literal: ast.Literal, column: ColumnSpec) -> str:
         value = literal.value
         if column.datatype == "char" and not isinstance(value, str):
             raise parse_error(
@@ -109,28 +93,30 @@ class _Compiler:
         self._params.append(value)
         return "?"
 
-    def _operand(self, operand: Operand, other: ColumnSpec | None) -> tuple[str, ColumnSpec | None]:
-        if isinstance(operand, ColumnRef):
+    def _operand(
+        self, operand: ast.Operand, other: ColumnSpec | None
+    ) -> tuple[str, ColumnSpec | None]:
+        if isinstance(operand, ast.ColumnRef):
             spec = self.column(operand)
             return f't."{spec.name}"', spec
         assert other is not None  # noqa: S101 - parser bars literal/literal comparisons
         return self._bind(operand, other), None
 
-    def expr(self, expr: Expr) -> str:
-        if isinstance(expr, And):
+    def expr(self, expr: ast.Expr) -> str:
+        if isinstance(expr, ast.And):
             return f"({self.expr(expr.left)} AND {self.expr(expr.right)})"
-        if isinstance(expr, Or):
+        if isinstance(expr, ast.Or):
             return f"({self.expr(expr.left)} OR {self.expr(expr.right)})"
-        if isinstance(expr, Not):
+        if isinstance(expr, ast.Not):
             return f"(NOT {self.expr(expr.expr)})"
-        if isinstance(expr, Compare):
+        if isinstance(expr, ast.Compare):
             return self._compare(expr)
-        if isinstance(expr, InList):
+        if isinstance(expr, ast.InList):
             column = self.column(expr.column)
             marks = ", ".join(self._bind(value, column) for value in expr.values)
             negated = "NOT " if expr.negated else ""
             return f't."{column.name}" {negated}IN ({marks})'
-        if isinstance(expr, Like):
+        if isinstance(expr, ast.Like):
             column = self.column(expr.column)
             if column.datatype != "char":
                 raise parse_error(
@@ -140,20 +126,20 @@ class _Compiler:
             return (
                 f"t.\"{column.name}\" {negated}LIKE {self._bind(expr.pattern, column)} ESCAPE '\\'"
             )
-        if isinstance(expr, Between):
+        if isinstance(expr, ast.Between):
             column = self.column(expr.column)
             low = self._bind(expr.low, column)
             high = self._bind(expr.high, column)
             negated = "NOT " if expr.negated else ""
             return f't."{column.name}" {negated}BETWEEN {low} AND {high}'
-        if isinstance(expr, IsNull):
+        if isinstance(expr, ast.IsNull):
             column = self.column(expr.column)
             return f't."{column.name}" IS {"NOT " if expr.negated else ""}NULL'
         return self._contains(expr)
 
-    def _compare(self, expr: Compare) -> str:
+    def _compare(self, expr: ast.Compare) -> str:
         left_sql, left_column = (
-            self._operand(expr.left, None) if isinstance(expr.left, ColumnRef) else (None, None)
+            self._operand(expr.left, None) if isinstance(expr.left, ast.ColumnRef) else (None, None)
         )
         right_sql, right_column = self._operand(expr.right, left_column)
         if left_sql is None:
@@ -166,7 +152,7 @@ class _Compiler:
         op = "<>" if expr.op == "!=" else expr.op
         return f"{left_sql} {op} {right_sql}"
 
-    def _contains(self, expr: Contains) -> str:
+    def _contains(self, expr: ast.Contains) -> str:
         ra = self.column(expr.ra_column)
         dec = self.column(expr.dec_column)
         if self._spec.name != "targets" or (ra.name, dec.name) != ("ra_deg", "dec_deg"):
@@ -189,7 +175,7 @@ class _Compiler:
 
 
 def compile_query(
-    query: Query, *, as_of: str | None = None, max_rows: int = VO_DEFAULT_MAX_ROWS
+    query: ast.Query, *, as_of: str | None = None, max_rows: int = VO_DEFAULT_MAX_ROWS
 ) -> CompiledQuery:
     """Compile a parsed query against the catalogue or refuse typed."""
     spec = get_table(query.table)

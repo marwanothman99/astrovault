@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from astrovault import vo_saved as saved
 from astrovault.archive import withdraw_product
 from astrovault.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
 from astrovault.exposures import capture_exposure
@@ -29,14 +30,6 @@ from astrovault.vo_catalogue import get_table, list_columns, list_tables
 from astrovault.vo_cone import cone_search
 from astrovault.vo_export import render_result
 from astrovault.vo_query import execute_query
-from astrovault.vo_saved import (
-    create_saved_query,
-    delete_saved_query,
-    get_saved_query,
-    list_saved_queries,
-    run_saved_query,
-    update_saved_query,
-)
 from tests.conftest import (
     ACTOR,
     make_exposure,
@@ -299,7 +292,7 @@ def save(store: Store, code: str = "bright", **overrides: object) -> dict:  # ty
         "adql": "SELECT code FROM targets WHERE magnitude < 5",
     }
     values.update(overrides)
-    return create_saved_query(store, **values)  # type: ignore[arg-type]
+    return saved.create_saved_query(store, **values)  # type: ignore[arg-type]
 
 
 def test_saved_query_lifecycle_and_sharing(store: Store) -> None:
@@ -314,35 +307,35 @@ def test_saved_query_lifecycle_and_sharing(store: Store) -> None:
     with raises_code(ValidationError, "invalid_choice"):
         save(store, "bad-2", visibility="friends")
     # Visibility: owner sees both, strangers and anonymous see public only.
-    assert get_saved_query(store, "bright", actor=ACTOR)["code"] == "bright"
+    assert saved.get_saved_query(store, "bright", actor=ACTOR)["code"] == "bright"
     with raises_code(PermissionDeniedError, "saved_query_private", exit_code=1):
-        get_saved_query(store, "bright", actor="other-ops")
+        saved.get_saved_query(store, "bright", actor="other-ops")
     with raises_code(PermissionDeniedError, "saved_query_private"):
-        get_saved_query(store, "bright")
-    mine, mine_total = list_saved_queries(store, actor=ACTOR)
+        saved.get_saved_query(store, "bright")
+    mine, mine_total = saved.list_saved_queries(store, actor=ACTOR)
     assert mine_total == 2 and [row["code"] for row in mine] == ["bright", "shared"]
-    anon, anon_total = list_saved_queries(store)
+    anon, anon_total = saved.list_saved_queries(store)
     assert anon_total == 1 and anon[0]["code"] == "shared"
-    public, _ = list_saved_queries(store, actor=ACTOR, visibility="public")
+    public, _ = saved.list_saved_queries(store, actor=ACTOR, visibility="public")
     assert [row["code"] for row in public] == ["shared"]
-    owned, _ = list_saved_queries(store, actor=ACTOR, owner_actor="other-ops")
+    owned, _ = saved.list_saved_queries(store, actor=ACTOR, owner_actor="other-ops")
     assert [row["code"] for row in owned] == ["shared"]
     with raises_code(NotFoundError, "saved_query_not_found"):
-        get_saved_query(store, "ghost", actor=ACTOR)
+        saved.get_saved_query(store, "ghost", actor=ACTOR)
 
 
 def test_saved_query_update_delete_and_run(store: Store) -> None:
     make_target(store)
     save(store)
     with raises_code(PermissionDeniedError, "saved_query_not_owner"):
-        update_saved_query(store, actor="other-ops", code="bright", name="Hijack")
+        saved.update_saved_query(store, actor="other-ops", code="bright", name="Hijack")
     with raises_code(ValidationError, "no_changes"):
-        update_saved_query(store, actor=ACTOR, code="bright")
+        saved.update_saved_query(store, actor=ACTOR, code="bright")
     with raises_code(ValidationError, "adql_unsupported"):
-        update_saved_query(
+        saved.update_saved_query(
             store, actor=ACTOR, code="bright", adql="SELECT code FROM targets JOIN x"
         )
-    updated = update_saved_query(
+    updated = saved.update_saved_query(
         store,
         actor=ACTOR,
         code="bright",
@@ -352,21 +345,21 @@ def test_saved_query_update_delete_and_run(store: Store) -> None:
         notes="curated",
     )
     assert updated["name"] == "Brightest" and updated["visibility"] == "public"
-    result = run_saved_query(store, actor="other-ops", code="bright")
+    result = saved.run_saved_query(store, actor="other-ops", code="bright")
     assert result["row_count"] == 1 and result["run_count"] == 1
     assert result["last_run_at"]
-    again = run_saved_query(store, actor=ACTOR, code="bright", max_rows=1)
+    again = saved.run_saved_query(store, actor=ACTOR, code="bright", max_rows=1)
     assert again["run_count"] == 2 and again["truncated"] is False
     save(store, "secret")
     with raises_code(PermissionDeniedError, "saved_query_private"):
-        run_saved_query(store, actor="other-ops", code="secret")
-    assert get_saved_query(store, "secret", actor=ACTOR)["run_count"] == 0
+        saved.run_saved_query(store, actor="other-ops", code="secret")
+    assert saved.get_saved_query(store, "secret", actor=ACTOR)["run_count"] == 0
     with raises_code(PermissionDeniedError, "saved_query_not_owner"):
-        delete_saved_query(store, actor="other-ops", code="bright")
-    deleted = delete_saved_query(store, actor=ACTOR, code="bright")
+        saved.delete_saved_query(store, actor="other-ops", code="bright")
+    deleted = saved.delete_saved_query(store, actor=ACTOR, code="bright")
     assert deleted["deleted"] is True
     with raises_code(NotFoundError, "saved_query_not_found"):
-        get_saved_query(store, "bright", actor=ACTOR)
+        saved.get_saved_query(store, "bright", actor=ACTOR)
     actions = [
         row["action"]
         for row in store.query(
@@ -387,7 +380,7 @@ def test_metrics_health_and_prometheus_carry_vo_counts(store: Store) -> None:
     make_target(store)
     save(store)
     save(store, "shared", visibility="public")
-    run_saved_query(store, actor=ACTOR, code="bright")
+    saved.run_saved_query(store, actor=ACTOR, code="bright")
     payload = metrics(store)
     assert payload["vo"] == {
         "saved_queries": 2,
@@ -411,7 +404,7 @@ def test_migration_21_upgrade_preserves_data(tmp_path: Path, monkeypatch) -> Non
         assert "saved_queries" in table_names(upgraded)
         assert query_codes(upgraded, "SELECT code FROM targets", as_of=AS_OF) == ["m31"]
         save(upgraded)
-        assert get_saved_query(upgraded, "bright", actor=ACTOR)["run_count"] == 0
+        assert saved.get_saved_query(upgraded, "bright", actor=ACTOR)["run_count"] == 0
 
 
 @pytest.mark.parametrize("adql", ["SELECT code FROM sites", "SELECT code FROM telescopes"])
