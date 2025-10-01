@@ -6,6 +6,53 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-23
+
+### Added
+
+- Virtual Observatory style data access (schema migration 21): a
+  declared catalogue of queryable tables (`targets`, `exposures`,
+  `products`, `publications`, `subjects`, `telescopes`, `sites`)
+  with column specs (datatype, unit, UCD-like tag, description),
+  listed by `vo tables` (with visible row counts) and `vo columns`.
+  Only public data is exposed, enforced in the query layer on every
+  read: validated/archived products whose proprietary embargo has
+  passed (judged `--as-of` a date, default today UTC, embargo
+  inclusive of `proprietary_until`), exposures and classification
+  subjects only through a public product, publications only once
+  published, targets only while active, facilities only while not
+  decommissioned. Internal columns (product file paths/checksums,
+  subject gold answers, hourly rates) are absent from the
+  catalogue by construction.
+- Cone search: `vo cone --ra --dec --radius-deg` over active
+  targets (subjects carry no position), SQL bounding box with RA
+  wrap and polar-cap handling plus exact great-circle post-filter,
+  sorted by separation, paged against a total.
+- ADQL subset: `vo query` parses
+  `SELECT [TOP n] columns|* FROM table [WHERE ...] [ORDER BY ...]
+  [LIMIT n]` with comparisons, `IN`, `LIKE`, `BETWEEN`, `IS NULL`,
+  `AND`/`OR`/`NOT`, parentheses, and the
+  `CONTAINS(POINT('ICRS', ra_deg, dec_deg), CIRCLE('ICRS', ...))`
+  cone predicate, via a pure tokenizer/recursive-descent parser
+  compiling to parameterised SQL over allowlisted identifiers with
+  every value bound. Joins, subqueries, grouping, functions, and
+  arithmetic are refused as `adql_unsupported` naming the
+  construct; malformed syntax is `adql_parse_error` with the
+  character position. Execution is read-only (`PRAGMA query_only`)
+  under a row cap (`--max-rows`, default 1000, maximum 10000);
+  truncation is reported and exits 1.
+- Export: cone/query/saved results as VOTable XML (documented
+  subset: `TABLE`, `FIELD` with datatype/unit/UCD, `TR`/`TD`,
+  escaped, nulls empty, truncation/total `INFO`), CSV, or JSON via
+  `--format`, or atomically to `--output` at `0600`.
+- Saved queries (`saved_queries`): validated at save time, owner
+  actor recorded, `public`/`private` sharing enforced in the
+  domain (private visible only to the owner; anonymous readers see
+  public ones), owner-only update/delete, run count and last-run
+  recorded by the audited `vo run-saved`. CLI group `vo`;
+  health/metrics gain a `vo` summary and Prometheus gauges.
+  Duplication ceilings ratcheted down (34.27/20.11/0).
+
 ## [0.21.0] - 2026-12-23
 
 ### Added
