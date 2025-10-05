@@ -43,6 +43,7 @@ _SUMMARY_SECTIONS = (
     "facilities",
     "optics",
     "publications",
+    "vo",
 )
 
 

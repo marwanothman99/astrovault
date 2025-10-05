@@ -102,6 +102,8 @@ PARTIAL_EXIT = {
     "publication acknowledgement": "exits 1 while proposal/grant/facility links are missing",
     "publication unpublished": "exits 1 while old allocations lack an impact publication",
     "bibliography import": "exits 1 when any entry fails",
+    "vo query": "exits 1 when the result is truncated at the row cap",
+    "vo run-saved": "exits 1 when the result is truncated at the row cap",
 }
 
 

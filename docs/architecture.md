@@ -668,6 +668,40 @@ These records do not travel in import/export bundles. Publication
 mutations declare `registry-write`; bibliography import declares
 `import`.
 
+## Virtual Observatory data access rules
+
+Migration 21 adds only `saved_queries`; the catalogue itself is
+declared data (`vocab_vo`): per table a VO name, source table,
+description, access rule in words, the access predicate as literal
+SQL with the as-of date as its only bound value, and column specs
+(name, VOTable datatype, unit, UCD-like tag, description).
+`vo_catalogue` builds typed specs from the declaration and answers
+the tables/columns listings with visible row counts. The ADQL front
+end is pure: `vo_adql` tokenizes (comments, quoted identifiers,
+string escapes; length/token bounds) and defines the AST,
+`vo_adql_parse` is a recursive-descent parser for the documented
+subset (depth-bounded, AND/OR chains folded into balanced trees so
+no input exhausts the stack) refusing outside constructs by name
+with character positions. `vo_query` compiles the AST to one
+parameterised statement — identifiers only from the spec, literals
+type-checked against column datatypes and always bound, the access
+predicate always ANDed in, deterministic ordering with the first
+column as tie-break — and executes under `PRAGMA query_only`,
+fetching one row past the effective cap so truncation is detected.
+`CONTAINS` compiles to a haversine separation in SQL and needs
+SQLite math functions, probed with a typed environment error when
+absent. `vo_cone` is the two-stage cone search (SQL declination
+band and RA interval, wrap- and pole-aware; exact separation
+post-filter). `vo_export` renders the shared result shape as
+VOTable subset XML, CSV, or JSON deterministically. Saved queries
+validate (parse plus compile) at save time; visibility is enforced
+in `vo_saved` for show/list/run, updates and deletes are
+owner-only, and runs increment bookkeeping in an audited
+transaction after successful execution. Saved-query mutations
+declare `registry-write`; catalogue, cone, and ad-hoc query reads
+declare `read`. These records do not travel in import/export
+bundles.
+
 Accepted limits, recorded rather than churned: the dependency date
 cap and zero-runtime-dependency policy (SECURITY.md), actor
 attribution rather than authentication with opt-in strict mode

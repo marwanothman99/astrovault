@@ -255,7 +255,7 @@ def test_migration_15_upgrade_preserves_existing_data(tmp_path, monkeypatch) -> 
             "VALUES ('astro-inst', 'Institute', 't', 't')"
         )
     with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == LATEST_VERSION == 20
+        assert store.schema_version() == LATEST_VERSION == 21
         names = table_names(store)
         assert {
             "data_releases",

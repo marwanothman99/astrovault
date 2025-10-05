@@ -790,3 +790,34 @@ maintaining a parallel .bib file, and import external bibliographies
 with `--dry-run` first so duplicate DOIs surface before anything
 commits. In strict mode publication mutations need `registry-write`
 and bibliography import needs `import`.
+
+## Virtual Observatory data access
+
+```bash
+astrovault vo tables
+astrovault vo columns products
+astrovault vo cone --ra 10.68 --dec 41.27 --radius-deg 2 --format votable
+astrovault vo query "SELECT code, magnitude FROM targets \
+  WHERE magnitude < 10 ORDER BY magnitude" --format csv
+astrovault vo query "SELECT code FROM products" --as-of 2028-01-01
+astrovault vo save-query bright --name Bright \
+  --adql "SELECT code FROM targets WHERE magnitude < 5" \
+  --visibility public
+astrovault vo list-queries
+astrovault vo run-saved bright --output bright.vot --format votable
+```
+
+The VO views are the public face of the archive: a product appears
+only once validated or archived and past its proprietary embargo,
+so check `vo tables` visible counts after an embargo horizon
+passes rather than assuming a release went out. Use `--as-of` to
+preview what becomes public on a future date before announcing it.
+A query that exits 1 was truncated at `--max-rows` — narrow it or
+raise the cap deliberately (maximum 10000); the export file itself
+records truncation in a VOTable `INFO` element. Saved queries are
+private by default; share with `--visibility public` only when the
+query text itself is fit for every actor to read, and remember
+`run-saved` needs an actor because it records the run. There is no
+TAP server to monitor: schedule `vo query --output` from cron when
+a downstream catalogue needs a periodic VOTable drop. In strict
+mode saved-query mutations need `registry-write`.

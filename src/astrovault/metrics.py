@@ -425,6 +425,23 @@ def publication_counts(store: Store) -> dict[str, int]:
     )
 
 
+def vo_counts(store: Store) -> dict[str, int]:
+    """Headline VO figures, one set-based query.
+
+    Shared by metrics and health: saved ADQL queries total and
+    public, and how many saved-query runs have been recorded.
+    """
+    return _counts(
+        store,
+        "SELECT "
+        "(SELECT COUNT(*) FROM saved_queries) AS saved_queries, "
+        "(SELECT COUNT(*) FROM saved_queries WHERE visibility = 'public') "
+        "AS public_saved_queries, "
+        "(SELECT COALESCE(SUM(run_count), 0) FROM saved_queries) "
+        "AS saved_query_runs",
+    )
+
+
 def summary_counts(store: Store) -> dict[str, object]:
     """The headline summaries metrics and health both report."""
     return {
@@ -441,6 +458,7 @@ def summary_counts(store: Store) -> dict[str, object]:
         "facilities": facility_counts(store),
         "optics": optics_counts(store),
         "publications": publication_counts(store),
+        "vo": vo_counts(store),
     }
 
 

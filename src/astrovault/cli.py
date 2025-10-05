@@ -54,6 +54,7 @@ from astrovault.cli_surveys import register_surveys
 from astrovault.cli_tac import register_tac
 from astrovault.cli_telemetry import register_telemetry
 from astrovault.cli_visitors import register_visitors
+from astrovault.cli_vo import register_vo
 from astrovault.error_events import record_error_event
 from astrovault.errors import AstrovaultError
 from astrovault.health import health
@@ -156,6 +157,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_optics(subparsers)
     register_publications(subparsers)
     register_observability(subparsers)
+    register_vo(subparsers)
     return parser
 
 

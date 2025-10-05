@@ -886,3 +886,17 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault errors show` | `id` — required | Show one recorded error. |
 | `astrovault errors summary` | — | Error totals grouped by code and exit code. |
 | `astrovault errors prune` | `--older-than-days` OLDER_THAN_DAYS — required | Delete recorded errors older than a retention horizon. |
+## vo
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault vo tables` | `--as-of` AS_OF | List queryable VO tables with visible row counts. |
+| `astrovault vo columns` | `table` — required | List column specs of one VO table. |
+| `astrovault vo cone` | `--ra` RA_DEG — required; `--dec` DEC_DEG — required; `--radius-deg` RADIUS_DEG — required; `--limit` LIMIT — default `100`; `--offset` OFFSET; `--as-of` AS_OF; `--format` FORMAT — one of: `votable`, `csv`, `json`; `--output` OUTPUT | Cone search active targets by centre and radius. |
+| `astrovault vo query` | `adql` — required; `--as-of` AS_OF; `--max-rows` MAX_ROWS — default `1000`; `--format` FORMAT — one of: `votable`, `csv`, `json`; `--output` OUTPUT | Run one ADQL subset query (exit 1 when truncated). Partial answer: exits 1 when the result is truncated at the row cap. |
+| `astrovault vo save-query` | `code` — required; `--name` NAME — required; `--adql` ADQL — required; `--visibility` VISIBILITY — one of: `public`, `private`; default `private`; `--notes` NOTES | Save a validated ADQL query under a code. |
+| `astrovault vo list-queries` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--visibility` VISIBILITY — one of: `public`, `private`; `--owner` OWNER_ACTOR | List saved queries visible to the actor. |
+| `astrovault vo show-query` | `code` — required | Show one saved query visible to the actor. |
+| `astrovault vo update-query` | `code` — required; `--name` NAME; `--adql` ADQL; `--visibility` VISIBILITY — one of: `public`, `private`; `--notes` NOTES | Update a saved query you own (ADQL revalidated). |
+| `astrovault vo delete-query` | `code` — required | Delete a saved query you own. |
+| `astrovault vo run-saved` | `code` — required; `--as-of` AS_OF; `--max-rows` MAX_ROWS — default `1000`; `--format` FORMAT — one of: `votable`, `csv`, `json`; `--output` OUTPUT | Run a saved query, recording the run (exit 1 when truncated). Partial answer: exits 1 when the result is truncated at the row cap. |
