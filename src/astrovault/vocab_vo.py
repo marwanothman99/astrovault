@@ -176,3 +176,28 @@ CATALOGUE_TABLES = (
         ),
     ),
 )
+
+
+# Constructs refused by name wherever they appear as a clause.
+UNSUPPORTED_CLAUSES = {
+    "JOIN": "joins",
+    "INNER": "joins",
+    "LEFT": "joins",
+    "RIGHT": "joins",
+    "FULL": "joins",
+    "CROSS": "joins",
+    "GROUP": "GROUP BY aggregation",
+    "HAVING": "HAVING",
+    "UNION": "set operations (UNION/INTERSECT/EXCEPT)",
+    "INTERSECT": "set operations (UNION/INTERSECT/EXCEPT)",
+    "EXCEPT": "set operations (UNION/INTERSECT/EXCEPT)",
+    "DISTINCT": "DISTINCT",
+    "CASE": "CASE expressions",
+    "CAST": "CAST expressions",
+    "EXISTS": "EXISTS subqueries",
+    "OFFSET": "OFFSET paging (use LIMIT)",
+    "FETCH": "FETCH FIRST paging (use LIMIT)",
+    "INTO": "SELECT INTO",
+    "WINDOW": "window functions",
+    "OVER": "window functions",
+}
