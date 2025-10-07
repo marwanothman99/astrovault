@@ -30,7 +30,7 @@ from astrovault.vo_adql import (
 from astrovault.vocab_vo import UNSUPPORTED_CLAUSES
 
 
-class _ParserHost(Protocol):
+class _ParserHost(Protocol):  # pragma: no cover - typing protocol, no runtime body
     """The host-parser surface predicate parsing depends on."""
 
     _depth: int
