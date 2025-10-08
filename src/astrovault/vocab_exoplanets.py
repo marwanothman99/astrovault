@@ -1,0 +1,121 @@
+"""Declared vocabularies: exoplanet transit and radial-velocity programs.
+
+A planet candidate is a periodic signal attached to a catalogue
+target. Its ephemeris is exact integer arithmetic: the period and
+the reference epoch (a BJD-like decimal day count, Julian-date
+scale) are stored in micro-days, so a predicted centre
+``epoch + cycle * period`` never accumulates float error however
+many cycles from the epoch it lies. Uncertainties ride in the same
+micro-day unit. Durations are whole minutes and depths whole parts
+per million, the units follow-up scheduling actually quotes.
+
+Bounds are declared here once: periods from 0.01 day to a century,
+epochs on the Julian-date scale between 2400000 and 2600000 (about
+1858 to 2405) so a centre always converts to a UTC instant,
+durations up to two days, and depths up to a total eclipse. The
+epoch is *BJD-like*: Astrovault treats the day count as UTC on the
+Julian scale and applies no barycentric, TDB, or light-travel
+correction — planning-grade honesty, stated wherever a centre is
+reported as an instant.
+"""
+
+from __future__ import annotations
+
+CANDIDATE_STATUSES = ("candidate", "confirmed", "false-positive", "retired")
+# A candidate is confirmed or refuted by follow-up; either verdict can
+# be revisited (a confirmed planet can still prove a false positive),
+# and retirement is the quiet end for signals nobody will chase.
+CANDIDATE_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "candidate": ("confirmed", "false-positive", "retired"),
+    "confirmed": ("false-positive", "retired"),
+    "false-positive": ("candidate", "retired"),
+    "retired": ("candidate",),
+}
+
+DISCOVERY_METHODS = (
+    "transit",
+    "radial-velocity",
+    "direct-imaging",
+    "microlensing",
+    "transit-timing",
+    "astrometry",
+    "pulsar-timing",
+    "other",
+)
+
+# One observed transit window: a detection, a clean non-detection
+# (the window was covered and nothing dipped), a partial coverage,
+# or an inconclusive attempt (cloud, instrument). Only detected and
+# partial windows carry a measured centre into O-C refinement.
+TRANSIT_OBSERVATION_STATUSES = ("detected", "not-detected", "partial", "inconclusive")
+CENTRE_BEARING_STATUSES = ("detected", "partial")
+
+# Where an ephemeris version came from: the values a candidate was
+# created with, or a least-squares refinement applied over its
+# observed centres. Versions are append-only; applying a refinement
+# never rewrites the version it replaces.
+EPHEMERIS_SOURCES = ("initial", "refinement")
+
+MICRO_DAYS_PER_DAY = 1_000_000
+MIN_PERIOD_MICRO_DAYS = 10_000  # 0.01 day: ultra-short-period floor
+MAX_PERIOD_MICRO_DAYS = 36_525_000_000  # 100 years
+MIN_EPOCH_MICRO_DAYS = 2_400_000_000_000  # JD 2400000, about 1858
+MAX_EPOCH_MICRO_DAYS = 2_600_000_000_000  # JD 2600000, about 2405
+MAX_EPOCH_UNCERTAINTY_MICRO_DAYS = 10_000_000  # ten days
+MIN_DURATION_MINUTES = 1
+MAX_DURATION_MINUTES = 2880  # two days: a very long-period giant
+MIN_DEPTH_PPM = 1
+MAX_DEPTH_PPM = 1_000_000
+MAX_CYCLE_NUMBER = 10_000_000
+
+# Prediction windows: a date range may span a decade, but one answer
+# carries at most this many windows; the rest is a partial answer.
+MAX_PREDICT_RANGE_DAYS = 3662
+MAX_PREDICT_WINDOWS = 500
+# Observability scans darkness per window, so its range and scan
+# count are tighter; hitting the scan cap is likewise partial.
+MAX_OBSERVABLE_RANGE_DAYS = 366
+MAX_OBSERVABLE_SCAN = 2000
+DEFAULT_MIN_ALTITUDE_DEG = 20.0
+DEFAULT_MIN_COVERAGE_BPS = 1
+
+# Radial velocities: milli-metres per second, signed. The bound is
+# a generous stellar range; uncertainty must be positive and sane.
+MAX_VELOCITY_MILLI_M_S = 1_000_000_000  # 1000 km/s
+MAX_VELOCITY_UNCERTAINTY_MILLI_M_S = 10_000_000  # 10 km/s
+
+# Lomb-Scargle grid: pure-Python O(observations * frequencies), so
+# both factors and their product are capped and declared. The
+# product cap is the real budget (about a second or two of trig).
+MIN_PERIODOGRAM_OBSERVATIONS = 8
+MAX_PERIODOGRAM_OBSERVATIONS = 5000
+MAX_PERIODOGRAM_FREQUENCIES = 50_000
+MAX_PERIODOGRAM_WORK = 25_000_000
+DEFAULT_OVERSAMPLE = 5
+MAX_OVERSAMPLE = 20
+DEFAULT_TOP_PEAKS = 5
+MAX_TOP_PEAKS = 20
+MIN_PHASE_BINS = 2
+MAX_PHASE_BINS = 50
+DEFAULT_PHASE_BINS = 10
+
+# Follow-up prioritisation score, basis points of a declared whole:
+# coverage of the next observable transit, depth signal-to-noise
+# saturating at SNR 10, and a status term that favours candidates
+# still needing confirmation over confirmed planets.
+PRIORITY_COVERAGE_WEIGHT_BPS = 4000
+PRIORITY_SNR_WEIGHT_BPS = 4000
+PRIORITY_SNR_SATURATION_MILLI = 10_000
+PRIORITY_STATUS_WEIGHT_BPS = {"candidate": 2000, "confirmed": 1200}
+PRIORITY_STATUSES = ("candidate", "confirmed")
+DEFAULT_PRIORITY_HORIZON_DAYS = 30
+MAX_PRIORITY_HORIZON_DAYS = 90
+# Depth-SNR planning defaults when the caller states none: a dark
+# site sky and a half-arcsecond pixel, matching the exposure
+# calculator's usual planning figures.
+DEFAULT_SKY_BRIGHTNESS = "21.5"
+DEFAULT_PIXEL_SCALE = "0.5"
+
+# Metrics headline: transit centres in the next week that are
+# observable from at least one active site.
+UPCOMING_TRANSIT_DAYS = 7

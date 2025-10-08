@@ -1,0 +1,243 @@
+"""Planet candidates: periodic signals attached to catalogue targets.
+
+Creation validates the ephemeris bounds declared in
+``vocab_exoplanets`` and writes ephemeris version 1 beside the
+candidate in the same transaction, so the history is complete from
+birth. The candidate row mirrors the latest version's period and
+epoch; those two fields change only by applying a refinement (see
+``transit_observations``), never by a generic update, so a stored
+prediction can always be traced to a version. Name, duration,
+depth, discovery method, and notes are ordinary corrections.
+"""
+
+from __future__ import annotations
+
+from astrovault import registry_common as rc
+from astrovault import validation_numbers as vn
+from astrovault import validation_text as vt
+from astrovault import vocab_exoplanets as vx
+from astrovault.errors import state
+from astrovault.registry_shapes import entity_shapes
+from astrovault.store import Row, Store
+
+
+def enrich_candidate(row: Row) -> Row:
+    """Decimal-day text beside the exact micro-day ephemeris."""
+    row["period_days"] = vn.format_micro(int(row["period_micro_days"]))
+    row["epoch_days"] = vn.format_micro(int(row["epoch_micro_days"]))
+    row["period_uncertainty_days"] = vn.format_micro(int(row["period_uncertainty_micro_days"]))
+    row["epoch_uncertainty_days"] = vn.format_micro(int(row["epoch_uncertainty_micro_days"]))
+    return row
+
+
+def _ephemeris_values(
+    *,
+    period_days: str | int | None,
+    period_micro_days: int | None,
+    period_uncertainty_micro_days: int,
+    epoch_days: str | int | None,
+    epoch_micro_days: int | None,
+    epoch_uncertainty_micro_days: int,
+) -> dict[str, object]:
+    period = vn.parse_exact_bounded(
+        period_days,
+        period_micro_days,
+        vn.parse_decimal_micro,
+        "period_days",
+        minimum=vx.MIN_PERIOD_MICRO_DAYS,
+        maximum=vx.MAX_PERIOD_MICRO_DAYS,
+    )
+    period_uncertainty = vn.require_int(
+        period_uncertainty_micro_days,
+        "period_uncertainty_micro_days",
+        minimum=0,
+        maximum=period // 2,
+    )
+    return {
+        "period_micro_days": period,
+        "period_uncertainty_micro_days": period_uncertainty,
+        "epoch_micro_days": vn.parse_exact_bounded(
+            epoch_days,
+            epoch_micro_days,
+            vn.parse_decimal_micro,
+            "epoch_days",
+            minimum=vx.MIN_EPOCH_MICRO_DAYS,
+            maximum=vx.MAX_EPOCH_MICRO_DAYS,
+        ),
+        "epoch_uncertainty_micro_days": vn.require_int(
+            epoch_uncertainty_micro_days,
+            "epoch_uncertainty_micro_days",
+            minimum=0,
+            maximum=vx.MAX_EPOCH_UNCERTAINTY_MICRO_DAYS,
+        ),
+    }
+
+
+def create_candidate(
+    store: Store,
+    *,
+    actor: str,
+    code: str,
+    target_code: str,
+    name: str,
+    period_days: str | int | None = None,
+    period_micro_days: int | None = None,
+    period_uncertainty_micro_days: int = 0,
+    epoch_days: str | int | None = None,
+    epoch_micro_days: int | None = None,
+    epoch_uncertainty_micro_days: int = 0,
+    duration_minutes: int,
+    depth_ppm: int,
+    discovery_method: str = "transit",
+    status: str = "candidate",
+    notes: str = "",
+) -> Row:
+    actor, code = vt.require_actor_code(actor, code)
+    target_code = vt.require_code(target_code, "target_code")
+    values = rc.coded_values(
+        code,
+        status=vt.require_choice(status, vx.CANDIDATE_STATUSES, "status"),
+        target_code=target_code,
+        name=vt.require_text(name, "name"),
+        **_ephemeris_values(
+            period_days=period_days,
+            period_micro_days=period_micro_days,
+            period_uncertainty_micro_days=period_uncertainty_micro_days,
+            epoch_days=epoch_days,
+            epoch_micro_days=epoch_micro_days,
+            epoch_uncertainty_micro_days=epoch_uncertainty_micro_days,
+        ),
+        duration_minutes=vn.require_int(
+            duration_minutes,
+            "duration_minutes",
+            minimum=vx.MIN_DURATION_MINUTES,
+            maximum=vx.MAX_DURATION_MINUTES,
+        ),
+        depth_ppm=vn.require_int(
+            depth_ppm, "depth_ppm", minimum=vx.MIN_DEPTH_PPM, maximum=vx.MAX_DEPTH_PPM
+        ),
+        discovery_method=vt.require_choice(
+            discovery_method, vx.DISCOVERY_METHODS, "discovery_method"
+        ),
+        notes=vt.optional_text(notes, "notes"),
+    )
+    with store.transaction():
+        target = store.fetch("targets", target_code, "target")
+        if target["status"] == "retired":
+            raise state(
+                "target_retired",
+                f"target {target_code} is retired; it takes no new planet candidates",
+            )
+        rc.ensure_absent(store, "planet_candidates", code, "candidate")
+        rc.insert_row(store, "planet_candidates", values)
+        rc.insert_row(
+            store,
+            "ephemeris_versions",
+            {
+                "candidate_code": code,
+                "version": 1,
+                "period_micro_days": values["period_micro_days"],
+                "period_uncertainty_micro_days": values["period_uncertainty_micro_days"],
+                "epoch_micro_days": values["epoch_micro_days"],
+                "epoch_uncertainty_micro_days": values["epoch_uncertainty_micro_days"],
+                "source": "initial",
+                "observation_count": 0,
+                "rms_milli_minutes": None,
+                "applied_by": actor,
+                "notes": "",
+            },
+            stamp_updated=False,
+        )
+        store.audit_action(
+            actor,
+            "candidate.create",
+            code,
+            target=target_code,
+            period_micro_days=values["period_micro_days"],
+            epoch_micro_days=values["epoch_micro_days"],
+            discovery_method=values["discovery_method"],
+        )
+        return enrich_candidate(store.fetch("planet_candidates", code, "candidate"))
+
+
+def get_candidate(store: Store, code: str) -> Row:
+    row = enrich_candidate(store.fetch("planet_candidates", vt.require_code(code), "candidate"))
+    latest = store.query_one(
+        "SELECT MAX(version) AS v FROM ephemeris_versions WHERE candidate_code = ?",
+        (row["code"],),
+    )
+    row["ephemeris_version"] = int(latest["v"]) if latest and latest["v"] is not None else None
+    return row
+
+
+def update_candidate(
+    store: Store,
+    *,
+    actor: str,
+    code: str,
+    name: str | None = None,
+    duration_minutes: int | None = None,
+    depth_ppm: int | None = None,
+    discovery_method: str | None = None,
+    notes: str | None = None,
+) -> Row:
+    """Correct descriptive fields; period/epoch move only by refinement."""
+    actor, code = vt.require_actor_code(actor, code)
+    changes: dict[str, object] = {}
+    if name is not None:
+        changes["name"] = vt.require_text(name, "name")
+    if duration_minutes is not None:
+        changes["duration_minutes"] = vn.require_int(
+            duration_minutes,
+            "duration_minutes",
+            minimum=vx.MIN_DURATION_MINUTES,
+            maximum=vx.MAX_DURATION_MINUTES,
+        )
+    if depth_ppm is not None:
+        changes["depth_ppm"] = vn.require_int(
+            depth_ppm, "depth_ppm", minimum=vx.MIN_DEPTH_PPM, maximum=vx.MAX_DEPTH_PPM
+        )
+    if discovery_method is not None:
+        changes["discovery_method"] = vt.require_choice(
+            discovery_method, vx.DISCOVERY_METHODS, "discovery_method"
+        )
+    rc.add_notes_change(changes, notes)
+    rc.require_changes(changes)
+    with store.transaction():
+        store.fetch("planet_candidates", code, "candidate")
+        row = rc.apply_update(
+            store,
+            actor,
+            code,
+            changes,
+            "candidate.update",
+            {"fields": sorted(changes)},
+            table="planet_candidates",
+            label="candidate",
+        )
+        return enrich_candidate(row)
+
+
+_shaped_get, _list_candidates, _set_candidate_status = entity_shapes(
+    "planet_candidates",
+    "candidate",
+    vx.CANDIDATE_STATUSES,
+    vx.CANDIDATE_TRANSITIONS,
+    ("code", "name"),
+    enrich=enrich_candidate,
+    filters=(
+        ("target_code", None),
+        ("discovery_method", vx.DISCOVERY_METHODS),
+    ),
+    parent=("target_code", "targets", "target"),
+)
+
+
+def list_candidates(
+    store: Store, page: rc.Page | None = None, **filters: object
+) -> tuple[list[Row], int]:
+    return _list_candidates(store, page, **filters)
+
+
+def set_candidate_status(store: Store, *, actor: str, code: str, status: str) -> Row:
+    return _set_candidate_status(store, actor=actor, code=code, status=status)

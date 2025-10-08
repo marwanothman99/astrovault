@@ -48,6 +48,7 @@ FETCH_BY_CODE_SQL: dict[str, str] = {
     "outage_events": "SELECT * FROM outage_events WHERE code = ?",
     "partner_agreements": "SELECT * FROM partner_agreements WHERE code = ?",
     "pipeline_jobs": "SELECT * FROM pipeline_jobs WHERE code = ?",
+    "planet_candidates": "SELECT * FROM planet_candidates WHERE code = ?",
     "pointing_models": "SELECT * FROM pointing_models WHERE code = ?",
     "power_systems": "SELECT * FROM power_systems WHERE code = ?",
     "preservation_policies": "SELECT * FROM preservation_policies WHERE code = ?",
@@ -106,6 +107,7 @@ EXISTS_BY_CODE_SQL: dict[str, str] = {
     "outage_events": "SELECT 1 AS ok FROM outage_events WHERE code = ?",
     "partner_agreements": "SELECT 1 AS ok FROM partner_agreements WHERE code = ?",
     "pipeline_jobs": "SELECT 1 AS ok FROM pipeline_jobs WHERE code = ?",
+    "planet_candidates": "SELECT 1 AS ok FROM planet_candidates WHERE code = ?",
     "pointing_models": "SELECT 1 AS ok FROM pointing_models WHERE code = ?",
     "power_systems": "SELECT 1 AS ok FROM power_systems WHERE code = ?",
     "preservation_policies": "SELECT 1 AS ok FROM preservation_policies WHERE code = ?",
@@ -137,6 +139,7 @@ FETCH_BY_ID_SQL: dict[str, str] = {
     "credit_transactions": "SELECT * FROM credit_transactions WHERE id = ?",
     "data_rights_extensions": "SELECT * FROM data_rights_extensions WHERE id = ?",
     "enclosure_events": "SELECT * FROM enclosure_events WHERE id = ?",
+    "ephemeris_versions": "SELECT * FROM ephemeris_versions WHERE id = ?",
     "exposures": "SELECT * FROM exposures WHERE id = ?",
     "focus_records": "SELECT * FROM focus_records WHERE id = ?",
     "grant_budget_lines": "SELECT * FROM grant_budget_lines WHERE id = ?",
@@ -153,6 +156,7 @@ FETCH_BY_ID_SQL: dict[str, str] = {
     "panel_recommendations": "SELECT * FROM panel_recommendations WHERE id = ?",
     "pointing_observations": "SELECT * FROM pointing_observations WHERE id = ?",
     "power_readings": "SELECT * FROM power_readings WHERE id = ?",
+    "rv_observations": "SELECT * FROM rv_observations WHERE id = ?",
     "product_copies": "SELECT * FROM product_copies WHERE id = ?",
     "publication_authors": "SELECT * FROM publication_authors WHERE id = ?",
     "review_assignments": "SELECT * FROM review_assignments WHERE id = ?",
@@ -160,6 +164,7 @@ FETCH_BY_ID_SQL: dict[str, str] = {
     "survey_visits": "SELECT * FROM survey_visits WHERE id = ?",
     "telemetry_readings": "SELECT * FROM telemetry_readings WHERE id = ?",
     "throughput_measurements": "SELECT * FROM throughput_measurements WHERE id = ?",
+    "transit_observations": "SELECT * FROM transit_observations WHERE id = ?",
 }
 
 STATUS_COUNTS_SQL: dict[str, str] = {
@@ -236,4 +241,5 @@ STATUS_COUNTS_SQL: dict[str, str] = {
     "network_link": "SELECT status, COUNT(*) AS n FROM network_links GROUP BY status",
     "mirror": "SELECT status, COUNT(*) AS n FROM mirrors GROUP BY status",
     "publication": "SELECT status, COUNT(*) AS n FROM publications GROUP BY status",
+    "planet_candidate": ("SELECT status, COUNT(*) AS n FROM planet_candidates GROUP BY status"),
 }

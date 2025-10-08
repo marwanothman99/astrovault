@@ -136,7 +136,11 @@ def health(store: Store) -> dict[str, object]:
         "(SELECT COUNT(*) FROM publication_releases) AS publication_releases, "
         "(SELECT COUNT(*) FROM publication_grants) AS publication_grants, "
         "(SELECT COUNT(*) FROM error_events) AS error_events, "
-        "(SELECT COUNT(*) FROM saved_queries) AS saved_queries"
+        "(SELECT COUNT(*) FROM saved_queries) AS saved_queries, "
+        "(SELECT COUNT(*) FROM planet_candidates) AS planet_candidates, "
+        "(SELECT COUNT(*) FROM ephemeris_versions) AS ephemeris_versions, "
+        "(SELECT COUNT(*) FROM transit_observations) AS transit_observations, "
+        "(SELECT COUNT(*) FROM rv_observations) AS rv_observations"
     )
     summaries = summary_counts(store)
     config = current_config()

@@ -80,6 +80,7 @@ ENTITIES = (
     ("network_link", "network_links", "network_links"),
     ("mirror", "mirrors", "mirrors"),
     ("publication", "publications", "publications"),
+    ("planet_candidate", "planet_candidates", "planet_candidates"),
 )
 
 
