@@ -1,0 +1,192 @@
+"""Radial-velocity observations: exact milli-metres per second.
+
+One row per measured velocity of a target with a spectrograph.
+The instrument must actually be a spectrograph and not retired;
+a linked exposure must belong to the same target and instrument,
+and a linked candidate must orbit the same target, so a velocity
+can never silently attach to the wrong star. One velocity per
+target, instant, and instrument: a second reduction of the same
+spectrum is a conflict, not a second data point for the
+periodogram to double-count.
+"""
+
+from __future__ import annotations
+
+from astrovault import registry_common as rc
+from astrovault import validation_numbers as vn
+from astrovault import validation_text as vt
+from astrovault import vocab_exoplanets as vx
+from astrovault.errors import conflict, state
+from astrovault.facility_common import parse_at
+from astrovault.store import Row, Store
+
+
+def enrich_rv(row: Row) -> Row:
+    """Decimal m/s text beside the exact milli-units."""
+    row["velocity_m_s"] = vn.format_milli(int(row["velocity_milli_m_s"]))
+    row["uncertainty_m_s"] = vn.format_milli(int(row["uncertainty_milli_m_s"]))
+    return row
+
+
+def record_rv_observation(
+    store: Store,
+    *,
+    actor: str,
+    target_code: str,
+    observed_at: str,
+    velocity_m_s: str | int | None = None,
+    velocity_milli_m_s: int | None = None,
+    uncertainty_m_s: str | int | None = None,
+    uncertainty_milli_m_s: int | None = None,
+    instrument_code: str,
+    candidate_code: str | None = None,
+    exposure_id: int | None = None,
+    notes: str = "",
+) -> Row:
+    actor = vt.require_actor(actor)
+    target_code = vt.require_code(target_code, "target_code")
+    instrument_code = vt.require_code(instrument_code, "instrument_code")
+    candidate_code = vt.optional_code(candidate_code, "candidate_code")
+    exposure_id = vn.optional_id(exposure_id, "exposure_id")
+    values: dict[str, object] = {
+        "target_code": target_code,
+        "candidate_code": candidate_code,
+        "observed_at": parse_at(observed_at, "observed_at"),
+        "velocity_milli_m_s": vn.parse_exact_bounded(
+            velocity_m_s,
+            velocity_milli_m_s,
+            vn.parse_decimal_milli,
+            "velocity_m_s",
+            minimum=-vx.MAX_VELOCITY_MILLI_M_S,
+            maximum=vx.MAX_VELOCITY_MILLI_M_S,
+        ),
+        "uncertainty_milli_m_s": vn.parse_exact_bounded(
+            uncertainty_m_s,
+            uncertainty_milli_m_s,
+            vn.parse_decimal_milli,
+            "uncertainty_m_s",
+            minimum=1,
+            maximum=vx.MAX_VELOCITY_UNCERTAINTY_MILLI_M_S,
+        ),
+        "instrument_code": instrument_code,
+        "exposure_id": exposure_id,
+        "notes": vt.optional_text(notes, "notes"),
+    }
+    with store.transaction():
+        store.fetch("targets", target_code, "target")
+        instrument = store.fetch("instruments", instrument_code, "instrument")
+        if instrument["kind"] != "spectrograph":
+            raise state(
+                "instrument_not_spectrograph",
+                f"instrument {instrument_code} is a {instrument['kind']}, "
+                "not a spectrograph; it takes no radial velocities",
+            )
+        if instrument["status"] == "retired":
+            raise state(
+                "instrument_retired",
+                f"instrument {instrument_code} is retired; it takes no radial velocities",
+            )
+        if candidate_code is not None:
+            candidate = store.fetch("planet_candidates", candidate_code, "candidate")
+            if candidate["target_code"] != target_code:
+                raise state(
+                    "candidate_target_mismatch",
+                    f"candidate {candidate_code} orbits {candidate['target_code']}, "
+                    f"not {target_code}",
+                )
+        if exposure_id is not None:
+            exposure = rc.fetch_by_id(store, "exposures", exposure_id, "exposure")
+            if exposure["target_code"] != target_code or (
+                exposure["instrument_code"] != instrument_code
+            ):
+                raise state(
+                    "exposure_mismatch",
+                    f"exposure {exposure_id} is {exposure['target_code']} with "
+                    f"{exposure['instrument_code']}, not {target_code} with "
+                    f"{instrument_code}",
+                )
+        duplicate = store.query_one(
+            "SELECT id FROM rv_observations WHERE target_code = ? "
+            "AND observed_at = ? AND instrument_code = ?",
+            (target_code, values["observed_at"], instrument_code),
+        )
+        if duplicate is not None:
+            raise conflict(
+                "rv_observation_exists",
+                f"target {target_code} already has a velocity from "
+                f"{instrument_code} at {values['observed_at']} (id {duplicate['id']})",
+            )
+        row = rc.insert_audited_row(
+            store,
+            "rv_observations",
+            values,
+            actor,
+            "rv-observation.record",
+            target=target_code,
+            instrument=instrument_code,
+            observed_at=values["observed_at"],
+            velocity_milli_m_s=values["velocity_milli_m_s"],
+        )
+        return enrich_rv(row)
+
+
+def get_rv_observation(store: Store, observation_id: int) -> Row:
+    row = rc.fetch_by_id(
+        store, "rv_observations", vn.require_id(observation_id, "id"), "rv_observation"
+    )
+    return enrich_rv(row)
+
+
+def list_rv_observations(
+    store: Store,
+    *,
+    target_code: str | None = None,
+    candidate_code: str | None = None,
+    instrument_code: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> tuple[list[Row], int]:
+    target_code = vt.optional_code(target_code, "target_code")
+    if target_code is not None:
+        store.fetch("targets", target_code, "target")
+    candidate_code = vt.optional_code(candidate_code, "candidate_code")
+    if candidate_code is not None:
+        store.fetch("planet_candidates", candidate_code, "candidate")
+    rows, total = rc.paged_table(
+        store,
+        "rv_observations",
+        equals={
+            "target_code": target_code,
+            "candidate_code": candidate_code,
+            "instrument_code": vt.optional_code(instrument_code, "instrument_code"),
+        },
+        order_by="observed_at, id",
+        page=(limit, offset),
+    )
+    return [enrich_rv(row) for row in rows], total
+
+
+def rv_series(store: Store, target_code: str, candidate_code: str | None = None) -> list[Row]:
+    """Every velocity for a target (optionally one candidate), in time order.
+
+    The periodogram and phase fold consume the whole series, so this
+    read is deliberately unpaged; the periodogram's own observation
+    cap bounds what it will judge.
+    """
+    target_code = vt.require_code(target_code, "target_code")
+    store.fetch("targets", target_code, "target")
+    candidate_code = vt.optional_code(candidate_code, "candidate_code")
+    if candidate_code is not None:
+        candidate = store.fetch("planet_candidates", candidate_code, "candidate")
+        if candidate["target_code"] != target_code:
+            raise state(
+                "candidate_target_mismatch",
+                f"candidate {candidate_code} orbits {candidate['target_code']}, "
+                f"not {target_code}",
+            )
+    return store.query(
+        "SELECT * FROM rv_observations WHERE target_code = :target "
+        "AND (:candidate IS NULL OR candidate_code = :candidate) "
+        "ORDER BY observed_at, id",
+        {"target": target_code, "candidate": candidate_code},
+    )
