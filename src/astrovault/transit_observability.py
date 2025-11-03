@@ -101,7 +101,7 @@ def transit_coverage(
     return record
 
 
-def _require_site(store: Store, site_code: str) -> Row:
+def require_site(store: Store, site_code: str) -> Row:
     site = store.fetch("sites", vt.require_code(site_code, "site_code"), "site")
     if site["status"] == "decommissioned":
         raise state("site_decommissioned", f"site {site_code} is decommissioned")
@@ -129,7 +129,7 @@ def observable_transits(
     """
     candidate = store.fetch("planet_candidates", vt.require_code(code), "candidate")
     target = store.fetch("targets", str(candidate["target_code"]), "target")
-    site = _require_site(store, site_code)
+    site = require_site(store, site_code)
     altitude_limit = vn.require_float(
         min_altitude_deg, "min_altitude_deg", minimum=0.0, maximum=90.0
     )
