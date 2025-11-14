@@ -15,6 +15,7 @@ from astrovault.safety_common import safety_counts
 from astrovault.sql_literals import STATUS_COUNTS_SQL
 from astrovault.store import Store
 from astrovault.telemetry_reports import stale_channels
+from astrovault.transit_observability import upcoming_observable_transits
 
 # (entity label, table, health count label) — static identifiers only,
 # never user input. Health imports this registry instead of restating it.
@@ -443,6 +444,34 @@ def vo_counts(store: Store) -> dict[str, int]:
     )
 
 
+def exoplanet_counts(store: Store) -> dict[str, int]:
+    """Headline exoplanet figures, shared by metrics and health.
+
+    Candidates by follow-up status, transit/RV observation totals,
+    ephemeris versions applied, and transit centres in the next
+    week observable from at least one non-decommissioned site
+    (``transit_observability.upcoming_observable_transits``).
+    """
+    counts = _counts(
+        store,
+        "SELECT "
+        "(SELECT COUNT(*) FROM planet_candidates) AS planet_candidates, "
+        "(SELECT COUNT(*) FROM planet_candidates WHERE status = 'candidate') "
+        "AS candidate_planets, "
+        "(SELECT COUNT(*) FROM planet_candidates WHERE status = 'confirmed') "
+        "AS confirmed_planets, "
+        "(SELECT COUNT(*) FROM planet_candidates "
+        "WHERE status = 'false-positive') AS false_positive_planets, "
+        "(SELECT COUNT(*) FROM transit_observations) AS transit_observations, "
+        "(SELECT COUNT(*) FROM transit_observations WHERE status = 'detected') "
+        "AS detected_transits, "
+        "(SELECT COUNT(*) FROM rv_observations) AS rv_observations, "
+        "(SELECT COUNT(*) FROM ephemeris_versions) AS ephemeris_versions",
+    )
+    counts["upcoming_observable_transits_7d"] = upcoming_observable_transits(store)
+    return counts
+
+
 def summary_counts(store: Store) -> dict[str, object]:
     """The headline summaries metrics and health both report."""
     return {
@@ -460,6 +489,7 @@ def summary_counts(store: Store) -> dict[str, object]:
         "optics": optics_counts(store),
         "publications": publication_counts(store),
         "vo": vo_counts(store),
+        "exoplanets": exoplanet_counts(store),
     }
 
 

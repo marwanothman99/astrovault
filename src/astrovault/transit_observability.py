@@ -29,7 +29,7 @@ from astrovault.transit_ephemeris import (
     window_datetimes,
     window_record,
 )
-from astrovault.validation_dates import parse_date_window
+from astrovault.validation_dates import parse_date_window, utc_now
 
 Interval = tuple[datetime, datetime]
 
@@ -174,3 +174,44 @@ def observable_transits(
         "total": len(ranked),
         "truncated": truncated,
     }
+
+
+def upcoming_observable_transits(store: Store, *, days: int = vx.UPCOMING_TRANSIT_DAYS) -> int:
+    """Transit centres in the next ``days`` observable from an active site.
+
+    The metrics headline: candidate/confirmed planets only, a centre
+    counts once however many sites can see it, and coverage must be
+    positive at the default altitude limit. Sites in maintenance
+    still count (the geometry does not care); decommissioned sites
+    do not. Per-candidate scans honour the same cap as the
+    observability report.
+    """
+    today = utc_now().date()
+    start_micro = datetime_to_micro_days(
+        datetime(today.year, today.month, today.day, tzinfo=timezone.utc)
+    )
+    end_micro = start_micro + days * vx.MICRO_DAYS_PER_DAY
+    sites = store.query("SELECT * FROM sites WHERE status != 'decommissioned' ORDER BY code")
+    if not sites:
+        return 0
+    candidates = store.query(
+        "SELECT * FROM planet_candidates WHERE status IN ('candidate', 'confirmed') "
+        "ORDER BY code"
+    )
+    count = 0
+    for candidate in candidates:
+        target = store.fetch("targets", str(candidate["target_code"]), "target")
+        first, last = cycles_between(candidate, start_micro, end_micro)
+        scanned_last = min(last, first + vx.MAX_OBSERVABLE_SCAN - 1)
+        for cycle in range(first, scanned_last + 1):
+            if any(
+                int(
+                    transit_coverage(candidate, target, site, cycle, vx.DEFAULT_MIN_ALTITUDE_DEG)[
+                        "coverage_bps"
+                    ]
+                )
+                > 0
+                for site in sites
+            ):
+                count += 1
+    return count

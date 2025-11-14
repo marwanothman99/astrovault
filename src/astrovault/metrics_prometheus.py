@@ -44,6 +44,7 @@ _SUMMARY_SECTIONS = (
     "optics",
     "publications",
     "vo",
+    "exoplanets",
 )
 
 
