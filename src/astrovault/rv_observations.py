@@ -8,17 +8,48 @@ can never silently attach to the wrong star. One velocity per
 target, instant, and instrument: a second reduction of the same
 spectrum is a conflict, not a second data point for the
 periodogram to double-count.
+
+Velocities are stored as measured, in the spectrograph's own
+frame as reduced by the caller: Astrovault applies no barycentric
+correction, no zero-point alignment between instruments, and
+no jitter term. A series mixing instruments therefore carries
+whatever offsets the reductions left in it, and the
+instrument filter on listing is how an operator isolates one
+spectrograph's velocities before trusting a periodogram. The
+uncertainty is required and positive because the periodogram
+weights by it; a velocity without an uncertainty is a number
+without a claim. Linking an exposure is optional provenance —
+many velocities arrive from external reductions with no
+Astrovault exposure — but when linked, target and instrument must
+agree, so provenance cannot point at the wrong star. The
+unique constraint is per target, instant, and instrument: two
+spectrographs observing simultaneously is legitimate, while
+the same spectrograph reporting two velocities for one instant
+is a double reduction that would double-count in any fit.
+Retired spectrographs take no new velocities, mirroring
+throughput measurements; historical rows remain listed.
 """
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_exoplanets as vx
 from astrovault.errors import conflict, state
 from astrovault.facility_common import parse_at
+from astrovault.registry_common import fetch_by_id, insert_audited_row, paged_table
 from astrovault.store import Row, Store
+
+
+def require_candidate_target(store: Store, candidate_code: str, target_code: str) -> Row:
+    """Fetch a candidate and refuse it orbiting a different target."""
+    candidate = store.fetch("planet_candidates", candidate_code, "candidate")
+    if candidate["target_code"] != target_code:
+        raise state(
+            "candidate_target_mismatch",
+            f"candidate {candidate_code} orbits {candidate['target_code']}, " f"not {target_code}",
+        )
+    return candidate
 
 
 def enrich_rv(row: Row) -> Row:
@@ -87,15 +118,9 @@ def record_rv_observation(
                 f"instrument {instrument_code} is retired; it takes no radial velocities",
             )
         if candidate_code is not None:
-            candidate = store.fetch("planet_candidates", candidate_code, "candidate")
-            if candidate["target_code"] != target_code:
-                raise state(
-                    "candidate_target_mismatch",
-                    f"candidate {candidate_code} orbits {candidate['target_code']}, "
-                    f"not {target_code}",
-                )
+            require_candidate_target(store, candidate_code, target_code)
         if exposure_id is not None:
-            exposure = rc.fetch_by_id(store, "exposures", exposure_id, "exposure")
+            exposure = fetch_by_id(store, "exposures", exposure_id, "exposure")
             if exposure["target_code"] != target_code or (
                 exposure["instrument_code"] != instrument_code
             ):
@@ -116,7 +141,7 @@ def record_rv_observation(
                 f"target {target_code} already has a velocity from "
                 f"{instrument_code} at {values['observed_at']} (id {duplicate['id']})",
             )
-        row = rc.insert_audited_row(
+        row = insert_audited_row(
             store,
             "rv_observations",
             values,
@@ -131,7 +156,7 @@ def record_rv_observation(
 
 
 def get_rv_observation(store: Store, observation_id: int) -> Row:
-    row = rc.fetch_by_id(
+    row = fetch_by_id(
         store, "rv_observations", vn.require_id(observation_id, "id"), "rv_observation"
     )
     return enrich_rv(row)
@@ -152,7 +177,7 @@ def list_rv_observations(
     candidate_code = vt.optional_code(candidate_code, "candidate_code")
     if candidate_code is not None:
         store.fetch("planet_candidates", candidate_code, "candidate")
-    rows, total = rc.paged_table(
+    rows, total = paged_table(
         store,
         "rv_observations",
         equals={
@@ -177,13 +202,7 @@ def rv_series(store: Store, target_code: str, candidate_code: str | None = None)
     store.fetch("targets", target_code, "target")
     candidate_code = vt.optional_code(candidate_code, "candidate_code")
     if candidate_code is not None:
-        candidate = store.fetch("planet_candidates", candidate_code, "candidate")
-        if candidate["target_code"] != target_code:
-            raise state(
-                "candidate_target_mismatch",
-                f"candidate {candidate_code} orbits {candidate['target_code']}, "
-                f"not {target_code}",
-            )
+        require_candidate_target(store, candidate_code, target_code)
     return store.query(
         "SELECT * FROM rv_observations WHERE target_code = :target "
         "AND (:candidate IS NULL OR candidate_code = :candidate) "

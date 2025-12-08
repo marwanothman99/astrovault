@@ -11,6 +11,27 @@ how the operator sees it. Applying a refinement appends a new
 ephemeris version and moves the candidate's current values in the
 same audited transaction; old versions are never rewritten, so a
 prediction made under an old ephemeris stays reproducible.
+
+The fit is deliberately the simplest defensible one: unweighted
+least squares of centre against cycle. Weighting by per-centre
+uncertainties would be better statistics, but Astrovault does not
+store centre uncertainties, and inventing weights from depth or
+status would be false sophistication. Exact rational arithmetic
+matters at the margins: with cycles in the thousands and
+centres in trillions of micro-days, float64 normal equations
+lose the micro-day digits the suggestion is rounded to, while
+``Fraction`` keeps every digit and the rounding is a stated
+half-even rule. Two points fit exactly and report zero
+uncertainty flagged as an exact fit — a warning, not a boast,
+since two centres cannot distinguish period error from timing
+noise. With more points the uncertainties come from the
+residual scatter in the standard way, capped at the declared
+bounds so an applied version always satisfies the same
+validation as a created candidate. Applying when the suggestion
+reproduces the current ephemeris is refused as unchanged, so
+the version history contains only real changes. The RMS is
+stored on the version: a refinement whose RMS later looks
+anomalous can be traced to the centres that produced it.
 """
 
 from __future__ import annotations
@@ -18,12 +39,12 @@ from __future__ import annotations
 import math
 from fractions import Fraction
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_exoplanets as vx
 from astrovault.errors import state
 from astrovault.exoplanet_candidates import enrich_candidate
+from astrovault.registry_common import insert_row, paged_table, update_row
 from astrovault.store import Row, Store
 
 
@@ -152,7 +173,7 @@ def apply_refinement(store: Store, *, actor: str, code: str, notes: str = "") ->
             (code,),
         )
         version = int(latest["v"]) + 1 if latest else 1
-        rc.insert_row(
+        insert_row(
             store,
             "ephemeris_versions",
             {
@@ -170,7 +191,7 @@ def apply_refinement(store: Store, *, actor: str, code: str, notes: str = "") ->
             },
             stamp_updated=False,
         )
-        rc.update_row(
+        update_row(
             store,
             "planet_candidates",
             code,
@@ -202,7 +223,7 @@ def list_ephemeris_versions(
 ) -> tuple[list[Row], int]:
     code = vt.require_code(code)
     store.fetch("planet_candidates", code, "candidate")
-    rows, total = rc.paged_table(
+    rows, total = paged_table(
         store,
         "ephemeris_versions",
         equals={"candidate_code": code},

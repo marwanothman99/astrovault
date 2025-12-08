@@ -10,6 +10,27 @@ points of the full duration, so a transit half lost to dawn reads
 5000 bps, never a rounded-up 5001. Windows are ranked by coverage,
 then by centre; a scan cap keeps a short-period candidate over a
 long range a partial answer instead of an unbounded computation.
+
+Coverage is floored basis points of the full duration, and the
+ranking is coverage first, centre second: a fully covered
+transit next week outranks a half-covered one tonight, because
+the list answers "which windows are worth booking" rather than
+"what happens soonest" — the priority report makes the other
+trade-off explicitly. The altitude limit defaults to the
+network's 20 degrees; raising it is how a site with a high
+horizon or a bright horizon sky expresses its real limit, and
+the payload echoes the limit used. Darkness is astronomical
+(-18 degrees) regardless of the altitude limit, matching the
+visibility report, so the two tools never disagree about when
+night is. Reasons are reported only for zero-coverage windows
+in the unfiltered list, naming each failing condition, so an
+operator can tell a daylight transit from a below-horizon one
+without recomputing geometry. A decommissioned site is refused
+rather than ranked, while a site in maintenance still answers:
+geometry does not care about the maintenance schedule, and
+planning next month's windows during this month's shutdown is
+legitimate. The scan cap counts judged windows, not returned
+ones, and truncation is reported with both totals.
 """
 
 from __future__ import annotations
@@ -25,6 +46,7 @@ from astrovault.errors import refuse, state
 from astrovault.store import Row, Store
 from astrovault.transit_ephemeris import (
     cycles_between,
+    date_range_micro_days,
     datetime_to_micro_days,
     window_datetimes,
     window_record,
@@ -57,13 +79,43 @@ def _above_intervals(
     return above
 
 
+def _dark_spans(
+    latitude: float, longitude: float, ingress: datetime, egress: datetime
+) -> list[Interval]:
+    """Astronomical-dark spans inside a transit window.
+
+    Fast path with a proof bound: solar altitude changes at most
+    about 15 degrees per hour, so samples every half hour that all
+    sit below -22 degrees guarantee darkness throughout (the Sun
+    cannot climb 4 degrees and return between samples), and samples
+    all above -14 guarantee light. Anything nearer the twilight
+    boundary falls through to the exact scan-and-bisect intervals.
+    Short-period candidates scanned by the thousand stay cheap;
+    borderline windows keep exact coverage.
+    """
+    duration_minutes = (egress - ingress).total_seconds() / 60.0
+    if duration_minutes <= 240:
+        steps = max(1, int(duration_minutes // 30))
+        altitudes = [
+            astro_bodies.solar_altitude_degrees(
+                ingress + (egress - ingress) * index / steps, latitude, longitude
+            )
+            for index in range(steps + 1)
+        ]
+        if max(altitudes) < -22.0:
+            return [(ingress, egress)]
+        if min(altitudes) > -14.0:
+            return []
+    return astro_bodies.dark_intervals(latitude, longitude, ingress, egress, 18.0)
+
+
 def transit_coverage(
     candidate: Row, target: Row, site: Row, cycle: int, min_altitude_deg: float
 ) -> Row:
     """One window with its observable coverage at ``site``."""
     ingress, centre, egress = window_datetimes(candidate, cycle)
     latitude, longitude = float(site["latitude_deg"]), float(site["longitude_deg"])
-    dark = astro_bodies.dark_intervals(latitude, longitude, ingress, egress, 18.0)
+    dark = _dark_spans(latitude, longitude, ingress, egress)
     above = _above_intervals(site, target, ingress, egress, min_altitude_deg)
     pieces = visibility.intersect_intervals(
         visibility.intersect_intervals([(ingress, egress)], dark), above
@@ -143,10 +195,7 @@ def observable_transits(
             f"observability range may span at most {vx.MAX_OBSERVABLE_RANGE_DAYS} days",
         )
     limit, offset = rc.page_bounds(limit, offset)
-    start_micro = datetime_to_micro_days(
-        datetime(starts.year, starts.month, starts.day, tzinfo=timezone.utc)
-    )
-    end_micro = start_micro + ((ends - starts).days + 1) * vx.MICRO_DAYS_PER_DAY
+    start_micro, end_micro = date_range_micro_days(starts, ends)
     first, last = cycles_between(candidate, start_micro, end_micro)
     predicted = max(0, last - first + 1)
     scanned_last = min(last, first + vx.MAX_OBSERVABLE_SCAN - 1)

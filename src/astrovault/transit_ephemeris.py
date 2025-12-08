@@ -17,12 +17,33 @@ microseconds, so centre/ingress/egress instants are exact to the
 microsecond and printed with fractional seconds only when needed.
 No barycentric or TDB correction is applied — for a real target
 that offset can reach minutes, and the payload says so.
+
+Cycle numbering is anchored at the epoch: cycle 0 is the epoch
+transit itself, positive cycles follow it, and negative cycles
+precede it, which is how archival photometry from before the
+announced epoch is folded in. Range membership is decided by
+the centre, not by window overlap, so a transit whose ingress
+falls on the last evening of a range but whose centre falls
+after midnight belongs to the next range; the padded window in
+each record makes that visible rather than surprising. Paging
+is over cycles in order and the payload always carries the
+full cycle count, so a truncated page is a partial answer with
+the arithmetic to request the next page, never a silent cap.
+The uncertainty model assumes the epoch and period errors are
+independent and Gaussian; real ephemerides often carry a
+covariance that makes distant windows better (or worse) than
+this quadrature sum, and the padding should be read as a
+planning floor. Duration is a box: ingress and egress are
+instants, not ramps, and a grazing transit whose flat bottom
+is much shorter than its total duration will look shorter than
+the window. None of this is hidden in the payload: the time
+scale note travels with every prediction.
 """
 
 from __future__ import annotations
 
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
@@ -121,6 +142,14 @@ def cycles_between(candidate: Row, start_micro: int, end_micro: int) -> tuple[in
     return first, last
 
 
+def date_range_micro_days(starts: date, ends: date) -> tuple[int, int]:
+    """[start, end) micro-days covering an inclusive UTC date range."""
+    start_micro = datetime_to_micro_days(
+        datetime(starts.year, starts.month, starts.day, tzinfo=timezone.utc)
+    )
+    return start_micro, start_micro + ((ends - starts).days + 1) * vx.MICRO_DAYS_PER_DAY
+
+
 def predict_transits(
     store: Store,
     code: str,
@@ -149,10 +178,7 @@ def predict_transits(
             f"prediction range may span at most {vx.MAX_PREDICT_RANGE_DAYS} days",
         )
     limit, offset = rc.page_bounds(limit, offset)
-    start_micro = datetime_to_micro_days(
-        datetime(starts.year, starts.month, starts.day, tzinfo=timezone.utc)
-    )
-    end_micro = start_micro + ((ends - starts).days + 1) * vx.MICRO_DAYS_PER_DAY
+    start_micro, end_micro = date_range_micro_days(starts, ends)
     first, last = cycles_between(candidate, start_micro, end_micro)
     total = max(0, last - first + 1)
     page_first = first + offset
