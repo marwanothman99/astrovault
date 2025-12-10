@@ -62,8 +62,14 @@ release/grant links, generated acknowledgements, impact and
 time-to-publication reports, and BibTeX export/import), Virtual Observatory style data access (a declared catalogue of
 queryable tables with embargo-gated public views, cone search, an
 ADQL subset parser compiling to parameterised read-only SQL,
-VOTable/CSV/JSON export, and owner-scoped saved queries), and
-opt-in structured JSON logging. Time is exact throughout: hours enter as decimal text and are
+VOTable/CSV/JSON export, and owner-scoped saved queries),
+exoplanet transit and radial-velocity programs (planet candidates
+with exact micro-day ephemerides and versioned refinements,
+observable-transit ranking by darkness/altitude coverage, O-C
+residuals, spectrograph velocities with a Lomb-Scargle
+periodogram and exact phase folding, and follow-up prioritisation
+by next observable transit and depth SNR), and opt-in structured
+JSON logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
 capacities as integer bytes, telescope charging is integer cents, and
@@ -195,6 +201,22 @@ uv run astrovault throughput record --instrument cam-1 --filter V \
 uv run astrovault throughput trend --instrument cam-1
 uv run astrovault throughput exposure --instrument cam-1 --filter V \
   --magnitude 20 --target-snr 10 --sky-brightness 21.5 --pixel-scale 0.5
+uv run astrovault candidate create south-1-b --target south-1 \
+  --name "Southern One b" --period-days 2.5 --epoch-days 2461470.666667 \
+  --period-uncertainty-micro-days 100 --epoch-uncertainty-micro-days 500 \
+  --duration-minutes 180 --depth-ppm 10000
+uv run astrovault transit predict south-1-b --from 2027-03-01 --to 2027-03-11
+uv run astrovault transit observable south-1-b --site cerro-alto \
+  --from 2027-03-01 --to 2027-03-31
+uv run astrovault transit record --candidate south-1-b --cycle 0 \
+  --observed-centre-days 2461470.669167 --observer pi-1 --depth-ppm 9800
+uv run astrovault transit oc south-1-b
+uv run astrovault instrument create spec-1 --name "Spectrograph One" \
+  --kind spectrograph
+uv run astrovault rv record --target south-1 --at 2027-03-01T04:00:00Z \
+  --velocity-m-s -12.5 --uncertainty-m-s 0.8 --instrument spec-1 \
+  --candidate south-1-b
+uv run astrovault rv phase --target south-1 --period-days 2.5 --bins 4
 uv run astrovault publication create pub-1 --title "Exoplanet transits" \
   --kind journal-article --journal "Journal of Examples" \
   --doi 10.12345/example.1 --drafted-on 2027-01-10
@@ -1066,6 +1088,42 @@ entity/action/id only, never payloads or audit detail.
   saved queries, recorded runs). There is no TAP/HTTP service:
   this is the catalogue, query language, and export layer a TAP
   endpoint would sit on, driven from the CLI.
+- **Exoplanet programs** (migration 22): a planet candidate
+  (`candidate create|show|list|status|update`) attaches a periodic
+  signal to a catalogue target with a discovery-method vocabulary
+  and a `candidate -> confirmed/false-positive -> retired`
+  lifecycle. Period and epoch are exact integer micro-days (the
+  epoch a BJD-like Julian day count treated as UTC — no
+  barycentric or TDB correction is applied, and payloads say so),
+  duration whole minutes, depth whole ppm. `transit predict`
+  lists centres/ingress/egress for a date range in exact integer
+  arithmetic (negative cycles included), with one-sigma padding
+  that grows as `sqrt(epoch_sigma^2 + (cycle*period_sigma)^2)`;
+  `transit observable --site` intersects each window with
+  astronomical darkness and a target-altitude limit and ranks by
+  floored coverage basis points. Observed centres
+  (`transit record|show|list`, run and observer recorded) feed
+  `transit oc` residuals against the current ephemeris and an
+  exact-rational least-squares refinement (`transit refine`);
+  `transit apply-refinement` appends a new ephemeris version
+  (`transit ephemeris`) and moves the candidate atomically, old
+  versions preserved — period/epoch never change by generic
+  update. Radial velocities (`rv record|show|list`) are exact
+  milli-m/s from a validated spectrograph, optionally linked to a
+  candidate and exposure of the same target/instrument;
+  `rv periodogram` is a generalised (floating-mean, weighted)
+  Lomb-Scargle over a declared, capped frequency grid with top
+  peaks and an honestly approximate false-alarm figure, and
+  `rv phase` folds into exact bins with exact means.
+  `candidate priority --site --instrument` ranks
+  candidate/confirmed planets by a declared score (next-window
+  coverage, depth SNR from the throughput/exposure model
+  saturating at SNR 10, and a status term favouring unconfirmed
+  candidates), exiting 1 while any candidate lacks an observable
+  window or an SNR estimate. Health and metrics carry an
+  `exoplanets` summary: candidates by status, transit/RV totals,
+  ephemeris versions, and transit centres in the next seven days
+  observable from at least one non-decommissioned site.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -1200,6 +1258,9 @@ entity/action/id only, never payloads or audit detail.
 | `notify` | `enqueue`, `show`, `list`, `dispatch` (dry run unless `--mark-sent`), `fail`, `requeue`, `suppress`, `unsuppress`, `suppressed`, `templates`, `scan-overdue`, `scan-run-reminders` |
 | `errors` | `list`, `show`, `summary`, `prune` (audited retention) |
 | `vo` | `tables`, `columns`, `cone`, `query` (exit 1 when truncated), `save-query`, `list-queries`, `show-query`, `update-query`, `delete-query`, `run-saved` (exit 1 when truncated) |
+| `candidate` | `create`, `show`, `list`, `status`, `update`, `priority` (exit 1 while a candidate lacks a window/SNR) |
+| `transit` | `predict` (exit 1 when truncated), `observable` (exit 1 when scan-capped), `record`, `show`, `list`, `oc`, `refine`, `apply-refinement`, `ephemeris` |
+| `rv` | `record`, `show`, `list`, `periodogram`, `phase` |
 | (top level) | `health`, `metrics` (`--format json|prometheus`, `--output`), `export`, `import` |
 
 List commands accept `--limit`, `--offset`, `--search`, and `--status`

@@ -702,6 +702,43 @@ declare `registry-write`; catalogue, cone, and ad-hoc query reads
 declare `read`. These records do not travel in import/export
 bundles.
 
+## Exoplanet transit and radial-velocity rules
+
+Migration 22 adds `planet_candidates`, `ephemeris_versions`,
+`transit_observations`, and `rv_observations`; declarations and
+bounds live in `vocab_exoplanets`. The candidate row mirrors the
+latest ephemeris version's period/epoch in integer micro-days;
+creation writes version 1 in the same transaction, and the only
+later writer is `transit_refinement.apply_refinement`, which
+appends a version and updates the candidate atomically under
+audit. `transit_ephemeris` is pure integer arithmetic: centres
+`epoch + cycle*period`, ingress/egress half the duration either
+side, padding the exact ceiling of
+`sqrt(epoch_sigma^2 + (cycle*period_sigma)^2)` micro-days, and
+instants exact to the microsecond (one micro-day is 86400
+microseconds) on a BJD-like Julian scale treated as UTC.
+`transit_observability` intersects windows with astronomical
+darkness (`astro_bodies`, with a proof-bounded fast path for
+windows far from twilight) and the above-altitude spans of
+`visibility`, reporting floored coverage basis points; scan caps
+make over-wide ranges partial answers. Observations store the
+observed centre and its offset under the ephemeris at record
+time; the O-C report recomputes against the current ephemeris.
+Refinement is unweighted least squares over detected/partial
+centres in exact `Fraction` arithmetic, rounded half-even to
+micro-days, with residual-based uncertainties and no outlier
+rejection. `rv_observations` enforces spectrograph kind and
+target/candidate/exposure consistency; `rv_periodogram` is the
+generalised Lomb-Scargle evaluated directly in
+O(observations * frequencies) under declared caps, with
+approximate false-alarm figures, and phase folding assigns bins
+by exact integer arithmetic. `exoplanet_priority` scores the
+next observable window (coverage, depth SNR via the
+throughput/exposure model, status) with declared weights and
+reported components. Candidate mutations declare
+`registry-write`; transit/RV recording declares `scheduling`.
+These records do not travel in import/export bundles.
+
 Accepted limits, recorded rather than churned: the dependency date
 cap and zero-runtime-dependency policy (SECURITY.md), actor
 attribution rather than authentication with opt-in strict mode
