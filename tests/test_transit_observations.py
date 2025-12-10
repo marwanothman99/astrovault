@@ -16,7 +16,8 @@ from datetime import datetime, timezone
 from fractions import Fraction
 from pathlib import Path
 
-from astrovault import sites, targets, transit_observability as observability
+from astrovault import sites
+from astrovault import transit_observability as observability
 from astrovault import transit_observations as observations
 from astrovault import transit_refinement as refinement
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
@@ -24,7 +25,13 @@ from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
 from astrovault.transit_ephemeris import datetime_to_micro_days
 from tests.conftest import ACTOR, raises_code, store_at_latest, store_at_schema, table_names
-from tests.exoplanet_seed import EPOCH_MICRO, make_candidate, seed_candidate, seed_network
+from tests.exoplanet_seed import (
+    EPOCH_MICRO,
+    make_candidate,
+    make_star,
+    seed_candidate,
+    seed_network,
+)
 
 
 def record(store: Store, cycle: int, centre_micro: int, **overrides: object) -> dict:
@@ -96,15 +103,7 @@ def test_observable_partial_coverage_and_altitude_limit(store: Store) -> None:
 
 def test_observable_never_above_and_circumpolar(store: Store) -> None:
     candidate = seed_candidate(store)
-    targets.create_target(
-        store,
-        actor=ACTOR,
-        code="north-1",
-        name="North",
-        object_type="star",
-        ra_deg=148.0,
-        dec_deg=85.0,
-    )
+    make_star(store, "north-1", dec_deg=85.0, magnitude=None)
     make_candidate(store, "north-b", target_code="north-1")
     payload = observability.observable_transits(
         store,
@@ -144,23 +143,20 @@ def test_observable_refusals_and_scan_cap(store: Store) -> None:
             from_date="2027-01-01",
             to_date="2028-01-02",
         )
+
+    def march_window(**overrides: object) -> dict:
+        values: dict[str, object] = {
+            "site_code": "cerro-alto",
+            "from_date": "2027-03-01",
+            "to_date": "2027-03-02",
+        }
+        values.update(overrides)
+        return observability.observable_transits(store, "hd1-b", **values)  # type: ignore[arg-type]
+
     with raises_code(NotFoundError, "site_not_found"):
-        observability.observable_transits(
-            store,
-            "hd1-b",
-            site_code="ghost-1",
-            from_date="2027-03-01",
-            to_date="2027-03-02",
-        )
+        march_window(site_code="ghost-1")
     with raises_code(ValidationError, "out_of_range"):
-        observability.observable_transits(
-            store,
-            "hd1-b",
-            site_code="cerro-alto",
-            from_date="2027-03-01",
-            to_date="2027-03-02",
-            min_altitude_deg=91.0,
-        )
+        march_window(min_altitude_deg=91.0)
     sites.set_site_status(store, actor=ACTOR, code="cerro-alto", status="maintenance")
     sites.set_site_status(store, actor=ACTOR, code="cerro-alto", status="decommissioned")
     with raises_code(StateError, "site_decommissioned"):

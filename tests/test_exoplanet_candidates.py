@@ -13,9 +13,10 @@ milli-minutes exactly.
 import pytest
 
 from astrovault import exoplanet_candidates as candidates
-from astrovault import targets, transit_ephemeris as ephemeris
-from astrovault.registry_common import Page
+from astrovault import targets
+from astrovault import transit_ephemeris as ephemeris
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
+from astrovault.registry_common import Page
 from astrovault.store import Store
 from tests.conftest import ACTOR, make_target, raises_code
 from tests.exoplanet_seed import EPOCH_MICRO, make_candidate, seed_candidate, seed_network

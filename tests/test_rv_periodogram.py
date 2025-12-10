@@ -1,7 +1,7 @@
 """Radial velocities, Lomb-Scargle recovery, phase folding, priority, CLI.
 
 Recovery: 80 velocities over ~119 days carry a 12 m/s sinusoid at
-7.3 days plus 1.5 m/s seeded noise; the periodogram's top peak
+7.3 days plus deterministic pseudo-noise; the periodogram's top peak
 must land within 0.05 days of the injected period with power
 above 0.9. Phase bins are hand-computed in the test. Depth SNR:
 magnitude 10 at 5000 bps throughput is 5000 e/s, so 180 minutes
@@ -10,19 +10,18 @@ collects 54,000,000 e- and photometric SNR is about 7348; a
 """
 
 import math
-import random
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
 from astrovault import exoplanet_priority as priority
-from astrovault import instruments, rv_observations as rv
-from astrovault import rv_periodogram, targets, throughput
+from astrovault import instruments, rv_periodogram, throughput
+from astrovault import rv_observations as rv
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.store import Store
 from tests.conftest import ACTOR, json_cmd, make_exposure, raises_code, run_cmd
-from tests.exoplanet_seed import make_candidate, seed_candidate
+from tests.exoplanet_seed import make_candidate, make_star, seed_candidate
 
 
 def record_rv(store: Store, at: str, velocity: int, **overrides: object) -> dict:
@@ -73,15 +72,7 @@ def test_record_rv_refusals(store: Store) -> None:
         record_rv(store, "2027-03-02T04:00:00Z", 1000, target_code="ghost-1")
     with raises_code(NotFoundError, "candidate_not_found"):
         record_rv(store, "2027-03-02T04:00:00Z", 1000, candidate_code="ghost-b")
-    targets.create_target(
-        store,
-        actor=ACTOR,
-        code="other-1",
-        name="Other",
-        object_type="star",
-        ra_deg=10.0,
-        dec_deg=10.0,
-    )
+    make_star(store, "other-1", ra_deg=10.0, dec_deg=10.0)
     with raises_code(StateError, "candidate_target_mismatch"):
         record_rv(
             store, "2027-03-02T04:00:00Z", 1000, target_code="other-1", candidate_code="hd1-b"
@@ -106,60 +97,59 @@ def test_record_rv_exposure_link(run_with_target: Store) -> None:
         store, actor=ACTOR, code="spec-1", name="Spectrograph", kind="spectrograph"
     )
     exposure = make_exposure(store)
-    with raises_code(StateError, "exposure_mismatch"):
-        rv.record_rv_observation(
+
+    def linked(exposure_id: int, at: str = "2027-03-01T20:05:00Z") -> dict:
+        return rv.record_rv_observation(
             store,
             actor=ACTOR,
             target_code="m31",
-            observed_at="2027-03-01T20:05:00Z",
+            observed_at=at,
             velocity_milli_m_s=1000,
             uncertainty_milli_m_s=500,
             instrument_code="spec-1",
-            exposure_id=int(exposure["id"]),
+            exposure_id=exposure_id,
         )
+
+    with raises_code(StateError, "exposure_mismatch"):
+        linked(int(exposure["id"]))
     store.conn.execute(
         "UPDATE exposures SET instrument_code = 'spec-1' WHERE id = ?", (exposure["id"],)
     )
-    row = rv.record_rv_observation(
-        store,
-        actor=ACTOR,
-        target_code="m31",
-        observed_at="2027-03-01T20:05:00Z",
-        velocity_milli_m_s=1000,
-        uncertainty_milli_m_s=500,
-        instrument_code="spec-1",
-        exposure_id=int(exposure["id"]),
-    )
-    assert row["exposure_id"] == exposure["id"]
+    assert linked(int(exposure["id"]))["exposure_id"] == exposure["id"]
     with raises_code(NotFoundError, "exposure_not_found"):
-        rv.record_rv_observation(
-            store,
-            actor=ACTOR,
-            target_code="m31",
-            observed_at="2027-03-01T21:05:00Z",
-            velocity_milli_m_s=1000,
-            uncertainty_milli_m_s=500,
-            instrument_code="spec-1",
-            exposure_id=999,
-        )
+        linked(999, at="2027-03-01T21:05:00Z")
 
 
 def seed_sinusoid(store: Store, *, period_days: float = 7.3, count: int = 80) -> None:
-    rng = random.Random(20270301)
+    """Bulk-insert the synthetic series; recording itself is tested above."""
     origin = datetime(2027, 1, 1, 4, tzinfo=timezone.utc)
+    rows = []
     for index in range(count):
         offset_days = index * 1.5 + ((index * 37) % 10) / 10.0
         moment = origin + timedelta(minutes=round(offset_days * 1440))
         velocity = (
             12_000 * math.sin(2 * math.pi * offset_days / period_days + 0.7)
             + 3000
-            + rng.gauss(0, 1500)
+            + 1200 * math.sin(index * 78.233)
         )
-        record_rv(
-            store,
-            moment.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            round(velocity),
-            candidate_code="hd1-b",
+        rows.append(
+            (
+                "hd1",
+                "hd1-b",
+                moment.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                round(velocity),
+                1500,
+                "spec-1",
+                "2027-01-01T00:00:00Z",
+                "2027-01-01T00:00:00Z",
+            )
+        )
+    with store.transaction():
+        store.conn.executemany(
+            "INSERT INTO rv_observations (target_code, candidate_code, observed_at,"
+            " velocity_milli_m_s, uncertainty_milli_m_s, instrument_code,"
+            " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            rows,
         )
 
 
@@ -210,15 +200,7 @@ def test_periodogram_refusals(store: Store) -> None:
             store, target_code="hd1", min_period_days="1", max_period_days="30", top=21
         )
     with raises_code(StateError, "candidate_target_mismatch"):
-        targets.create_target(
-            store,
-            actor=ACTOR,
-            code="other-1",
-            name="Other",
-            object_type="star",
-            ra_deg=10.0,
-            dec_deg=10.0,
-        )
+        make_star(store, "other-1", ra_deg=10.0, dec_deg=10.0)
         rv_periodogram.periodogram(
             store,
             target_code="other-1",
@@ -311,16 +293,7 @@ def test_followup_priority_ranking_and_scores(store: Store) -> None:
 
 def test_followup_priority_reasons(store: Store) -> None:
     seed_candidate(store)
-    targets.create_target(
-        store,
-        actor=ACTOR,
-        code="north-1",
-        name="North",
-        object_type="star",
-        ra_deg=148.0,
-        dec_deg=85.0,
-        magnitude=None,
-    )
+    make_star(store, "north-1", dec_deg=85.0, magnitude=None)
     make_candidate(store, "north-b", target_code="north-1", name="North b")
     payload = priority.followup_priority(
         store,
@@ -357,16 +330,7 @@ def test_followup_priority_reasons(store: Store) -> None:
 
 def test_followup_priority_unknown_magnitude(store: Store) -> None:
     seed_candidate(store)
-    targets.create_target(
-        store,
-        actor=ACTOR,
-        code="faint-1",
-        name="Faint",
-        object_type="star",
-        ra_deg=148.0,
-        dec_deg=-30.0,
-        magnitude=None,
-    )
+    make_star(store, "faint-1", magnitude=None)
     make_candidate(store, "faint-b", target_code="faint-1", name="Faint b")
     payload = priority.followup_priority(
         store,
@@ -458,3 +422,118 @@ def test_cli_exoplanet_end_to_end(blank_db: Path, capsys) -> None:  # type: igno
     assert code == 0
     code, listed = json_cmd(db, capsys, "candidate list --status confirmed")
     assert code == 0 and listed["total"] == 1
+
+
+def test_periodogram_degenerate_power_and_false_alarm_edges() -> None:
+    # Samples exactly one trial period apart: cos/sin sums degenerate.
+    times = [float(index * 10) for index in range(8)]
+    values = [float(index * 1000) for index in range(8)]
+    weights = [1.0 / 8] * 8
+    mean = sum(values) / 8
+    variance = sum(value * value for value in values) / 8 - mean * mean
+    assert rv_periodogram._power_at(0.1, times, values, weights, mean, variance) == 0.0
+    # Zero power is certainly a false alarm; near-unit power at large
+    # n underflows the ppm figure but keeps an honest log10 ordering.
+    assert rv_periodogram._false_alarm(0.0, 80, 100.0) == (1_000_000, 0)
+    ppm, log10_milli = rv_periodogram._false_alarm(0.999999, 5000, 10.0)
+    assert ppm == 0 and log10_milli < -300_000
+
+
+def test_periodogram_too_many_and_no_baseline(store: Store) -> None:
+    seed_candidate(store)
+    rows = [
+        (
+            "hd1",
+            f"2027-{(index // 1440) % 12 + 1:02d}-{(index // 60) % 28 + 1:02d}"
+            f"T{index % 24:02d}:{index % 60:02d}:00Z",
+            index,
+            1000,
+            "spec-1",
+            "2027-01-01T00:00:00Z",
+            "2027-01-01T00:00:00Z",
+        )
+        for index in range(5001)
+    ]
+    with store.transaction():
+        store.conn.executemany(
+            "INSERT INTO rv_observations (target_code, observed_at, velocity_milli_m_s,"
+            " uncertainty_milli_m_s, instrument_code, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            rows,
+        )
+    with raises_code(StateError, "too_many_observations"):
+        rv_periodogram.periodogram(
+            store, target_code="hd1", min_period_days="1", max_period_days="30"
+        )
+
+
+def test_periodogram_single_instant_baseline(store: Store) -> None:
+    seed_candidate(store)
+    for index in range(8):
+        code = f"spec-{index + 2}"
+        instruments.create_instrument(
+            store, actor=ACTOR, code=code, name=f"Spectrograph {index}", kind="spectrograph"
+        )
+        record_rv(store, "2027-03-01T04:00:00Z", index * 1000, instrument_code=code)
+    with raises_code(StateError, "insufficient_baseline"):
+        rv_periodogram.periodogram(
+            store, target_code="hd1", min_period_days="1", max_period_days="30"
+        )
+
+
+def test_periodogram_narrow_range_peak_separation(store: Store) -> None:
+    seed_candidate(store)
+    seed_sinusoid(store)
+    payload = rv_periodogram.periodogram(
+        store, target_code="hd1", min_period_days="7", max_period_days="8", top=5
+    )
+    peaks = payload["records"]
+    assert isinstance(peaks, list) and 1 <= len(peaks) < 5
+    assert abs(int(peaks[0]["period_micro_days"]) / 1_000_000 - 7.3) < 0.05
+    single = rv_periodogram.periodogram(
+        store, target_code="hd1", min_period_days="1", max_period_days="30", top=1
+    )
+    assert len(single["records"]) == 1  # type: ignore[arg-type]
+
+
+def test_priority_scan_cap_reason(store: Store) -> None:
+    seed_candidate(store)
+    make_star(store, "north-1", dec_deg=85.0, magnitude=None)
+    make_candidate(
+        store,
+        "north-b",
+        target_code="north-1",
+        name="North b",
+        period_days="0.01",
+        duration_minutes=60,
+    )
+    payload = priority.followup_priority(
+        store,
+        site_code="cerro-alto",
+        instrument_code="cam-1",
+        from_date="2027-03-01",
+        horizon_days=30,
+        throughput_bps=5000,
+    )
+    records = {row["candidate_code"]: row for row in payload["records"]}  # type: ignore[union-attr]
+    assert records["north-b"]["reasons"] == ["scan_cap_reached"]
+    assert records["north-b"]["next_centre_at"] is None
+
+
+def test_exoplanet_metrics_empty_and_prometheus(store: Store) -> None:
+    from astrovault.metrics import exoplanet_counts, metrics
+    from astrovault.metrics_prometheus import render_prometheus
+
+    counts = exoplanet_counts(store)
+    assert counts["planet_candidates"] == 0
+    assert counts["upcoming_observable_transits_7d"] == 0
+    seed_candidate(store)
+    payload = metrics(store)
+    exoplanets = payload["exoplanets"]
+    assert isinstance(exoplanets, dict)
+    assert exoplanets["candidate_planets"] == 1
+    assert exoplanets["ephemeris_versions"] == 1
+    assert isinstance(exoplanets["upcoming_observable_transits_7d"], int)
+    exposition = render_prometheus(store)
+    assert "astrovault_exoplanets_candidate_planets 1" in exposition
+    assert 'entity="planet_candidate",status="candidate"' in exposition

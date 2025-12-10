@@ -71,3 +71,17 @@ def make_candidate(store: Store, code: str = "hd1-b", **overrides: Any) -> dict[
 def seed_candidate(store: Store, **overrides: Any) -> dict[str, Any]:
     seed_network(store)
     return make_candidate(store, **overrides)
+
+
+def make_star(store: Store, code: str, **overrides: Any) -> dict[str, Any]:
+    """One extra catalogue star for mismatch/never-above scenarios."""
+    values: dict[str, Any] = {
+        "code": code,
+        "name": code.replace("-", " ").title(),
+        "object_type": "star",
+        "ra_deg": 148.0,
+        "dec_deg": -30.0,
+        "magnitude": 11.0,
+    }
+    values.update(overrides)
+    return targets.create_target(store, actor=ACTOR, **values)
