@@ -17,6 +17,25 @@ micro-days. No outlier rejection is performed — a bad centre pulls
 the line, and the reported RMS is how the operator sees it.
 Applying a refinement (``transit_refinement``) appends a new
 ephemeris version; old versions are never rewritten.
+
+An observation is a claim about one cycle, and the record-time
+checks protect that claim: the centre must lie within half a
+period of the prediction for its cycle (otherwise the cycle
+number is almost certainly wrong, and the error says to check
+it), the observer must be a registered investigator, and a
+linked run must exist. The same observer reporting the same
+centre for the same cycle twice is a conflict, while a second
+observer, or a re-reduction with a different centre, is a
+second row — the refinement then weights both, which is why
+the O-C report lists every row rather than averaging silently.
+Non-detections and inconclusive attempts are first-class rows
+with the predicted centre recorded as observed-centre
+placeholder only insofar as the caller states one; they carry
+no centre into the fit, but they are the evidence that a
+window was covered, which is what makes a later false-positive
+verdict defensible. Depth measured is optional because many
+follow-up windows constrain timing without a trustworthy
+depth, and forcing a number would manufacture precision.
 """
 
 from __future__ import annotations

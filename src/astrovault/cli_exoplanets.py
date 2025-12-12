@@ -10,6 +10,21 @@ the last cycle in range, and the follow-up priority list while any
 candidate lacks an observable window or a depth-SNR estimate.
 Candidate registry mutations need ``registry-write``; recording
 transit/RV observations is observing work and needs ``scheduling``.
+
+Argument shapes mirror the domain's exact-unit conventions:
+decimal-day text for period and epoch (six places at most, so
+the micro-day value is exact), integer micro-day overrides for
+scripted callers, milli-m/s beside decimal m/s, and declared
+vocabularies as argparse choices so a misspelled status fails
+before the database opens. Reads need no actor; the priority
+report is a read even though it ranks work, because it records
+nothing. Partial-answer commands follow the house pattern: the
+full payload prints and the exit code is 1, so a cron job can
+alert on truncation or an incomplete priority list without
+parsing the output. The transit group name is the observable,
+not the object: prediction, observability, recording, O-C,
+and refinement are all statements about transit windows,
+while the candidate group owns the planet record itself.
 """
 
 from __future__ import annotations

@@ -17,6 +17,28 @@ the declared brightness and pixel scale) scaled by the transit
 depth fraction — a box transit at full depth under white noise.
 Red noise, limb darkening, and partial ingress all make the real
 figure worse; it is a ranking estimate, not a detection promise.
+
+The score weights are policy, declared in one place and echoed
+in every payload: coverage and depth SNR each carry 4000 of
+10000 basis points, status carries the rest, favouring
+candidates (2000) over confirmed planets (1200) because
+follow-up time usually buys more information on an unconfirmed
+signal. A network that disagrees changes the constants in
+``vocab_exoplanets`` and every ranking follows; the components
+in each record show exactly how a rank was earned under the
+weights in force. Depth SNR saturates at 10 because beyond a
+secure detection, extra SNR should not outrank coverage or
+confirmation need. Only the next observable window is judged:
+a candidate whose next window is poor but whose following
+window is perfect ranks on the poor one, which is the honest
+answer to "what should we book next" and keeps the scan
+bounded. Candidates with no observable window, or no SNR
+estimate, are listed with reasons rather than dropped, and
+the report is partial while any stand — a silent omission
+would look exactly like a candidate that does not exist.
+False-positive and retired candidates are excluded entirely:
+they need no follow-up, and their absence is by status, which
+the candidate list shows.
 """
 
 from __future__ import annotations

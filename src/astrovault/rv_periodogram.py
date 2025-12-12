@@ -22,6 +22,27 @@ Phase folding is exact: instants are minute-aligned and the period
 is integer micro-days, so a phase is an exact rational and bin
 assignment is integer arithmetic. Bin means are exact (unweighted
 and inverse-variance weighted), rounded half-even to milli-m/s.
+
+Grid choice is the caller's scientific decision, bounded but
+not second-guessed: the period range should bracket the
+signal, and the oversample factor trades compute for peak
+resolution at roughly five points per resolution element by
+default. A peak narrower than the grid step can be missed or
+under-powered, which is why the payload reports the frequency
+count and baseline — the reader can judge whether the grid
+could have seen the claimed period. Peaks are local maxima
+separated by at least one resolution element (1/baseline), so
+the top list is distinct candidate periods rather than five
+samples of one peak's shoulder; aliases at one day and one
+year will still appear as separate peaks when the sampling
+creates them, and recognising them is the astronomer's job,
+aided by phase folding each candidate. Power is normalised so
+1.0 is a perfect sinusoid-plus-constant explanation; eccentric
+or multi-planet signals spread power across harmonics and
+peaks, and a modest top power with a clean phase fold can be
+more convincing than a high power driven by two outliers.
+Phase bins report counts beside means so an empty or singleton
+bin is never mistaken for a measurement.
 """
 
 from __future__ import annotations

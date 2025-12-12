@@ -8,6 +8,28 @@ epoch; those two fields change only by applying a refinement (see
 ``transit_observations``), never by a generic update, so a stored
 prediction can always be traced to a version. Name, duration,
 depth, discovery method, and notes are ordinary corrections.
+
+The split between descriptive fields and the ephemeris is the
+integrity rule of this module. A name, duration, depth, or
+discovery method can be corrected in place because no past
+prediction depended on the old spelling; a period or epoch
+cannot, because every predicted window, stored centre offset,
+and observing decision made under it would silently change
+meaning. Hence ``update_candidate`` refuses ephemeris fields by
+not accepting them at all, and the refinement path appends a
+version instead. Creation likewise writes version 1 beside the
+candidate, so "the ephemeris as first announced" is always
+recoverable even after a dozen refinements. A candidate may be
+created directly as confirmed or false-positive when the
+network adopts a published result rather than discovering the
+signal itself; the lifecycle transitions then govern later
+changes. Retired targets accept no new candidates — a target
+withdrawn from the catalogue should not quietly acquire new
+science — but existing candidates on a target that later
+retires keep their history and remain queryable. Listing
+filters by target and discovery method beside the shared
+status/search paging, and a named target must exist, so a typo
+reads as not-found rather than as an empty sky.
 """
 
 from __future__ import annotations

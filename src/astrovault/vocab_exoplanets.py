@@ -17,6 +17,29 @@ epoch is *BJD-like*: Astrovault treats the day count as UTC on the
 Julian scale and applies no barycentric, TDB, or light-travel
 correction — planning-grade honesty, stated wherever a centre is
 reported as an instant.
+
+Why micro-days: a period quoted to six decimals (2.500001 days)
+survives exactly, a centre a thousand cycles out is still exact,
+and the unit converts to time without fractions (one micro-day
+is 86.4 milliseconds, 86400 microseconds). Finer structure —
+transit-timing variations at the second level — belongs in the
+observed centres and their residuals, not in a seventh decimal
+nobody measured. The declared bounds are deliberately wider
+than any real catalogue entry and narrower than nonsense: a
+0.01-day period is an ultra-short-period planet at the edge of
+physical plausibility, a century period will not transit twice
+in a career, and an epoch outside JD 2400000-2600000 is a
+data-entry error (a truncated or doubled digit) far more often
+than a discovery. Depth is capped at a total eclipse because a
+deeper "transit" is a different phenomenon wearing the wrong
+label. Discovery methods are the standard catalogue vocabulary;
+``other`` exists so an unusual claim is recorded honestly
+instead of being forced into a method it did not use. The
+status lifecycle allows a confirmed planet to become a false
+positive and a false positive to return to candidate, because
+both happen in real follow-up; retirement is reversible for the
+same reason. Nothing here deletes a candidate: the record of a
+refuted signal is what stops the next survey re-announcing it.
 """
 
 from __future__ import annotations
