@@ -74,6 +74,12 @@ def record_rv_observation(
     exposure_id: int | None = None,
     notes: str = "",
 ) -> Row:
+    """Record one radial velocity from a spectrograph, audited.
+
+    Instrument kind and status, candidate orbit, and exposure
+    provenance are all checked inside the write transaction,
+    so the checks and the insert see the same database state.
+    """
     actor = vt.require_actor(actor)
     target_code = vt.require_code(target_code, "target_code")
     instrument_code = vt.require_code(instrument_code, "instrument_code")
@@ -156,6 +162,12 @@ def record_rv_observation(
 
 
 def get_rv_observation(store: Store, observation_id: int) -> Row:
+    """One velocity with decimal m/s text beside the milli-units.
+
+    Both spellings travel together so a reader never has to
+    divide by a thousand mentally, and a script never has to
+    parse the decimal back into the exact stored integer.
+    """
     row = fetch_by_id(
         store, "rv_observations", vn.require_id(observation_id, "id"), "rv_observation"
     )
@@ -171,19 +183,28 @@ def list_rv_observations(
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[Row], int]:
+    """Paged velocities in time order, filterable by target/candidate.
+
+    A named target, candidate, or instrument must exist, so a
+    mistyped filter is not-found rather than an empty series
+    that looks like a quiet star.
+    """
     target_code = vt.optional_code(target_code, "target_code")
     if target_code is not None:
         store.fetch("targets", target_code, "target")
     candidate_code = vt.optional_code(candidate_code, "candidate_code")
     if candidate_code is not None:
         store.fetch("planet_candidates", candidate_code, "candidate")
+    instrument_code = vt.optional_code(instrument_code, "instrument_code")
+    if instrument_code is not None:
+        store.fetch("instruments", instrument_code, "instrument")
     rows, total = paged_table(
         store,
         "rv_observations",
         equals={
             "target_code": target_code,
             "candidate_code": candidate_code,
-            "instrument_code": vt.optional_code(instrument_code, "instrument_code"),
+            "instrument_code": instrument_code,
         },
         order_by="observed_at, id",
         page=(limit, offset),

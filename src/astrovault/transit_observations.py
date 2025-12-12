@@ -40,6 +40,7 @@ depth, and forcing a number would manufacture precision.
 
 from __future__ import annotations
 
+import fractions
 import math
 
 from astrovault import registry_common as rc
@@ -59,6 +60,7 @@ def offset_milli_minutes(diff_micro_days: int) -> int:
 
 
 def _enrich_observation(row: Row, candidate: Row) -> Row:
+    """Attach decimal text, prediction, and current-ephemeris O-C."""
     predicted = centre_micro_days(candidate, int(row["cycle_number"]))
     row["observed_centre_days"] = vn.format_micro(int(row["observed_centre_micro_days"]))
     row["predicted_centre_micro_days"] = predicted
@@ -83,6 +85,13 @@ def record_transit_observation(
     status: str = "detected",
     notes: str = "",
 ) -> Row:
+    """Record one observed centre against its cycle, audited.
+
+    The centre must lie within half a period of the cycle
+    prediction, the observer and any linked run must exist,
+    and an identical centre from the same observer for the
+    same cycle is a conflict rather than a second data point.
+    """
     actor = vt.require_actor(actor)
     candidate_code = vt.require_code(candidate_code, "candidate_code")
     observer_code = vt.require_code(observer_code, "observer_code")
@@ -150,6 +159,13 @@ def record_transit_observation(
 
 
 def get_transit_observation(store: Store, observation_id: int) -> Row:
+    """One transit observation with its O-C against the current line.
+
+    The stored offset (against the ephemeris at record time)
+    and the recomputed residual (against today's ephemeris)
+    are both present; their difference is exactly what later
+    refinements changed, which is the point of keeping both.
+    """
     row = rc.fetch_by_id(
         store,
         "transit_observations",
@@ -168,6 +184,12 @@ def list_transit_observations(
     limit: int = 100,
     offset: int = 0,
 ) -> tuple[list[Row], int]:
+    """Paged observations by candidate/cycle, optionally one status.
+
+    Cycle order is the natural reading order for timing work,
+    so listing sorts by cycle rather than by record time; a
+    late-reported archival centre slots into its cycle place.
+    """
     candidate_code = vt.optional_code(candidate_code, "candidate_code")
     if candidate_code is not None:
         store.fetch("planet_candidates", candidate_code, "candidate")
@@ -200,8 +222,18 @@ def oc_report(store: Store, code: str, *, limit: int = 100, offset: int = 0) -> 
     )
     points = centre_points(store, str(candidate["code"]))
     diffs = [centre - centre_micro_days(candidate, cycle) for cycle, centre in points]
+    trend_milli: int | None = None
+    if len({cycle for cycle, _centre in points}) >= 2:
+        count = len(points)
+        sum_x = sum(cycle for cycle, _centre in points)
+        sum_d = sum(diffs)
+        sum_xx = sum(cycle * cycle for cycle, _centre in points)
+        sum_xd = sum(cycle * diff for (cycle, _centre), diff in zip(points, diffs, strict=True))
+        slope = fractions.Fraction(count * sum_xd - sum_x * sum_d, count * sum_xx - sum_x * sum_x)
+        trend_milli = vn.round_half_even_div(slope.numerator * 36, slope.denominator * 25)
     summary: dict[str, object] = {
         "centre_bearing_count": len(points),
+        "trend_milli_minutes_per_cycle": trend_milli,
         "mean_oc_milli_minutes": (
             vn.round_half_even_div(sum(diffs) * 36, 25 * len(diffs)) if diffs else None
         ),

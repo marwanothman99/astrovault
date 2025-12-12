@@ -60,6 +60,7 @@ from astrovault.validation_dates import parse_datetime
 
 
 def _period_bound(text: str | int | None, micro: int | None, field: str) -> int:
+    """One period bound as exact micro-days within declared limits."""
     return vn.parse_exact_bounded(
         text,
         micro,
@@ -71,6 +72,13 @@ def _period_bound(text: str | int | None, micro: int | None, field: str) -> int:
 
 
 def _series_arrays(rows: list[Row]) -> tuple[list[float], list[float], list[float], datetime]:
+    """Times in days from the first velocity, values, and sigmas.
+
+    The origin is the first observation, so phases reported
+    for peaks are relative to that instant; the payload does
+    not hide the convention, and phase folding takes its own
+    explicit epoch when the caller wants another reference.
+    """
     moments = [parse_datetime(str(row["observed_at"]), "observed_at") for row in rows]
     origin = moments[0]
     times = [(moment - origin).total_seconds() / 86_400.0 for moment in moments]
@@ -79,15 +87,23 @@ def _series_arrays(rows: list[Row]) -> tuple[list[float], list[float], list[floa
     return times, values, sigmas, origin
 
 
-def _power_at(
+def _fit_at(
     frequency: float,
     times: list[float],
     values: list[float],
     weights: list[float],
     mean: float,
     variance: float,
-) -> float:
-    """Generalised LS power at one frequency; weights sum to 1."""
+) -> tuple[float, float, float]:
+    """(power, semi-amplitude milli-m/s, phase of maximum) at a frequency.
+
+    Weights sum to 1. The fitted model is
+    ``a*cos(omega t) + b*sin(omega t) + c`` with the constant
+    floated out by centring; semi-amplitude is ``sqrt(a^2+b^2)``
+    and phase is where the model peaks, as a fraction of the
+    cycle from the series origin. A degenerate frequency (every
+    sample at the same phase) fits nothing and returns zeros.
+    """
     omega = 2.0 * math.pi * frequency
     cos_sum = sin_sum = 0.0
     y_cos = y_sin = 0.0
@@ -109,15 +125,20 @@ def _power_at(
     ys = y_sin - mean * sin_sum
     determinant = cc * ss - cs * cs
     if determinant <= 1e-15:
-        return 0.0
+        return 0.0, 0.0, 0.0
     reduction = (ss * yc * yc - 2.0 * cs * yc * ys + cc * ys * ys) / determinant
-    return max(0.0, min(1.0, reduction / variance))
+    power = max(0.0, min(1.0, reduction / variance))
+    cos_coeff = (ss * yc - cs * ys) / determinant
+    sin_coeff = (cc * ys - cs * yc) / determinant
+    amplitude = math.hypot(cos_coeff, sin_coeff)
+    phase = (math.atan2(sin_coeff, cos_coeff) / (2.0 * math.pi)) % 1.0
+    return power, amplitude, phase
 
 
 def _false_alarm(power: float, count: int, independent: float) -> tuple[int, int]:
     """(false-alarm ppm, log10 false-alarm milli) — see module docstring."""
     log_single = ((count - 3) / 2.0) * math.log1p(-min(power, 1.0 - 1e-12))
-    single = math.exp(max(log_single, -745.0))
+    single = math.exp(max(log_single, -800.0))  # may underflow to 0
     false_alarm = -math.expm1(independent * math.log1p(-single)) if single < 1.0 else 1.0
     if false_alarm > 0.0:
         log10_false_alarm = math.log10(false_alarm)
@@ -190,10 +211,11 @@ def periodogram(
     variance = sum(w * v * v for w, v in zip(weights, values, strict=True)) - mean * mean
     if variance <= 0:
         raise state("constant_series", "all velocities are identical; no period is measurable")
-    powers = [
-        _power_at(frequency_low + index * step, times, values, weights, mean, variance)
+    fits = [
+        _fit_at(frequency_low + index * step, times, values, weights, mean, variance)
         for index in range(frequency_count)
     ]
+    powers = [fit[0] for fit in fits]
     independent = max(1.0, (frequency_high - frequency_low) * baseline)
     resolution = 1.0 / baseline
     local_maxima = [
@@ -223,6 +245,9 @@ def periodogram(
                 "frequency_micro_cycles_per_day": round(frequency * 1_000_000),
                 "power_milli": round(power * 1000),
                 "power": vn.format_milli(round(power * 1000)),
+                "semi_amplitude_milli_m_s": round(fits[index][1]),
+                "semi_amplitude_m_s": vn.format_milli(round(fits[index][1])),
+                "phase_of_maximum_milli": round(fits[index][2] * 1000) % 1000,
                 "false_alarm_ppm": false_alarm_ppm,
                 "log10_false_alarm_milli": log10_milli,
             }
