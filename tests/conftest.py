@@ -652,3 +652,12 @@ def site_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Stor
 
     _reseed(store, _db_templates, "facility", seed_site)
     return store
+
+
+@pytest.fixture()
+def candidate_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
+    """Cerro Alto with candidate hd1-b seeded (tests/exoplanet_seed.py)."""
+    from tests.exoplanet_seed import seed_candidate
+
+    _reseed(store, _db_templates, "exoplanet", seed_candidate)
+    return store
