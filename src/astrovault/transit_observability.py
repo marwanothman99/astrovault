@@ -31,6 +31,19 @@ geometry does not care about the maintenance schedule, and
 planning next month's windows during this month's shutdown is
 legitimate. The scan cap counts judged windows, not returned
 ones, and truncation is reported with both totals.
+
+The twilight fast path deserves its proof in one place: solar
+altitude changes at most about 15 degrees per hour (the
+hour-angle rate), so between half-hourly samples it cannot
+move more than about 7.5 degrees, and cannot dip below -18
+and return if every sample sits above -14, nor rise above
+-18 if every sample sits below -22. Windows straddling those
+bands take the exact scan-and-bisect path. The margin is
+conservative — the true maximum rate is slightly under 15
+degrees per hour at the latitudes involved — and the tests
+pin a partial-coverage window whose coverage comes from the
+exact path, so a fast-path bug that changed borderline
+answers would fail against hand-computed overlap.
 """
 
 from __future__ import annotations

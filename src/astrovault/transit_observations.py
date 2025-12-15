@@ -36,6 +36,18 @@ window was covered, which is what makes a later false-positive
 verdict defensible. Depth measured is optional because many
 follow-up windows constrain timing without a trustworthy
 depth, and forcing a number would manufacture precision.
+
+Depth measured beside the centre is what separates a timing
+programme from a confirmation programme: a centre at the
+predicted time with the predicted depth is a detection, a
+centre with half the depth is a blend or a grazing geometry
+asking for imaging, and a window covered to depth with no
+centre is the false-positive evidence. Recording all three
+outcomes in one table, with one status vocabulary, is what
+lets the O-C report and the priority ranking read the same
+history the operator remembers. Observer attribution is
+required for the same reason audit attribution is: a centre
+nobody will sign is a centre nobody should fit.
 """
 
 from __future__ import annotations

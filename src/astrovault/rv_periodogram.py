@@ -43,6 +43,21 @@ peaks, and a modest top power with a clean phase fold can be
 more convincing than a high power driven by two outliers.
 Phase bins report counts beside means so an empty or singleton
 bin is never mistaken for a measurement.
+
+Numerical honesty: the centred-sums formulation is stable for
+the series sizes admitted here, but it is still float64
+trigonometry over day-scale times; a period quoted to the
+micro-day from the peak grid is a grid location, not a
+measurement uncertainty, and refining it belongs to a
+nonlinear fit Astrovault does not pretend to perform. The
+semi-amplitude inherits the same caveat and additionally
+assumes the signal is sinusoidal — an eccentric orbit's
+velocity curve peaks higher than its fitted sinusoid, so the
+reported amplitude is a lower bound on the true excursion.
+Phase of maximum is relative to the first velocity in the
+series; comparing phases between two series with different
+first instants without converting through the period is a
+category error the payload cannot prevent, only document.
 """
 
 from __future__ import annotations

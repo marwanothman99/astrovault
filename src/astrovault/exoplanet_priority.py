@@ -39,6 +39,21 @@ would look exactly like a candidate that does not exist.
 False-positive and retired candidates are excluded entirely:
 they need no follow-up, and their absence is by status, which
 the candidate list shows.
+
+A note on what the ranking is not: it is not a scheduler. It
+does not check telescope availability, weather, moon phase,
+or competing programmes, and it does not reserve anything.
+It answers the narrower question an operator asks before
+scheduling — given this site and instrument, which candidate
+most deserves the next window — and leaves the booking to
+the run machinery. The horizon defaults to 30 days because
+that is a typical observing-block planning cycle; a 90-day
+maximum keeps the scan honest for short-period candidates,
+whose windows number in the thousands over a season. Filter
+choice matters through the throughput measurement: the SNR
+estimate uses the latest measurement for the requested
+filter, so a stale measurement produces a stale ranking,
+and the payload names the measurement date it used.
 """
 
 from __future__ import annotations

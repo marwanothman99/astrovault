@@ -32,6 +32,20 @@ reproduces the current ephemeris is refused as unchanged, so
 the version history contains only real changes. The RMS is
 stored on the version: a refinement whose RMS later looks
 anomalous can be traced to the centres that produced it.
+
+When to apply is an operator judgement the tool informs but
+does not make: the suggestion, its RMS, and the O-C trend
+together say whether the line moved because the ephemeris was
+wrong or because one centre was. A refinement applied after
+every new centre would chase noise and inflate the version
+history; one applied never leaves predictions drifting until
+windows miss. The stored RMS per version makes the history
+auditable either way — a version whose RMS jumped is visible
+years later, with the observation count that produced it.
+Uncertainties from residual scatter assume the centres are
+independent measurements of one linear ephemeris; transit
+timing variations, if present, inflate the scatter and the
+uncertainties together, which is the conservative direction.
 """
 
 from __future__ import annotations

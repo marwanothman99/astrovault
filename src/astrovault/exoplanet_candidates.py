@@ -30,6 +30,22 @@ retires keep their history and remain queryable. Listing
 filters by target and discovery method beside the shared
 status/search paging, and a named target must exist, so a typo
 reads as not-found rather than as an empty sky.
+
+Adopting a published candidate is a first-class path: create
+directly as confirmed with the discovery method the literature
+used, and the version-1 ephemeris is the published one, so
+later refinements from network observations diff against the
+literature values rather than against a local rediscovery.
+The reverse adoption — a candidate the network refutes —
+ends as false-positive with its observations intact, which is
+the record that stops a future survey, or a future operator,
+from spending telescope time on the same signal again.
+Duration and depth are descriptive because they are
+properties of the planet-star geometry, not of the clock;
+correcting them does not invalidate a single predicted
+window, while correcting the period invalidates all of them.
+That asymmetry is the whole reason the update surface is
+shaped the way it is, and why the CLI mirrors it exactly.
 """
 
 from __future__ import annotations

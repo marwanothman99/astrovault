@@ -25,6 +25,13 @@ parsing the output. The transit group name is the observable,
 not the object: prediction, observability, recording, O-C,
 and refinement are all statements about transit windows,
 while the candidate group owns the planet record itself.
+
+Help text is part of the contract here: each command's one
+line states what it records or refuses, because the operator
+reading ``--help`` at 3 a.m. is deciding whether a window is
+worth waking a telescope for, and the difference between
+predict (arithmetic), observable (geometry), and priority
+(policy) is exactly the difference those lines must carry.
 """
 
 from __future__ import annotations

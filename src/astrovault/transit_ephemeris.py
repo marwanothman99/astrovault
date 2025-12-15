@@ -38,6 +38,17 @@ instants, not ramps, and a grazing transit whose flat bottom
 is much shorter than its total duration will look shorter than
 the window. None of this is hidden in the payload: the time
 scale note travels with every prediction.
+
+Worked example, the seeded candidate: epoch 2461465.666667,
+period 2.5 days. Cycle 2 centres at 2461470.666667, which is
+2027-03-06T04:00:00Z plus 2.88 seconds — the epoch's sixth
+decimal is 0.666667 rather than exactly 1/6, and that 2.88
+seconds is real in the arithmetic, not rounding noise to be
+tidied away. With epoch sigma 500 and period sigma 100
+micro-days, cycle 2 padding is ceil(sqrt(500^2 + 200^2)) =
+539 micro-days, about 13 minutes: the window an operator
+should actually book is the 180-minute transit plus 13
+minutes of humility on each side.
 """
 
 from __future__ import annotations

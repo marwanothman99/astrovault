@@ -28,6 +28,12 @@ the same spectrograph reporting two velocities for one instant
 is a double reduction that would double-count in any fit.
 Retired spectrographs take no new velocities, mirroring
 throughput measurements; historical rows remain listed.
+
+A velocity series is only as comparable as its reductions:
+mixing instruments without zero-point alignment can inject a
+step that a periodogram reads as a long period, which is why
+the instrument filter exists on listing and why the candidate
+link, not the instrument, is what ties velocities to a planet.
 """
 
 from __future__ import annotations

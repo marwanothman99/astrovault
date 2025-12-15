@@ -40,6 +40,29 @@ positive and a false positive to return to candidate, because
 both happen in real follow-up; retirement is reversible for the
 same reason. Nothing here deletes a candidate: the record of a
 refuted signal is what stops the next survey re-announcing it.
+
+The caps deserve the same reading. A predict range of ten
+years and an observable range of one year are planning
+horizons, not physics: beyond them a caller is almost
+certainly iterating by accident, and the scan caps turn that
+accident into a stated partial answer instead of a hung
+terminal. The periodogram caps multiply out to a declared
+worst case — 5000 velocities by 50000 frequencies is 25
+million evaluations, seconds of pure Python — so the cost of
+a request is knowable before it runs, which is what makes a
+pure-Python Lomb-Scargle acceptable in a CLI at all. Phase
+bins stop at 50 because a bin narrower than the phase
+uncertainty of the period is decoration. Priority weights
+sum to 10000 basis points by construction; changing one
+without the others breaks that invariant, and the tests
+assert the decomposition so the break is loud.
+
+One asymmetry is deliberate: transit depth is bounded above
+by a total eclipse, but radial velocity is bounded only by
+the absurd, because a spectrograph can legitimately record a
+stellar binary's hundred kilometres per second on a target
+catalogued for planets, and refusing it would lose the very
+observation that reclassifies the system.
 """
 
 from __future__ import annotations
