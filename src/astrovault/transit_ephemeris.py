@@ -125,6 +125,7 @@ def window_record(candidate: Row, cycle: int) -> Row:
 
 
 def _ceil_div(numerator: int, denominator: int) -> int:
+    """Ceiling division for possibly negative numerators, exact."""
     return -((-numerator) // denominator)
 
 

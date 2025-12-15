@@ -54,6 +54,14 @@ _FILTER = cc.arg("--filter", choices=EXPOSURE_FILTERS, default="V", dest="filter
 
 
 def _candidate_group(subparsers: Any) -> None:
+    """Candidate registry commands plus the priority report.
+
+    Creation takes the ephemeris in decimal-day or micro-day
+    spelling; update deliberately has no ephemeris arguments,
+    so the CLI cannot express the change the domain forbids.
+    Priority is a partial report: it prints the full ranking
+    and exits 1 while any candidate lacks a window or an SNR.
+    """
     cc.registry_group(
         subparsers,
         "candidate",
@@ -141,6 +149,13 @@ def _candidate_group(subparsers: Any) -> None:
 
 
 def _transit_group(subparsers: Any) -> None:
+    """Prediction, observability, recording, O-C, and refinement.
+
+    Predict and observable are partial reports when their caps
+    truncate; record/refine/apply-refinement are scheduling
+    mutations because they are observing-programme actions,
+    while prediction itself records nothing and needs no actor.
+    """
     cc.scheduling_group(
         subparsers,
         "transit",
@@ -180,11 +195,7 @@ def _transit_group(subparsers: Any) -> None:
                 cc.req("--observer", "observer_code"),
                 cc.opt("--run", "run_code"),
                 cc.int_arg("--depth-ppm", dest="depth_measured_ppm"),
-                cc.arg(
-                    "--status",
-                    choices=vx.TRANSIT_OBSERVATION_STATUSES,
-                    default="detected",
-                ),
+                cc.arg("--status", choices=vx.TRANSIT_OBSERVATION_STATUSES, default="detected"),
                 cc.NOTES,
             ),
         ),
@@ -231,6 +242,13 @@ def _transit_group(subparsers: Any) -> None:
 
 
 def _rv_group(subparsers: Any) -> None:
+    """Velocity recording, periodogram, and phase folding.
+
+    Velocities accept decimal m/s or integer milli-m/s; the
+    periodogram bounds accept decimal or micro-day periods,
+    matching the candidate spellings so scripts can pass one
+    representation through the whole workflow unchanged.
+    """
     cc.scheduling_group(
         subparsers,
         "rv",
@@ -301,6 +319,13 @@ def _rv_group(subparsers: Any) -> None:
 
 
 def register_exoplanets(subparsers: Any) -> None:
+    """Register the three exoplanet command groups.
+
+    Order is candidate, transit, rv: the object, its windows,
+    then the velocities, matching the order an operator works
+    through a follow-up programme and the order the command
+    reference presents them.
+    """
     _candidate_group(subparsers)
     _transit_group(subparsers)
     _rv_group(subparsers)

@@ -8,6 +8,23 @@ so a prediction made under an old ephemeris stays reproducible.
 numbers (the O-C material), and ``rv_observations`` the radial
 velocities a periodogram folds. Append-only: released migrations
 are never edited. See ``schema.py``.
+
+Design notes a future migration should preserve: the candidate
+row mirrors the newest ephemeris version so prediction reads
+one row, while the version table is the authority on history;
+``UNIQUE(candidate_code, version)`` makes a double-applied
+refinement a constraint violation rather than a silent fork.
+Transit observations key their uniqueness on candidate, cycle,
+observer, and centre, so independent reductions coexist but a
+double-entered centre does not. Radial velocities key on
+target, instant, and instrument for the same reason. Foreign
+keys point at targets, investigators, runs, instruments, and
+exposures — the existing registry — rather than duplicating
+names, so a renamed instrument or a retired spectrograph is
+visible in every exoplanet record that references it. Status
+columns carry CHECK constraints mirroring the vocabularies, so
+even a hand-written SQL session cannot store a status the
+domain would refuse to read back.
 """
 
 from __future__ import annotations

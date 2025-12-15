@@ -49,12 +49,20 @@ from astrovault.store import Row, Store
 
 
 def _suggested_int(suggestion: dict[str, object], field: str) -> int:
+    """One integer field of a fit suggestion, contract-checked."""
     value = suggestion[field]
     assert isinstance(value, int)  # noqa: S101 - fit contract
     return value
 
 
 def centre_points(store: Store, candidate_code: str) -> list[tuple[int, int]]:
+    """Detected/partial (cycle, centre) points in cycle order.
+
+    Not-detected and inconclusive rows are excluded: they are
+    evidence a window was covered, not measurements of where
+    its centre was, and including them would pull the line
+    toward predictions nobody observed.
+    """
     rows = store.query(
         "SELECT cycle_number, observed_centre_micro_days FROM transit_observations "
         "WHERE candidate_code = ? AND status IN ('detected', 'partial') "
@@ -221,6 +229,12 @@ def apply_refinement(store: Store, *, actor: str, code: str, notes: str = "") ->
 def list_ephemeris_versions(
     store: Store, code: str, *, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
+    """Ephemeris history oldest first, with decimal-day text.
+
+    Oldest first because the history is a story: announcement,
+    then each refinement with its RMS and observation count,
+    so a reader can see the ephemeris converge — or wander.
+    """
     code = vt.require_code(code)
     store.fetch("planet_candidates", code, "candidate")
     rows, total = paged_table(

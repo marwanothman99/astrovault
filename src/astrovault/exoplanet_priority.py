@@ -68,6 +68,18 @@ def _next_observable(
     horizon_days: int,
     min_altitude_deg: float,
 ) -> tuple[Row | None, str | None]:
+    """First window in the horizon with positive coverage, or a reason.
+
+    Windows are judged in cycle order, not coverage order: the
+    question is when the next usable transit occurs, and a
+    later perfect window does not make an earlier adequate one
+    disappear from the schedule.
+
+    Scans chronologically and stops at the first observable
+    window; the scan cap bounds short-period candidates, and
+    hitting it is reported distinctly from a horizon with no
+    observable window at all.
+    """
     end_micro = start_micro + horizon_days * vx.MICRO_DAYS_PER_DAY
     first, last = cycles_between(candidate, start_micro, end_micro)
     scanned_last = min(last, first + vx.MAX_OBSERVABLE_SCAN - 1)
@@ -90,6 +102,14 @@ def _depth_snr_milli(
     pixel_scale_milli: int,
     aperture_pixels: int,
 ) -> int:
+    """Depth SNR of the observable portion, in milli-units.
+
+    Photometric SNR over the observable minutes from the
+    exposure model, scaled by the depth fraction. Sky rate is
+    derived from brightness and pixel scale at the same
+    throughput, so the estimate is internally consistent with
+    ``throughput exposure`` for the same instrument and filter.
+    """
     magnitude_milli = round(float(target["magnitude"]) * 1000)
     sky_milli = sky_rate_milli_e_per_s_per_pixel(
         sky_brightness_milli_mag_per_arcsec2=sky_brightness_milli,

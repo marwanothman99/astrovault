@@ -154,6 +154,18 @@ def transit_coverage(
 
 
 def require_site(store: Store, site_code: str) -> Row:
+    """Fetch a site for observability work; decommissioned is refused.
+
+    Shared by the observable report and the priority ranking so
+    both apply the same site policy; a ranking that happily
+    scheduled a decommissioned site while the observable report
+    refused it would be worse than either policy alone.
+
+    Maintenance sites still answer, because planning windows
+    beyond a shutdown is legitimate; a decommissioned site
+    will never observe again and ranking its windows would be
+    planning fiction.
+    """
     site = store.fetch("sites", vt.require_code(site_code, "site_code"), "site")
     if site["status"] == "decommissioned":
         raise state("site_decommissioned", f"site {site_code} is decommissioned")

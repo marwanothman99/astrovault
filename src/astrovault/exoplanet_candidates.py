@@ -61,6 +61,14 @@ def _ephemeris_values(
     epoch_micro_days: int | None,
     epoch_uncertainty_micro_days: int,
 ) -> dict[str, object]:
+    """Validate period/epoch and uncertainties as exact micro-days.
+
+    Decimal-day text and integer micro-days are alternative
+    spellings of the same quantity; giving both is ambiguous and
+    refused by the shared exact-unit parser. Period uncertainty
+    may not exceed half the period: beyond that the cycle count
+    itself is ambiguous and the ephemeris is not a prediction.
+    """
     period = vn.parse_exact_bounded(
         period_days,
         period_micro_days,
@@ -114,6 +122,12 @@ def create_candidate(
     status: str = "candidate",
     notes: str = "",
 ) -> Row:
+    """Create a candidate and its initial ephemeris version atomically.
+
+    The target must exist and not be retired. The audit detail
+    carries the period and epoch so the announcement values are
+    in the trail even before the version row is consulted.
+    """
     actor, code = vt.require_actor_code(actor, code)
     target_code = vt.require_code(target_code, "target_code")
     values = rc.coded_values(
@@ -183,6 +197,12 @@ def create_candidate(
 
 
 def get_candidate(store: Store, code: str) -> Row:
+    """One candidate with decimal-day text and current version number.
+
+    The version number is the count of ephemeris versions, so
+    it also tells the reader how many refinements have been
+    applied since announcement without a second query.
+    """
     row = enrich_candidate(store.fetch("planet_candidates", vt.require_code(code), "candidate"))
     latest = store.query_one(
         "SELECT MAX(version) AS v FROM ephemeris_versions WHERE candidate_code = ?",
@@ -258,8 +278,21 @@ _shaped_get, _list_candidates, _set_candidate_status = entity_shapes(
 def list_candidates(
     store: Store, page: rc.Page | None = None, **filters: object
 ) -> tuple[list[Row], int]:
+    """Paged candidates, filterable by target and discovery method.
+
+    A named target must exist; discovery method is a declared
+    vocabulary value, so a misspelling is a validation error
+    rather than an empty list that looks like no candidates.
+    """
     return _list_candidates(store, page, **filters)
 
 
 def set_candidate_status(store: Store, *, actor: str, code: str, status: str) -> Row:
+    """Move a candidate through its declared lifecycle, audited.
+
+    Status changes do not touch the ephemeris or its history:
+    a confirmed planet keeps the version chain that got it
+    there, and a false positive keeps the record that refutes
+    it for the next survey that redetects the signal.
+    """
     return _set_candidate_status(store, actor=actor, code=code, status=status)
