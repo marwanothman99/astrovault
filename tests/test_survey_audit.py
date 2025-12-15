@@ -29,7 +29,6 @@ def test_survey_audit_trail_records_each_mutation(
     ]
     for command in commands:
         assert run_cmd(db, command, actor="survey-lead") == 0, command
-    capsys.readouterr()
     code, visits = json_cmd(db, capsys, "survey visits survey-audit")
     assert code == 0 and visits["total"] == 4
     visit_id = visits["records"][0]["id"]

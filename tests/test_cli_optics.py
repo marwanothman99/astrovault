@@ -73,7 +73,6 @@ def test_iq_and_throughput_cli(db: Path, capsys: pytest.CaptureFixture[str]) -> 
             )
             == 0
         )
-    capsys.readouterr()
     summary = run_json(db, capsys, "iq summary --site cerro-alto --night 2027-03-01")
     assert summary["seeing_milli_arcsec"]["median"] == 800
     assert summary["readings"] == 4
@@ -99,7 +98,6 @@ def test_iq_and_throughput_cli(db: Path, capsys: pytest.CaptureFixture[str]) -> 
         )
         == 0
     )
-    capsys.readouterr()
     code, trend = json_cmd(db, capsys, "throughput trend --instrument cam-1")
     assert code == 1 and trend["declining_pairs"] == 1
     assert trend["records"][0]["drift_bps"] == -1000
@@ -147,7 +145,6 @@ def test_optics_cli_validation_and_strict(db: Path, capsys: pytest.CaptureFixtur
 def test_optics_cli_reports(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert run_cmd(db, MIRROR_CREATE) == 0
     assert run_cmd(db, "mirror install m1-primary --at 2027-02-01T10:00:00Z") == 0
-    capsys.readouterr()
     train = run_json(db, capsys, "mirror train --telescope tel-1 --as-of 2027-03-01")
     assert train["ok"] is True
     assert train["combined_reflectivity_bps"] == 8563
@@ -163,7 +160,6 @@ def test_optics_cli_reports(db: Path, capsys: pytest.CaptureFixture[str]) -> Non
         )
         == 0
     )
-    capsys.readouterr()
     effectiveness = run_json(db, capsys, "cleaning effectiveness")
     assert effectiveness["records"][0]["mean_gain_bps"] == 150
     assert effectiveness["records"][0]["methods"] == {"wet-wash": 1}
@@ -179,7 +175,6 @@ def test_optics_cli_reports(db: Path, capsys: pytest.CaptureFixture[str]) -> Non
             )
             == 0
         )
-    capsys.readouterr()
     nights = run_json(db, capsys, "iq nights --site cerro-alto --from 2027-03-01 --to 2027-03-02")
     assert nights["nights"] == 2
     assert nights["median_of_nightly_medians_milli_arcsec"] == 800

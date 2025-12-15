@@ -42,7 +42,6 @@ def test_survey_transient_followup_cli(db: Path, capsys: pytest.CaptureFixture[s
     )
     assert code == 0 and again["created_count"] == 0 and again["skipped_count"] == 3
     assert run_cmd(db, "survey status survey-1 active") == 0
-    capsys.readouterr()
     code, visits = json_cmd(db, capsys, "survey visits survey-1")
     assert code == 0 and visits["total"] == 3
     first_id = visits["records"][0]["id"]
@@ -64,7 +63,6 @@ def test_survey_transient_followup_cli(db: Path, capsys: pytest.CaptureFixture[s
     code, score = json_cmd(db, capsys, "transient score evt-1 --as-of 2027-03-02T06:00:00Z")
     assert code == 0 and score["priority_score"] == 640
     assert run_cmd(db, "transient status evt-1 triaged") == 0
-    capsys.readouterr()
     code, classified = json_cmd(db, capsys, "transient classify evt-1 kilonova")
     assert code == 0 and classified["classification"] == "kilonova"
 
@@ -144,7 +142,6 @@ def test_generate_visits_conflict_exit_code(db: Path, capsys: pytest.CaptureFixt
         "--ends-at 2027-03-03T00:00:00Z",
     ):
         assert run_cmd(db, command) == 0, command
-    capsys.readouterr()
     code, generated = json_cmd(
         db, capsys, "survey generate-visits survey-1 --starts-at 2027-03-01T20:00:00Z"
     )
@@ -249,14 +246,12 @@ def test_survey_cli_list_filters_and_statuses(db: Path, capsys: pytest.CaptureFi
     ]
     for command in commands:
         assert run_cmd(db, command) == 0, command
-    capsys.readouterr()
     code, fields = json_cmd(db, capsys, "survey-field list --status active")
     assert code == 0 and fields["total"] == 2
     assert [row["code"] for row in fields["records"]] == ["field-a", "field-b"]
     code, shown = json_cmd(db, capsys, "survey-field show field-b")
     assert code == 0 and shown["name"] == "Beta" and shown["ra_deg"] == "20"
     assert run_cmd(db, "survey-field status field-b paused") == 0
-    capsys.readouterr()
     code, paused = json_cmd(db, capsys, "survey-field list --status paused")
     assert code == 0 and paused["total"] == 1 and paused["records"][0]["code"] == "field-b"
     code, by_field = json_cmd(db, capsys, "survey list --field field-a")
@@ -313,7 +308,6 @@ def test_transient_followup_cli_filters_decline_expire(
     ]
     for command, actor in commands:
         assert run_cmd(db, command, actor=actor) == 0, command
-    capsys.readouterr()
     code, events = json_cmd(db, capsys, "transient list --source supernova")
     assert code == 0 and events["total"] == 1 and events["records"][0]["code"] == "evt-a"
     code, events = json_cmd(db, capsys, "transient list --classification unclassified")
@@ -409,7 +403,6 @@ def test_metrics_health_survey_state_counts(db: Path, capsys: pytest.CaptureFixt
     ]
     for command, actor in commands:
         assert run_cmd(db, command, actor=actor) == 0, command
-    capsys.readouterr()
     code, metrics = json_cmd(db, capsys, "metrics")
     assert code == 0
     assert metrics["surveys"] == {
