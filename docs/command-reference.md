@@ -900,3 +900,35 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault vo update-query` | `code` — required; `--name` NAME; `--adql` ADQL; `--visibility` VISIBILITY — one of: `public`, `private`; `--notes` NOTES | Update a saved query you own (ADQL revalidated). |
 | `astrovault vo delete-query` | `code` — required | Delete a saved query you own. |
 | `astrovault vo run-saved` | `code` — required; `--as-of` AS_OF; `--max-rows` MAX_ROWS — default `1000`; `--format` FORMAT — one of: `votable`, `csv`, `json`; `--output` OUTPUT | Run a saved query, recording the run (exit 1 when truncated). Partial answer: exits 1 when the result is truncated at the row cap. |
+## candidate
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault candidate create` | `code` — required; `--target` TARGET_CODE — required; `--name` NAME — required; `--period-days` PERIOD_DAYS; `--period-micro-days` PERIOD_MICRO_DAYS; `--period-uncertainty-micro-days` PERIOD_UNCERTAINTY_MICRO_DAYS; `--epoch-days` EPOCH_DAYS; `--epoch-micro-days` EPOCH_MICRO_DAYS; `--epoch-uncertainty-micro-days` EPOCH_UNCERTAINTY_MICRO_DAYS; `--duration-minutes` DURATION_MINUTES — required; `--depth-ppm` DEPTH_PPM — required; `--discovery-method` DISCOVERY_METHOD — one of: `transit`, `radial-velocity`, `direct-imaging`, `microlensing`, `transit-timing`, `astrometry`, `pulsar-timing`, `other`; default `transit`; `--status` STATUS — one of: `candidate`, `confirmed`, `false-positive`, `retired`; default `candidate`; `--notes` NOTES | Create a planet candidate with its initial ephemeris. |
+| `astrovault candidate show` | `code` — required | Show one planet candidate. |
+| `astrovault candidate list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--target` TARGET_CODE; `--discovery-method` DISCOVERY_METHOD — one of: `transit`, `radial-velocity`, `direct-imaging`, `microlensing`, `transit-timing`, `astrometry`, `pulsar-timing`, `other` | List planet candidates. |
+| `astrovault candidate status` | `code` — required; `status` — required; one of: `candidate`, `confirmed`, `false-positive`, `retired` | Change a planet candidate status. |
+| `astrovault candidate update` | `code` — required; `--name` NAME; `--duration-minutes` DURATION_MINUTES; `--depth-ppm` DEPTH_PPM; `--discovery-method` DISCOVERY_METHOD — one of: `transit`, `radial-velocity`, `direct-imaging`, `microlensing`, `transit-timing`, `astrometry`, `pulsar-timing`, `other`; `--notes` NOTES | Correct name/duration/depth/method/notes (not the ephemeris). |
+| `astrovault candidate priority` | `--site` SITE_CODE — required; `--instrument` INSTRUMENT_CODE — required; `--filter` FILTER_NAME — one of: `clear`, `U`, `B`, `V`, `R`, `I`, `g`, `r`, `i`, `z`, `H-alpha`, `OIII`, `SII`; default `V`; `--from` FROM_DATE; `--horizon-days` HORIZON_DAYS — default `30`; `--min-altitude-deg` MIN_ALTITUDE_DEG — default `20.0`; `--throughput-bps` THROUGHPUT_BPS; `--sky-brightness` SKY_BRIGHTNESS — default `21.5`; `--pixel-scale` PIXEL_SCALE — default `0.5`; `--aperture-pixels` APERTURE_PIXELS — default `25`; `--limit` LIMIT — default `100`; `--offset` OFFSET | Rank follow-up by next observable transit and depth SNR. Partial answer: exits 1 while a candidate lacks a window or depth SNR. |
+## transit
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault transit predict` | `code` — required; `--from` FROM_DATE — required; `--to` TO_DATE — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | Predict transit windows in a date range (exit 1 when truncated). Partial answer: exits 1 when the page does not reach the last cycle. |
+| `astrovault transit observable` | `code` — required; `--site` SITE_CODE — required; `--from` FROM_DATE — required; `--to` TO_DATE — required; `--min-altitude-deg` MIN_ALTITUDE_DEG — default `20.0`; `--min-coverage-bps` MIN_COVERAGE_BPS — default `1`; `--limit` LIMIT — default `100`; `--offset` OFFSET | Rank observable transits at a site by coverage (exit 1 when truncated). Partial answer: exits 1 when the scan cap truncates the range. |
+| `astrovault transit record` | `--candidate` CANDIDATE_CODE — required; `--cycle` CYCLE_NUMBER — required; `--observed-centre-days` OBSERVED_CENTRE_DAYS; `--observed-centre-micro-days` OBSERVED_CENTRE_MICRO_DAYS; `--observer` OBSERVER_CODE — required; `--run` RUN_CODE; `--depth-ppm` DEPTH_MEASURED_PPM; `--status` STATUS — one of: `detected`, `not-detected`, `partial`, `inconclusive`; default `detected`; `--notes` NOTES | Record an observed transit centre against a cycle. |
+| `astrovault transit show` | `id` — required | Show one transit observation. |
+| `astrovault transit list` | `--candidate` CANDIDATE_CODE; `--status` STATUS — one of: `detected`, `not-detected`, `partial`, `inconclusive`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List transit observations by candidate and cycle. |
+| `astrovault transit oc` | `code` — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | O-C residuals against the current ephemeris, with refinement. |
+| `astrovault transit refine` | `code` — required | Suggest a least-squares ephemeris from observed centres. |
+| `astrovault transit apply-refinement` | `code` — required; `--notes` NOTES | Apply the refinement as a new ephemeris version. |
+| `astrovault transit ephemeris` | `code` — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | List ephemeris versions, oldest first. |
+## rv
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault rv record` | `--target` TARGET_CODE — required; `--at` OBSERVED_AT — required; `--velocity-m-s` VELOCITY_M_S; `--velocity-milli-m-s` VELOCITY_MILLI_M_S; `--uncertainty-m-s` UNCERTAINTY_M_S; `--uncertainty-milli-m-s` UNCERTAINTY_MILLI_M_S; `--instrument` INSTRUMENT_CODE — required; `--candidate` CANDIDATE_CODE; `--exposure-id` EXPOSURE_ID; `--notes` NOTES | Record a radial velocity from a spectrograph. |
+| `astrovault rv show` | `id` — required | Show one radial-velocity observation. |
+| `astrovault rv list` | `--target` TARGET_CODE; `--candidate` CANDIDATE_CODE; `--instrument` INSTRUMENT_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | List radial velocities in time order. |
+| `astrovault rv periodogram` | `--target` TARGET_CODE — required; `--candidate` CANDIDATE_CODE; `--min-period-days` MIN_PERIOD_DAYS; `--min-period-micro-days` MIN_PERIOD_MICRO_DAYS; `--max-period-days` MAX_PERIOD_DAYS; `--max-period-micro-days` MAX_PERIOD_MICRO_DAYS; `--oversample` OVERSAMPLE — default `5`; `--top` TOP — default `5` | Lomb-Scargle top periods for a target's velocities. |
+| `astrovault rv phase` | `--target` TARGET_CODE — required; `--candidate` CANDIDATE_CODE; `--period-days` PERIOD_DAYS; `--period-micro-days` PERIOD_MICRO_DAYS; `--epoch-at` EPOCH_AT; `--bins` BINS — default `10` | Phase-fold velocities at a period into exact bins. |

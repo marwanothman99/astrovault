@@ -104,6 +104,9 @@ PARTIAL_EXIT = {
     "bibliography import": "exits 1 when any entry fails",
     "vo query": "exits 1 when the result is truncated at the row cap",
     "vo run-saved": "exits 1 when the result is truncated at the row cap",
+    "transit predict": "exits 1 when the page does not reach the last cycle",
+    "transit observable": "exits 1 when the scan cap truncates the range",
+    "candidate priority": "exits 1 while a candidate lacks a window or depth SNR",
 }
 
 

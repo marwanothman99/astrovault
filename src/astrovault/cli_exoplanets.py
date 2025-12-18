@@ -1,0 +1,338 @@
+"""CLI declarations for exoplanet programs: ``candidate``/``transit``/``rv``.
+
+Declarations only; domain rules live in ``exoplanet_candidates``,
+``transit_ephemeris``, ``transit_observability``,
+``transit_observations``, ``transit_refinement``,
+``rv_observations``, ``rv_periodogram``, and
+``exoplanet_priority``. Partial answers exit 1 with the full
+payload: a prediction or observability page that does not reach
+the last cycle in range, and the follow-up priority list while any
+candidate lacks an observable window or a depth-SNR estimate.
+Candidate registry mutations need ``registry-write``; recording
+transit/RV observations is observing work and needs ``scheduling``.
+
+Argument shapes mirror the domain's exact-unit conventions:
+decimal-day text for period and epoch (six places at most, so
+the micro-day value is exact), integer micro-day overrides for
+scripted callers, milli-m/s beside decimal m/s, and declared
+vocabularies as argparse choices so a misspelled status fails
+before the database opens. Reads need no actor; the priority
+report is a read even though it ranks work, because it records
+nothing. Partial-answer commands follow the house pattern: the
+full payload prints and the exit code is 1, so a cron job can
+alert on truncation or an incomplete priority list without
+parsing the output. The transit group name is the observable,
+not the object: prediction, observability, recording, O-C,
+and refinement are all statements about transit windows,
+while the candidate group owns the planet record itself.
+
+Help text is part of the contract here: each command's one
+line states what it records or refuses, because the operator
+reading ``--help`` at 3 a.m. is deciding whether a window is
+worth waking a telescope for, and the difference between
+predict (arithmetic), observable (geometry), and priority
+(policy) is exactly the difference those lines must carry.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from astrovault import cli_common as cc
+from astrovault import (
+    exoplanet_candidates,
+    exoplanet_priority,
+    rv_observations,
+    rv_periodogram,
+    transit_ephemeris,
+    transit_observability,
+    transit_observations,
+    transit_refinement,
+)
+from astrovault import vocab_exoplanets as vx
+from astrovault.vocab_registry import EXPOSURE_FILTERS
+
+_CANDIDATE = cc.req("--candidate", "candidate_code")
+_CANDIDATE_OPT = cc.opt("--candidate", "candidate_code")
+_FROM = cc.req("--from", "from_date")
+_TO = cc.req("--to", "to_date")
+_MIN_ALTITUDE = cc.arg("--min-altitude-deg", type=float, default=vx.DEFAULT_MIN_ALTITUDE_DEG)
+_FILTER = cc.arg("--filter", choices=EXPOSURE_FILTERS, default="V", dest="filter_name")
+
+
+def _candidate_group(subparsers: Any) -> None:
+    """Candidate registry commands plus the priority report.
+
+    Creation takes the ephemeris in decimal-day or micro-day
+    spelling; update deliberately has no ephemeris arguments,
+    so the CLI cannot express the change the domain forbids.
+    Priority is a partial report: it prints the full ranking
+    and exits 1 while any candidate lacks a window or an SNR.
+    """
+    cc.registry_group(
+        subparsers,
+        "candidate",
+        "planet candidates and follow-up prioritisation",
+        cc.mutate(
+            "create",
+            "create a planet candidate with its initial ephemeris",
+            exoplanet_candidates.create_candidate,
+            (
+                cc.CODE,
+                cc.target_arg(),
+                cc.NAME,
+                cc.opt("--period-days", "period_days"),
+                cc.int_arg("--period-micro-days", dest="period_micro_days"),
+                cc.int_arg(
+                    "--period-uncertainty-micro-days",
+                    dest="period_uncertainty_micro_days",
+                    default=0,
+                ),
+                cc.opt("--epoch-days", "epoch_days"),
+                cc.int_arg("--epoch-micro-days", dest="epoch_micro_days"),
+                cc.int_arg(
+                    "--epoch-uncertainty-micro-days",
+                    dest="epoch_uncertainty_micro_days",
+                    default=0,
+                ),
+                cc.int_arg("--duration-minutes", dest="duration_minutes", required=True),
+                cc.int_arg("--depth-ppm", dest="depth_ppm", required=True),
+                cc.arg(
+                    "--discovery-method",
+                    choices=vx.DISCOVERY_METHODS,
+                    default="transit",
+                    dest="discovery_method",
+                ),
+                cc.arg("--status", choices=vx.CANDIDATE_STATUSES, default="candidate"),
+                cc.NOTES,
+            ),
+        ),
+        *cc.entity_commands(
+            cc.Entity(
+                "planet candidate",
+                "planet candidates",
+                exoplanet_candidates.get_candidate,
+                exoplanet_candidates.list_candidates,
+                vx.CANDIDATE_STATUSES,
+                exoplanet_candidates.set_candidate_status,
+                list_extra=(
+                    cc.target_arg(required=False),
+                    cc.choice("--discovery-method", vx.DISCOVERY_METHODS, dest="discovery_method"),
+                ),
+            )
+        ),
+        cc.code_mutate(
+            "update",
+            "correct name/duration/depth/method/notes (not the ephemeris)",
+            exoplanet_candidates.update_candidate,
+            cc.opt("--name"),
+            cc.int_arg("--duration-minutes", dest="duration_minutes"),
+            cc.int_arg("--depth-ppm", dest="depth_ppm"),
+            cc.choice("--discovery-method", vx.DISCOVERY_METHODS, dest="discovery_method"),
+            cc.opt("--notes"),
+        ),
+        cc.partial_report(
+            "priority",
+            "rank follow-up by next observable transit and depth SNR",
+            exoplanet_priority.followup_priority,
+            (
+                cc.site_arg(),
+                cc.instrument_arg(),
+                _FILTER,
+                cc.opt("--from", "from_date"),
+                cc.int_arg(
+                    "--horizon-days",
+                    dest="horizon_days",
+                    default=vx.DEFAULT_PRIORITY_HORIZON_DAYS,
+                ),
+                _MIN_ALTITUDE,
+                cc.int_arg("--throughput-bps", dest="throughput_bps"),
+                cc.arg("--sky-brightness", default=vx.DEFAULT_SKY_BRIGHTNESS),
+                cc.arg("--pixel-scale", default=vx.DEFAULT_PIXEL_SCALE),
+                cc.int_arg("--aperture-pixels", dest="aperture_pixels", default=25),
+            ),
+        ),
+    )
+
+
+def _transit_group(subparsers: Any) -> None:
+    """Prediction, observability, recording, O-C, and refinement.
+
+    Predict and observable are partial reports when their caps
+    truncate; record/refine/apply-refinement are scheduling
+    mutations because they are observing-programme actions,
+    while prediction itself records nothing and needs no actor.
+    """
+    cc.scheduling_group(
+        subparsers,
+        "transit",
+        "transit ephemeris, observability, observations, refinement",
+        cc.partial_report(
+            "predict",
+            "predict transit windows in a date range (exit 1 when truncated)",
+            transit_ephemeris.predict_transits,
+            (cc.CODE, _FROM, _TO),
+        ),
+        cc.partial_report(
+            "observable",
+            "rank observable transits at a site by coverage (exit 1 when truncated)",
+            transit_observability.observable_transits,
+            (
+                cc.CODE,
+                cc.site_arg(),
+                _FROM,
+                _TO,
+                _MIN_ALTITUDE,
+                cc.int_arg(
+                    "--min-coverage-bps",
+                    dest="min_coverage_bps",
+                    default=vx.DEFAULT_MIN_COVERAGE_BPS,
+                ),
+            ),
+        ),
+        cc.mutate(
+            "record",
+            "record an observed transit centre against a cycle",
+            transit_observations.record_transit_observation,
+            (
+                _CANDIDATE,
+                cc.int_arg("--cycle", dest="cycle_number", required=True),
+                cc.opt("--observed-centre-days", "observed_centre_days"),
+                cc.int_arg("--observed-centre-micro-days", dest="observed_centre_micro_days"),
+                cc.req("--observer", "observer_code"),
+                cc.opt("--run", "run_code"),
+                cc.int_arg("--depth-ppm", dest="depth_measured_ppm"),
+                cc.arg("--status", choices=vx.TRANSIT_OBSERVATION_STATUSES, default="detected"),
+                cc.NOTES,
+            ),
+        ),
+        cc.row_command(
+            "show",
+            "show one transit observation",
+            transit_observations.get_transit_observation,
+            (cc.ID,),
+            fields={"observation_id": "id"},
+        ),
+        cc.paged_command(
+            "list",
+            "list transit observations by candidate and cycle",
+            transit_observations.list_transit_observations,
+            (
+                _CANDIDATE_OPT,
+                cc.choice("--status", vx.TRANSIT_OBSERVATION_STATUSES),
+            ),
+        ),
+        cc.report_command(
+            "oc",
+            "O-C residuals against the current ephemeris, with refinement",
+            transit_observations.oc_report,
+            (cc.CODE,),
+        ),
+        cc.code_read(
+            "refine",
+            "suggest a least-squares ephemeris from observed centres",
+            transit_refinement.refinement_suggestion,
+        ),
+        cc.code_mutate(
+            "apply-refinement",
+            "apply the refinement as a new ephemeris version",
+            transit_refinement.apply_refinement,
+            cc.NOTES,
+        ),
+        cc.paged_command(
+            "ephemeris",
+            "list ephemeris versions, oldest first",
+            transit_refinement.list_ephemeris_versions,
+            (cc.CODE,),
+        ),
+    )
+
+
+def _rv_group(subparsers: Any) -> None:
+    """Velocity recording, periodogram, and phase folding.
+
+    Velocities accept decimal m/s or integer milli-m/s; the
+    periodogram bounds accept decimal or micro-day periods,
+    matching the candidate spellings so scripts can pass one
+    representation through the whole workflow unchanged.
+    """
+    cc.scheduling_group(
+        subparsers,
+        "rv",
+        "radial-velocity observations, periodogram, phase folding",
+        cc.mutate(
+            "record",
+            "record a radial velocity from a spectrograph",
+            rv_observations.record_rv_observation,
+            (
+                cc.target_arg(),
+                cc.req("--at", "observed_at"),
+                cc.opt("--velocity-m-s", "velocity_m_s"),
+                cc.int_arg("--velocity-milli-m-s", dest="velocity_milli_m_s"),
+                cc.opt("--uncertainty-m-s", "uncertainty_m_s"),
+                cc.int_arg("--uncertainty-milli-m-s", dest="uncertainty_milli_m_s"),
+                cc.instrument_arg(),
+                _CANDIDATE_OPT,
+                cc.int_arg("--exposure-id", dest="exposure_id"),
+                cc.NOTES,
+            ),
+        ),
+        cc.row_command(
+            "show",
+            "show one radial-velocity observation",
+            rv_observations.get_rv_observation,
+            (cc.ID,),
+            fields={"observation_id": "id"},
+        ),
+        cc.paged_command(
+            "list",
+            "list radial velocities in time order",
+            rv_observations.list_rv_observations,
+            (
+                cc.target_arg(required=False),
+                _CANDIDATE_OPT,
+                cc.instrument_arg(required=False),
+            ),
+        ),
+        cc.read_command(
+            "periodogram",
+            "Lomb-Scargle top periods for a target's velocities",
+            rv_periodogram.periodogram,
+            (
+                cc.target_arg(),
+                _CANDIDATE_OPT,
+                cc.opt("--min-period-days", "min_period_days"),
+                cc.int_arg("--min-period-micro-days", dest="min_period_micro_days"),
+                cc.opt("--max-period-days", "max_period_days"),
+                cc.int_arg("--max-period-micro-days", dest="max_period_micro_days"),
+                cc.int_arg("--oversample", default=vx.DEFAULT_OVERSAMPLE),
+                cc.int_arg("--top", default=vx.DEFAULT_TOP_PEAKS),
+            ),
+        ),
+        cc.read_command(
+            "phase",
+            "phase-fold velocities at a period into exact bins",
+            rv_periodogram.phase_fold,
+            (
+                cc.target_arg(),
+                _CANDIDATE_OPT,
+                cc.opt("--period-days", "period_days"),
+                cc.int_arg("--period-micro-days", dest="period_micro_days"),
+                cc.opt("--epoch-at", "epoch_at"),
+                cc.int_arg("--bins", default=vx.DEFAULT_PHASE_BINS),
+            ),
+        ),
+    )
+
+
+def register_exoplanets(subparsers: Any) -> None:
+    """Register the three exoplanet command groups.
+
+    Order is candidate, transit, rv: the object, its windows,
+    then the velocities, matching the order an operator works
+    through a follow-up programme and the order the command
+    reference presents them.
+    """
+    _candidate_group(subparsers)
+    _transit_group(subparsers)
+    _rv_group(subparsers)

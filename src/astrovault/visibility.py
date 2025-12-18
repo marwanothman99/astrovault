@@ -78,13 +78,16 @@ def transit_time(window_start: datetime, longitude_deg: float, ra_deg: float) ->
     return window_start + timedelta(hours=hours)
 
 
-def _above_limit_half_span_hours(
+def above_limit_half_span_hours(
     latitude_deg: float, dec_deg: float, min_altitude_deg: float
 ) -> float | None:
-    """Hours either side of transit above the limit; None if circumpolar.
+    """Hours either side of culmination above the limit; None if circumpolar.
 
-    Caller has already excluded the never-above case, so the cosine
-    argument lies in [-1, 1] up to float noise at the grazing edge.
+    The caller must already have excluded the never-above case
+    (transit altitude below the limit), so the cosine argument lies
+    in [-1, 1] up to float noise at the grazing edge. Shared by the
+    nightly visibility report and transit-window observability, so
+    both judge "above the limit" with the same geometry.
     """
     lowest = astro.lower_culmination_altitude_degrees(latitude_deg, dec_deg)
     if lowest >= min_altitude_deg:
@@ -95,16 +98,30 @@ def _above_limit_half_span_hours(
     return hour_angle_deg / 360.0 * 24.0 * astro.SIDEREAL_DAY_SOLAR_DAYS
 
 
-def _overlap_minutes(
+def overlap_seconds(
     intervals: list[tuple[datetime, datetime]], others: list[tuple[datetime, datetime]]
 ) -> float:
+    """Total seconds covered by both interval sets (pairwise overlap)."""
     total = 0.0
     for start, end in intervals:
         for other_start, other_end in others:
             overlap = (min(end, other_end) - max(start, other_start)).total_seconds()
             if overlap > 0.0:
                 total += overlap
-    return total / 60.0
+    return total
+
+
+def intersect_intervals(
+    intervals: list[tuple[datetime, datetime]], others: list[tuple[datetime, datetime]]
+) -> list[tuple[datetime, datetime]]:
+    """The pairwise intersections of two interval sets, in order."""
+    pieces = []
+    for start, end in intervals:
+        for other_start, other_end in others:
+            low, high = max(start, other_start), min(end, other_end)
+            if high > low:
+                pieces.append((low, high))
+    return sorted(pieces)
 
 
 def visibility_report(
@@ -140,10 +157,10 @@ def visibility_report(
         classification = "never_above_limit"
         visible = 0.0
     else:
-        half_span = _above_limit_half_span_hours(latitude_deg, dec_deg, min_altitude_deg)
+        half_span = above_limit_half_span_hours(latitude_deg, dec_deg, min_altitude_deg)
         if half_span is None:
             classification = "circumpolar"
-            visible = _overlap_minutes([(start, end)], dark)
+            visible = overlap_seconds([(start, end)], dark) / 60.0
         else:
             classification = "rises_and_sets"
             span = timedelta(hours=half_span)
@@ -154,7 +171,7 @@ def visibility_report(
                 (transit - span + shift, transit + span + shift)
                 for shift in (-sidereal_day, timedelta(0), sidereal_day)
             ]
-            visible = _overlap_minutes(above, dark)
+            visible = overlap_seconds(above, dark) / 60.0
     moon_ra, moon_dec = astro_bodies.moon_position(transit)
     reasons: list[str] = []
     if classification == "never_above_limit":

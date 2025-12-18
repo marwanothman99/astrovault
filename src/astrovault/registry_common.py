@@ -70,6 +70,9 @@ _ID_TABLES = frozenset(
         "throughput_measurements",
         "citation_snapshots",
         "publication_authors",
+        "ephemeris_versions",
+        "transit_observations",
+        "rv_observations",
     }
 )
 
@@ -745,5 +748,8 @@ _EQUALITY_COLUMNS = frozenset(
         "year",
         "corresponding",
         "author_order",
+        "discovery_method",
+        "candidate_code",
+        "observer_code",
     }
 )

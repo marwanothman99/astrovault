@@ -6,6 +6,54 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-23
+
+### Added
+
+- Exoplanet transit and radial-velocity programs (schema
+  migration 22): `planet_candidates` with exact integer micro-day
+  period/epoch (BJD-like day count treated as UTC, no barycentric
+  or TDB correction, stated in payloads), duration minutes, depth
+  ppm, discovery-method vocabulary, and a
+  candidate/confirmed/false-positive/retired lifecycle;
+  `ephemeris_versions` append-only history written at creation and
+  on each applied refinement.
+- Transit ephemeris: `transit predict` exact integer windows
+  (centre, ingress/egress, uncertainty padding growing with cycle)
+  including negative cycles; `transit observable` intersects
+  windows with astronomical darkness and a target-altitude limit,
+  ranked by floored coverage basis points, scan-capped partial
+  answers; `transit record|show|list` observed centres with
+  stored record-time offsets; `transit oc` residuals with trend;
+  `transit refine` exact-rational least-squares suggestion and
+  audited `transit apply-refinement` appending a new ephemeris
+  version (old versions preserved; period/epoch never change by
+  generic update).
+- Radial velocities: `rv record|show|list` exact milli-m/s from a
+  validated spectrograph, optional candidate/exposure provenance
+  checked for target/instrument agreement; `rv periodogram`
+  generalised (floating-mean, inverse-variance weighted)
+  Lomb-Scargle in pure Python over a declared, capped frequency
+  grid with top peaks, semi-amplitude, phase of maximum, and an
+  honestly approximate false-alarm figure; `rv phase` exact
+  integer binning with exact unweighted and weighted means.
+- Follow-up prioritisation: `candidate priority` ranks
+  candidate/confirmed planets by next observable transit coverage,
+  depth SNR from the throughput/exposure model (saturating at
+  SNR 10), and status, with declared weights, reported
+  components, reason codes, and partial-answer exit 1.
+- Metrics/health/Prometheus `exoplanets` summary: candidates by
+  status, transit/RV totals, detected centres, ephemeris
+  versions, and transit centres in the next seven days observable
+  from at least one non-decommissioned site.
+
+### Changed
+
+- Duplication raw ceiling ratcheted 34.27 -> 34.16 (filtered
+  20.11, repeated blocks 0); coverage floor raised to 99.85 (measured 99.86).
+- Test suite: shared `candidate_store` fixture and exoplanet seed
+  helpers; redundant capsys drains removed.
+
 ## [0.22.0] - 2026-12-23
 
 ### Added

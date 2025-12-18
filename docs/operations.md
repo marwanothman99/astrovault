@@ -821,3 +821,45 @@ query text itself is fit for every actor to read, and remember
 TAP server to monitor: schedule `vo query --output` from cron when
 a downstream catalogue needs a periodic VOTable drop. In strict
 mode saved-query mutations need `registry-write`.
+
+## Exoplanet follow-up
+
+```bash
+astrovault candidate create hd1-b --target hd1 --name "HD 1 b" \
+  --period-days 2.5 --epoch-days 2461465.666667 \
+  --duration-minutes 180 --depth-ppm 10000
+astrovault transit predict hd1-b --from 2027-03-01 --to 2027-03-31
+astrovault transit observable hd1-b --site cerro-alto \
+  --from 2027-03-01 --to 2027-03-31 --min-coverage-bps 5000
+astrovault candidate priority --site cerro-alto --instrument cam-1
+astrovault transit record --candidate hd1-b --cycle 12 \
+  --observed-centre-days 2461495.669167 --observer pi-1
+astrovault transit oc hd1-b
+astrovault transit refine hd1-b
+astrovault transit apply-refinement hd1-b --notes "March centres"
+astrovault rv record --target hd1 --at 2027-03-01T04:00:00Z \
+  --velocity-m-s -12.5 --uncertainty-m-s 0.8 --instrument spec-1
+astrovault rv periodogram --target hd1 --min-period-days 1 --max-period-days 100
+astrovault rv phase --target hd1 --period-days 2.5
+```
+
+Plan follow-up from `candidate priority`: it ranks by the next
+observable transit at the site, coverage, and a depth-SNR
+estimate from the latest throughput measurement, and exits 1
+while any candidate has no window in the horizon or no SNR
+estimate (unmeasured throughput, unknown target magnitude) — the
+reasons ride in the payload. Predicted centres are on a BJD-like
+day count treated as UTC with no barycentric correction, so pad
+real observing windows by the reported uncertainty padding and
+allow minutes for the time-scale difference on real targets.
+Record every attempted window, including `not-detected` and
+`inconclusive` ones; only detected/partial centres enter the
+O-C refinement. Apply a refinement only after reading
+`transit refine` and the O-C RMS — the fit does no outlier
+rejection, so one bad centre pulls the ephemeris, and the
+version history (`transit ephemeris`) is how you show what
+changed. Periodogram false-alarm figures are approximate
+orderings, not calibrated probabilities; confirm a peak by
+phase-folding it and by checking aliases against the sampling.
+In strict mode candidate mutations need `registry-write` and
+transit/RV recording needs `scheduling`.

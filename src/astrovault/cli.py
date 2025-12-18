@@ -30,6 +30,7 @@ from astrovault.cli_billing import register_billing
 from astrovault.cli_calibration import register_calibration
 from astrovault.cli_data import register_data
 from astrovault.cli_engineering import register_engineering
+from astrovault.cli_exoplanets import register_exoplanets
 from astrovault.cli_facilities import register_facilities
 from astrovault.cli_facility_ops import register_facility_ops
 from astrovault.cli_grants import register_grants
@@ -158,6 +159,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_publications(subparsers)
     register_observability(subparsers)
     register_vo(subparsers)
+    register_exoplanets(subparsers)
     return parser
 
 

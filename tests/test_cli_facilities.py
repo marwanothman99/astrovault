@@ -39,7 +39,6 @@ def seed_facility_cli(db: Path) -> None:
 
 def test_facility_cli_flow(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
     seed_facility_cli(blank_db)
-    capsys.readouterr()
     shown = run_json(blank_db, capsys, "enclosure show dome-1")
     assert shown["shutter_state"] == "closed"
     code, opened = json_cmd(
@@ -122,7 +121,6 @@ def test_facility_cli_partial_exits(blank_db: Path, capsys: pytest.CaptureFixtur
 
 def test_facility_cli_outage_and_errors(blank_db: Path, capsys: pytest.CaptureFixture[str]) -> None:
     seed_facility_cli(blank_db)
-    capsys.readouterr()
     code, outage = json_cmd(
         blank_db,
         capsys,
@@ -206,7 +204,6 @@ def test_facility_cli_audit_and_paging(blank_db: Path, capsys: pytest.CaptureFix
     seed_facility_cli(blank_db)
     capsys.readouterr()
     assert run_cmd(blank_db, "enclosure open dome-1 --at 2027-03-01T20:00:00Z") == 0
-    capsys.readouterr()
     audit = run_json(blank_db, capsys, "audit list --entity enclosure --entity-id dome-1")
     actions = [row["action"] for row in audit["records"]]
     assert actions == ["enclosure.open", "enclosure.close", "enclosure.create"]
@@ -220,7 +217,6 @@ def test_facility_cli_audit_and_paging(blank_db: Path, capsys: pytest.CaptureFix
             )
             == 0
         )
-    capsys.readouterr()
     page = run_json(blank_db, capsys, "power load --limit 2 --offset 1")
     assert page["total"] == 4
     assert len(page["records"]) == 2
@@ -258,7 +254,6 @@ def test_facility_cli_catalogue_filters_and_bounds(
     )
     for command in commands:
         assert run_cmd(blank_db, command) == 0, command
-    capsys.readouterr()
 
     enclosures = run_json(blank_db, capsys, "enclosure list --kind roll-off --search roll")
     assert enclosures["total"] == 1
@@ -278,7 +273,6 @@ def test_facility_cli_catalogue_filters_and_bounds(
     )
     for command in status_commands:
         assert run_cmd(blank_db, command) == 0, command
-    capsys.readouterr()
     maintained = run_json(blank_db, capsys, "network list --status maintenance")
     assert maintained["total"] == 1
     assert maintained["records"][0]["code"] == "link-2"
