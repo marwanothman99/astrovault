@@ -73,6 +73,10 @@ _ID_TABLES = frozenset(
         "ephemeris_versions",
         "transit_observations",
         "rv_observations",
+        "lamp_usage_log",
+        "lamp_lines",
+        "wave_solution_matches",
+        "spectral_features",
     }
 )
 
@@ -221,6 +225,8 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "classification_options": "id",
     "classifications": "id",
     "product_copies": "id",
+    "lamp_lines": "id",
+    "spectral_features": "id",
 }
 
 
@@ -667,6 +673,8 @@ _SEARCH_COLUMNS = frozenset(
         "cause",
         "journal",
         "arxiv_id",
+        "species",
+        "element",
     }
 )
 _EQUALITY_COLUMNS = frozenset(
@@ -751,5 +759,8 @@ _EQUALITY_COLUMNS = frozenset(
         "discovery_method",
         "candidate_code",
         "observer_code",
+        "lamp_type",
+        "lamp_code",
+        "solution_code",
     }
 )

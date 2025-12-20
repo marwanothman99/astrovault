@@ -82,6 +82,8 @@ ENTITIES = (
     ("mirror", "mirrors", "mirrors"),
     ("publication", "publications", "publications"),
     ("planet_candidate", "planet_candidates", "planet_candidates"),
+    ("arc_lamp", "arc_lamps", "arc_lamps"),
+    ("wavelength_solution", "wavelength_solutions", "wavelength_solutions"),
 )
 
 

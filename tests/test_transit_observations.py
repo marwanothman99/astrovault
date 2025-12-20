@@ -302,7 +302,7 @@ def test_migration_22_upgrade_preserves_data(tmp_path: Path, monkeypatch) -> Non
         assert "planet_candidates" not in table_names(old)
         seed_network(old)
     with store_at_latest(path, monkeypatch) as upgraded:
-        assert upgraded.schema_version() == LATEST_VERSION == 22
+        assert upgraded.schema_version() == LATEST_VERSION == 23
         names = table_names(upgraded)
         assert {
             "planet_candidates",

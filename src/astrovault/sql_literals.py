@@ -69,6 +69,8 @@ FETCH_BY_CODE_SQL: dict[str, str] = {
     "telescopes": "SELECT * FROM telescopes WHERE code = ?",
     "transient_events": "SELECT * FROM transient_events WHERE code = ?",
     "visitor_programs": "SELECT * FROM visitor_programs WHERE code = ?",
+    "arc_lamps": "SELECT * FROM arc_lamps WHERE code = ?",
+    "wavelength_solutions": "SELECT * FROM wavelength_solutions WHERE code = ?",
 }
 
 EXISTS_BY_CODE_SQL: dict[str, str] = {
@@ -128,6 +130,8 @@ EXISTS_BY_CODE_SQL: dict[str, str] = {
     "telescopes": "SELECT 1 AS ok FROM telescopes WHERE code = ?",
     "transient_events": "SELECT 1 AS ok FROM transient_events WHERE code = ?",
     "visitor_programs": "SELECT 1 AS ok FROM visitor_programs WHERE code = ?",
+    "arc_lamps": "SELECT 1 AS ok FROM arc_lamps WHERE code = ?",
+    "wavelength_solutions": "SELECT 1 AS ok FROM wavelength_solutions WHERE code = ?",
 }
 
 FETCH_BY_ID_SQL: dict[str, str] = {
@@ -165,6 +169,10 @@ FETCH_BY_ID_SQL: dict[str, str] = {
     "telemetry_readings": "SELECT * FROM telemetry_readings WHERE id = ?",
     "throughput_measurements": "SELECT * FROM throughput_measurements WHERE id = ?",
     "transit_observations": "SELECT * FROM transit_observations WHERE id = ?",
+    "lamp_usage_log": "SELECT * FROM lamp_usage_log WHERE id = ?",
+    "spectral_features": "SELECT * FROM spectral_features WHERE id = ?",
+    "wave_solution_matches": "SELECT * FROM wave_solution_matches WHERE id = ?",
+    "lamp_lines": "SELECT * FROM lamp_lines WHERE id = ?",
 }
 
 STATUS_COUNTS_SQL: dict[str, str] = {
@@ -242,4 +250,8 @@ STATUS_COUNTS_SQL: dict[str, str] = {
     "mirror": "SELECT status, COUNT(*) AS n FROM mirrors GROUP BY status",
     "publication": "SELECT status, COUNT(*) AS n FROM publications GROUP BY status",
     "planet_candidate": ("SELECT status, COUNT(*) AS n FROM planet_candidates GROUP BY status"),
+    "arc_lamp": "SELECT status, COUNT(*) AS n FROM arc_lamps GROUP BY status",
+    "wavelength_solution": (
+        "SELECT status, COUNT(*) AS n FROM wavelength_solutions GROUP BY status"
+    ),
 }
