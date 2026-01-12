@@ -63,6 +63,15 @@ def seed_spectroscopy(store: Store) -> None:
     instrument_configs.create_config(
         store,
         actor=ACTOR,
+        code="cfg-spec-imaging",
+        instrument_code="spec-1",
+        name="acquisition",
+        kind="imaging",
+        filter_name="V",
+    )
+    instrument_configs.create_config(
+        store,
+        actor=ACTOR,
         code="cfg-cam",
         instrument_code="cam-1",
         name="imaging",
