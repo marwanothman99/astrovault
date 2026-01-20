@@ -107,6 +107,9 @@ PARTIAL_EXIT = {
     "transit predict": "exits 1 when the page does not reach the last cycle",
     "transit observable": "exits 1 when the scan cap truncates the range",
     "candidate priority": "exits 1 while a candidate lacks a window or depth SNR",
+    "wavesol drift": "exits 1 while the shift exceeds tolerance",
+    "feature redshift": "exits 1 while any feature is a redshift outlier",
+    "feature identify": "exits 1 when the candidate list is truncated",
 }
 
 

@@ -932,3 +932,50 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault rv list` | `--target` TARGET_CODE; `--candidate` CANDIDATE_CODE; `--instrument` INSTRUMENT_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | List radial velocities in time order. |
 | `astrovault rv periodogram` | `--target` TARGET_CODE — required; `--candidate` CANDIDATE_CODE; `--min-period-days` MIN_PERIOD_DAYS; `--min-period-micro-days` MIN_PERIOD_MICRO_DAYS; `--max-period-days` MAX_PERIOD_DAYS; `--max-period-micro-days` MAX_PERIOD_MICRO_DAYS; `--oversample` OVERSAMPLE — default `5`; `--top` TOP — default `5` | Lomb-Scargle top periods for a target's velocities. |
 | `astrovault rv phase` | `--target` TARGET_CODE — required; `--candidate` CANDIDATE_CODE; `--period-days` PERIOD_DAYS; `--period-micro-days` PERIOD_MICRO_DAYS; `--epoch-at` EPOCH_AT; `--bins` BINS — default `10` | Phase-fold velocities at a period into exact bins. |
+## lamp
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault lamp create` | `code` — required; `--instrument` INSTRUMENT_CODE — required; `--type` LAMP_TYPE — required; one of: `ThAr`, `Ne`, `Ar`, `Xe`, `HgCd`, `He`; `--lifetime-hours` LIFETIME_HOURS — required; `--status` STATUS — one of: `installed`, `spare`, `failed`, `retired`; default `spare`; `--installed-on` INSTALLED_ON; `--used-minutes` USED_MINUTES; `--notes` NOTES | Register an arc lamp on a spectrograph. |
+| `astrovault lamp show` | `code` — required | Show one arc lamp. |
+| `astrovault lamp list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--instrument` INSTRUMENT_CODE; `--type` LAMP_TYPE — one of: `ThAr`, `Ne`, `Ar`, `Xe`, `HgCd`, `He` | List arc lamps. |
+| `astrovault lamp status` | `code` — required; `status` — required; one of: `installed`, `spare`, `failed`, `retired` | Change a arc lamp status. |
+| `astrovault lamp update` | `code` — required; `--lifetime-hours` LIFETIME_HOURS; `--installed-on` INSTALLED_ON; `--notes` NOTES | Correct lifetime rating, installation date, or notes. |
+| `astrovault lamp usage-record` | `code` — required; `--at` USED_AT — required; `--minutes` MINUTES — required; `--exposure-id` EXPOSURE_ID; `--notes` NOTES | Log arc minutes against an installed lamp. |
+| `astrovault lamp usage-list` | `code` — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | List a lamp's usage log, oldest first. |
+| `astrovault lamp line-add` | `--type` LAMP_TYPE — required; one of: `ThAr`, `Ne`, `Ar`, `Xe`, `HgCd`, `He`; `--wavelength-angstrom` WAVELENGTH_ANGSTROM; `--wavelength-milli-angstrom` WAVELENGTH_MILLI_ANGSTROM; `--intensity` RELATIVE_INTENSITY — default `1000`; `--species` SPECIES — required; `--notes` NOTES | Add a custom catalogue line. |
+| `astrovault lamp line-show` | `id` — required | Show one catalogue line. |
+| `astrovault lamp line-list` | `--type` LAMP_TYPE — one of: `ThAr`, `Ne`, `Ar`, `Xe`, `HgCd`, `He`; `--source` SOURCE — one of: `reference`, `custom`; `--species` SPECIES; `--min-wavelength-milli-angstrom` MIN_WAVELENGTH_MILLI_ANGSTROM; `--max-wavelength-milli-angstrom` MAX_WAVELENGTH_MILLI_ANGSTROM; `--limit` LIMIT — default `100`; `--offset` OFFSET | List catalogue lines in wavelength order. |
+| `astrovault lamp line-update` | `id` — required; `--wavelength-angstrom` WAVELENGTH_ANGSTROM; `--wavelength-milli-angstrom` WAVELENGTH_MILLI_ANGSTROM; `--intensity` RELATIVE_INTENSITY; `--species` SPECIES; `--notes` NOTES | Correct a custom catalogue line. |
+| `astrovault lamp line-delete` | `id` — required | Delete a custom catalogue line no fit cites. |
+| `astrovault lamp seed-lines` | `--type` LAMP_TYPE — one of: `ThAr`, `Ne`, `Ar`, `Xe`, `HgCd`, `He` | Seed declared reference lines (idempotent). |
+| `astrovault lamp catalogue` | `--type` LAMP_TYPE — one of: `ThAr`, `Ne`, `Ar`, `Xe`, `HgCd`, `He` | Show the declared reference line catalogue. |
+## wavesol
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault wavesol create` | `code` — required; `--instrument` INSTRUMENT_CODE — required; `--config` CONFIG_CODE; `--lamp` LAMP_CODE; `--degree` DEGREE — required; `--coeff0-nano` COEFF0_NANO — required; `--coeff1-nano` COEFF1_NANO; `--coeff2-nano` COEFF2_NANO; `--coeff3-nano` COEFF3_NANO; `--pixel-min-milli` PIXEL_MIN_MILLI — required; `--pixel-max-milli` PIXEL_MAX_MILLI — required; `--rms-milli-angstrom` RMS_MILLI_ANGSTROM; `--max-residual-milli-angstrom` MAX_RESIDUAL_MILLI_ANGSTROM; `--line-count` LINE_COUNT; `--notes` NOTES | Record an imported wavelength solution as a draft. |
+| `astrovault wavesol fit` | `code` — required; `--instrument` INSTRUMENT_CODE — required; `--config` CONFIG_CODE; `--lamp` LAMP_CODE; `--degree` DEGREE — default `2`; `--match` MATCHES — required; `--notes` NOTES | Fit a draft solution from pixel/wavelength matches. |
+| `astrovault wavesol show` | `code` — required | Show one wavelength solution. |
+| `astrovault wavesol list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--instrument` INSTRUMENT_CODE; `--config` CONFIG_CODE | List wavelength solutions. |
+| `astrovault wavesol status` | `code` — required; `status` — required; one of: `draft`, `active`, `superseded` | Change a wavelength solution status. |
+| `astrovault wavesol update` | `code` — required; `--notes` NOTES | Amend solution notes (coefficients are immutable). |
+| `astrovault wavesol activate` | `code` — required | Activate a solution, superseding the incumbent. |
+| `astrovault wavesol active` | `--instrument` INSTRUMENT_CODE — required; `--config` CONFIG_CODE | Show the active solution for an instrument/configuration. |
+| `astrovault wavesol apply` | `code` — required; `--pixel` PIXEL; `--pixel-milli` PIXEL_MILLI; `--allow-extrapolation` | Wavelength at a pixel position. |
+| `astrovault wavesol inverse` | `code` — required; `--wavelength-angstrom` WAVELENGTH_ANGSTROM; `--wavelength-milli-angstrom` WAVELENGTH_MILLI_ANGSTROM | Pixel position of a wavelength. |
+| `astrovault wavesol matches` | `code` — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | List a solution's fit matches with residuals. |
+| `astrovault wavesol drift` | `code` — required; `--against` AGAINST_CODE; `--pixel-milli` REFERENCE_PIXELS_MILLI; `--tolerance-milli-angstrom` TOLERANCE_MILLI_ANGSTROM — default `100` | Shift against the active solution (exit 1 beyond tolerance). Partial answer: exits 1 while the shift exceeds tolerance. |
+## feature
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault feature record` | `--target` TARGET_CODE; `--product` PRODUCT_CODE; `--instrument` INSTRUMENT_CODE; `--at` OBSERVED_AT; `--wavelength-angstrom` WAVELENGTH_ANGSTROM; `--wavelength-milli-angstrom` WAVELENGTH_MILLI_ANGSTROM; `--rest-wavelength-angstrom` REST_WAVELENGTH_ANGSTROM; `--rest-wavelength-milli-angstrom` REST_WAVELENGTH_MILLI_ANGSTROM; `--kind` KIND — required; one of: `emission`, `absorption`; `--element` ELEMENT; `--equivalent-width-angstrom` EQUIVALENT_WIDTH_ANGSTROM; `--equivalent-width-milli-angstrom` EQUIVALENT_WIDTH_MILLI_ANGSTROM; `--fwhm-angstrom` FWHM_ANGSTROM; `--fwhm-milli-angstrom` FWHM_MILLI_ANGSTROM; `--snr` SNR; `--snr-milli` SNR_MILLI; `--notes` NOTES | Record a measured spectral feature. |
+| `astrovault feature show` | `id` — required | Show one spectral feature. |
+| `astrovault feature list` | `--target` TARGET_CODE; `--product` PRODUCT_CODE; `--instrument` INSTRUMENT_CODE; `--kind` KIND — one of: `emission`, `absorption`; `--element` ELEMENT; `--min-wavelength-milli-angstrom` MIN_WAVELENGTH_MILLI_ANGSTROM; `--max-wavelength-milli-angstrom` MAX_WAVELENGTH_MILLI_ANGSTROM; `--limit` LIMIT — default `100`; `--offset` OFFSET | List spectral features in wavelength order. |
+| `astrovault feature update` | `id` — required; `--wavelength-angstrom` WAVELENGTH_ANGSTROM; `--wavelength-milli-angstrom` WAVELENGTH_MILLI_ANGSTROM; `--rest-wavelength-angstrom` REST_WAVELENGTH_ANGSTROM; `--rest-wavelength-milli-angstrom` REST_WAVELENGTH_MILLI_ANGSTROM; `--clear-rest-wavelength`; `--kind` KIND — one of: `emission`, `absorption`; `--element` ELEMENT; `--equivalent-width-angstrom` EQUIVALENT_WIDTH_ANGSTROM; `--equivalent-width-milli-angstrom` EQUIVALENT_WIDTH_MILLI_ANGSTROM; `--fwhm-angstrom` FWHM_ANGSTROM; `--fwhm-milli-angstrom` FWHM_MILLI_ANGSTROM; `--snr` SNR; `--snr-milli` SNR_MILLI; `--notes` NOTES | Correct a feature measurement (provenance is fixed). |
+| `astrovault feature delete` | `id` — required | Delete a feature recorded in error. |
+| `astrovault feature identify` | `--feature-id` FEATURE_ID; `--wavelength-angstrom` WAVELENGTH_ANGSTROM; `--wavelength-milli-angstrom` WAVELENGTH_MILLI_ANGSTROM; `--tolerance-milli-angstrom` TOLERANCE_MILLI_ANGSTROM — default `2000`; `--type` LAMP_TYPE — one of: `ThAr`, `Ne`, `Ar`, `Xe`, `HgCd`, `He`; `--assumed-redshift-micro` ASSUMED_REDSHIFT_MICRO; `--limit` LIMIT — default `20` | Rank catalogue candidates for an observed wavelength. Partial answer: exits 1 when the candidate list is truncated. |
+| `astrovault feature redshift` | `--feature-id` FEATURE_IDS; `--target` TARGET_CODE; `--product` PRODUCT_CODE; `--tolerance-micro` TOLERANCE_MICRO — default `1000` | Median redshift of a feature group (exit 1 on outliers). Partial answer: exits 1 while any feature is a redshift outlier. |
+| `astrovault feature doppler` | `id` — required; `--rest-wavelength-angstrom` REST_WAVELENGTH_ANGSTROM; `--rest-wavelength-milli-angstrom` REST_WAVELENGTH_MILLI_ANGSTROM | Doppler velocity of a feature against its rest wavelength. |
+| `astrovault feature record-rv` | `id` — required; `--uncertainty-m-s` UNCERTAINTY_M_S; `--uncertainty-milli-m-s` UNCERTAINTY_MILLI_M_S; `--at` OBSERVED_AT; `--instrument` INSTRUMENT_CODE; `--candidate` CANDIDATE_CODE; `--exposure-id` EXPOSURE_ID; `--notes` NOTES | Record a feature's Doppler velocity into the RV series. |
