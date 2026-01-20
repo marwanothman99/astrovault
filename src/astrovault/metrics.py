@@ -474,6 +474,50 @@ def exoplanet_counts(store: Store) -> dict[str, int]:
     return counts
 
 
+def spectroscopy_counts(store: Store) -> dict[str, int]:
+    """Headline spectroscopy figures, shared by metrics and health.
+
+    Lamps by service state with near/over-lifetime counts judged
+    by the same ninety-percent rule lamp payloads use, wavelength
+    solutions by status (active is the calibration in force),
+    catalogue lines by source, and features by kind with how many
+    carry a derived redshift.
+    """
+    return _counts(
+        store,
+        "SELECT "
+        "(SELECT COUNT(*) FROM arc_lamps) AS arc_lamps, "
+        "(SELECT COUNT(*) FROM arc_lamps WHERE status = 'installed') "
+        "AS installed_lamps, "
+        "(SELECT COUNT(*) FROM arc_lamps WHERE status = 'spare') AS spare_lamps, "
+        "(SELECT COUNT(*) FROM arc_lamps WHERE status = 'failed') AS failed_lamps, "
+        "(SELECT COUNT(*) FROM arc_lamps WHERE status != 'retired' "
+        "AND used_minutes * 10000 >= 9000 * lifetime_hours * 60) "
+        "AS lamps_near_lifetime, "
+        "(SELECT COUNT(*) FROM arc_lamps "
+        "WHERE used_minutes > lifetime_hours * 60) AS lamps_over_lifetime, "
+        "(SELECT COUNT(*) FROM lamp_usage_log) AS lamp_usage_entries, "
+        "(SELECT COUNT(*) FROM lamp_lines WHERE source = 'reference') "
+        "AS reference_lamp_lines, "
+        "(SELECT COUNT(*) FROM lamp_lines WHERE source = 'custom') "
+        "AS custom_lamp_lines, "
+        "(SELECT COUNT(*) FROM wavelength_solutions WHERE status = 'active') "
+        "AS active_wavelength_solutions, "
+        "(SELECT COUNT(*) FROM wavelength_solutions WHERE status = 'draft') "
+        "AS draft_wavelength_solutions, "
+        "(SELECT COUNT(*) FROM wavelength_solutions WHERE status = 'superseded') "
+        "AS superseded_wavelength_solutions, "
+        "(SELECT COUNT(*) FROM wave_solution_matches) AS wave_solution_matches, "
+        "(SELECT COUNT(*) FROM spectral_features) AS spectral_features, "
+        "(SELECT COUNT(*) FROM spectral_features WHERE kind = 'emission') "
+        "AS emission_features, "
+        "(SELECT COUNT(*) FROM spectral_features WHERE kind = 'absorption') "
+        "AS absorption_features, "
+        "(SELECT COUNT(*) FROM spectral_features WHERE redshift_micro IS NOT NULL) "
+        "AS features_with_redshift",
+    )
+
+
 def summary_counts(store: Store) -> dict[str, object]:
     """The headline summaries metrics and health both report."""
     return {
@@ -492,6 +536,7 @@ def summary_counts(store: Store) -> dict[str, object]:
         "publications": publication_counts(store),
         "vo": vo_counts(store),
         "exoplanets": exoplanet_counts(store),
+        "spectroscopy": spectroscopy_counts(store),
     }
 
 

@@ -45,6 +45,7 @@ _SUMMARY_SECTIONS = (
     "publications",
     "vo",
     "exoplanets",
+    "spectroscopy",
 )
 
 
