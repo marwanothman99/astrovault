@@ -739,6 +739,39 @@ reported components. Candidate mutations declare
 `registry-write`; transit/RV recording declares `scheduling`.
 These records do not travel in import/export bundles.
 
+## Spectroscopy rules
+
+Migration 23 adds `arc_lamps`, `lamp_usage_log`, `lamp_lines`,
+`wavelength_solutions`, `wave_solution_matches`, and
+`spectral_features`; declarations and bounds live in
+`vocab_spectroscopy`, the declared line data in
+`lamp_reference`. Wavelengths are integer milli-angstrom,
+pixels integer milli-pixels, and polynomial coefficients
+integer nano-units of a milli-angstrom, so storage is exact at
+every seam. `wave_fit` is the pure arithmetic: unweighted
+least squares by exact `Fraction` normal equations (degree at
+most 3, capped matches), residuals/RMS computed from the
+rounded stored coefficients, monotonicity decided from the
+derivative's endpoints and vertex, and inversion by exact
+bisection. `wavelength_solutions` owns the registry and the
+atomic activation swap (partial unique index on instrument
+plus coalesced configuration as backstop); `wavesol_fit`
+resolves match specs and catalogue citations, snapshotting
+wavelength/species into match rows; `wavesol_apply` and
+`wavesol_drift` are the read-side conversions and comparison.
+Lamp usage accumulates only from the manual log, in the same
+transaction as the log row. Reference lines seed explicitly
+and idempotently, never by migration, and are immutable once
+seeded; custom lines are editable unless a fit match cites
+them. `spectral_features` derives redshift/velocity at record
+time; `feature_analysis` identifies against lamp lines plus
+declared astrophysical rest lines, groups by exact median
+redshift, and bridges Doppler velocities into `rv_observations`
+under its existing rules. Lamp registry mutations declare
+`registry-write` (usage logging `scheduling`); wavesol and
+feature mutations declare `scheduling`. These records do not
+travel in import/export bundles.
+
 Accepted limits, recorded rather than churned: the dependency date
 cap and zero-runtime-dependency policy (SECURITY.md), actor
 attribution rather than authentication with opt-in strict mode

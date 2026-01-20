@@ -68,7 +68,13 @@ with exact micro-day ephemerides and versioned refinements,
 observable-transit ranking by darkness/altitude coverage, O-C
 residuals, spectrograph velocities with a Lomb-Scargle
 periodogram and exact phase folding, and follow-up prioritisation
-by next observable transit and depth SNR), and opt-in structured
+by next observable transit and depth SNR), spectroscopy
+calibration and spectral analysis (arc lamps with lifetime
+accounting, a declared reference line catalogue beside custom
+lines, exact-rational wavelength-polynomial fits with atomic
+activation and drift checks, and spectral features with line
+identification, median-redshift grouping, and Doppler velocities
+that can join the radial-velocity series), and opt-in structured
 JSON logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
@@ -217,6 +223,24 @@ uv run astrovault rv record --target south-1 --at 2027-03-01T04:00:00Z \
   --velocity-m-s -12.5 --uncertainty-m-s 0.8 --instrument spec-1 \
   --candidate south-1-b
 uv run astrovault rv phase --target south-1 --period-days 2.5 --bins 4
+uv run astrovault lamp create thar-1 --instrument spec-1 --type ThAr \
+  --lifetime-hours 100 --status installed --installed-on 2027-01-15
+uv run astrovault lamp seed-lines --type ThAr
+uv run astrovault lamp usage-record thar-1 --at 2027-03-01T19:00:00Z --minutes 30
+uv run astrovault wavesol fit ws-1 --instrument spec-1 --lamp thar-1 --degree 2 \
+  --match 0:4000000 --match 1000000:5010000 --match 2000000:6040000 \
+  --match 3000000:7090000 --match 4000000:8160000
+uv run astrovault wavesol activate ws-1
+uv run astrovault wavesol apply ws-1 --pixel 1234
+uv run astrovault wavesol inverse ws-1 --wavelength-angstrom 5249.228
+uv run astrovault feature record --target south-1 --instrument spec-1 \
+  --at 2027-03-01T21:00:00Z --wavelength-angstrom 5001 \
+  --rest-wavelength-angstrom 5000 --kind emission --element '[O III]' \
+  --equivalent-width-angstrom -12.5 --fwhm-angstrom 2.25 --snr 18.5
+uv run astrovault feature identify --wavelength-angstrom 7219.101 \
+  --assumed-redshift-micro 100000
+uv run astrovault feature redshift --target south-1
+uv run astrovault feature doppler 1
 uv run astrovault publication create pub-1 --title "Exoplanet transits" \
   --kind journal-article --journal "Journal of Examples" \
   --doi 10.12345/example.1 --drafted-on 2027-01-10
@@ -1124,6 +1148,57 @@ entity/action/id only, never payloads or audit detail.
   `exoplanets` summary: candidates by status, transit/RV totals,
   ephemeris versions, and transit centres in the next seven days
   observable from at least one non-decommissioned site.
+- **Spectroscopy** (migration 23): arc lamps (`lamp
+  create|show|list|status|update`) belong to one spectrograph for
+  life, with type vocabulary `ThAr|Ne|Ar|Xe|HgCd|He`, rated
+  lifetime hours, and usage accumulated in exact minutes from a
+  manual log (`lamp usage-record|usage-list`, optionally tied to
+  an exposure of the same instrument; usage is never inferred
+  from shutter time). Payloads report remaining minutes, used
+  basis points, and near-lifetime (at or past 90% of rating)
+  flags; usage may exceed the rating and reports
+  `over_lifetime` rather than refusing. The line catalogue
+  (`lamp line-add|line-show|line-list|line-update|line-delete`)
+  holds custom lines beside seeded reference lines (`lamp
+  seed-lines`, idempotent; `lamp catalogue` shows the declared
+  data): standard air wavelengths in exact milli-angstrom with
+  approximate relative intensities, planning-grade — verify
+  against the manufacturer's atlas before publishing a solution
+  that cites them. Reference rows are immutable once seeded.
+  Wavelength solutions (`wavesol create|fit|show|list|status|
+  update|activate|active`) are polynomials in pixel position
+  with coefficients in integer nano-units of a milli-angstrom
+  (`wavelength_mA = sum(coeff_nano[i] * pixel**i) / 1e9`),
+  degree 1-3, fitted by exact rational least squares over
+  `--match PIXEL_MILLI:WAVELENGTH_MILLI` or
+  `--match PIXEL_MILLI@LINE_ID` pairs (cited lines snapshot
+  wavelength/species and must match the lamp type). Stored RMS
+  and per-match residuals (`wavesol matches`) describe the
+  rounded coefficients actually kept; non-monotonic fits are
+  refused. Exactly one solution is active per
+  instrument/configuration — activation supersedes the
+  incumbent atomically and rollback is re-activation.
+  `wavesol apply|inverse` convert pixel/wavelength exactly
+  (extrapolation refused unless `--allow-extrapolation`, then
+  flagged); `wavesol drift` compares a candidate against the
+  active solution at reference pixels and exits 1 beyond
+  tolerance. Spectral features (`feature record|show|list|
+  update|delete`) record observed/rest wavelengths, kind,
+  element, signed equivalent width, FWHM, and SNR in exact
+  milli-units against a target and/or product; redshift
+  (micro-units) and non-relativistic Doppler velocity
+  (`v = c * delta / rest`, exact SI c, stated in payloads) are
+  derived at record time. `feature identify` ranks catalogue
+  candidates (lamp lines plus declared astrophysical rest
+  lines) within tolerance, optionally at an assumed redshift;
+  `feature redshift` estimates a group's median redshift with
+  outliers flagged (exit 1 while any stand); `feature doppler`
+  and `feature record-rv` report a line's velocity and can
+  record it into the RV series under the usual spectrograph
+  rules. There is no cross-correlation: Astrovault stores line
+  lists, not spectrum arrays. Health and metrics carry a
+  `spectroscopy` summary (lamps near/over lifetime, active
+  solutions, catalogue lines, features by kind).
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -1261,6 +1336,9 @@ entity/action/id only, never payloads or audit detail.
 | `candidate` | `create`, `show`, `list`, `status`, `update`, `priority` (exit 1 while a candidate lacks a window/SNR) |
 | `transit` | `predict` (exit 1 when truncated), `observable` (exit 1 when scan-capped), `record`, `show`, `list`, `oc`, `refine`, `apply-refinement`, `ephemeris` |
 | `rv` | `record`, `show`, `list`, `periodogram`, `phase` |
+| `lamp` | `create`, `show`, `list`, `status`, `update`, `usage-record`, `usage-list`, `line-add`, `line-show`, `line-list`, `line-update`, `line-delete`, `seed-lines`, `catalogue` |
+| `wavesol` | `create`, `fit`, `show`, `list`, `status`, `update`, `activate`, `active`, `apply`, `inverse`, `matches`, `drift` (exit 1 beyond tolerance) |
+| `feature` | `record`, `show`, `list`, `update`, `delete`, `identify` (exit 1 when truncated), `redshift` (exit 1 on outliers), `doppler`, `record-rv` |
 | (top level) | `health`, `metrics` (`--format json|prometheus`, `--output`), `export`, `import` |
 
 List commands accept `--limit`, `--offset`, `--search`, and `--status`
