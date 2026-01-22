@@ -28,7 +28,7 @@ from __future__ import annotations
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
-from astrovault import vocab_spectroscopy as vs
+from astrovault import vocab_spectroscopy as vocab
 from astrovault import wave_fit
 from astrovault.config_activation import fetch_config_for_instrument
 from astrovault.errors import conflict, missing, refuse, state
@@ -76,7 +76,7 @@ _insert = inserter("wavelength_solutions", "wavesol", enrich=enrich_solution)
 _get_solution, _list_solutions = read_shapes(
     "wavelength_solutions",
     "wavesol",
-    vs.SOLUTION_STATUSES,
+    vocab.SOLUTION_STATUSES,
     ("code", "notes"),
     enrich=enrich_solution,
     filters=(("instrument_code", None), ("config_code", None)),
@@ -85,8 +85,8 @@ _get_solution, _list_solutions = read_shapes(
 _set_status = status_setter(
     "wavelength_solutions",
     "wavesol",
-    vs.SOLUTION_STATUSES,
-    vs.SOLUTION_TRANSITIONS,
+    vocab.SOLUTION_STATUSES,
+    vocab.SOLUTION_TRANSITIONS,
     enrich=enrich_solution,
 )
 
@@ -138,7 +138,11 @@ def validate_polynomial(
         )
     for pixel in (pixel_min_milli, pixel_max_milli):
         wavelength = wave_fit.evaluate(coefficients, pixel)
-        if not vs.MIN_WAVELENGTH_MILLI_ANGSTROM <= wavelength <= vs.MAX_WAVELENGTH_MILLI_ANGSTROM:
+        if (
+            not vocab.MIN_WAVELENGTH_MILLI_ANGSTROM
+            <= wavelength
+            <= vocab.MAX_WAVELENGTH_MILLI_ANGSTROM
+        ):
             raise state(
                 "solution_out_of_bounds",
                 "the polynomial leaves the declared wavelength bounds " "over its pixel range",
@@ -146,12 +150,8 @@ def validate_polynomial(
 
 
 def solution_values(
+    identity: tuple[str, str, str, str | None, str | None, int],
     *,
-    code: str,
-    instrument_code: str,
-    config_code: str | None,
-    lamp_code: str | None,
-    degree: int,
     coefficients: wave_fit.Coefficients,
     pixel_min_milli: int,
     pixel_max_milli: int,
@@ -160,6 +160,7 @@ def solution_values(
     line_count: int,
     notes: str,
 ) -> dict[str, object]:
+    _actor, code, instrument_code, config_code, lamp_code, degree = identity
     return rc.coded_values(
         code,
         status="draft",
@@ -180,8 +181,33 @@ def solution_values(
     )
 
 
+def validate_solution_identity(
+    actor: str,
+    code: str,
+    instrument_code: str,
+    config_code: str | None,
+    lamp_code: str | None,
+    degree: int,
+) -> tuple[str, str, str, str | None, str | None, int]:
+    """Actor/code/instrument/config/lamp/degree, validated once.
+
+    Manual creation and fitting state the same identity; keeping
+    the validation in one place means a degree bound or code rule
+    cannot drift between the imported and fitted paths.
+    """
+    actor, code = vt.require_actor_code(actor, code)
+    return (
+        actor,
+        code,
+        vt.require_code(instrument_code, "instrument_code"),
+        vt.optional_code(config_code, "config_code"),
+        vt.optional_code(lamp_code, "lamp_code"),
+        vn.require_int(degree, "degree", minimum=vocab.MIN_DEGREE, maximum=vocab.MAX_DEGREE),
+    )
+
+
 def _coefficient(value: int, field: str) -> int:
-    return vn.require_int(value, field, minimum=-vs.MAX_COEFF_NANO, maximum=vs.MAX_COEFF_NANO)
+    return vn.require_int(value, field, minimum=-vocab.MAX_COEFF_NANO, maximum=vocab.MAX_COEFF_NANO)
 
 
 def create_solution(
@@ -211,11 +237,9 @@ def create_solution(
     polynomial must be monotonic over its pixel range and stay
     inside the declared wavelength bounds at both ends.
     """
-    actor, code = vt.require_actor_code(actor, code)
-    instrument_code = vt.require_code(instrument_code, "instrument_code")
-    config_code = vt.optional_code(config_code, "config_code")
-    lamp_code = vt.optional_code(lamp_code, "lamp_code")
-    degree = vn.require_int(degree, "degree", minimum=vs.MIN_DEGREE, maximum=vs.MAX_DEGREE)
+    actor, code, instrument_code, config_code, lamp_code, degree = validate_solution_identity(
+        actor, code, instrument_code, config_code, lamp_code, degree
+    )
     coefficients = (
         _coefficient(coeff0_nano, "coeff0_nano"),
         _coefficient(coeff1_nano, "coeff1_nano"),
@@ -223,31 +247,39 @@ def create_solution(
         _coefficient(coeff3_nano, "coeff3_nano"),
     )
     pixel_min_milli = vn.require_int(
-        pixel_min_milli, "pixel_min_milli", minimum=vs.MIN_PIXEL_MILLI, maximum=vs.MAX_PIXEL_MILLI
+        pixel_min_milli,
+        "pixel_min_milli",
+        minimum=vocab.MIN_PIXEL_MILLI,
+        maximum=vocab.MAX_PIXEL_MILLI,
     )
     pixel_max_milli = vn.require_int(
-        pixel_max_milli, "pixel_max_milli", minimum=vs.MIN_PIXEL_MILLI, maximum=vs.MAX_PIXEL_MILLI
+        pixel_max_milli,
+        "pixel_max_milli",
+        minimum=vocab.MIN_PIXEL_MILLI,
+        maximum=vocab.MAX_PIXEL_MILLI,
     )
     validate_polynomial(degree, coefficients, pixel_min_milli, pixel_max_milli)
+    identity = (actor, code, instrument_code, config_code, lamp_code, degree)
     values = solution_values(
-        code=code,
-        instrument_code=instrument_code,
-        config_code=config_code,
-        lamp_code=lamp_code,
-        degree=degree,
+        identity,
         coefficients=coefficients,
         pixel_min_milli=pixel_min_milli,
         pixel_max_milli=pixel_max_milli,
         rms_milli_angstrom=vn.require_int(
-            rms_milli_angstrom, "rms_milli_angstrom", minimum=0, maximum=vs.MAX_RMS_MILLI_ANGSTROM
+            rms_milli_angstrom,
+            "rms_milli_angstrom",
+            minimum=0,
+            maximum=vocab.MAX_RMS_MILLI_ANGSTROM,
         ),
         max_residual_milli_angstrom=vn.require_int(
             max_residual_milli_angstrom,
             "max_residual_milli_angstrom",
             minimum=0,
-            maximum=vs.MAX_RMS_MILLI_ANGSTROM,
+            maximum=vocab.MAX_RMS_MILLI_ANGSTROM,
         ),
-        line_count=vn.require_int(line_count, "line_count", minimum=0, maximum=vs.MAX_FIT_MATCHES),
+        line_count=vn.require_int(
+            line_count, "line_count", minimum=0, maximum=vocab.MAX_FIT_MATCHES
+        ),
         notes=notes,
     )
     with store.transaction():
@@ -332,7 +364,7 @@ def activate_solution(store: Store, *, actor: str, code: str) -> Row:
 
 def set_solution_status(store: Store, *, actor: str, code: str, status: str) -> Row:
     """Lifecycle move; ``active`` routes through atomic activation."""
-    status = vt.require_choice(status, vs.SOLUTION_STATUSES, "status")
+    status = vt.require_choice(status, vocab.SOLUTION_STATUSES, "status")
     if status == "active":
         return activate_solution(store, actor=actor, code=code)
     return _set_status(store, actor=actor, code=code, status=status)

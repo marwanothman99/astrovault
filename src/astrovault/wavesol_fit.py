@@ -29,6 +29,7 @@ from astrovault.wavelength_solutions import (
     solution_values,
     validate_polynomial,
     validate_setup,
+    validate_solution_identity,
 )
 
 MatchInput = str | tuple[int, int] | Mapping[str, object]
@@ -118,10 +119,10 @@ def fit_solution(
     actor: str,
     code: str,
     instrument_code: str,
+    matches: Sequence[MatchInput],
     config_code: str | None = None,
     lamp_code: str | None = None,
     degree: int = 2,
-    matches: Sequence[MatchInput],
     notes: str = "",
 ) -> Row:
     """Fit a draft solution from pixel/wavelength matches, audited.
@@ -130,11 +131,9 @@ def fit_solution(
     and residuals describe the rounded nano-unit coefficients
     actually kept. Match rows are stored beside the solution.
     """
-    actor, code = vt.require_actor_code(actor, code)
-    instrument_code = vt.require_code(instrument_code, "instrument_code")
-    config_code = vt.optional_code(config_code, "config_code")
-    lamp_code = vt.optional_code(lamp_code, "lamp_code")
-    degree = vn.require_int(degree, "degree", minimum=vs.MIN_DEGREE, maximum=vs.MAX_DEGREE)
+    actor, code, instrument_code, config_code, lamp_code, degree = validate_solution_identity(
+        actor, code, instrument_code, config_code, lamp_code, degree
+    )
     with store.transaction():
         validate_setup(store, instrument_code, config_code, lamp_code)
         resolved = _resolve_matches(store, matches, lamp_code)
@@ -150,12 +149,9 @@ def fit_solution(
         pixel_min = int(str(result["pixel_min_milli"]))
         pixel_max = int(str(result["pixel_max_milli"]))
         validate_polynomial(degree, coefficients, pixel_min, pixel_max)
+        identity = (actor, code, instrument_code, config_code, lamp_code, degree)
         values = solution_values(
-            code=code,
-            instrument_code=instrument_code,
-            config_code=config_code,
-            lamp_code=lamp_code,
-            degree=degree,
+            identity,
             coefficients=coefficients,
             pixel_min_milli=pixel_min,
             pixel_max_milli=pixel_max,

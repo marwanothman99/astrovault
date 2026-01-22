@@ -33,7 +33,13 @@ from astrovault import vocab_spectroscopy as vs
 from astrovault.errors import refuse
 from astrovault.facility_common import optional_at
 from astrovault.registry_common import fetch_by_id, insert_audited_row
-from astrovault.spectroscopy_common import optional_wavelength, parse_wavelength, require_spectrograph
+from astrovault.spectroscopy_common import (
+    fetch_optional_parent,
+    optional_wavelength,
+    parse_wavelength,
+    require_spectrograph,
+    wavelength_window,
+)
 from astrovault.store import Row, Store
 
 
@@ -217,26 +223,15 @@ def list_features(
     Named target/product/instrument filters must exist, so a
     typo is not-found rather than an empty spectrum.
     """
-    target_code = vt.optional_code(target_code, "target_code")
-    if target_code is not None:
-        store.fetch("targets", target_code, "target")
-    product_code = vt.optional_code(product_code, "product_code")
-    if product_code is not None:
-        store.fetch("data_products", product_code, "product")
-    instrument_code = vt.optional_code(instrument_code, "instrument_code")
-    if instrument_code is not None:
-        store.fetch("instruments", instrument_code, "instrument")
-    minimum = vn.optional_int(
-        min_wavelength_milli_angstrom,
-        "min_wavelength_milli_angstrom",
-        minimum=vs.MIN_WAVELENGTH_MILLI_ANGSTROM,
-        maximum=vs.MAX_WAVELENGTH_MILLI_ANGSTROM,
+    target_code = fetch_optional_parent(store, target_code, "target_code", "targets", "target")
+    product_code = fetch_optional_parent(
+        store, product_code, "product_code", "data_products", "product"
     )
-    maximum = vn.optional_int(
-        max_wavelength_milli_angstrom,
-        "max_wavelength_milli_angstrom",
-        minimum=vs.MIN_WAVELENGTH_MILLI_ANGSTROM,
-        maximum=vs.MAX_WAVELENGTH_MILLI_ANGSTROM,
+    instrument_code = fetch_optional_parent(
+        store, instrument_code, "instrument_code", "instruments", "instrument"
+    )
+    minimum, maximum = wavelength_window(
+        min_wavelength_milli_angstrom, max_wavelength_milli_angstrom
     )
     rows, total = rc.paged_table(
         store,
@@ -271,10 +266,10 @@ def update_feature(
     element: str | None = None,
     equivalent_width_angstrom: str | int | None = None,
     equivalent_width_milli_angstrom: int | None = None,
-    fwhm_angstrom: str | int | None = None,
-    fwhm_milli_angstrom: int | None = None,
     snr: str | int | None = None,
     snr_milli: int | None = None,
+    fwhm_angstrom: str | int | None = None,
+    fwhm_milli_angstrom: int | None = None,
     notes: str | None = None,
 ) -> Row:
     """Correct measurement fields; provenance is immutable.

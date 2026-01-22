@@ -34,11 +34,11 @@ def seed_spectroscopy(store: Store) -> None:
         store,
         actor=ACTOR,
         code="hd1",
-        name="HD 1",
+        name="HD 1 (spectroscopy)",
         object_type="star",
-        ra_deg=148.0,
-        dec_deg=-30.0,
-        magnitude=10.0,
+        ra_deg=149.5,
+        dec_deg=-29.0,
+        magnitude=9.5,
     )
     targets.create_target(
         store,

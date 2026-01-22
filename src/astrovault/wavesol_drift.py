@@ -26,8 +26,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from fractions import Fraction
 
-from astrovault import validation_numbers as vn
-from astrovault import validation_text as vt
+from astrovault import validation_numbers as numbers
+from astrovault import validation_text as text
 from astrovault import vocab_spectroscopy as vs
 from astrovault import wave_fit
 from astrovault.errors import refuse, state
@@ -50,7 +50,9 @@ def _reference_pixels(
     if given is None:
         return [low + (high - low) * step // 4 for step in range(5)]
     pixels = [
-        vn.require_int(pixel, "pixel_milli", minimum=vs.MIN_PIXEL_MILLI, maximum=vs.MAX_PIXEL_MILLI)
+        numbers.require_int(
+            pixel, "pixel_milli", minimum=vs.MIN_PIXEL_MILLI, maximum=vs.MAX_PIXEL_MILLI
+        )
         for pixel in given
     ]
     if not pixels or len(pixels) > vs.MAX_DRIFT_PIXELS:
@@ -62,8 +64,8 @@ def _reference_pixels(
         if not low <= pixel <= high:
             raise state(
                 "pixel_out_of_range",
-                f"reference pixel {vn.format_milli(pixel)} is outside the overlap "
-                f"{vn.format_milli(low)} to {vn.format_milli(high)}",
+                f"reference pixel {numbers.format_milli(pixel)} is outside the overlap "
+                f"{numbers.format_milli(low)} to {numbers.format_milli(high)}",
             )
     return pixels
 
@@ -81,7 +83,7 @@ def solution_drift(
     ``ok`` is true while the maximum absolute shift is within
     tolerance; the CLI exits 1 when it is not.
     """
-    tolerance = vn.require_int(
+    tolerance = numbers.require_int(
         tolerance_milli_angstrom,
         "tolerance_milli_angstrom",
         minimum=0,
@@ -89,7 +91,7 @@ def solution_drift(
     )
     candidate = get_solution(store, code)
     if against_code is not None:
-        against_code = vt.require_code(against_code, "against_code")
+        against_code = text.require_code(against_code, "against_code")
         if against_code == candidate["code"]:
             raise refuse("drift_against_self", "a solution cannot drift against itself")
         incumbent = get_solution(store, against_code)
@@ -125,9 +127,9 @@ def solution_drift(
         points.append(
             {
                 "pixel_milli": pixel,
-                "pixel": vn.format_milli(pixel),
-                "shift_milli_angstrom": vn.round_half_even_fraction(shift),
-                "shift_angstrom": vn.format_milli(vn.round_half_even_fraction(shift)),
+                "pixel": numbers.format_milli(pixel),
+                "shift_milli_angstrom": numbers.round_half_even_fraction(shift),
+                "shift_angstrom": numbers.format_milli(numbers.round_half_even_fraction(shift)),
             }
         )
     max_abs = max(abs(shift) for shift in shifts)
@@ -139,7 +141,7 @@ def solution_drift(
         "config_code": candidate["config_code"],
         "tolerance_milli_angstrom": tolerance,
         "points": points,
-        "mean_shift_milli_angstrom": vn.round_half_even_fraction(mean),
-        "max_abs_shift_milli_angstrom": vn.round_half_even_fraction(max_abs),
+        "mean_shift_milli_angstrom": numbers.round_half_even_fraction(mean),
+        "max_abs_shift_milli_angstrom": numbers.round_half_even_fraction(max_abs),
         "ok": max_abs <= tolerance,
     }

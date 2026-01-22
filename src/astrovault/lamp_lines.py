@@ -22,20 +22,20 @@ because the match's provenance would dangle.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
-from astrovault import validation_numbers as vn
-from astrovault import validation_text as vt
-from astrovault import vocab_spectroscopy as vs
+from astrovault import registry_common as registry
+from astrovault import validation_numbers as numbers
+from astrovault import validation_text as text
+from astrovault import vocab_spectroscopy as vocab
 from astrovault.errors import conflict, state
 from astrovault.lamp_reference import REFERENCE_LINES
 from astrovault.registry_common import fetch_by_id, insert_audited_row
-from astrovault.spectroscopy_common import parse_wavelength
+from astrovault.spectroscopy_common import parse_wavelength, wavelength_window
 from astrovault.store import Row, Store
 
 
 def enrich_line(row: Row) -> Row:
     """Decimal angstrom text beside the exact milli-angstrom."""
-    row["wavelength_angstrom"] = vn.format_milli(int(row["wavelength_milli_angstrom"]))
+    row["wavelength_angstrom"] = numbers.format_milli(int(row["wavelength_milli_angstrom"]))
     return row
 
 
@@ -49,18 +49,18 @@ def _line_values(
     notes: str,
 ) -> dict[str, object]:
     return {
-        "lamp_type": vt.require_choice(lamp_type, vs.LAMP_TYPES, "lamp_type"),
+        "lamp_type": text.require_choice(lamp_type, vocab.LAMP_TYPES, "lamp_type"),
         "wavelength_milli_angstrom": parse_wavelength(
             wavelength_angstrom, wavelength_milli_angstrom
         ),
-        "relative_intensity": vn.require_int(
+        "relative_intensity": numbers.require_int(
             relative_intensity,
             "relative_intensity",
-            minimum=vs.MIN_RELATIVE_INTENSITY,
-            maximum=vs.MAX_RELATIVE_INTENSITY,
+            minimum=vocab.MIN_RELATIVE_INTENSITY,
+            maximum=vocab.MAX_RELATIVE_INTENSITY,
         ),
-        "species": vt.require_text(species, "species", max_length=100),
-        "notes": vt.optional_text(notes, "notes"),
+        "species": text.require_text(species, "species", max_length=100),
+        "notes": text.optional_text(notes, "notes"),
     }
 
 
@@ -99,7 +99,7 @@ def add_lamp_line(
     operator's atlas value beside the declared one); duplicating
     another custom line exactly is a conflict.
     """
-    actor = vt.require_actor(actor)
+    actor = text.require_actor(actor)
     values = _line_values(
         lamp_type=lamp_type,
         wavelength_angstrom=wavelength_angstrom,
@@ -115,7 +115,7 @@ def add_lamp_line(
             raise conflict(
                 "lamp_line_exists",
                 f"custom {values['lamp_type']} line {values['species']} at "
-                f"{vn.format_milli(int(str(values['wavelength_milli_angstrom'])))} angstrom "
+                f"{numbers.format_milli(int(str(values['wavelength_milli_angstrom'])))} angstrom "
                 f"already exists (id {duplicate['id']})",
             )
         row = insert_audited_row(
@@ -133,7 +133,9 @@ def add_lamp_line(
 
 def get_lamp_line(store: Store, line_id: int) -> Row:
     """One catalogue line by id."""
-    return enrich_line(fetch_by_id(store, "lamp_lines", vn.require_id(line_id, "id"), "lamp_line"))
+    return enrich_line(
+        fetch_by_id(store, "lamp_lines", numbers.require_id(line_id, "id"), "lamp_line")
+    )
 
 
 def list_lamp_lines(
@@ -152,25 +154,16 @@ def list_lamp_lines(
     The wavelength window is inclusive at both ends, the way an
     operator states a spectrograph's coverage.
     """
-    minimum = vn.optional_int(
-        min_wavelength_milli_angstrom,
-        "min_wavelength_milli_angstrom",
-        minimum=vs.MIN_WAVELENGTH_MILLI_ANGSTROM,
-        maximum=vs.MAX_WAVELENGTH_MILLI_ANGSTROM,
+    minimum, maximum = wavelength_window(
+        min_wavelength_milli_angstrom, max_wavelength_milli_angstrom
     )
-    maximum = vn.optional_int(
-        max_wavelength_milli_angstrom,
-        "max_wavelength_milli_angstrom",
-        minimum=vs.MIN_WAVELENGTH_MILLI_ANGSTROM,
-        maximum=vs.MAX_WAVELENGTH_MILLI_ANGSTROM,
-    )
-    rows, total = rc.paged_table(
+    rows, total = registry.paged_table(
         store,
         "lamp_lines",
         equals={
-            "lamp_type": vt.optional_choice(lamp_type, vs.LAMP_TYPES, "lamp_type"),
-            "source": vt.optional_choice(source, vs.LAMP_LINE_SOURCES, "source"),
-            "species": vt.require_text(species, "species", max_length=100) if species else None,
+            "lamp_type": text.optional_choice(lamp_type, vocab.LAMP_TYPES, "lamp_type"),
+            "source": text.optional_choice(source, vocab.LAMP_LINE_SOURCES, "source"),
+            "species": text.require_text(species, "species", max_length=100) if species else None,
         },
         where="(:minimum IS NULL OR wavelength_milli_angstrom >= :minimum) "
         "AND (:maximum IS NULL OR wavelength_milli_angstrom <= :maximum)",
@@ -201,24 +194,24 @@ def update_lamp_line(
     notes: str | None = None,
 ) -> Row:
     """Correct a custom line; reference lines are immutable."""
-    actor = vt.require_actor(actor)
-    line_id = vn.require_id(line_id, "id")
+    actor = text.require_actor(actor)
+    line_id = numbers.require_id(line_id, "id")
     changes: dict[str, object] = {}
     if wavelength_angstrom is not None or wavelength_milli_angstrom is not None:
         changes["wavelength_milli_angstrom"] = parse_wavelength(
             wavelength_angstrom, wavelength_milli_angstrom
         )
     if relative_intensity is not None:
-        changes["relative_intensity"] = vn.require_int(
+        changes["relative_intensity"] = numbers.require_int(
             relative_intensity,
             "relative_intensity",
-            minimum=vs.MIN_RELATIVE_INTENSITY,
-            maximum=vs.MAX_RELATIVE_INTENSITY,
+            minimum=vocab.MIN_RELATIVE_INTENSITY,
+            maximum=vocab.MAX_RELATIVE_INTENSITY,
         )
     if species is not None:
-        changes["species"] = vt.require_text(species, "species", max_length=100)
-    rc.add_notes_change(changes, notes)
-    rc.require_changes(changes)
+        changes["species"] = text.require_text(species, "species", max_length=100)
+    registry.add_notes_change(changes, notes)
+    registry.require_changes(changes)
     with store.transaction():
         row = fetch_by_id(store, "lamp_lines", line_id, "lamp_line")
         _require_custom(row, "updated")
@@ -230,15 +223,15 @@ def update_lamp_line(
                 f"another custom line already states {merged['species']} at that "
                 f"wavelength for {merged['lamp_type']} (id {duplicate['id']})",
             )
-        rc.update_row(store, "lamp_lines", line_id, changes)
+        registry.update_row(store, "lamp_lines", line_id, changes)
         store.audit_action(actor, "lamp-line.update", str(line_id), {"fields": sorted(changes)})
         return enrich_line(fetch_by_id(store, "lamp_lines", line_id, "lamp_line"))
 
 
 def delete_lamp_line(store: Store, *, actor: str, line_id: int) -> Row:
     """Delete a custom line no stored fit match cites, audited."""
-    actor = vt.require_actor(actor)
-    line_id = vn.require_id(line_id, "id")
+    actor = text.require_actor(actor)
+    line_id = numbers.require_id(line_id, "id")
     with store.transaction():
         row = fetch_by_id(store, "lamp_lines", line_id, "lamp_line")
         _require_custom(row, "deleted")
@@ -272,8 +265,8 @@ def seed_reference_lines(
     Returns inserted/skipped counts; re-running inserts nothing
     and says so, which is a success, not a partial answer.
     """
-    actor = vt.require_actor(actor)
-    lamp_type = vt.optional_choice(lamp_type, vs.LAMP_TYPES, "lamp_type")
+    actor = text.require_actor(actor)
+    lamp_type = text.optional_choice(lamp_type, vocab.LAMP_TYPES, "lamp_type")
     declared = [line for line in REFERENCE_LINES if lamp_type is None or line[0] == lamp_type]
     inserted = 0
     with store.transaction():
@@ -287,7 +280,7 @@ def seed_reference_lines(
                 "notes": "declared reference catalogue (standard air wavelength)",
             }
             if _duplicate(store, values, "reference") is None:
-                rc.insert_row(store, "lamp_lines", values)
+                registry.insert_row(store, "lamp_lines", values)
                 inserted += 1
         store.audit_action(
             actor,
@@ -311,12 +304,12 @@ def reference_catalogue(lamp_type: str | None = None) -> dict[str, object]:
     are standard air values, intensities approximate (see
     ``lamp_reference`` for the honesty notes).
     """
-    lamp_type = vt.optional_choice(lamp_type, vs.LAMP_TYPES, "lamp_type")
+    lamp_type = text.optional_choice(lamp_type, vocab.LAMP_TYPES, "lamp_type")
     lines = [
         {
             "lamp_type": line_type,
             "wavelength_milli_angstrom": wavelength,
-            "wavelength_angstrom": vn.format_milli(wavelength),
+            "wavelength_angstrom": numbers.format_milli(wavelength),
             "relative_intensity": intensity,
             "species": species,
             "source": "reference",

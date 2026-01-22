@@ -35,17 +35,17 @@ def test_spectroscopy_counts(spectroscopy_store: Store) -> None:
     record_feature(
         store,
         actor=ACTOR,
+        kind="emission",
         target_code="m31",
         wavelength_angstrom="5050",
         rest_wavelength_angstrom="5000",
-        kind="emission",
     )
     record_feature(
         store,
         actor=ACTOR,
+        kind="absorption",
         target_code="hd1",
         wavelength_angstrom="5895.924",
-        kind="absorption",
     )
     counts = spectroscopy_counts(store)
     assert counts["arc_lamps"] == 2
@@ -110,28 +110,23 @@ def test_migration_23_upgrade_preserves_data(
 def test_migration_23_constraints(spectroscopy_store: Store) -> None:
     store = spectroscopy_store
     stamp = "2027-01-01T00:00:00Z"
-    with pytest.raises(sqlite3.IntegrityError):
-        with store.transaction():
-            store.conn.execute(
-                "INSERT INTO arc_lamps (code, instrument_code, lamp_type, status,"
-                " lifetime_hours, created_at, updated_at)"
-                " VALUES ('bad-1', 'spec-1', 'thar', 'spare', 100, ?, ?)",
-                (stamp, stamp),
-            )
-    with pytest.raises(sqlite3.IntegrityError):
-        with store.transaction():
-            store.conn.execute(
-                "INSERT INTO spectral_features (wavelength_milli_angstrom, kind,"
-                " created_at, updated_at) VALUES (5000000, 'p-cygni', ?, ?)",
-                (stamp, stamp),
-            )
+    with pytest.raises(sqlite3.IntegrityError), store.transaction():
+        store.conn.execute(
+            "INSERT INTO arc_lamps (code, instrument_code, lamp_type, status,"
+            " lifetime_hours, created_at, updated_at)"
+            " VALUES ('bad-1', 'spec-1', 'thar', 'spare', 100, ?, ?)",
+            (stamp, stamp),
+        )
+    with pytest.raises(sqlite3.IntegrityError), store.transaction():
+        store.conn.execute(
+            "INSERT INTO spectral_features (wavelength_milli_angstrom, kind,"
+            " created_at, updated_at) VALUES (5000000, 'p-cygni', ?, ?)",
+            (stamp, stamp),
+        )
     # The partial unique index forbids two active solutions for
     # one instrument/configuration even under hand-written SQL.
     make_solution(store, "ws-1")
     make_solution(store, "ws-2")
     activate_solution(store, actor=ACTOR, code="ws-1")
-    with pytest.raises(sqlite3.IntegrityError):
-        with store.transaction():
-            store.conn.execute(
-                "UPDATE wavelength_solutions SET status = 'active' WHERE code = 'ws-2'"
-            )
+    with pytest.raises(sqlite3.IntegrityError), store.transaction():
+        store.conn.execute("UPDATE wavelength_solutions SET status = 'active' WHERE code = 'ws-2'")

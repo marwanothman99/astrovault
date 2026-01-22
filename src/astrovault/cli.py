@@ -49,8 +49,8 @@ from astrovault.cli_publications import register_publications
 from astrovault.cli_registry import register_registry
 from astrovault.cli_releases import register_releases
 from astrovault.cli_reports import register_reports
-from astrovault.cli_spectroscopy import register_spectroscopy
 from astrovault.cli_safety import register_safety
+from astrovault.cli_spectroscopy import register_spectroscopy
 from astrovault.cli_staff import register_staff
 from astrovault.cli_surveys import register_surveys
 from astrovault.cli_tac import register_tac

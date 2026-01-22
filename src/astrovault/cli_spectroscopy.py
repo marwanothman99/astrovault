@@ -24,20 +24,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from astrovault import arc_lamps, feature_analysis, lamp_lines, spectral_features
+from astrovault import (
+    arc_lamps,
+    feature_analysis,
+    lamp_lines,
+    spectral_features,
+    wavesol_apply,
+    wavesol_drift,
+    wavesol_fit,
+)
 from astrovault import cli_common as cc
 from astrovault import vocab_spectroscopy as vs
-from astrovault import wavesol_apply, wavesol_drift, wavesol_fit
+from astrovault import wavelength_solutions as ws
 from astrovault.store import Store
-from astrovault.wavelength_solutions import (
-    activate_solution,
-    active_solution,
-    create_solution,
-    get_solution,
-    list_solutions,
-    set_solution_status,
-    update_solution,
-)
 
 _TYPE = cc.choice("--type", vs.LAMP_TYPES, dest="lamp_type")
 _TYPE_REQ = cc.choice("--type", vs.LAMP_TYPES, required=True, dest="lamp_type")
@@ -51,6 +50,21 @@ _REST = (
 )
 _CONFIG_OPT = cc.opt("--config", "config_code")
 _LAMP_OPT = cc.opt("--lamp", "lamp_code")
+_WINDOW = (
+    cc.int_arg("--min-wavelength-milli-angstrom", dest="min_wavelength_milli_angstrom"),
+    cc.int_arg("--max-wavelength-milli-angstrom", dest="max_wavelength_milli_angstrom"),
+)
+_MEASUREMENT = (
+    cc.opt("--equivalent-width-angstrom", "equivalent_width_angstrom"),
+    cc.int_arg(
+        "--equivalent-width-milli-angstrom",
+        dest="equivalent_width_milli_angstrom",
+    ),
+    cc.opt("--fwhm-angstrom", "fwhm_angstrom"),
+    cc.int_arg("--fwhm-milli-angstrom", dest="fwhm_milli_angstrom"),
+    cc.opt("--snr"),
+    cc.int_arg("--snr-milli", dest="snr_milli"),
+)
 
 
 def _catalogue(store: Store, lamp_type: str | None = None) -> dict[str, object]:
@@ -142,8 +156,7 @@ def _lamp_group(subparsers: Any) -> None:
                 _TYPE,
                 cc.choice("--source", vs.LAMP_LINE_SOURCES),
                 cc.opt("--species"),
-                cc.int_arg("--min-wavelength-milli-angstrom", dest="min_wavelength_milli_angstrom"),
-                cc.int_arg("--max-wavelength-milli-angstrom", dest="max_wavelength_milli_angstrom"),
+                *_WINDOW,
             ),
         ),
         cc.mutate(
@@ -190,7 +203,7 @@ def _wavesol_group(subparsers: Any) -> None:
         cc.mutate(
             "create",
             "record an imported wavelength solution as a draft",
-            create_solution,
+            ws.create_solution,
             (
                 cc.CODE,
                 cc.instrument_arg(),
@@ -231,28 +244,28 @@ def _wavesol_group(subparsers: Any) -> None:
             cc.Entity(
                 "wavelength solution",
                 "wavelength solutions",
-                get_solution,
-                list_solutions,
+                ws.get_solution,
+                ws.list_solutions,
                 vs.SOLUTION_STATUSES,
-                set_solution_status,
+                ws.set_solution_status,
                 list_extra=(cc.instrument_arg(required=False), _CONFIG_OPT),
             )
         ),
         cc.code_mutate(
             "update",
             "amend solution notes (coefficients are immutable)",
-            update_solution,
+            ws.update_solution,
             cc.NOTES,
         ),
         cc.code_mutate(
             "activate",
             "activate a solution, superseding the incumbent",
-            activate_solution,
+            ws.activate_solution,
         ),
         cc.row_command(
             "active",
             "show the active solution for an instrument/configuration",
-            active_solution,
+            ws.active_solution,
             (cc.instrument_arg(), _CONFIG_OPT),
         ),
         cc.read_command(
@@ -326,15 +339,7 @@ def _feature_group(subparsers: Any) -> None:
                 *_REST,
                 cc.choice("--kind", vs.FEATURE_KINDS, required=True),
                 cc.text_arg("--element"),
-                cc.opt("--equivalent-width-angstrom", "equivalent_width_angstrom"),
-                cc.int_arg(
-                    "--equivalent-width-milli-angstrom",
-                    dest="equivalent_width_milli_angstrom",
-                ),
-                cc.opt("--fwhm-angstrom", "fwhm_angstrom"),
-                cc.int_arg("--fwhm-milli-angstrom", dest="fwhm_milli_angstrom"),
-                cc.opt("--snr"),
-                cc.int_arg("--snr-milli", dest="snr_milli"),
+                *_MEASUREMENT,
                 cc.NOTES,
             ),
         ),
@@ -355,8 +360,7 @@ def _feature_group(subparsers: Any) -> None:
                 cc.instrument_arg(required=False),
                 cc.choice("--kind", vs.FEATURE_KINDS),
                 cc.opt("--element"),
-                cc.int_arg("--min-wavelength-milli-angstrom", dest="min_wavelength_milli_angstrom"),
-                cc.int_arg("--max-wavelength-milli-angstrom", dest="max_wavelength_milli_angstrom"),
+                *_WINDOW,
             ),
         ),
         cc.mutate(
@@ -374,15 +378,7 @@ def _feature_group(subparsers: Any) -> None:
                 ),
                 cc.choice("--kind", vs.FEATURE_KINDS),
                 cc.opt("--element"),
-                cc.opt("--equivalent-width-angstrom", "equivalent_width_angstrom"),
-                cc.int_arg(
-                    "--equivalent-width-milli-angstrom",
-                    dest="equivalent_width_milli_angstrom",
-                ),
-                cc.opt("--fwhm-angstrom", "fwhm_angstrom"),
-                cc.int_arg("--fwhm-milli-angstrom", dest="fwhm_milli_angstrom"),
-                cc.opt("--snr"),
-                cc.int_arg("--snr-milli", dest="snr_milli"),
+                *_MEASUREMENT,
                 cc.NOTES,
             ),
             fields={"feature_id": "id"},

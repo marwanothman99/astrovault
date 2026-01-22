@@ -40,7 +40,11 @@ from astrovault.facility_common import optional_at
 from astrovault.lamp_reference import ASTRO_REFERENCE_LINES
 from astrovault.rv_observations import record_rv_observation
 from astrovault.spectral_features import doppler_milli_m_s, get_feature, redshift_micro
-from astrovault.spectroscopy_common import optional_wavelength, parse_wavelength
+from astrovault.spectroscopy_common import (
+    fetch_optional_parent,
+    optional_wavelength,
+    parse_wavelength,
+)
 from astrovault.store import Row, Store
 
 
@@ -181,12 +185,10 @@ def _group_features(
                     "it cannot join a redshift group",
                 )
         return rows, False
-    target_code = vt.optional_code(target_code, "target_code")
-    if target_code is not None:
-        store.fetch("targets", target_code, "target")
-    product_code = vt.optional_code(product_code, "product_code")
-    if product_code is not None:
-        store.fetch("data_products", product_code, "product")
+    target_code = fetch_optional_parent(store, target_code, "target_code", "targets", "target")
+    product_code = fetch_optional_parent(
+        store, product_code, "product_code", "data_products", "product"
+    )
     if target_code is None and product_code is None:
         raise refuse(
             "provenance_required",
