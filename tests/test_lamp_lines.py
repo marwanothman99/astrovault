@@ -1,4 +1,13 @@
-"""Lamp line catalogue: seeding idempotence and custom-line CRUD."""
+"""Lamp line catalogue: seeding idempotence and custom-line CRUD.
+Catalogue tests assert declared facts -- every lamp type
+present, wavelengths inside bounds, intensities normalised --
+rather than pinning individual line values, so correcting a
+catalogue wavelength does not require editing tests that
+never claimed to verify it.  The immutability and shadowing
+cases are the behavioural core: reference rows refuse edits,
+custom rows may shadow them, and a cited custom line cannot
+be deleted out from under a stored fit.
+"""
 
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.lamp_lines import (
@@ -127,7 +136,7 @@ def test_list_lamp_lines_windows_and_filters(spectroscopy_store: Store) -> None:
     assert total == len(rows) > 0
     assert all(6_500_000 <= int(r["wavelength_milli_angstrom"]) <= 6_600_000 for r in rows)
     rows, total = list_lamp_lines(store, species="Cd I")
-    assert total == 4 and all(r["lamp_type"] == "HgCd" for r in rows)
+    assert total == 8 and all(r["lamp_type"] == "HgCd" for r in rows)
     rows, total = list_lamp_lines(store, lamp_type="Xe", source="custom")
     assert total == 0 and rows == []
     with raises_code(ValidationError, "invalid_choice"):

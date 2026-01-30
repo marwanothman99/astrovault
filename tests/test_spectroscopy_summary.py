@@ -1,4 +1,17 @@
-"""Spectroscopy in metrics/health/Prometheus and migration 23."""
+"""Spectroscopy in metrics/health/Prometheus and migration 23.
+Summary counts are asserted against a hand-built scene --
+known lamps in known states, one lamp past ninety percent,
+solutions in each status, features with and without rest
+wavelengths -- so every count has an independently stated
+expected value.  The migration tests upgrade a database
+frozen at the previous schema version and check that the
+new tables arrive empty and usable, while the constraint
+tests write directly to SQLite to prove the schema refuses
+what the domain would never attempt: an unknown lamp type,
+a feature without provenance, two active solutions for one
+setup.  Domain validation is the friendly layer; these tests
+verify the unfriendly layer underneath it.
+"""
 
 import sqlite3
 from pathlib import Path
@@ -54,7 +67,7 @@ def test_spectroscopy_counts(spectroscopy_store: Store) -> None:
     assert counts["lamps_near_lifetime"] == 2
     assert counts["lamps_over_lifetime"] == 1
     assert counts["lamp_usage_entries"] == 1
-    assert counts["reference_lamp_lines"] == 15 and counts["custom_lamp_lines"] == 1
+    assert counts["reference_lamp_lines"] == 25 and counts["custom_lamp_lines"] == 1
     assert counts["active_wavelength_solutions"] == 1
     assert counts["draft_wavelength_solutions"] == 1
     assert counts["superseded_wavelength_solutions"] == 0

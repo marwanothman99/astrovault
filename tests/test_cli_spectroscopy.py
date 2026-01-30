@@ -1,4 +1,13 @@
-"""CLI end-to-end: lamp -> fit -> activate -> feature -> RV."""
+"""CLI end-to-end: lamp -> fit -> activate -> feature -> RV.
+These tests drive the real command surface end to end --
+create, seed, fit, activate, apply, drift, record, identify --
+because flag spelling and exit codes are part of the product.
+Partial answers are asserted with their payloads intact: a
+drift report beyond tolerance must print the shifts and exit
+one, not collapse into an error.  Permission cases run under
+strict mode so the registry/scheduling split is verified,
+not merely declared.
+"""
 
 from pathlib import Path
 
@@ -44,7 +53,7 @@ def test_lamp_cli_lifecycle_and_lines(blank_db: Path, capsys: pytest.CaptureFixt
     code, seeded = json_cmd(blank_db, capsys, "lamp seed-lines --type Ne")
     assert code == 0 and seeded["inserted"] == 0
     catalogue = run_json(blank_db, capsys, "lamp catalogue --type He")
-    assert catalogue["count"] == 15
+    assert catalogue["count"] == 25
     code, line = json_cmd(
         blank_db,
         capsys,
