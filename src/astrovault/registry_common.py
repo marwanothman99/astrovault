@@ -9,6 +9,17 @@ image-quality readings, throughput measurements — share the
 insert-audit-return tail in ``insert_audited_row``: the audit
 entity is the action's prefix and its id the new row's, so each
 subsystem states only its table, values, and audit detail.
+
+Spectroscopy registries reuse these helpers rather than
+growing parallel list and fetch logic.  Lamps and solutions
+are code-keyed entities with statuses, which is exactly the
+shape this module exists for; their domain modules add the
+rules that make them spectroscopy -- lifetime arithmetic,
+activation swaps -- and leave paging, filtering, and audit
+plumbing to the shared code.  When a spectroscopy list
+behaves differently from every other list in the system,
+that is a bug by definition, and sharing the helper is how
+the definition stays true.
 """
 
 from __future__ import annotations

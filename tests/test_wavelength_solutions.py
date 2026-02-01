@@ -1,4 +1,22 @@
-"""Wavelength solutions: fit storage, activation swap, apply/inverse."""
+"""Wavelength solutions: fit storage, activation swap, apply/inverse.
+Activation tests walk the full lifecycle -- draft, active,
+superseded, re-activated -- because rollback is a promised
+operation, not an accident of the transition table.  The
+atomic swap is asserted from the payload: activating a
+successor names the code it superseded, so a script can log
+the handover without a second query.  Coefficient refusal
+cases cover degree mismatch in both directions, a zero
+leading coefficient, a non-monotonic cubic, and endpoints
+outside the wavelength bounds, since each is a distinct way
+an imported solution can be nonsense that still parses.
+
+Fit-storage tests check the match rows, not only the
+solution row: residuals beside each match, species snapshots
+for cited lines, and the line count agreeing with the rows
+actually stored.  A fit that reported the right RMS while
+storing the wrong matches would pass a shallower test and
+fail an operator auditing the calibration a year later.
+"""
 
 from astrovault import instruments
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError

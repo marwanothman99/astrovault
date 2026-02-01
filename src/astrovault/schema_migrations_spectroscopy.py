@@ -35,6 +35,50 @@ Status and vocabulary columns carry CHECK constraints mirroring
 store a lamp type or status the domain would refuse to read
 back. Append-only: released migrations are never edited. See
 ``schema.py``.
+
+Schema choices worth recording
+------------------------------
+Coefficients are four integer columns rather than a JSON
+blob or a child table.  Four columns make the degree check a
+constraint the database can state, keep every solution row
+self-contained for export, and avoid a join on the hottest
+read in the domain -- applying the active solution.  A child
+table would generalise to higher degrees, but the degree cap
+is a physical choice, not an accident, so the schema is
+allowed to know it.
+
+Match rows carry their residual as stored at fit time.  The
+residual is derivable from the coefficients, but storing it
+freezes the fit report against later coefficient corrections
+-- which are themselves forbidden, yet belt and braces cost
+one integer column.  More importantly, the stored residual
+is what the operator saw when deciding to activate, and
+that historical fact is not derivable from anything else.
+
+The partial unique index on active solutions is the schema
+doing domain work.  Application code checks first and gives
+the friendly error, but the index is what makes two active
+solutions unrepresentable even if a future code path forgets
+the check.  Constraints that mirror vocabularies serve the
+same purpose: the database refuses a lamp type the code
+would never write, so a hand-edited row cannot invent one.
+
+Foreign keys point at codes, matching the rest of the
+schema, because codes are the identifiers operators type and
+audit entries quote.  A surrogate key would make every
+payload translation an opportunity to report the wrong lamp.
+
+Upgrade behaviour
+-----------------
+The migration runs inside the same transaction discipline
+as its predecessors, so a database either gains all six
+tables and their indexes or none of them.  There is no
+backfill: no lamp, solution, or feature can be inferred
+from existing rows honestly, and an empty spectroscopy
+section on an upgraded database is the truthful state.
+Operators seed catalogues and register lamps explicitly
+after upgrading, each act audited, rather than discovering
+that the upgrade invented a calibration history for them.
 """
 
 from __future__ import annotations

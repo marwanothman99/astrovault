@@ -3,6 +3,15 @@
 Hand-computed expectations: a 100-hour lamp rates 6000 minutes;
 5400 used minutes is exactly 9000 bps (near lifetime), 6001 is
 over lifetime with -1 remaining.
+
+Lifetime oracles: one hundred hours is six thousand minutes,
+ninety percent is five thousand four hundred, and one minute
+past the rating leaves minus one remaining.  Those three
+numbers anchor the near-lifetime flag, the basis-point floor,
+and the negative-remaining rule.  Status-transition tests
+walk the declared graph edge by edge, including the failed
+lamp that returns through spare, because a transition table
+edited without a test is a transition table nobody verified.
 """
 
 from astrovault import arc_lamps, instruments

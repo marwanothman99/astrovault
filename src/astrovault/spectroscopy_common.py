@@ -8,6 +8,73 @@ Wavelength and pixel quantities accept decimal text (angstrom,
 pixels) or exact integer milli-units, the house exact-unit shape:
 both spellings at once is ambiguous and refused, a value finer
 than a milli-unit is refused rather than rounded.
+
+Shared spectroscopy rules
+-------------------------
+The spectrograph check lives here because four domains need
+the identical refusal: lamps, solutions, features, and radial
+velocities all calibrate or measure through a spectrograph,
+and a camera named in any of them is the same mistake.  One
+helper means the error code, the retired-instrument rule,
+and the wording cannot drift between callers.
+
+Parsers accept both spellings of every quantity -- decimal
+angstrom for humans, integer milli-angstrom for scripts --
+and refuse the ambiguous middle.  A bare integer where a
+decimal is expected is read as milli-units only when the
+flag name says so; the parser never guesses which scale a
+number arrived in, because a factor-of-thousand error in a
+wavelength is exactly the kind that survives review.
+
+Parent-filter validation follows the house rule that naming
+a nonexistent target is not-found, not an empty list.  An
+empty spectrum and a typo'd target code look identical in a
+list payload, and only one of them is safe to act on.
+
+Why these helpers are shared
+----------------------------
+Duplicated validation is how domains drift.  If lamps
+refused a retired spectrograph but features accepted one,
+the same instrument would be dead for calibration and alive
+for measurement, and the inconsistency would surface as a
+mystery months later.  One spectrograph check, one window
+validator, one parent-filter rule: the refusal an operator
+learns in one command is the refusal they meet in all of
+them, with the same error code for scripts to match on.
+
+The wavelength parser refuses more than four decimal places
+rather than rounding them.  A value stated to a ten-thousandth
+of an angstrom claims precision the milli-angstrom storage
+cannot keep, and silently rounding it would store a
+different wavelength than the operator typed.  Refusal makes
+the operator choose the rounding; acceptance would choose
+for them and hide the choice.
+
+Pixel positions follow the same rule at milli-pixel
+precision.  Centroiding software reports fractional pixels,
+and a tenth of a pixel at a dispersion of one angstrom per
+pixel is a hundred milli-angstrom of wavelength -- far too
+large to round away.  Milli-pixel storage keeps centroid
+precision through the fit without floating point anywhere
+in the chain.
+
+None of these helpers touches the audit trail.  They
+validate and parse; the calling domain decides what mutation
+to record.  Keeping audit writes in the domain modules means
+each action name describes a domain event -- a lamp struck,
+a solution activated -- rather than a helper having run.
+
+Error-code stability
+--------------------
+The refusal codes raised through these helpers --
+instrument_not_spectrograph, instrument_retired, and the
+parser's unit errors -- are part of the scripting contract.
+Renaming one is a breaking change wearing a refactor's
+clothes, so new refusals get new codes and old codes keep
+their meanings.  Messages may be reworded freely; they are
+for the human at the terminal.  Codes are for the script
+that decides whether to page someone, and they change only
+with a changelog entry saying so.
 """
 
 from __future__ import annotations

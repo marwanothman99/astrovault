@@ -1,4 +1,13 @@
-"""Identification, redshift median/outliers, Doppler, RV bridge."""
+"""Identification, redshift median/outliers, Doppler, RV bridge.
+The redshift oracles use ratios chosen to be exact in
+micro-units -- a hundredth, two hundredths -- so the median
+and outlier arithmetic can be verified without a calculator.
+The identification cases pin ranking order, not just
+membership: delta first, intensity as tiebreak, species as
+the final deterministic key.  A ranking change that keeps
+the same candidate set but reorders it is a behaviour change
+operators will notice, and these tests treat it as one.
+"""
 
 from astrovault.errors import NotFoundError, StateError, ValidationError
 from astrovault.feature_analysis import (

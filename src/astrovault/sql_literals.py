@@ -8,6 +8,16 @@ reads, so a reader (or a scanner) sees every statement the generic
 helpers can run. Adding a table means adding its literal entries
 here; the guard tests compare the key sets against the allowlists
 so a missing entry fails loudly instead of at runtime.
+
+Spectroscopy tables enter these mappings like every other
+allowlisted table: complete literal queries, bound
+parameters for values, no interpolated table names.  The
+partial unique index and check constraints in the migration
+are the schema's half of the contract; these literals are
+the query half.  Adding a table here without its migration,
+or a migration without its literals, would leave a domain
+that can write rows it cannot read back through the generic
+paths, so the two changes travel in the same commit.
 """
 
 from __future__ import annotations

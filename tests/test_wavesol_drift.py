@@ -1,4 +1,20 @@
-"""Drift: hand-computed shifts against the active solution."""
+"""Drift: hand-computed shifts against the active solution.
+Drift oracles are chosen so every point can be checked by
+mental arithmetic: a constant quarter-angstrom shift, a
+slope change whose shift grows linearly with pixel, and an
+explicit baseline running the comparison backwards to pin
+the sign convention.  Tolerance boundary behaviour is
+asserted at equality -- a maximum shift exactly at the
+tolerance passes -- because boundary semantics are where
+operator trust in a gate is won or lost.
+
+Refusal cases cover the missing incumbent, self-comparison,
+mismatched setups, non-overlapping ranges, and reference
+pixels outside the overlap.  Each refusal protects the same
+invariant from a different direction: a drift number must
+only ever compare two calibrations of the same setup over
+pixels where both were actually constrained.
+"""
 
 from astrovault.errors import NotFoundError, StateError, ValidationError
 from astrovault.lamp_lines import add_lamp_line, delete_lamp_line

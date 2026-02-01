@@ -50,6 +50,74 @@ velocities use the non-relativistic ``v = c * delta / lambda``
 stated in the scope; at large redshift that overstates the
 relativistic velocity, and payloads say so rather than quietly
 switching formulae.
+
+Vocabulary rationale
+--------------------
+Lamp types keep their chemical capitalisation -- ThAr, HgCd
+-- because that is how every atlas, vendor manual, and lamp
+housing spells them, and a lowercase thar in a report would
+read as a different substance to the person ordering a
+replacement.  The cost is one refused lowercase input; the
+benefit is that payloads can be pasted into an email to a
+vendor without translation.
+
+Bounds are chosen to refuse nonsense without refusing
+science.  A hundred angstrom is below any ground-based
+optical spectrograph and a hundred thousand is deep into the
+infrared; a feature outside that span is a unit error, not a
+discovery.  Redshift runs from minus a half to twenty for
+the same reason: blueshifted absorption in an outflow is
+real, and so is a misplaced decimal point.
+
+Every constant here is an integer in a stated unit.  The
+module is the single place where milli-angstrom, nano-unit
+coefficients, micro-redshift, and the exact speed of light
+are defined, so a future unit change is a reviewed edit to
+one file rather than a search across the domain.
+
+Choosing the caps
+-----------------
+Each cap in this module answers the question "what is the
+largest value that could still be honest".  Five hundred
+fit matches, fifty drift reference pixels, five hundred
+grouped features: all sit far above hand operation and far
+below batch processing, which is the band this tool serves.
+A cap set at hand-operation scale would refuse legitimate
+pipeline-assisted work; no cap at all would let one command
+allocate unbounded exact fractions.
+
+Lifetime hours cap at a hundred thousand, roughly eleven
+years of continuous burning.  A lamp claiming more is a
+data-entry error -- minutes typed into an hours field is
+the usual suspect -- and refusing it protects every
+near-lifetime computation downstream from a denominator
+that would never flag.
+
+The near-lifetime threshold lives here rather than in the
+lamp module because metrics, health, and the lamp payload
+must all agree on it.  A threshold defined in three places
+would eventually be edited in two, and the health page
+would contradict the lamp listing on the night it mattered.
+
+Redshift bounds are asymmetric for a physical reason.
+Blueshift beyond minus a half would mean approaching at a
+substantial fraction of light speed, which no measured
+feature in this network will do; redshift to twenty covers
+the most distant galaxies spectroscopy has reached, with
+headroom.  Bounds that mirror the physics catch unit
+errors without fencing off discovery space that exists.
+
+Changing a vocabulary
+---------------------
+Adding a lamp type or a feature kind is a migration, not
+an edit, because check constraints in existing databases
+state the old vocabulary.  The constant here, the schema
+constraint, the CLI choice list, and the documentation move
+together in one round, and the migration widens the
+constraint without touching stored rows.  Removing a value
+is harder and generally wrong: rows in the field may carry
+it, and a vocabulary that forgets a value makes those rows
+unreadable.  Deprecate by documentation, keep the value.
 """
 
 from __future__ import annotations

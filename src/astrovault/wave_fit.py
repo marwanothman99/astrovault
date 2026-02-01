@@ -27,6 +27,110 @@ Inversion is bisection on the monotonic interval with exact
 Fraction evaluations — no float anywhere — stopping once the
 bracket is narrower than half a milli-pixel, so the rounded
 milli-pixel answer is the true inverse to the stored precision.
+
+Why exact arithmetic
+--------------------
+A wavelength solution is applied to every pixel of every
+spectrum taken under it, so a rounding choice made at fit
+time is amplified across the whole archive.  Floating-point
+least squares would make that choice depend on summation
+order, library version, and the machine that happened to run
+the fit.  Rational normal equations remove the question: the
+same matches and degree produce the same coefficients on any
+host, forever, and a reviewer can recompute them by hand.
+
+The price is deliberate.  Normal equations square the
+condition number, which is why the degree stops at three and
+the match count is capped; beyond that, exactness would be
+preserving noise with great precision.  Within those bounds
+the fractions stay small enough to be fast and large enough
+to be honest.
+
+Residuals describe the stored coefficients, not the ideal
+rational fit.  Rounding to nano-units moves each predicted
+wavelength by at most half a nano-angstrom, far below any
+centroid error, but the report still measures what was kept.
+An RMS computed from unrounded values would be a claim about
+a solution nobody can apply.
+
+Monotonicity is checked on the derivative, not sampled.  A
+cubic can agree with itself at every sampled pixel and still
+fold between two of them; the derivative's vertex is where
+the fold hides, so that is where the check looks.  A solution
+that touches zero slope inside its range is refused even if
+it never quite reverses, because inversion there is a coin
+flip dressed as arithmetic.
+
+A hand-checkable fit
+--------------------
+Four matches at pixels 0, 1, 2, 3 with wavelengths offset by
+0, 2000, 3000, and 6000 milli-angstrom from a round base
+fit a line of slope 1900 and intercept minus 100, by the
+ordinary least-squares formulae anyone can verify on paper.
+The residuals are 100, 200, minus 700, and 400; their
+squares sum to 700000, the mean is 175000, and the root is
+418.33, reported as 418.  The test suite pins every one of
+those numbers, so a refactor that changed the arithmetic
+would fail loudly rather than drift quietly.
+
+Inversion bisects on exact fractions.  Each halving of the
+pixel interval is rational, the comparison against the
+target wavelength is exact, and the loop ends when the
+interval is narrower than a milli-pixel, at which point
+half-even rounding gives the reported position.  Newton
+iteration would converge faster and occasionally jump
+outside the interval on a cubic with a flat shoulder;
+bisection cannot leave the bracket, and fifty iterations
+of cheap fraction arithmetic cost nothing beside a database
+round trip.
+
+Coefficient bounds exist to catch unit errors at the door.
+A constant term claiming a wavelength of a million angstrom,
+or a slope of ten thousand angstrom per pixel, is not a
+spectrograph anyone operates; it is a milli-angstrom value
+pasted into a nano-unit field.  Refusing it with a named
+error beats storing a solution whose every application is
+nonsense that still parses.
+
+The singular case is worth stating plainly: matches at
+fewer distinct pixels than the degree plus one cannot
+constrain the polynomial, however many rows repeat those
+pixels.  The fit refuses on distinct-pixel count before
+building the normal equations, so the error names the real
+problem instead of surfacing as a zero pivot mid-elimination.
+
+Numerical behaviour at the bounds
+---------------------------------
+Pixel positions enter the normal equations as fractions of
+milli-pixels, so a detector four thousand pixels wide
+produces entries around ten to the twenty-first power in
+the cubic corner.  Python integers absorb that without
+comment, and the fraction reduction keeps numerators
+manageable; the five-hundred-match cap bounds the sum.
+This is the practical reason exact arithmetic is viable
+here while it would not be for a two-dimensional detector
+model with cross terms -- the problem size is honestly
+small, and the implementation spends that headroom on
+exactness rather than on speed nobody needs.
+
+Rounding ties go to even, matching the rest of the
+system.  A coefficient landing exactly on a half nano-unit
+is measure-zero in practice, but deterministic behaviour
+at ties is what makes two runs on two machines agree
+bit for bit, which is the property the exact fit exists
+to provide.
+
+Relationship to the domain layer
+-------------------------------
+This module knows polynomials, pixels, and milli-angstrom,
+and nothing about instruments, lamps, or databases.  The
+domain layer decides whether a fit may be stored, what it
+calibrates, and who fitted it; the arithmetic layer decides
+what the coefficients are.  Keeping the boundary there
+means the hand-computed oracles test pure functions with
+no fixture, and a future two-dimensional model would be a
+new arithmetic module beside this one rather than surgery
+inside it.
 """
 
 from __future__ import annotations

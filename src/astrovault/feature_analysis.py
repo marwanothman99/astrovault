@@ -25,6 +25,105 @@ be decoration. ``record_feature_rv`` bridges to the radial-
 velocity series: the feature's derived velocity becomes an RV
 observation under the same spectrograph/provenance rules as
 ``rv record``.
+
+Identification and grouping
+---------------------------
+Identification ranks by delta first and intensity second,
+because proximity is evidence and brightness is a prior.  A
+strong line three angstrom away is a worse explanation than
+a weak line on the centroid, unless the operator widens the
+tolerance and says otherwise.  The assumed-redshift path
+exists for the common case where the redshift is known from
+other lines and the question is which transition this is;
+expected positions are exact fractions, so a candidate at
+the tolerance boundary is decided by arithmetic, not by a
+float that happened to round kindly.
+
+The group redshift is a median of ratios for robustness: one
+misidentified line among nine should flag itself as an
+outlier, not drag the estimate.  The median is exact, the
+deviation is measured in micro-units against a stated
+tolerance, and outliers make the answer partial rather than
+wrong-quiet.  An operator who trusts the outlier can widen
+the tolerance explicitly and watch the flag clear.
+
+Doppler velocity is labelled non-relativistic wherever it
+appears.  At redshift a hundredth the correction is already
+measurable, and a payload that printed only the number would
+invite its use where the formula has stopped meaning what
+the reader thinks it means.  Recording into the radial
+velocity series reuses that domain's own bounds, so a
+galaxy-scale shift is refused there instead of polluting a
+stellar velocity curve.
+
+How to read an identification payload
+-------------------------------------
+Candidates arrive ranked, each with its signed delta, the
+expected observed position under any assumed redshift, and
+the redshift the candidate would imply on its own.  That
+last figure is the cross-check: if the top candidate implies
+z = 0.104 while the galaxy is known at 0.100, the ranking
+may still be right, but the discrepancy is printed rather
+than left for the reader to derive.  Truncation is flagged
+and makes the answer partial, because a candidate list cut
+at twenty in a crowded region is a suggestion, not a census.
+
+Tolerance is inclusive and exact.  A candidate whose delta
+equals the tolerance to the milli-angstrom is inside, and
+the comparison is made on fractions before rounding, so a
+delta of 2000.4 milli-angstrom against a 2000 tolerance is
+outside even though it would display as 2000.  Boundary
+behaviour that depends on display rounding would make the
+same query answer differently in text and JSON modes.
+
+Group estimates cap at five hundred features and say so.
+A target with more measured features than that is a survey
+catalogue, and its redshift belongs to the survey pipeline;
+the cap keeps one command from turning into a batch job
+while still answering for the overwhelming majority of
+objects.  Explicit identifier lists over the cap are refused
+instead of truncated, because a caller who named six hundred
+features meant all six hundred.
+
+The radial-velocity bridge takes the velocity from the
+stored derivation, never from a restated figure.  A caller
+who could type the velocity could also typo it, and the
+resulting series point would disagree with the feature it
+claims to come from.  Instrument and instant may be
+overridden because provenance gaps are real; the number
+itself may not.
+
+What this module will not do
+----------------------------
+It will not cross-correlate.  Cross-correlation needs a
+spectrum array and a template, and Astrovault stores neither;
+a correlation computed over line lists would be a
+similarity score wearing a physical name.  The honest
+tools for line lists are the ones provided: ranked
+candidates by delta, a median-ratio group redshift with
+outliers named, and a Doppler velocity with its formula
+and its limits printed beside it.  An operator who needs
+template matching has a pipeline for that, and its results
+enter here as measured features with provenance.
+
+It will not silently widen tolerances.  Every search
+states its tolerance, defaults are documented, and a
+result at the boundary is decided exactly.  A tool that
+helpfully expanded its own search when nothing matched
+would return candidates the operator never asked about,
+ranked as if they had.
+
+Determinism of ranking
+----------------------
+Ties in delta and intensity break on species text, so the
+same query against the same database returns the same order
+on every run and every machine.  Ranking that depended on
+row insertion order would make identification results
+differ between a fresh database and a restored one, and a
+result that cannot be reproduced cannot be reviewed.  The
+final key is arbitrary -- alphabetical species has no
+physical meaning -- but it is stable, documented, and
+visible in the payload, which is what determinism requires.
 """
 
 from __future__ import annotations

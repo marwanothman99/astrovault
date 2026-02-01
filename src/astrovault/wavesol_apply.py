@@ -6,6 +6,46 @@ exact bisection on the monotonic interval and never
 extrapolates. Both report the solution status beside the
 answer, so a draft calibration used for a quick look is visibly
 a draft in the payload a script consumes.
+
+Extrapolation policy
+--------------------
+A polynomial outside its fitted range is an extrapolation of
+a curve that was only ever constrained inside it, and cubics
+in particular leave the rails quickly.  Apply therefore
+refuses out-of-range pixels by default.  The explicit
+allowance exists for the legitimate case -- a feature a few
+pixels beyond the last arc line, where the operator accepts
+the risk knowingly -- and the payload flags the answer so
+downstream consumers inherit the warning, not just the
+number.
+
+Inverse never extrapolates, even on request.  A wavelength
+outside the endpoint range has no pixel under this solution,
+and inventing one by extending the curve would report a
+detector position where the light demonstrably does not
+fall.  The refusal names the endpoint wavelengths so the
+operator can see how far outside the request sits.
+
+Both directions report the solution status.  Applying a
+draft for a quick look is reasonable work; mistaking its
+answer for the active calibration is not, and the status
+field is what lets a script refuse drafts while a human
+eyeballs them.  The code and status travel with every
+answer for that reason.
+
+Precision of the answer
+-----------------------
+Apply evaluates the exact fraction and rounds once, at
+the end, to the milli-angstrom.  Intermediate rounding at
+each polynomial term would accumulate error that grows
+with degree; a single final rounding bounds the reported
+value within half a milli-angstrom of the polynomial's
+true value at that pixel.  Inverse reports milli-pixels
+with the same discipline.  A round trip -- apply then
+inverse -- therefore returns the starting pixel within a
+milli-pixel or two at ordinary dispersions, and the tests
+pin that bound rather than demanding an identity that
+rounding makes impossible.
 """
 
 from __future__ import annotations

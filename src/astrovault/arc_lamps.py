@@ -26,6 +26,99 @@ update. Lifetime rating and installation date are correctable
 (a misread datasheet, a transposed date) except once retired,
 when only notes may still be amended — the closed account of a
 disposed lamp should not quietly acquire a longer rating.
+
+Operating notes
+---------------
+An arc lamp is a consumable with a memory.  Striking it for a
+thirty-second exposure and striking it for a ten-minute flat
+both spend cathode life, and the only honest ledger is the one
+the operator writes at the telescope.  That is why usage is a
+manual log rather than an inference from exposure rows: an arc
+frame in the archive proves light reached the detector, but it
+says nothing about warm-up strikes, aborted sequences, or the
+lamp left burning through a cloud gap.  Operators who want the
+exposure link can cite it; operators who struck the lamp for a
+focus check log the minutes without inventing a frame.
+
+The ninety-percent threshold is an ordering signal, not a
+prediction.  Manufacturer lifetime figures are population
+medians under stated strike cycles; an individual lamp may
+fail at sixty percent or run past one hundred and twenty.
+Astrovault therefore never refuses usage past the rated life and
+never retires a lamp by itself.  It reports the fraction spent,
+flags the approach, and leaves the decision with the person
+who can see the lamp's colour and hear its ballast.
+
+Status moves are deliberately asymmetric.  A failed lamp can
+return to spare after a bench test, because intermittent
+ignition is a real diagnosis, but a retired lamp is terminal:
+once the network has written a lamp off, resurrecting its code
+would silently merge two physical objects into one history.
+A replacement lamp gets a new code and its own ledger.
+
+Worked lifetime arithmetic
+--------------------------
+A lamp rated at one hundred hours holds six thousand minutes.
+Ninety percent of that is five thousand four hundred minutes,
+so the near-lifetime flag rises with six hundred minutes --
+ten hours of arc time -- still in hand.  At a typical three
+minutes of arc per target that is two hundred more targets,
+which is the right scale for an ordering decision: long
+enough to ship a replacement, short enough to matter.
+
+Basis points are floored, never rounded.  A lamp at 8999.6
+basis points reports 8999 and does not flag, because the
+threshold is a statement about minutes actually spent, and
+rounding would flag lamps that have not crossed it.  The
+remaining-minutes figure is allowed to go negative for the
+mirror-image reason: clamping at zero would hide how far
+past its rating a lamp has been run, and that overrun is
+exactly what a failure review asks about.
+
+The opening balance deserves its own caution.  Adopting a
+lamp mid-life with an estimated used-minutes figure imports
+somebody else's guess into the ledger.  The audit detail
+records the opening figure separately from logged usage, so
+a later reader can tell which minutes were witnessed here
+and which arrived as hearsay with the hardware.
+
+Failure modes this module refuses to paper over: usage
+against a spare lamp still in its box, a second log entry at
+an instant already claimed, an exposure cited from another
+instrument, and a retired lamp quietly returned to service.
+Each is a plausible keystroke at 3 a.m.; each would corrupt
+the ledger in a way no later audit could untangle.
+
+Audit shape
+-----------
+Every mutation writes its audit entry in the same
+transaction as the change, with the figures that make the
+entry self-explanatory years later: opening minutes on
+adoption, minutes and new total on usage, old and new
+status on a transition.  An audit trail that says only
+"lamp updated" forces the reader to reconstruct history
+from successive states; one that carries the numbers is
+history already.  The cost is a few integers per entry,
+which is the cheapest insurance in the system.
+
+Reads never audit.  Listing lamps near lifetime a hundred
+times a night from a dashboard must not flood the trail
+that exists to explain changes, and a read that wrote
+would also break the expectation that reporting commands
+are safe to run against a production database copy.
+
+Ordering workflow
+-----------------
+The near-lifetime flag is designed to be read by a weekly
+report, not watched in real time.  A lamp crosses ninety
+percent with roughly a tenth of its life remaining, which
+at typical arc usage is weeks of nights -- enough for
+procurement, shipping, and a spare to arrive before the
+installed lamp becomes the critical path.  Sites that run
+arcs harder should read the basis points directly and set
+their own earlier threshold in their reporting; the stored
+figures support any threshold, while the flag commits to
+one documented default.
 """
 
 from __future__ import annotations

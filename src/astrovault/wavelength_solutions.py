@@ -21,6 +21,104 @@ belong to the lamp's type when a lamp is named — fitting a neon
 arc against argon lines is the classic misidentification, and
 the check is cheap. The configuration, when named, must be a
 spectroscopy configuration of the same instrument.
+
+Lifecycle reasoning
+-------------------
+A solution is born a draft, earns activation, and is
+superseded by its successor.  The three states are the whole
+vocabulary because each answers a different operator
+question: what am I still checking, what is the pipeline
+using tonight, and what did last month's reduction use.
+Deleting a superseded solution would orphan the spectra
+calibrated with it, so there is no delete path at all.
+
+Activation is atomic per instrument and configuration
+because the failure it prevents is silent.  Two active
+solutions for one setup would make "the" wavelength of a
+pixel depend on which row a query happened to return first,
+and the resulting spectra would disagree without either
+being wrong on its own terms.  The partial unique index
+makes that state unrepresentable rather than merely unlikely.
+
+Coefficients are immutable for the same reason reference
+lines are.  A solution code cited in a reduction log must
+mean one polynomial for all time; correcting a coefficient
+means fitting a new solution and activating it, which leaves
+both the mistake and its correction in the record.  Notes
+stay editable because commentary is not calibration.
+
+Manual creation exists because solutions arrive from outside:
+a vendor pipeline, a collaborator's reduction, a legacy file
+whose matches are lost.  Importing one as a draft with stated
+coefficients and honest zero line count keeps the provenance
+visible instead of fabricating matches to satisfy the fitter.
+
+What activation does and does not promise
+-----------------------------------------
+Activating a solution promises that subsequent lookups for
+that instrument and configuration return it, and that the
+previous incumbent is superseded in the same transaction.
+It does not promise the solution is good.  A draft with an
+RMS of two angstrom can be activated by an operator who
+knows the night is desperate; the record shows who did it
+and what the residuals were, which is the honest version of
+that decision.  Quality gates belong to site policy, and
+site policy changes faster than schema.
+
+Rollback is re-activation, not an undo command.  The
+superseded solution still holds its coefficients, matches,
+and residuals, so returning to it is the same audited act as
+moving forward, and the audit trail shows the oscillation if
+a site flip-flops during a bad night.  An undo that erased
+the forward activation would make the spectra taken under
+it unexplainable.
+
+The configuration-less slot matters more than it looks.
+Quick-look reductions often run without a formal
+configuration record, and forcing operators to invent one
+would pollute the configuration registry with placeholders.
+A bare solution calibrates the instrument as such; a
+configured solution calibrates one setup of it; both can be
+active because they answer different questions, and the
+lookup key says which question was asked.
+
+Endpoint wavelengths are reported beside the coefficients
+because nobody sanity-checks nano-units by eye.  A solution
+claiming 4000 to 8160 angstrom across the detector can be
+compared with the grating setting in one glance; the same
+claim as four integers with fifteen digits cannot.  The
+mid-range dispersion serves the same purpose for resolution
+estimates made at the telescope.
+
+Importing an external solution
+-----------------------------
+Manual creation asks for coefficients, degree, and pixel
+range, and optionally the RMS and line count the external
+pipeline reported.  Those quality figures are stored as
+stated, with the line count distinguishing an imported
+claim from a local fit: a solution with matches in the
+match table was fitted here, and one without was not.
+Nothing in the payload pretends otherwise, and drift
+comparison works the same for both, which is the point of
+importing -- the external calibration can be checked
+against the incumbent before it is trusted.
+
+The lamp link on a manual solution is provenance, not a
+requirement.  A vendor solution may not name the lamp;
+forcing a guess would corrupt the record.  When the lamp
+is named it must belong to the instrument, because that
+combination, if wrong, is wrong in a way worth refusing.
+
+Concurrency note
+----------------
+Two operators activating different solutions for the same
+setup at the same moment cannot both win: the transaction
+and the partial unique index serialise them, and the loser
+supersedes the winner or is refused, never coexists with
+it.  The audit trail then shows both acts in order, which
+is the correct record of a contested night.  No locking
+protocol is exposed to callers, because the invariant is
+the database's to keep, not the caller's to remember.
 """
 
 from __future__ import annotations

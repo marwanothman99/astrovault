@@ -26,6 +26,16 @@ release; new structure arrives as a new entry in the newest data module
 ``schema_migrations_spectroscopy`` for version 23, a new module per era so
 no file grows without bound). The store checks contiguity and applies
 all pending migrations in one transaction (all-or-nothing upgrade).
+
+Migration twenty-three adds the spectroscopy tables as an
+append-only step like its predecessors: no existing table
+is altered, no row is rewritten, and a database upgraded
+from any earlier version reaches the same shape as a fresh
+one.  Reference lamp lines are deliberately not seeded by
+the migration.  Seeding is an audited operator act with a
+lamp-type choice attached; a migration that populated the
+catalogue would make that choice silently, for every site,
+including the ones whose lamps the catalogue does not match.
 """
 
 from __future__ import annotations

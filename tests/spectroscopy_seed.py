@@ -9,6 +9,27 @@ directly as fixture rows where a test needs provenance links —
 their creation paths have their own suites, and rebuilding a
 whole allocation/run chain per spectroscopy test would spend the
 suite's time on fsyncs rather than assertions.
+
+Fixture design
+--------------
+Two spectrographs and one camera exist so refusal paths
+have somewhere to point: a lamp on the wrong instrument, a
+solution for a camera, a configuration belonging to the
+other spectrograph.  One target is a star and one a galaxy,
+because feature tests need both a near-zero velocity and a
+cosmological redshift without inventing objects per test.
+The imaging configuration on the spectrograph exists to be
+refused by name -- config_not_spectroscopy is a different
+mistake from a configuration on another instrument, and the
+fixture keeps both mistakes available.
+
+Exposure and product rows are inserted directly rather than
+built through their domains.  Their full creation chains --
+allocations, proposals, pipeline runs -- would make every
+spectroscopy test pay for unrelated setup and would couple
+these tests to domains they do not exercise.  The inserted
+rows satisfy the foreign keys and carry plausible values;
+anything beyond that is the owning domain's test burden.
 """
 
 from __future__ import annotations

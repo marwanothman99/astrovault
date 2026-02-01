@@ -5,6 +5,16 @@ confirms the applied schema version is the latest this build knows, and
 reports the journal mode. Any failed check makes the status ``degraded``
 and the CLI exits 1, so a container probe or monitoring scrape sees the
 failure instead of a cheerful ``ok`` over a corrupt file.
+
+The spectroscopy tables join the health counts for the same
+reason every table does: a database that silently lost a
+table to a bad restore should say so on the health page,
+not at the moment an operator tries to fit a solution.
+Counts are reported, never judged -- health does not declare
+a site degraded for having no active wavelength solution,
+because a photometry-only night is a legitimate state.  The
+judgement belongs to the operator reading the numbers; the
+health command's job is to guarantee the numbers are real.
 """
 
 from __future__ import annotations

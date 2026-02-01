@@ -5,6 +5,21 @@ angstrom (x in pixels): at x=4000 that is 8160 angstrom exactly,
 and in nano-units of a milli-angstrom the coefficients are
 4e15, 1e12, 1e7. The noisy-line oracle is computed by hand in
 the test body.
+
+Oracle provenance: the quadratic coefficients, the noisy-line
+residuals, and the cubic recovery in this file were computed
+by hand from the stated polynomials before the implementation
+existed.  If a future refactor changes rounding, monotonicity,
+or the normal-equation solve, these tests are meant to fail
+against the hand arithmetic, not to be updated to match the
+new output.  Changing an expected value here requires redoing
+the hand computation and saying so in the commit message.
+
+The monotonicity cases matter beyond the fit itself: a cubic
+whose derivative touches zero inside the range is refused
+even though it never reverses, because inversion at the
+touching point has no unique answer.  That refusal is pinned
+here so a later optimisation cannot quietly relax it.
 """
 
 from fractions import Fraction

@@ -3,6 +3,20 @@
 One set-based ``UNION ALL`` query with ``GROUP BY status`` per entity; no
 table is loaded into Python and no query runs per row. Entity names in the
 result are the operator-facing singular nouns used by the audit trail.
+
+Spectroscopy counts follow the same rule as every other
+section: one grouped query per entity, no table loaded into
+Python.  Lamps near lifetime are counted with the identical
+ninety-percent rule the lamp payload uses, computed in SQL
+from the same stored minutes and rated hours, so the metrics
+page and the lamp listing cannot disagree about which lamps
+need ordering.  Active solutions are counted rather than
+listed here; the wavesol surface owns the per-setup answer,
+and metrics only needs to know whether calibration coverage
+exists at all.  Features with a redshift are counted beside
+the total because that ratio is the identification backlog:
+a growing gap between measured features and identified ones
+is work waiting for a spectroscopist, visible at a glance.
 """
 
 from __future__ import annotations

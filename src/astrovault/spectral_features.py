@@ -20,6 +20,95 @@ wavelength by update recomputes both in the same transaction.
 Provenance (target/product/instrument) is immutable: a feature
 measured on the wrong target is deleted and re-recorded, not
 quietly rehomed, because identifications may already cite it.
+
+Measurement honesty
+-------------------
+A feature row is a measurement claim, not a detection the
+system made.  Astrovault stores no spectrum arrays, so it
+cannot re-measure a centroid or check an equivalent width
+against the pixels; what it can do is keep the claim exact,
+signed, and tied to its provenance.  Equivalent width keeps
+the reporter's sign convention for that reason.  Flipping it
+to a house convention would make rows comparable by making
+them silently different from what was published.
+
+Derived values are stored, not recomputed on read.  Redshift
+and velocity are functions of the two wavelengths, so either
+choice is defensible, but storing them means a correction to
+either wavelength visibly rewrites the derivation in the
+same transaction, and the audit detail shows the change.
+A read-time derivation would hide that moment.
+
+Provenance is required but flexible: a target, a product, or
+both.  A feature measured on a stacked product may belong to
+no single pointing, and a quick-look feature may precede any
+product.  What is not allowed is a wavelength floating free
+of both, because an unattributed line can be quoted forever
+and checked never.
+
+Conventions a reader must know
+-----------------------------
+Emission and absorption are the whole kind vocabulary.
+P-Cygni profiles, inverse P-Cygni, and double-peaked
+emission are real and common, but they are profile shapes
+described in notes and element text, not kinds that change
+any arithmetic here.  A vocabulary that tried to enumerate
+profiles would grow forever and still miss the next odd
+object; two kinds plus honest notes age better.
+
+Full width at half maximum is stored in milli-angstrom
+beside the centroid, so resolving power is one division
+away and never needs a unit conversion at read time.
+Signal-to-noise is milli-units for the same reason: a
+feature at SNR 4.5 and one at 45 differ by a factor that
+matters for whether the identification is trusted, and
+integer storage keeps that distinction exact in exports.
+
+Correcting a wavelength recomputes the derivation, but
+correcting the element label does not.  That asymmetry is
+deliberate: the element text is commentary about identity,
+while the wavelengths are the measurement.  Withdrawing an
+identification clears the rest wavelength and both derived
+values together, because a redshift without a stated rest
+line is a number looking for an excuse.
+
+Features may name an instrument without naming a product,
+or a product without an instrument.  Quick-look measurement
+at the telescope knows the spectrograph but has no reduced
+product yet; archival measurement knows the product and may
+not care which spectrograph took it.  Requiring both would
+force placeholder records; requiring neither would orphan
+the measurement.  One of target or product is the floor.
+
+Exports and downstream use
+--------------------------
+Feature rows export with their derived values attached, so
+a downstream catalogue never recomputes redshift from
+wavelengths and risks a different rounding.  The milli-unit
+integers survive CSV and JSON round trips exactly, which
+decimal angstrom floats would not guarantee.  A consumer
+who wants angstrom divides by a thousand; a consumer who
+wants the measurement as recorded reads the integer.  Both
+are looking at the same claim, stated once.
+
+Deletion is allowed for features, unlike solutions,
+because a feature is a measurement claim that can simply
+be wrong -- a cosmic ray mistaken for a line -- and no
+other record calibrates against it.  The audit trail keeps
+the deletion visible, so a feature that disappears between
+two exports has an explanation with a name attached.
+
+A note on element text
+----------------------
+Element and ion are one free-text field rather than a
+structured pair, because notation in the wild -- [O III],
+Fe II, H-alpha, Ca II K -- does not decompose cleanly into
+element plus ionisation stage without a table of exceptions
+longer than the vocabulary it would replace.  The field is
+required, so every feature claims an identity or explicitly
+says unknown, and identification matching never depends on
+the spelling.  Structure is added where arithmetic needs
+it; here it would only add friction.
 """
 
 from __future__ import annotations

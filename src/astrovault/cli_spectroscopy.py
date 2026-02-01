@@ -18,6 +18,92 @@ matches (``--match PIXEL_MILLI:WAVELENGTH_MILLI`` or
 coefficients for imported solutions, and lamp types in their
 chemical capitalisation as argparse choices so ``thar`` fails
 before the database opens.
+
+Command surface notes
+---------------------
+The three groups mirror the operator's three questions.
+Lamp commands answer "what calibration light do we have and
+how much life is left in it".  Wavesol commands answer "what
+polynomial turns pixels into wavelengths for this setup, and
+has it moved".  Feature commands answer "what did we measure
+in the spectrum and what is it".  Keeping the groups separate
+keeps each help screen short enough to read at a telescope.
+
+Partial answers follow the house rule: the full payload
+prints and the exit code is one.  A drift report beyond
+tolerance, a redshift group with outliers, and a truncated
+identification list are all answers an operator needs to
+see, not errors to hide behind a refusal.  Scripts can gate
+on the exit code while humans read the same output.
+
+Permissions split along the same seam as the rest of the
+system.  Registering lamps and catalogue lines is registry
+work; fitting solutions and recording features is scheduling
+work, because both change what tonight's reduction will do.
+Usage logging is scheduling too: it happens at the telescope,
+by the person striking the lamp, not at a desk.
+
+Flag spelling choices
+---------------------
+Every quantity has two spellings: a decimal flag for the
+telescope and an integer milli-unit flag for scripts.  The
+decimal form is what an operator reads off an atlas --
+6562.819 -- and the integer form is what a pipeline emits
+without floating-point formatting.  Accepting both, and
+refusing a command that states both, keeps the ambiguity
+where it belongs: in the open, at parse time, before the
+database opens.
+
+Match specifications are colon pairs and at-sign citations
+rather than a JSON blob, because the common case is typing
+five matches from a centroid list.  A script generating
+hundreds of matches can still build the same strings; the
+format has no escaping rules to get wrong, since both sides
+are integers and the separator cannot appear inside either.
+
+Group names are short -- lamp, wavesol, feature -- because
+they are typed under time pressure, while subcommand names
+stay explicit: usage-record rather than log, seed-lines
+rather than seed.  The short half is the noun the operator
+already knows; the explicit half is the verb whose meaning
+must not be guessed.  Help text carries the units in every
+flag description, since a milli-angstrom flag mistaken for
+angstrom is the classic spectroscopy keystroke error.
+
+Exit codes follow the house contract without exception in
+this surface: zero for an answer, one for a partial or
+negative answer with the payload printed, two for input the
+system cannot use.  A drift report beyond tolerance is a
+one, not a two, because the comparison succeeded and the
+news is bad; conflating bad news with bad input would make
+scripts unable to tell a miscalibrated spectrograph from a
+misspelled flag.
+
+Scripting against this surface
+------------------------------
+JSON output carries the integer milli-units beside every
+decimal rendering, so a script never parses a formatted
+string to recover precision.  Exit code one with a payload
+is the signal to read the payload, not to retry; exit two
+means the command line itself needs fixing.  Commands that
+mutate require an actor, resolved the same way as the rest
+of the system, and strict mode applies the permission split
+without any spectroscopy-specific exceptions.  A cron job
+that seeds lines nightly will report zero inserted after
+the first run and exit zero, which is the correct behaviour
+for an idempotent maintenance task.
+
+Discoverability
+---------------
+Each group's help lists its subcommands with one-line
+descriptions that state units and exit-code behaviour
+where either could surprise.  The generated command
+reference carries the same text, so the documentation an
+operator reads offline cannot drift from the help the
+binary prints.  New subcommands join the group whose noun
+they act on; a command that seems to belong to two groups
+usually means the domain boundary needs re-examining, not
+that the command should be registered twice.
 """
 
 from __future__ import annotations

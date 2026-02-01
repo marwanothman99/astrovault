@@ -9,6 +9,79 @@ belong to the named lamp's type — fitting a neon arc against
 argon lines is the classic misidentification. The fit itself is
 exact rational least squares in ``wave_fit``; this module owns
 resolution, storage, and audit.
+
+Match provenance
+----------------
+Every match row remembers where its wavelength came from.  A
+cited catalogue line snapshots the species beside the line
+identifier, so a later custom-line correction cannot rewrite
+what the fit believed, and the deletion guard on cited lines
+keeps the citation resolvable.  A bare pixel/wavelength pair
+is equally welcome and equally labelled: it is the operator's
+assertion, stored as asserted.
+
+Duplicate matches are refused rather than averaged.  The
+same pixel claimed for two wavelengths is a misidentification
+waiting to bend the fit, and the same pair entered twice
+would double-weight one line without saying so.  Least
+squares already has opinions about weight; the input should
+not smuggle in more.
+
+There is no outlier rejection, and that is a stance, not an
+omission.  Sigma clipping a twelve-line fit can remove the
+one line that was correctly identified in a crowded region
+and keep eleven consistent mistakes.  The residuals are
+reported per match precisely so a human who knows the atlas
+makes that call, refits without the suspect line, and leaves
+both attempts in the audit trail.
+
+Reading residuals like an operator
+---------------------------------
+A healthy fit shows residuals scattered around zero with no
+trend against pixel.  A slope in the residuals means the
+degree is too low or a line at one end is misidentified; a
+single large residual among small ones points at that line,
+not at the polynomial.  The match listing preserves pixel
+order so those patterns are visible without exporting to a
+plotting tool, and each row carries its species snapshot so
+the suspect line can be checked against the atlas by name.
+
+Exact fits deserve suspicion rather than celebration.  When
+the match count equals the coefficient count, the polynomial
+threads every point and the RMS is zero by construction, not
+by quality.  The payload flags that case so a zero RMS is
+read correctly: it certifies arithmetic, not calibration.
+Two or three matches beyond the minimum are what turn a fit
+into evidence.
+
+Cited lines and bare pairs can mix in one fit.  A night
+where most lines come from the catalogue but one strong
+feature is identified from a printed atlas is normal work;
+the bare pair records the operator's wavelength assertion,
+and the cited rows record theirs.  What the fit will not
+accept is a cited line from a different lamp type than the
+lamp named, because that combination means the wrong arc
+frame or the wrong lamp record, and either way the fit
+would calibrate against light that was never taken.
+
+Match count is capped at five hundred.  Beyond that the
+exact fractions grow without improving the calibration, and
+a match list that large is a pipeline product that belongs
+in the pipeline, with its summary imported as a manual
+solution.  The cap is a statement about where this tool's
+responsibility ends.
+
+Refits and identity
+-------------------
+Refitting the same matches under a new code produces the
+same coefficients, because the arithmetic is exact and the
+inputs are identical.  The two solutions are nevertheless
+distinct records with distinct audit histories, and the
+system does not merge them: identity in this domain is
+provenance, not content.  An operator who refits after
+dropping a suspect line gets a new code, a new residual
+report, and a drift comparison against the incumbent that
+shows what the dropped line was doing to the calibration.
 """
 
 from __future__ import annotations

@@ -18,6 +18,95 @@ available for an operator's own atlas values. Custom lines are
 ordinary editable records — add, correct, delete, all audited —
 except that a line a stored fit match cites cannot be deleted,
 because the match's provenance would dangle.
+
+Catalogue discipline
+--------------------
+Two kinds of line live in this table and they must never blur.
+Reference rows are a published claim: this wavelength, for
+this species, is what the declared catalogue says.  Editing
+one in place would rewrite every fit that cited it and make
+the audit trail lie about what the operator saw.  Custom rows
+are the operator's own claim, measured against their atlas or
+their lamp, and they stay editable until a fit cites them.
+
+Shadowing is the escape hatch that keeps immutability honest.
+When a site's thorium lamp shows a line a few milli-angstrom
+from the catalogue value, the operator adds a custom line at
+the measured position instead of arguing with the reference
+row.  Identification then ranks both candidates by delta, and
+the payload says which source each came from, so the choice
+is visible in the output rather than buried in a table edit.
+
+Seeding is explicit for the same reason.  A migration that
+quietly populated six lamp types would make every fresh
+database claim a catalogue nobody asked for; an audited seed
+command records who loaded which lamp type and when, and its
+idempotence means a second run is a report, not a duplicate.
+
+Reading a catalogue listing
+---------------------------
+Listings come back in wavelength order because that is the
+order an operator scans an arc frame: blue to red, checking
+each predicted line against the image.  The window filters
+are inclusive at both ends, matching how a person states a
+range -- "between 5100 and 5200" includes a line sitting
+exactly on either boundary, and excluding it would look like
+a missing line rather than a filter choice.
+
+Relative intensity is a ranking aid inside one lamp type,
+not a photometric claim across types.  A neon line at 8000
+per-myriad and an argon line at 8000 are each four fifths
+of their own lamp's strongest listed line; comparing the
+two numbers across lamps says nothing about which frame
+will be brighter, because lamp current and exposure time
+decide that.  Identification uses intensity only to break
+near-ties in delta, which is the one comparison where the
+within-type ranking is meaningful.
+
+Species text is free-form on purpose.  Ionisation notation
+varies by atlas -- Fe I, Fe1, [Fe I] for forbidden lines --
+and forcing one spelling would make custom lines disagree
+with the operator's own reference book.  The catalogue
+keeps the spelling it was given; matching is by wavelength,
+never by species string, so notation cannot break a fit.
+
+A custom line that duplicates a reference wavelength is
+allowed and expected.  The duplicate check applies within a
+source, so the operator's measured line and the catalogue
+line coexist, and identification shows both with their
+sources labelled.  Deleting the custom shadow restores the
+catalogue value as the only candidate, with no edit to the
+reference row ever having occurred.
+
+Seeding semantics in detail
+---------------------------
+Seeding one lamp type inserts the declared lines for that
+type and reports declared, inserted, and skipped counts.
+Skipped means a row already existed with the same type,
+wavelength, species, and source -- the idempotence key.
+A second seed therefore reports zero inserted, which is
+the operator's confirmation that the catalogue in the
+database matches the catalogue in the code.  If a future
+release extends the declared list, seeding again inserts
+only the new lines, and the counts say exactly that.
+
+Seeding all types at once is allowed and audited as one
+act, but the per-type form is the one operations should
+prefer: it matches the physical question "which lamps do
+we own" and keeps identification candidates honest.
+
+Intensity maintenance
+---------------------
+Declared intensities are not revised as lamps age, because
+they describe the catalogue, not any site's hardware.  A
+site whose thorium lamp has faded in the blue will see
+identification still rank by delta first, so ageing cannot
+promote a wrong line over a right one; it can only reorder
+near-ties.  Operators who want site-specific intensities
+record custom lines with their own figures, where the
+provenance says whose lamp was measured and when.  The
+declared list stays the common reference every site can
+compare against, which is its entire purpose.
 """
 
 from __future__ import annotations

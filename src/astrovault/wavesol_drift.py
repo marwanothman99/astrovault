@@ -19,6 +19,47 @@ solutions' ranges (drift outside the overlap is extrapolation
 wearing a comparison's clothes). Comparing a solution with
 itself, or a candidate with no active incumbent and no named
 comparison, is refused rather than reported as zero drift.
+
+Choosing reference pixels
+-------------------------
+Five evenly spaced points, endpoints included, are the
+default because drift has shapes: a pure zero-point shift
+moves all five equally, a dispersion change fans them out,
+and a cubic term bows the middle.  Five points distinguish
+those shapes at a glance; two would hide the bow, and fifty
+would bury it in a table nobody reads at the telescope.
+Callers who care about a specific region -- the pixels under
+H-alpha, say -- name their own positions.
+
+The overlap rule is strict: every reference pixel must lie
+inside both solutions' ranges.  Comparing an extrapolated
+candidate against the incumbent would measure the cubic's
+behaviour where no arc line constrained it, and a drift
+report built on extrapolation could block a good solution
+or bless a bad one.  Non-overlapping solutions are refused
+outright, since there is no pixel where both claims exist.
+
+Mean shift and maximum absolute shift are both reported
+because they answer different questions.  The mean says
+whether the spectrograph moved; the maximum says whether
+any part of the detector moved enough to matter.  The
+tolerance applies to the maximum, since a solution that is
+fine on average and wrong at the blue end is wrong for the
+blue spectra.  Sign is preserved throughout: a candidate
+shifted redward and one shifted blueward are different
+instrument stories, and absolute values would merge them.
+
+When drift should block activation
+---------------------------------
+That decision is site policy, and the command deliberately
+does not make it.  A shift beyond tolerance exits one so a
+script can gate activation on it, but the operator who
+knows the spectrograph was refocused, or the grating
+reset, may activate anyway with the drift report in the
+audit trail.  What the system guarantees is narrower and
+more valuable: the comparison was offered, the numbers
+were exact, and the decision -- either way -- has a name
+and a timestamp attached to it.
 """
 
 from __future__ import annotations

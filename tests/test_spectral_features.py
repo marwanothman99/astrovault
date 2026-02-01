@@ -3,6 +3,16 @@
 Hand oracles: 5000 -> 5050 angstrom is z = 0.01 exactly, so
 v = 0.01c = 2997924.58 m/s. H-alpha 6562.819 at z = 0.1 sits at
 7219.101 angstrom (rounded to the milli-angstrom stored).
+
+Velocity oracles: a one-percent shift is exactly one percent
+of the speed of light, and a one-angstrom shift at five
+thousand angstrom is two ten-thousandths of it.  Both are
+computed from the exact SI constant, so these tests would
+catch a rounded c sneaking into the derivation.  Sign
+conventions are pinned in both directions -- redshifted
+emission and blueshifted absorption -- because a sign flip
+is the easiest spectroscopy bug to ship and the hardest to
+notice in a table of plausible numbers.
 """
 
 from astrovault.errors import NotFoundError, StateError, ValidationError
