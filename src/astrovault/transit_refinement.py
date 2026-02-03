@@ -109,8 +109,8 @@ def fit_ephemeris(points: list[tuple[int, int]]) -> dict[str, object]:
     denominator = count * sum_xx - sum_x * sum_x
     slope = Fraction(count * sum_xy - sum_x * sum_y, denominator)
     intercept = (Fraction(sum_y) - slope * sum_x) / count
-    period = vn.round_half_even_div(slope.numerator, slope.denominator)
-    epoch = vn.round_half_even_div(intercept.numerator, intercept.denominator)
+    period = vn.round_half_even_fraction(slope)
+    epoch = vn.round_half_even_fraction(intercept)
     if not vx.MIN_PERIOD_MICRO_DAYS <= period <= vx.MAX_PERIOD_MICRO_DAYS:
         raise state(
             "refinement_out_of_bounds",

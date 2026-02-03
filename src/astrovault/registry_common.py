@@ -9,6 +9,17 @@ image-quality readings, throughput measurements — share the
 insert-audit-return tail in ``insert_audited_row``: the audit
 entity is the action's prefix and its id the new row's, so each
 subsystem states only its table, values, and audit detail.
+
+Spectroscopy registries reuse these helpers rather than
+growing parallel list and fetch logic.  Lamps and solutions
+are code-keyed entities with statuses, which is exactly the
+shape this module exists for; their domain modules add the
+rules that make them spectroscopy -- lifetime arithmetic,
+activation swaps -- and leave paging, filtering, and audit
+plumbing to the shared code.  When a spectroscopy list
+behaves differently from every other list in the system,
+that is a bug by definition, and sharing the helper is how
+the definition stays true.
 """
 
 from __future__ import annotations
@@ -73,6 +84,10 @@ _ID_TABLES = frozenset(
         "ephemeris_versions",
         "transit_observations",
         "rv_observations",
+        "lamp_usage_log",
+        "lamp_lines",
+        "wave_solution_matches",
+        "spectral_features",
     }
 )
 
@@ -221,6 +236,8 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "classification_options": "id",
     "classifications": "id",
     "product_copies": "id",
+    "lamp_lines": "id",
+    "spectral_features": "id",
 }
 
 
@@ -667,6 +684,8 @@ _SEARCH_COLUMNS = frozenset(
         "cause",
         "journal",
         "arxiv_id",
+        "species",
+        "element",
     }
 )
 _EQUALITY_COLUMNS = frozenset(
@@ -751,5 +770,8 @@ _EQUALITY_COLUMNS = frozenset(
         "discovery_method",
         "candidate_code",
         "observer_code",
+        "lamp_type",
+        "lamp_code",
+        "solution_code",
     }
 )

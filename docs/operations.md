@@ -863,3 +863,51 @@ orderings, not calibrated probabilities; confirm a peak by
 phase-folding it and by checking aliases against the sampling.
 In strict mode candidate mutations need `registry-write` and
 transit/RV recording needs `scheduling`.
+
+## Spectroscopy calibration
+
+```bash
+astrovault lamp create thar-1 --instrument spec-1 --type ThAr \
+  --lifetime-hours 100 --status installed --installed-on 2027-01-15
+astrovault lamp seed-lines --type ThAr
+astrovault lamp usage-record thar-1 --at 2027-03-01T19:00:00Z --minutes 30
+astrovault wavesol fit ws-2027-03-01 --instrument spec-1 --lamp thar-1 \
+  --degree 2 --match 512000@41 --match 1024000@57 --match 2048000@73
+astrovault wavesol drift ws-2027-03-01 --tolerance-milli-angstrom 100
+astrovault wavesol activate ws-2027-03-01
+astrovault wavesol apply ws-2027-03-01 --pixel 1234.5
+astrovault feature record --target hd1 --instrument spec-1 \
+  --at 2027-03-01T21:00:00Z --wavelength-angstrom 5001 \
+  --rest-wavelength-angstrom 5000 --kind emission --element '[O III]'
+astrovault feature identify --wavelength-angstrom 7219.101 \
+  --assumed-redshift-micro 100000
+astrovault feature redshift --target hd1
+astrovault feature record-rv 1 --uncertainty-m-s 25
+```
+
+Log lamp usage as you strike arcs; the near-lifetime flag (90%
+of rating) in `lamp show` and the `spectroscopy` metrics block
+is the ordering signal, and a lamp may run past its rating —
+the record reports it instead of refusing the log. Seed only
+the lamp types you run; reference wavelengths are standard air
+values with approximate intensities, so check a fit's residuals
+(`wavesol matches`) against your lamp atlas before trusting a
+solution for publication, and add atlas lines as custom lines
+where the declared catalogue is thin (the thorium blue forest
+is deliberately not catalogued). Fit matches state milli-pixels
+so centroids keep their fraction; cite catalogue lines with
+`PIXEL_MILLI@LINE_ID` when you can, because the citation is
+snapshotted and the lamp-type check catches the classic
+neon-against-argon misidentification. Read `wavesol drift`
+before activating: exit 1 means the candidate moved beyond
+tolerance from the solution the night's science used, which is
+either a real flexure/temperature shift to investigate or a
+misidentified line pulling the fit (the fit does no outlier
+rejection; the residuals show it). Rollback is re-activating
+the superseded solution. Feature redshifts group by exact
+median; an outlier flag is a misidentification to fix, not a
+point to delete quietly. Doppler velocities are
+non-relativistic and say so; at galaxy redshifts use the
+redshift, not the velocity. In strict mode lamp registry work
+needs `registry-write`, and usage logging, wavesol, and
+feature mutations need `scheduling`.

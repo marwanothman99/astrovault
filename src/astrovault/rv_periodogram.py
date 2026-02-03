@@ -335,7 +335,7 @@ def phase_fold(
                 Fraction(0),
             )
             mean = numerator / denominator
-            weighted = vn.round_half_even_div(mean.numerator, mean.denominator)
+            weighted = vn.round_half_even_fraction(mean)
         records.append(
             {
                 "bin": index,

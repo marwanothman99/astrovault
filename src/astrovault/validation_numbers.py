@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 
 from astrovault.errors import refuse
 from astrovault.validation_text import require_actor, require_text
@@ -230,6 +231,16 @@ def round_half_even_div(numerator: int, denominator: int) -> int:
     if 2 * remainder > denominator or (2 * remainder == denominator and quotient % 2 == 1):
         quotient += 1
     return sign * quotient
+
+
+def round_half_even_fraction(value: Fraction) -> int:
+    """An exact rational rounded half-even to an integer.
+
+    The Fraction twin of :func:`round_half_even_div`, for fits and
+    ratios that already carry their exact value as a Fraction
+    (wavelength polynomials, redshift medians, Doppler shifts).
+    """
+    return round_half_even_div(value.numerator, value.denominator)
 
 
 def estimated_cost_cents(minutes: int, hourly_rate_cents: int) -> int:

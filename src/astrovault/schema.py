@@ -22,9 +22,20 @@ release; new structure arrives as a new entry in the newest data module
 ``schema_migrations_publications`` for version 19, and
 ``schema_migrations_observability`` for version 20, and
 ``schema_migrations_vo`` for version 21, and
-``schema_migrations_exoplanets`` for version 22, a new module per era so
+``schema_migrations_exoplanets`` for version 22, and
+``schema_migrations_spectroscopy`` for version 23, a new module per era so
 no file grows without bound). The store checks contiguity and applies
 all pending migrations in one transaction (all-or-nothing upgrade).
+
+Migration twenty-three adds the spectroscopy tables as an
+append-only step like its predecessors: no existing table
+is altered, no row is rewritten, and a database upgraded
+from any earlier version reaches the same shape as a fresh
+one.  Reference lamp lines are deliberately not seeded by
+the migration.  Seeding is an audited operator act with a
+lamp-type choice attached; a migration that populated the
+catalogue would make that choice silently, for every site,
+including the ones whose lamps the catalogue does not match.
 """
 
 from __future__ import annotations
@@ -45,6 +56,7 @@ from astrovault.schema_migrations_preservation import PRESERVATION_MIGRATIONS
 from astrovault.schema_migrations_publications import PUBLICATION_MIGRATIONS
 from astrovault.schema_migrations_releases import RELEASE_MIGRATIONS
 from astrovault.schema_migrations_safety import SAFETY_MIGRATIONS
+from astrovault.schema_migrations_spectroscopy import SPECTROSCOPY_MIGRATIONS
 from astrovault.schema_migrations_staff import STAFF_MIGRATIONS
 from astrovault.schema_migrations_surveys import SURVEY_MIGRATIONS
 from astrovault.schema_migrations_tac import TAC_MIGRATIONS
@@ -73,6 +85,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     *OBSERVABILITY_MIGRATIONS,
     *VO_MIGRATIONS,
     *EXOPLANET_MIGRATIONS,
+    *SPECTROSCOPY_MIGRATIONS,
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]
@@ -137,5 +150,7 @@ CODE_TABLES = frozenset(
         "publications",
         "saved_queries",
         "planet_candidates",
+        "arc_lamps",
+        "wavelength_solutions",
     }
 )

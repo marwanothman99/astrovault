@@ -108,7 +108,7 @@ list_focus_records = child_lister(
 
 def _round_fraction(value: Fraction) -> int:
     """Round an exact fraction half-even to an integer."""
-    return vn.round_half_even_div(value.numerator, value.denominator)
+    return vn.round_half_even_fraction(value)
 
 
 def linear_regression(points: list[tuple[int, int]]) -> dict[str, object]:

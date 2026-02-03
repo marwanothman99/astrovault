@@ -661,3 +661,12 @@ def candidate_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) ->
 
     _reseed(store, _db_templates, "exoplanet", seed_candidate)
     return store
+
+
+@pytest.fixture()
+def spectroscopy_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
+    """Spectrographs spec-1/spec-2, camera, targets (tests/spectroscopy_seed.py)."""
+    from tests.spectroscopy_seed import seed_spectroscopy
+
+    _reseed(store, _db_templates, "spectroscopy", seed_spectroscopy)
+    return store

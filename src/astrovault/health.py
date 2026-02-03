@@ -5,6 +5,16 @@ confirms the applied schema version is the latest this build knows, and
 reports the journal mode. Any failed check makes the status ``degraded``
 and the CLI exits 1, so a container probe or monitoring scrape sees the
 failure instead of a cheerful ``ok`` over a corrupt file.
+
+The spectroscopy tables join the health counts for the same
+reason every table does: a database that silently lost a
+table to a bad restore should say so on the health page,
+not at the moment an operator tries to fit a solution.
+Counts are reported, never judged -- health does not declare
+a site degraded for having no active wavelength solution,
+because a photometry-only night is a legitimate state.  The
+judgement belongs to the operator reading the numbers; the
+health command's job is to guarantee the numbers are real.
 """
 
 from __future__ import annotations
@@ -140,7 +150,13 @@ def health(store: Store) -> dict[str, object]:
         "(SELECT COUNT(*) FROM planet_candidates) AS planet_candidates, "
         "(SELECT COUNT(*) FROM ephemeris_versions) AS ephemeris_versions, "
         "(SELECT COUNT(*) FROM transit_observations) AS transit_observations, "
-        "(SELECT COUNT(*) FROM rv_observations) AS rv_observations"
+        "(SELECT COUNT(*) FROM rv_observations) AS rv_observations, "
+        "(SELECT COUNT(*) FROM arc_lamps) AS arc_lamps, "
+        "(SELECT COUNT(*) FROM lamp_usage_log) AS lamp_usage_log, "
+        "(SELECT COUNT(*) FROM lamp_lines) AS lamp_lines, "
+        "(SELECT COUNT(*) FROM wavelength_solutions) AS wavelength_solutions, "
+        "(SELECT COUNT(*) FROM wave_solution_matches) AS wave_solution_matches, "
+        "(SELECT COUNT(*) FROM spectral_features) AS spectral_features"
     )
     summaries = summary_counts(store)
     config = current_config()

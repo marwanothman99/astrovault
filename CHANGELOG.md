@@ -6,6 +6,62 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-23
+
+### Added
+
+- Spectroscopy: wavelength calibration and spectral analysis
+  (schema migration 23): `arc_lamps` registry (ThAr/Ne/Ar/Xe/HgCd/He
+  vocabulary preserving chemical capitalisation, installed/spare/
+  failed/retired lifecycle, lifetime hours with exact used-minutes
+  accounting and a manual usage log optionally citing an exposure
+  of the same instrument; near-lifetime flag at 90% of rated life,
+  overruns reported rather than refused); `lamp_lines` catalogue
+  with a declared reference module of standard air wavelengths and
+  approximate, planning-grade relative intensities (thorium blue
+  forest deliberately not catalogued), explicit idempotent audited
+  seeding, immutable reference rows, and custom-line CRUD with
+  deletion refused while a stored fit cites the line.
+- Wavelength solutions: `wavelength_solutions` with degree 1-3
+  polynomials stored as exact integer nano-unit coefficients,
+  `wavesol fit` exact rational (Fraction) least-squares normal
+  equations over pixel-to-wavelength matches (bare pairs or cited
+  catalogue lines with species snapshots), residuals/RMS/maximum
+  measured on the stored rounded coefficients, no outlier
+  rejection, monotonicity checked on the derivative, apply with
+  flagged-only extrapolation, inverse by exact bisection, and
+  draft/active/superseded lifecycle with atomic activation per
+  instrument+configuration enforced by a partial unique index.
+  `wavesol drift` compares a candidate against the active (or an
+  explicitly named) solution at reference pixels over the overlap,
+  partial answer (exit 1) beyond tolerance.
+- Spectral features: `spectral_features` with target/product
+  provenance, emission/absorption kinds, signed equivalent width,
+  FWHM and SNR in exact milli-units, and stored redshift (micro)
+  and Doppler velocity (milli-m/s, exact SI c, non-relativistic
+  formula stated in payloads) derived from observed/rest
+  wavelengths; `feature identify` ranked catalogue candidates
+  (lamp lines plus declared astrophysical rest lines) with exact
+  tolerance and optional assumed redshift; `feature redshift`
+  exact median-of-ratios group estimate with outlier flags and
+  partial answers; `feature doppler` and `feature record-rv`
+  bridging into the existing radial-velocity series under its own
+  bounds. No cross-correlation: Astrovault stores line lists, not
+  spectrum arrays, and says so.
+- CLI groups `lamp`, `wavesol`, and `feature`; spectroscopy counts
+  (lamps near/over lifetime, active/draft/superseded solutions,
+  reference/custom lines, features with redshift) in metrics,
+  health, and Prometheus exposition.
+
+### Changed
+
+- Shared exact Fraction half-even rounding helper, shared
+  spectrograph/window/parent-filter/identity helpers, and shared
+  CLI argument tuples replace duplicated spectroscopy logic.
+- Coverage floor ratcheted 99.85 -> 99.86 (measured 99.87);
+  duplication raw ceiling ratcheted 34.16 -> 33.98 (filtered
+  20.11, repeated 6-line blocks 0).
+
 ## [0.23.0] - 2026-12-23
 
 ### Added

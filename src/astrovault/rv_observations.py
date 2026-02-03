@@ -44,6 +44,7 @@ from astrovault import vocab_exoplanets as vx
 from astrovault.errors import conflict, state
 from astrovault.facility_common import parse_at
 from astrovault.registry_common import fetch_by_id, insert_audited_row, paged_table
+from astrovault.spectroscopy_common import require_spectrograph
 from astrovault.store import Row, Store
 
 
@@ -117,18 +118,7 @@ def record_rv_observation(
     }
     with store.transaction():
         store.fetch("targets", target_code, "target")
-        instrument = store.fetch("instruments", instrument_code, "instrument")
-        if instrument["kind"] != "spectrograph":
-            raise state(
-                "instrument_not_spectrograph",
-                f"instrument {instrument_code} is a {instrument['kind']}, "
-                "not a spectrograph; it takes no radial velocities",
-            )
-        if instrument["status"] == "retired":
-            raise state(
-                "instrument_retired",
-                f"instrument {instrument_code} is retired; it takes no radial velocities",
-            )
+        require_spectrograph(store, instrument_code, "radial velocities")
         if candidate_code is not None:
             require_candidate_target(store, candidate_code, target_code)
         if exposure_id is not None:

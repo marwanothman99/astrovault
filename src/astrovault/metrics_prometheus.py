@@ -14,6 +14,16 @@ errors). Counters carry only monotonic totals the database actually
 records: audit actions and recorded error events, by their labels.
 There are no histograms: a CLI invocation measures no request
 latencies worth bucketing, and inventing them would be decoration.
+
+Spectroscopy gauges use the same exposition discipline as
+the rest: stable metric names, labels only where the
+cardinality is bounded by a vocabulary, and no per-object
+series.  A gauge per lamp code would grow with every
+replacement lamp the network ever buys; a count of lamps
+near lifetime answers the alerting question -- order a
+lamp soon -- without turning the textfile into a registry
+dump.  Active-solution count is the calibration coverage
+signal an alert can watch for a drop to zero.
 """
 
 from __future__ import annotations
@@ -45,6 +55,7 @@ _SUMMARY_SECTIONS = (
     "publications",
     "vo",
     "exoplanets",
+    "spectroscopy",
 )
 
 
