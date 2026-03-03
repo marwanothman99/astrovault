@@ -95,3 +95,79 @@ def test_literal_sql_mappings_name_their_table() -> None:
     tables = {label: table for label, table, _health in ENTITIES}
     for label, sql in STATUS_COUNTS_SQL.items():
         assert f"FROM {tables[label]} " in sql, (label, sql)
+
+
+# Module-size ratchet (v0.25): no src module over 400 lines. The four
+# modules split this round stay at or under ~300. Schema migration
+# data modules are exempt by name: they are append-only DDL records
+# whose size is history, not logic, and splitting one would rewrite
+# released migration text. Pre-existing modules over the ceiling are
+# capped at their v0.25 size and may only shrink; when one drops to
+# 400 or below its entry must be deleted, never raised.
+MODULE_LINE_CEILING = 400
+SPLIT_MODULE_CEILING = 300
+SPLIT_MODULES = ("registry_common.py", "metrics.py", "cli_spectroscopy.py", "cli_common.py")
+MIGRATION_DATA_MODULES = frozenset(
+    {
+        "schema_migrations_astronomy.py",
+        "schema_migrations_commerce.py",
+        "schema_migrations_data.py",
+        "schema_migrations_engineering.py",
+        "schema_migrations_exoplanets.py",
+        "schema_migrations_facilities.py",
+        "schema_migrations_grants.py",
+        "schema_migrations_observability.py",
+        "schema_migrations_operations.py",
+        "schema_migrations_optics.py",
+        "schema_migrations_pipeline.py",
+        "schema_migrations_portability.py",
+        "schema_migrations_preservation.py",
+        "schema_migrations_publications.py",
+        "schema_migrations_releases.py",
+        "schema_migrations_safety.py",
+        "schema_migrations_spectroscopy.py",
+        "schema_migrations_staff.py",
+        "schema_migrations_surveys.py",
+        "schema_migrations_tac.py",
+        "schema_migrations_vo.py",
+    }
+)
+LEGACY_MODULE_CAPS = {
+    "feature_analysis.py": 491,
+    "wavelength_solutions.py": 487,
+    "spectral_features.py": 445,
+    "lamp_lines.py": 409,
+    "registry_shapes.py": 408,
+    "tac_panels.py": 402,
+}
+
+
+def _module_lines() -> dict[str, int]:
+    root = Path(__file__).resolve().parent.parent / "src" / "astrovault"
+    return {path.name: len(path.read_text().splitlines()) for path in root.glob("*.py")}
+
+
+def test_no_src_module_over_line_ceiling() -> None:
+    sizes = _module_lines()
+    offenders = {
+        name: lines
+        for name, lines in sizes.items()
+        if lines > MODULE_LINE_CEILING and name not in MIGRATION_DATA_MODULES
+    }
+    assert set(offenders) == set(LEGACY_MODULE_CAPS), offenders
+    for name, cap in LEGACY_MODULE_CAPS.items():
+        assert sizes[name] <= cap, (name, sizes[name], cap)
+        assert sizes[name] > MODULE_LINE_CEILING, f"{name} shrank; delete its legacy cap"
+
+
+def test_split_modules_stay_small() -> None:
+    sizes = _module_lines()
+    for name in SPLIT_MODULES:
+        assert sizes[name] <= SPLIT_MODULE_CEILING, (name, sizes[name])
+
+
+def test_migration_exemptions_name_real_modules() -> None:
+    sizes = _module_lines()
+    assert MIGRATION_DATA_MODULES <= set(sizes)
+    declared = {name for name in sizes if name.startswith("schema_migrations_")}
+    assert declared == MIGRATION_DATA_MODULES, declared ^ MIGRATION_DATA_MODULES
