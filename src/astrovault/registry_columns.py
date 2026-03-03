@@ -140,5 +140,7 @@ _EQUALITY_COLUMNS = frozenset(
         "lamp_type",
         "lamp_code",
         "solution_code",
+        "standard_code",
+        "comp_target_code",
     }
 )

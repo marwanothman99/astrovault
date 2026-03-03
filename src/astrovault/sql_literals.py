@@ -81,6 +81,7 @@ FETCH_BY_CODE_SQL: dict[str, str] = {
     "visitor_programs": "SELECT * FROM visitor_programs WHERE code = ?",
     "arc_lamps": "SELECT * FROM arc_lamps WHERE code = ?",
     "wavelength_solutions": "SELECT * FROM wavelength_solutions WHERE code = ?",
+    "standard_stars": "SELECT * FROM standard_stars WHERE code = ?",
 }
 
 EXISTS_BY_CODE_SQL: dict[str, str] = {
@@ -142,6 +143,7 @@ EXISTS_BY_CODE_SQL: dict[str, str] = {
     "visitor_programs": "SELECT 1 AS ok FROM visitor_programs WHERE code = ?",
     "arc_lamps": "SELECT 1 AS ok FROM arc_lamps WHERE code = ?",
     "wavelength_solutions": "SELECT 1 AS ok FROM wavelength_solutions WHERE code = ?",
+    "standard_stars": "SELECT 1 AS ok FROM standard_stars WHERE code = ?",
 }
 
 FETCH_BY_ID_SQL: dict[str, str] = {
@@ -183,6 +185,10 @@ FETCH_BY_ID_SQL: dict[str, str] = {
     "spectral_features": "SELECT * FROM spectral_features WHERE id = ?",
     "wave_solution_matches": "SELECT * FROM wave_solution_matches WHERE id = ?",
     "lamp_lines": "SELECT * FROM lamp_lines WHERE id = ?",
+    "photometry_points": "SELECT * FROM photometry_points WHERE id = ?",
+    "comp_stars": "SELECT * FROM comp_stars WHERE id = ?",
+    "standard_star_magnitudes": "SELECT * FROM standard_star_magnitudes WHERE id = ?",
+    "eclipse_events": "SELECT * FROM eclipse_events WHERE id = ?",
 }
 
 STATUS_COUNTS_SQL: dict[str, str] = {

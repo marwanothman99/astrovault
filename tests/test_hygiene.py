@@ -119,6 +119,7 @@ MIGRATION_DATA_MODULES = frozenset(
         "schema_migrations_observability.py",
         "schema_migrations_operations.py",
         "schema_migrations_optics.py",
+        "schema_migrations_photometry.py",
         "schema_migrations_pipeline.py",
         "schema_migrations_portability.py",
         "schema_migrations_preservation.py",

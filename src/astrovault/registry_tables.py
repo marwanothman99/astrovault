@@ -59,6 +59,10 @@ _ID_TABLES = frozenset(
         "lamp_lines",
         "wave_solution_matches",
         "spectral_features",
+        "photometry_points",
+        "comp_stars",
+        "standard_star_magnitudes",
+        "eclipse_events",
     }
 )
 
@@ -119,6 +123,10 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "product_copies": "id",
     "lamp_lines": "id",
     "spectral_features": "id",
+    "photometry_points": "id",
+    "comp_stars": "id",
+    "standard_star_magnitudes": "id",
+    "eclipse_events": "id",
 }
 
 
