@@ -57,6 +57,7 @@ from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_exoplanets as vx
 from astrovault.errors import state
+from astrovault.exact_fit import fit_line
 from astrovault.exoplanet_candidates import enrich_candidate
 from astrovault.registry_common import insert_row, paged_table, update_row
 from astrovault.store import Row, Store
@@ -102,13 +103,9 @@ def fit_ephemeris(points: list[tuple[int, int]]) -> dict[str, object]:
             "ephemeris refinement needs detected/partial centres at " "two or more distinct cycles",
         )
     count = len(points)
-    sum_x = sum(cycle for cycle, _ in points)
-    sum_y = sum(centre for _, centre in points)
-    sum_xx = sum(cycle * cycle for cycle, _ in points)
-    sum_xy = sum(cycle * centre for cycle, centre in points)
-    denominator = count * sum_xx - sum_x * sum_x
-    slope = Fraction(count * sum_xy - sum_x * sum_y, denominator)
-    intercept = (Fraction(sum_y) - slope * sum_x) / count
+    fit = fit_line(points)
+    slope, intercept = fit.slope, fit.intercept
+    sum_x, denominator = fit.sum_x, fit.denominator
     period = vn.round_half_even_fraction(slope)
     epoch = vn.round_half_even_fraction(intercept)
     if not vx.MIN_PERIOD_MICRO_DAYS <= period <= vx.MAX_PERIOD_MICRO_DAYS:
@@ -121,8 +118,7 @@ def fit_ephemeris(points: list[tuple[int, int]]) -> dict[str, object]:
             "refinement_out_of_bounds",
             f"refined epoch {vn.format_micro(epoch)} is outside the declared bounds",
         )
-    residuals = [Fraction(centre) - (intercept + slope * cycle) for cycle, centre in points]
-    ssr = sum((residual * residual for residual in residuals), Fraction(0))
+    ssr = fit.ssr
     rms_micro = math.sqrt(float(ssr) / count)
     period_uncertainty = 0
     epoch_uncertainty = 0
