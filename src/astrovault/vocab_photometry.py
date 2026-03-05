@@ -79,5 +79,8 @@ STABLE_AMPLITUDE_FLOOR_MILLI = 20
 PERIODIC_MIN_POWER_MILLI = 500
 PERIODIC_AMPLITUDE_SIGMA_MULTIPLE = 3
 ECLIPSE_MIN_DEPTH_MILLI = 100
+# A narrow eclipse is not sinusoidal, so its Lomb-Scargle power
+# is honestly modest; the shape check uses this lower floor.
+ECLIPSE_MIN_POWER_MILLI = 150
 ECLIPSE_NARROW_BINS = 2
 CLASSIFY_PHASE_BINS = 20
