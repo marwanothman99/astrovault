@@ -6,6 +6,56 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-23
+
+### Added
+
+- Photometry and variable-star light curves (schema migration 24):
+  `photometry_points` with exact integer milli-magnitudes and
+  uncertainties, quality flags (good/suspect/rejected, rejection as
+  a flag never a deletion), optional exposure provenance that must
+  agree with the point, recorded airmass, and bulk ingest through
+  the shared row-error contract; differential photometry against
+  declared comparison stars per target/filter (`comp_stars`), with
+  calibrated magnitude = raw minus the exact median comparison
+  offset and a partial answer (exit 1) when no comparison was
+  measured that night.
+- Light-curve analysis: Lomb-Scargle period search on magnitudes
+  reusing the shared periodogram core, exact phase folding with
+  binned means, p95-p5 order-statistic amplitude, exact Fraction
+  chi-square against a constant, a documented Stetson-like paired
+  index, and deterministic classification suggestions
+  (eclipsing/periodic/irregular/stable/insufficient-data) with
+  reason codes and stated heuristics.
+- Eclipsing binaries: timed primary/secondary minima
+  (`eclipse_events`) with exact-second O-C residuals against a
+  stated ephemeris and exact Fraction ephemeris refinement that
+  suggests and never applies.
+- Standard-star catalogue (`standard_stars` with candidate/active/
+  retired trust lifecycle and per-filter catalogue magnitudes),
+  median zero-point per night/instrument/filter, and exact
+  Fraction extinction fits (offset vs airmass) with coefficient,
+  intercept zero-point, and residual RMS; partial answers when a
+  night cannot be calibrated.
+- CLI groups `photometry`, `lightcurve`, and `standard-star`;
+  photometry counts in metrics, health, and Prometheus exposition.
+
+### Changed
+
+- Split oversized modules at real seams with behaviour unchanged:
+  `registry_common` into tables/columns/write/status/list,
+  `cli_common` into args/command/groups, `metrics` section counts
+  into ops/science/photometry, and `cli_spectroscopy` into
+  lamp/wavesol/feature groups; the two former hubs remain as
+  documented declared boundaries. A module-size guard test
+  ratchets every source module to at most 400 lines (migration
+  data modules exempted by name, pre-existing oversized modules
+  capped shrink-only).
+- Shared period-search/fold report shaping, shared id-row
+  update/delete writes, shared instrument-kind and
+  exposure-match gates replace duplicated logic across the RV,
+  spectroscopy, and photometry surfaces.
+
 ## [0.24.0] - 2026-12-23
 
 ### Added
