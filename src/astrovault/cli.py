@@ -41,6 +41,7 @@ from astrovault.cli_observability import register_observability
 from astrovault.cli_observing import register_observing
 from astrovault.cli_optics import register_optics
 from astrovault.cli_people import register_people
+from astrovault.cli_photometry import register_photometry
 from astrovault.cli_pipeline import register_pipeline
 from astrovault.cli_portability import register_portability
 from astrovault.cli_preservation import register_preservation
@@ -162,6 +163,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_vo(subparsers)
     register_exoplanets(subparsers)
     register_spectroscopy(subparsers)
+    register_photometry(subparsers)
     return parser
 
 
