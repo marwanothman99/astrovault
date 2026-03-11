@@ -13,7 +13,6 @@ drifted period exactly.
 from __future__ import annotations
 
 import math
-import random
 from datetime import UTC, datetime, timedelta
 from fractions import Fraction
 
@@ -28,6 +27,26 @@ START = datetime(2027, 3, 1, tzinfo=UTC)
 
 def _stamp(moment: datetime) -> str:
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _search(store: Store) -> dict[str, object]:
+    return lightcurve_period.period_search(
+        store,
+        target_code="var-1",
+        filter_name="V",
+        min_period_days="0.5",
+        max_period_days="10",
+    )
+
+
+def _classify(store: Store) -> dict[str, object]:
+    return lightcurve.classify(
+        store,
+        target_code="var-1",
+        filter_name="V",
+        max_period_days="10",
+        min_period_days="0.5",
+    )
 
 
 def _series(store: Store, samples: list[tuple[datetime, int]], sigma: int = 20) -> None:
@@ -75,13 +94,7 @@ def _sinusoid(store: Store) -> None:
 
 def test_period_recovery_synthetic(photometry_store: Store) -> None:
     _sinusoid(photometry_store)
-    report = lightcurve_period.period_search(
-        photometry_store,
-        target_code="var-1",
-        filter_name="V",
-        min_period_days="0.5",
-        max_period_days="10",
-    )
+    report = _search(photometry_store)
     records = report["records"]
     assert isinstance(records, list) and records
     top = records[0]
@@ -120,13 +133,7 @@ def test_classify_stable_periodic_insufficient(photometry_store: Store) -> None:
 
 def test_classify_periodic(photometry_store: Store) -> None:
     _sinusoid(photometry_store)
-    report = lightcurve.classify(
-        photometry_store,
-        target_code="var-1",
-        filter_name="V",
-        min_period_days="0.5",
-        max_period_days="10",
-    )
+    report = _classify(photometry_store)
     assert report["classification"] == "periodic", report["reasons"]
 
 
@@ -138,44 +145,26 @@ def test_classify_eclipsing(photometry_store: Store) -> None:
         magnitude = 13_000 if phase < 0.05 else 12_000
         samples.append((START + timedelta(hours=hours), magnitude))
     _series(photometry_store, samples)
-    report = lightcurve.classify(
-        photometry_store,
-        target_code="var-1",
-        filter_name="V",
-        min_period_days="0.5",
-        max_period_days="10",
-    )
+    report = _classify(photometry_store)
     assert report["classification"] == "eclipsing", report["reasons"]
     assert int(report["eclipse_depth_milli"]) >= 500  # type: ignore[arg-type]
 
 
 def test_classify_irregular(photometry_store: Store) -> None:
-    generator = random.Random(42)
-    samples = [
-        (START + timedelta(hours=index * 7), 12_000 + generator.randint(-450, 450))
-        for index in range(40)
-    ]
+    def jitter(index: int) -> int:
+        hashed = math.sin(index * 12.9898) * 43_758.5453
+        return int(900 * (hashed - math.floor(hashed))) - 450
+
+    samples = [(START + timedelta(hours=index * 7), 12_000 + jitter(index)) for index in range(40)]
     _series(photometry_store, samples)
-    report = lightcurve.classify(
-        photometry_store,
-        target_code="var-1",
-        filter_name="V",
-        min_period_days="0.5",
-        max_period_days="10",
-    )
+    report = _classify(photometry_store)
     assert report["classification"] == "irregular", report["reasons"]
 
 
 def test_period_search_insufficient(photometry_store: Store) -> None:
     make_point(photometry_store)
     with raises_code(StateError, "insufficient_observations"):
-        lightcurve_period.period_search(
-            photometry_store,
-            target_code="var-1",
-            filter_name="V",
-            min_period_days="0.5",
-            max_period_days="10",
-        )
+        _search(photometry_store)
     with raises_code(StateError, "insufficient_observations"):
         lightcurve.variability_stats(photometry_store, target_code="var-1", filter_name="V")
 

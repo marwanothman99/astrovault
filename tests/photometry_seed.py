@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from astrovault import instruments, photometry_points, targets
+from astrovault import comp_stars, instruments, photometry_points, standard_stars, targets
 from astrovault.store import Store
 from tests.conftest import ACTOR
 
@@ -60,3 +60,27 @@ def make_point(store: Store, **overrides: Any) -> dict[str, Any]:
     }
     values.update(overrides)
     return photometry_points.record_point(store, actor=ACTOR, **values)
+
+
+def make_comp(store: Store, comp_target_code: str = "comp-1", **overrides: Any) -> dict[str, Any]:
+    values: dict[str, Any] = {
+        "target_code": "var-1",
+        "comp_target_code": comp_target_code,
+        "filter_name": "V",
+        "known_magnitude": "10.000",
+    }
+    values.update(overrides)
+    return comp_stars.add_comp_star(store, actor=ACTOR, **values)
+
+
+def make_standard(store: Store, code: str = "std-a", **overrides: Any) -> dict[str, Any]:
+    """An active standard on std-1 with a V catalogue magnitude of 9.000."""
+    values: dict[str, Any] = {"target_code": "std-1", "status": "active"}
+    magnitude = overrides.pop("magnitude", "9.000")
+    values.update(overrides)
+    row = standard_stars.create_standard(store, actor=ACTOR, code=code, **values)
+    if magnitude is not None:
+        standard_stars.add_magnitude(
+            store, actor=ACTOR, standard_code=code, filter_name="V", magnitude=magnitude
+        )
+    return row

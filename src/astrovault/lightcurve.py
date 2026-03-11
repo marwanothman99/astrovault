@@ -20,6 +20,75 @@ when the star plainly varies but no period stands up, and
 ``insufficient-data`` below the declared point floor. Thresholds
 live in ``vocab_photometry``; this is a suggestion for follow-up
 triage, not a variable-star catalogue entry.
+
+Statistics before classification
+--------------------------------
+The variability statistics stand alone as a report -- weighted
+mean, exact chi-square against a constant, p95-p5 amplitude,
+Stetson-like paired index -- because an operator often needs
+the numbers without a verdict. Classification consumes the
+same statistics plus a period search and a folded-shape check,
+and states its reasoning as codes. Keeping the statistics
+independent means a disagreement with the classification can
+be investigated from the same numbers the classifier saw,
+which are included in its payload for exactly that purpose.
+
+The Stetson-like index, honestly labelled
+-----------------------------------------
+The paired index here is a documented variant in the spirit of
+Stetson (1996), pairing consecutive points rather than
+simultaneous observations in two filters, and it is named
+``stetson_like`` everywhere it appears. Borrowing the name
+without the qualifier would claim a literature quantity this
+system does not compute; the qualifier and the method note are
+the difference between a useful index and a citation error
+waiting to happen. It is the one float in the statistics,
+reported in milli-units, because its definition involves
+signed square roots that exact arithmetic cannot represent --
+and that, too, is stated rather than smoothed over.
+
+Determinism
+-----------
+Classification is a pure function of the stored series and the
+declared thresholds: same rows, same verdict, same reasons, on
+any machine, forever. There is no model file, no training set,
+and no randomness to seed. When the thresholds change, the
+vocabulary change is reviewed and changelogged, and verdicts
+quoted before the change remain explainable by the thresholds
+then in force.
+
+Reason codes are the explanation
+--------------------------------
+Every verdict carries the codes of the rules that fired, in
+the order they were evaluated, so an operator can replay the
+decision: too few points, or stable by both measures, or a
+period found and a narrow deep minimum, or variable with no
+strong period. A verdict without reasons would ask for trust;
+a verdict with reasons invites checking, and checking is how
+thresholds earn their keep or get revised.
+
+Stable is a verdict with evidence
+---------------------------------
+A stable verdict reports the chi-square and amplitude that
+earned it, so a star classified stable on three points is
+visibly different from one stable on three hundred. The
+observation count rides in every payload for that reason.
+
+Counts ride with verdicts
+-------------------------
+Observation count, filter, and instrument restriction are in
+every classification payload, because a verdict's weight
+depends on the series behind it. The same word, ``stable``,
+means different things on eight points and on eight hundred,
+and the payload lets the reader tell them apart.
+
+Series selection is stated in payloads
+-------------------------------------
+Stats and classification payloads name the target, filter, and
+instrument restriction they judged, so two verdicts on the same
+star in different filters are visibly different questions. A
+verdict that did not name its series would invite comparison
+across filters as if they were one light curve.
 """
 
 from __future__ import annotations
@@ -31,9 +100,8 @@ from itertools import pairwise
 from astrovault import validation_numbers as vn
 from astrovault import vocab_photometry as vp
 from astrovault.errors import AstrovaultError, state
-from astrovault.lightcurve_period import period_search, phase_fold
+from astrovault.lightcurve_period import period_search, phase_fold, series_rows
 from astrovault.photometry_common import median_milli, percentile_milli
-from astrovault.photometry_points import series_points
 from astrovault.store import Row, Store
 
 
@@ -125,13 +193,7 @@ def variability_stats(
     include_suspect: bool = False,
 ) -> dict[str, object]:
     """Exact variability statistics for one light curve."""
-    rows = series_points(
-        store,
-        target_code,
-        filter_name,
-        instrument_code=instrument_code,
-        include_suspect=include_suspect,
-    )
+    rows = series_rows(store, target_code, filter_name, instrument_code, include_suspect)
     if len(rows) < 2:
         raise state(
             "insufficient_observations",
@@ -176,19 +238,13 @@ def classify(
     *,
     target_code: str,
     filter_name: str,
-    instrument_code: str | None = None,
-    include_suspect: bool = False,
     min_period_days: str | int | None = "0.05",
     max_period_days: str | int | None = "100",
+    instrument_code: str | None = None,
+    include_suspect: bool = False,
 ) -> dict[str, object]:
     """Deterministic classification suggestion with reason codes."""
-    rows = series_points(
-        store,
-        target_code,
-        filter_name,
-        instrument_code=instrument_code,
-        include_suspect=include_suspect,
-    )
+    rows = series_rows(store, target_code, filter_name, instrument_code, include_suspect)
     base: dict[str, object] = {
         "target_code": target_code,
         "filter_name": filter_name,
@@ -208,9 +264,9 @@ def classify(
             "top_peak": None,
         }
     stats = _stats_payload(rows, target_code, filter_name)
-    median_sigma = int(stats["median_uncertainty_milli"])  # type: ignore[arg-type]
-    amplitude = int(stats["amplitude_p95_p5_milli"])  # type: ignore[arg-type]
-    reduced = int(stats["reduced_chi2_milli"])  # type: ignore[arg-type]
+    median_sigma = int(str(stats["median_uncertainty_milli"]))
+    amplitude = int(str(stats["amplitude_p95_p5_milli"]))
+    reduced = int(str(stats["reduced_chi2_milli"]))
     stable_amplitude = max(
         vp.STABLE_AMPLITUDE_SIGMA_MULTIPLE * median_sigma, vp.STABLE_AMPLITUDE_FLOOR_MILLI
     )

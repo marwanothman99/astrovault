@@ -9,7 +9,54 @@ then the science lines measured under that solution. Partial
 answers exit 1 with the full payload: drift beyond tolerance, a
 redshift group with outliers or truncation, and an identification
 list truncated at its limit.
+
+Why three modules behind one registration
+-----------------------------------------
+Spectroscopy grew three distinct operator workflows -- the lamp
+catalogue, wavelength solutions, and spectral features -- each
+with its own permission reasoning and partial-exit behaviour.
+They register through this one entry point so the top-level CLI
+lists a single spectroscopy area, while each workflow's
+declarations live in a module small enough to review whole.
+The split is at the workflow seam, not at an arbitrary line
+count: a change to lamp catalogue flags touches the lamp
+module and its tests, and cannot accidentally alter a feature
+command's dests. Shared flag shapes live in the arguments
+module both sides import, which is the declared contract
+between the three.
+
+Registration order inside the group follows the calibration
+workflow -- lamps first, because a solution needs a lamp;
+solutions next, because features are measured on calibrated
+spectra; features last -- so the help text teaches the
+dependency order to a new operator.
+
+One area, three workflows
+-------------------------
+The registration entry point is deliberately trivial: it calls
+the three group registrars in workflow order and does nothing
+else. Logic here would be a fourth workflow hiding inside the
+wiring; the triviality is what makes the wiring auditable at a
+glance.
+
+Order teaches dependency
+-----------------------
+Lamps, solutions, features: the registration order is the
+order in which each workflow's output feeds the next. Help
+text that teaches dependency order prevents the new-operator
+error of measuring features on an uncalibrated spectrum.
+
+Trivial wiring, reviewed workflows
+---------------------------------
+This module's triviality is intentional and reviewed: three
+registrars, workflow order, nothing else. The substance is in
+the three modules it wires, each small enough to hold in mind
+while reviewing a change to it.
 """
+
+
+
+
 
 from __future__ import annotations
 

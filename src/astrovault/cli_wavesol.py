@@ -4,7 +4,64 @@ Declarations only; domain rules live in ``wavelength_solutions``,
 ``wavesol_fit``, ``wavesol_apply``, and ``wavesol_drift``.
 Mutations are observing-programme actions under ``scheduling``;
 drift beyond tolerance is a partial answer (exit 1, full payload).
+
+Solutions are derived, and the CLI says so
+-----------------------------------------
+A wavelength solution is computed from matched arc lines, not
+typed in, and the command shape reflects that: the operator
+supplies the frame, the lamp, and the matching tolerances, and
+the domain returns the fitted polynomial with its residuals.
+There is deliberately no command to edit a solution's
+coefficients. A solution that is wrong is superseded by a new
+fit from corrected matches, leaving the old one readable, so a
+spectrum reduced last month can still be traced to the exact
+solution that reduced it.
+
+Partial answers
+---------------
+A fit that matches too few lines, or whose residuals exceed the
+declared bound, is a partial answer: the payload reports what
+was matched and why the fit was refused, and the exit code is
+1. Scripts driving nightly calibration depend on that
+distinction -- exit 0 means a solution exists and may be
+applied, exit 1 means a human should look at the arc frame,
+and exit 2 means the invocation itself was wrong.
+
+Residuals are the answer's credentials
+-------------------------------------
+A wavelength solution without residuals is an assertion; with
+them, it is evidence. The commands surface fit quality in
+every payload so a solution is never applied on faith, and a
+degrading lamp announces itself in rising residuals before it
+ruins a night.
+
+Supersede, never edit
+---------------------
+A better fit supersedes a solution; it does not edit it. Two
+reductions of the same spectrum under two solutions can then
+be compared honestly, and the question "which solution made
+this spectrum" always has an answer.
+
+Matching tolerances are stated
+-----------------------------
+The tolerance within which an observed line matches a catalogue
+line is an argument with a declared default, echoed in the
+payload. A solution fitted with a loose tolerance is a
+different claim from one fitted tight, and the record says
+which was made.
+
+Solutions name their lamp and frame
+----------------------------------
+Every solution records the lamp, the arc frame, and the
+tolerances it was fitted with. Provenance is complete enough
+to refit the solution from stored inputs and get the same
+coefficients, which is the reproducibility bar for calibration.
 """
+
+
+
+
+
 
 from __future__ import annotations
 

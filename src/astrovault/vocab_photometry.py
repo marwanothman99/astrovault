@@ -37,7 +37,90 @@ ground-based limit). Uncertainty is positive and at most ten
 magnitudes, past which the point carries no information.
 Airmass starts at 1.000 -- the zenith -- because a smaller value
 is a unit error, not an observation.
+
+Bounds and why they are generous
+-------------------------------
+The magnitude bounds (-10 to +40) and uncertainty bounds (a
+milli-magnitude to ten magnitudes) are sanity rails, not
+astrophysics: they refuse a slipped decimal point or a flux
+value pasted into a magnitude field, while admitting every real
+measurement from the Sun to the faintest follow-up target. A
+bound that refuses real data teaches operators to work around
+the system; a bound that admits a typo teaches them the system
+cannot be trusted. The declared bounds are the widest that
+still catch the realistic accidents, and widening one is a
+vocabulary change with a changelog entry, not a quiet edit.
+
+Classification thresholds
+-------------------------
+The thresholds below are triage heuristics and are named as
+such in every payload that uses them. A stable verdict needs
+both a small reduced chi-square and a small amplitude, because
+either alone lies: honest uncertainties on a variable star give
+a large chi-square, and underestimated uncertainties on a quiet
+star give a large chi-square too, while amplitude alone cannot
+tell a faint variable from noise. The eclipsing rule demands a
+narrow, deep folded minimum carrying the whole p95-p5
+amplitude, because a sinusoid's deepest phase bin is only about
+half its amplitude deep -- that single inequality is what keeps
+ordinary pulsators out of the eclipsing bin. None of this is a
+catalogue classification, and the reason codes exist so an
+operator can see exactly which rule fired and disagree with it
+informedly.
+
+Analysis caps
+-------------
+The point cap for one analysis is a refusal bound, not a
+truncation: a series longer than the cap is refused with its
+count shown, so the operator narrows the filter or instrument
+deliberately instead of receiving statistics over a silently
+chosen prefix. The period-search floor exists because a
+Lomb-Scargle peak from a handful of points is numerology; below
+the floor the honest answer is "insufficient data", stated as
+a classification rather than an error, because the star may
+simply be new.
+
+Filter set rationale
+--------------------
+The admitted filters are the broadband systems with standard
+catalogues behind them in this programme: Johnson-Cousins
+UBVRI for classical photometry, Sloan griz for survey follow-up,
+and clear for unfiltered work whose zero-point is still
+reportable. Admitting a filter spelling is admitting a
+calibration claim; a filter with no standards behind it would
+produce magnitudes nobody can calibrate, stored indistinguishably
+from calibrated ones. New filters join this tuple in a reviewed
+vocabulary change beside the catalogue that supports them.
+
+Quality words are workflow states
+---------------------------------
+``good``, ``suspect``, and ``rejected`` are not grades of
+truth but workflow states an operator moves points between as
+knowledge improves: a suspect point investigated and cleared
+returns to good, audited; a good point condemned by a later
+flat-field discovery becomes rejected, audited. Analysis reads
+the current state, and the audit trail preserves the history
+of belief about each point.
+
+Depth bounds
+------------
+Eclipse depth is bounded between a milli-magnitude and twenty
+magnitudes: a depth of zero is not an eclipse, and a depth
+beyond twenty is a unit error. The bound admits total eclipses
+of faint companions while refusing nonsense.
+
+Thresholds are reviewed like code
+---------------------------------
+Classification thresholds live in this vocabulary, in the
+open, where changing one is a diff a reviewer can argue with.
+A threshold buried in a function body would change verdicts
+without ever appearing in a changelog.
 """
+
+
+
+
+
 
 from __future__ import annotations
 

@@ -191,6 +191,11 @@ FETCH_BY_ID_SQL: dict[str, str] = {
     "eclipse_events": "SELECT * FROM eclipse_events WHERE id = ?",
 }
 
+DELETE_BY_ID_SQL: dict[str, str] = {
+    "comp_stars": "DELETE FROM comp_stars WHERE id = ?",
+    "standard_star_magnitudes": "DELETE FROM standard_star_magnitudes WHERE id = ?",
+}
+
 STATUS_COUNTS_SQL: dict[str, str] = {
     "site": "SELECT status, COUNT(*) AS n FROM sites GROUP BY status",
     "telescope": "SELECT status, COUNT(*) AS n FROM telescopes GROUP BY status",

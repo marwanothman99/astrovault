@@ -4,7 +4,79 @@ Split from ``registry_common`` at the data seam: the only columns a
 list endpoint may search or equality-filter by. A column joins a
 set here in the same commit that first lists by it, so the generic
 list helper can never interpolate a name no reviewer approved.
+
+Search and equality are different promises
+-----------------------------------------
+A search column is matched by substring against operator text --
+names, titles, descriptions -- and is therefore a column whose
+contents are prose a human might half-remember. An equality
+column is matched exactly against a code or a vocabulary word,
+and is therefore a column whose values come from a declared
+set. Keeping the two sets separate prevents the quiet category
+error of substring-searching a code column (where ``cam-1``
+would also match ``cam-10``) or equality-filtering prose (where
+nobody can guess the exact string). A column may be in both
+sets only when both promises are honestly kept.
+
+Why columns are allowlisted at all
+---------------------------------
+The generic list helper interpolates the column name into the
+WHERE clause; the value is bound, but the name cannot be. These
+sets are the reviewed names, and the helper refuses anything
+else before building SQL. That refusal is also a usability
+feature: a misspelled filter in a script fails loudly with the
+column named, instead of returning an empty page that looks
+like "no such records" and sends an operator hunting for data
+that exists under a slightly different spelling.
+
+Adding a column
+---------------
+A column joins a set in the commit that first lists by it,
+beside the list declaration that uses it, so the reviewer sees
+the new query surface and the new permission together. Columns
+holding secrets or free-form notes that may contain them are
+never search columns, however convenient that would be: search
+is a read path, and read paths are where data leaves.
+
+Filter surface is API surface
+----------------------------
+Every column admitted here becomes a filter scripts may depend
+on, so admission is a compatibility commitment: removing a
+column later breaks those scripts loudly, by design, rather
+than silently returning different rows. That is why columns
+join when a command first needs them and not speculatively --
+each one is a promise the system then keeps.
+
+Substring search escapes its wildcards
+-------------------------------------
+Search text containing ``%`` or ``_`` matches those characters
+literally, because an operator searching for a detector named
+``cam_1`` does not mean ``cam`` followed by anything. The
+escaping lives in the list helper beside the column allowlist,
+so every search endpoint inherits it and none reimplements it
+slightly differently.
+
+Equality columns include codes
+-----------------------------
+Code columns are equality-filterable wherever children point at
+parents, which is what makes "points of this target" and
+"magnitudes of this standard" the same shape of question. The
+column joins the set when the child list is declared, beside
+the parent declaration it depends on.
+
+Search columns are prose columns
+-------------------------------
+Names, titles, and descriptions are searchable because humans
+half-remember them. Codes and vocabulary words are
+equality-filtered because machines state them exactly. The
+two sets encode that difference, and a column's set membership
+is a claim about how its values are known.
 """
+
+
+
+
+
 
 from __future__ import annotations
 

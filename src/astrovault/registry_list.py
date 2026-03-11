@@ -8,7 +8,60 @@ these helpers rather than growing parallel list logic; when a
 spectroscopy list behaved differently from every other list in
 the system that would be a bug by definition, and sharing the
 helper is how the definition stays true.
+
+Listing is a read path with a contract
+--------------------------------------
+Every list endpoint answers the same shape -- a page of rows
+and the total the page was drawn from -- with the same paging
+bounds, the same refusal of unknown filters, and the same rule
+that a named parent must exist. That uniformity is what lets
+scripts page any entity with one code path, and what makes an
+empty page mean "nothing matches" rather than "you misspelled
+something". The total is computed with the same filters as the
+page, in the same query family, so the two numbers cannot
+disagree about what was asked.
+
+Ordering is declared, never incidental
+--------------------------------------
+Each list states its ordering -- by code, by instant then id,
+by name -- and the ordering is part of the endpoint's contract,
+because paging an unordered query returns overlapping pages
+that look like data corruption. Id breaks ties wherever the
+natural key can repeat, so the order is total and stable across
+calls even as rows are inserted between pages. Changing an
+ordering is a visible declaration change, reviewed like one.
+
+Filters validate against vocabularies
+------------------------------------
+An equality filter on a status or kind column validates its
+value against the declared vocabulary before querying, so a
+typo'd status is a typed refusal listing what was wrong, not
+an empty page. Code filters validate as codes. Search text is
+bound as a parameter with its wildcards escaped, so an operator
+searching for a literal percent sign finds percent signs, not
+everything.
+
+Child lists and ghost parents
+-----------------------------
+Listing children of a named parent -- comparison stars of a
+target, magnitudes of a standard, eclipses of a binary --
+refuses a parent that does not exist. The refusal protects
+against the most misleading empty page in the system: the one
+that means "you typed the code wrong" but reads as "nothing
+here". Unfiltered lists remain available for browsing, where
+empty honestly means empty.
+
+Totals match filters
+--------------------
+The total beside a page is counted with the identical filters,
+so paging arithmetic a script performs -- pages remaining,
+rows seen -- is exact. A total counted differently would make
+every consumer's loop wrong in a way that looks like missing
+data.
 """
+
+
+
 
 from __future__ import annotations
 

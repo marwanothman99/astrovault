@@ -169,6 +169,6 @@ def test_split_modules_stay_small() -> None:
 
 def test_migration_exemptions_name_real_modules() -> None:
     sizes = _module_lines()
-    assert MIGRATION_DATA_MODULES <= set(sizes)
+    assert set(sizes) >= MIGRATION_DATA_MODULES
     declared = {name for name in sizes if name.startswith("schema_migrations_")}
     assert declared == MIGRATION_DATA_MODULES, declared ^ MIGRATION_DATA_MODULES

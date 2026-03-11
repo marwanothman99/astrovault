@@ -19,7 +19,82 @@ three points spanning at least two airmasses -- a slope through
 one airmass is not a measurement. Points without a recorded
 airmass join the zero-point but not the fit, and the payload
 counts them so the exclusion is visible.
+
+Zero-point and extinction are one fit, reported two ways
+-------------------------------------------------------
+The zero-point report is the median offset of active standards
+that night: robust, exact, and honest about its sample. The
+extinction fit is the regression of offset against airmass:
+its intercept is a zero-point at zero airmass and its slope is
+the extinction coefficient, and the two reports will differ
+whenever the night's standards span airmass unevenly. Reporting
+both, with their samples and residuals, lets the operator see
+whether tonight's calibration is a constant or a slope --
+collapsing them into one number would hide exactly the
+atmospheric behaviour the standards were observed to measure.
+
+Why active standards only
+------------------------
+Candidate standards are recorded but anchor nothing, and
+retired standards anchor nothing again. The activation decision
+is the operator's trust judgement, made once in the catalogue,
+and the fits honour it mechanically. A fit that quietly
+included candidates "because they looked consistent" would
+make the catalogue status meaningless and past calibrations
+unreproducible, since nobody could tell which standards a
+given night's zero-point actually rested on. The payload lists
+the standards used, so the answer is checkable either way.
+
+Insufficient data is partial, not zero
+--------------------------------------
+A night with no active standard measured has no zero-point,
+and the report says so with ``ok`` false and exit 1 rather than
+reporting an offset of zero. Zero is a measurement; absence is
+not. The same rule governs the extinction fit's floor of three
+points spanning two airmasses: below it, the honest answer is
+the refusal with the count shown.
+
+Reports name their sample
+-------------------------
+Every calibration report lists the standard observations it
+rested on -- standard, point, instant, offset, airmass -- so a
+zero-point can be re-derived by hand from the payload alone.
+A calibration that cannot be checked from its own report is a
+number an operator must take on faith, and faith is not a
+calibration strategy. The sample list is also how a bad
+standard is spotted: one offset far from its peers, named.
+
+Airmass honesty
+--------------
+Points without recorded airmass are excluded from the
+extinction fit and counted in the report as excluded. Deriving
+airmass from coordinates would mix two provenances in one fit
+and make the slope depend on a refraction model the payload
+does not name. The excluded count is the operator's signal to
+fix the pipeline that dropped the airmass, which is where the
+fix belongs.
+
+Median zero-point, regression extinction
+---------------------------------------
+The zero-point uses the median because it must survive one bad
+standard; the extinction fit uses least squares because it must
+use the airmass spread. Different estimators for different
+questions, each stated in its method field, is not
+inconsistency -- it is the statistics matching the question.
+
+Partial is an answer, not an error
+---------------------------------
+A night that cannot be calibrated returns a complete report
+with ``ok`` false and exit 1. The operator learns what was
+missing; the pipeline stops; nobody calibrates against an
+invented zero. That is the contract every calibration surface
+here keeps.
 """
+
+
+
+
+
 
 from __future__ import annotations
 

@@ -7,16 +7,51 @@ through the store, so a domain creator states its values and its
 audit words and nothing else. Id-keyed child rows share the
 insert-audit-return tail in ``insert_audited_row``: the audit
 entity is the action's prefix and its id the new row's.
+
+Writes go through here or they explain themselves
+-------------------------------------------------
+The generic write helpers are the default path for inserting,
+updating, and deleting registry rows: allowlisted tables,
+identifier-checked columns, bound values, created/updated
+stamps in one place, and an audit entry in the same transaction
+as the write. A domain module that writes SQL by hand is making
+a claim -- conditional updates, joins, set-based statements --
+and the claim is visible in review precisely because the
+default is so well-trodden. Hand-written writes still audit,
+still bind values, and still refuse unknown tables; they differ
+only in the statement shape.
+
+Audit shape
+-----------
+Insert helpers audit with the action's prefix as the entity and
+the new row's id or code as the subject, so the audit trail can
+be filtered by subsystem without parsing prose. Update helpers
+audit the changed field names, not the values: the trail says
+what kind of change happened and who made it, while the values
+themselves live in the row and, where history matters, in the
+domain's own versioning. Delete helpers return the row as it
+stood, so the caller reports exactly what was removed and the
+audit detail can name its identifying fields after it is gone.
+
+Transactions are the caller's
+----------------------------
+These helpers do not open transactions; the domain creator
+does, so validation reads, duplicate checks, the write, and the
+audit commit or roll back as one unit. A helper that opened its
+own transaction would make that atomicity impossible to compose,
+which is why the transaction boundary is always visible in the
+domain function and never hidden in this layer.
 """
+
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, missing, refuse
 from astrovault.registry_tables import _COLUMN_RE, _ID_TABLES, _INSERT_TABLES, _UPDATE_KEYS
-from astrovault.sql_literals import FETCH_BY_ID_SQL
+from astrovault.sql_literals import DELETE_BY_ID_SQL, FETCH_BY_ID_SQL
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, utc_now
 
@@ -201,3 +236,76 @@ def insert_link_row(store: Store, table: str, actor: str, **pair: object) -> Non
 def ensure_absent(store: Store, table: str, code: str, label: str) -> None:
     if store.exists(table, code):
         raise conflict(f"{label}_exists", f"{label} already exists: {code}")
+
+
+def apply_id_update(
+    store: Store,
+    actor: str,
+    row_id: int,
+    changes: Mapping[str, object],
+    action: str,
+    *,
+    table: str,
+    label: str,
+) -> Row:
+    """Update one id-keyed row, audit the changed fields, return it fresh.
+
+    The id-keyed twin of :func:`apply_update`: the caller validated
+    the changes and opened the transaction; existence is checked
+    here so a missing id is the typed not-found, never a silent
+    zero-row update.
+    """
+    fetch_by_id(store, table, row_id, label)
+    update_row(store, table, row_id, changes)
+    store.audit_action(actor, action, str(row_id), fields=sorted(changes))
+    return fetch_by_id(store, table, row_id, label)
+
+
+def delete_id_row(
+    store: Store,
+    actor: str,
+    row_id: int,
+    *,
+    table: str,
+    label: str,
+    action: str,
+    detail: Mapping[str, object],
+) -> Row:
+    """Delete one id-keyed row, audit it with caller detail, return it.
+
+    Only tables with a literal delete statement may be removed
+    this way; the returned row is the record as it stood, so the
+    caller can enrich and report exactly what was removed.
+    """
+    row = fetch_by_id(store, table, row_id, label)
+    store.conn.execute(DELETE_BY_ID_SQL[table], (row_id,))
+    store.audit_action(actor, action, str(row_id), **detail)
+    return row
+
+
+def apply_notes_update(
+    store: Store,
+    actor: str,
+    row_id: int,
+    changes: dict[str, object],
+    notes: str | None,
+    *,
+    table: str,
+    label: str,
+    action: str,
+    enrich: Callable[[Row], Row],
+) -> Row:
+    """Fold notes in, refuse an empty update, apply and enrich it.
+
+    The shared tail of id-keyed correction endpoints (comparison
+    stars, catalogue magnitudes, photometry points): the caller
+    validated its own fields into ``changes``; everything after
+    that -- notes, the no-changes refusal, the transaction, the
+    audit, the enrichment -- is identical and lives here.
+    """
+    add_notes_change(changes, notes)
+    require_changes(changes)
+    with store.transaction():
+        return enrich(
+            apply_id_update(store, actor, row_id, changes, action, table=table, label=label)
+        )

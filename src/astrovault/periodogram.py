@@ -1,45 +1,93 @@
-"""Shared Lomb-Scargle period search and exact phase folding.
+"""Shared Lomb-Scargle period search for unevenly sampled series.
 
 Radial velocities and photometric magnitudes are the same shape
-of problem -- unevenly sampled values with uncertainties -- so
-the generalised (floating-mean, weighted) Lomb-Scargle of
-Zechmeister & Kürster lives here once: at each trial frequency a
-sinusoid plus constant is fit by weighted least squares with
-weights ``1/sigma^2``, and power is the fractional chi-square
-reduction, in [0, 1]. It is a direct O(observations *
-frequencies) evaluation in pure Python, no FFT shortcut, so
-callers cap both factors and their product and a grid beyond the
-budget is refused with the arithmetic shown, never silently
-coarsened. The frequency step is ``1 / (oversample * baseline)``.
+of problem, so the generalised (floating-mean, weighted)
+Lomb-Scargle of Zechmeister & Kürster lives here once: at each
+trial frequency a sinusoid plus constant is fit by weighted
+least squares with weights ``1/sigma^2``, and power is the
+fractional chi-square reduction, in [0, 1]. Direct
+O(observations * frequencies) evaluation, no FFT shortcut;
+callers cap both factors and their product, and a grid beyond
+the budget is refused with the arithmetic shown. The frequency
+step is ``1 / (oversample * baseline)``. False-alarm figures
+are an honest approximation over roughly independent
+frequencies -- an ordering, not a calibrated probability.
+Peaks are local maxima separated by one resolution element;
+semi-amplitude assumes a sinusoid and bounds the true
+excursion from below. Phase folding lives in ``phase_folding``.
 
-False-alarm probabilities are an honest approximation: the
-single-frequency tail ``(1 - power) ** ((n - 3) / 2)`` raised
-over ``M`` roughly independent frequencies (``M`` = frequency
-range * baseline). Window-function aliases, correlated noise,
-and non-sinusoidal signals all move the true rate; treat the
-figure as an ordering, not a calibrated probability.
+Grid, caps, and refusal arithmetic
+---------------------------------
+The frequency grid step is set by the baseline and the
+oversample factor, and the total work is observations times
+frequencies. Both factors are capped, and a request beyond the
+budget is refused with the arithmetic shown -- how many
+frequencies, how many observations, what the product would be
+-- so the operator can narrow the period range or lower the
+oversample informedly instead of guessing. Silent grid
+coarsening would be worse: a peak missed because the grid was
+quietly thinned looks exactly like a star with no period.
 
-Phase folding is exact: instants are minute-aligned in practice
-and the period is integer micro-days, so bin assignment is
-integer arithmetic on microseconds. Bin means are exact
-(unweighted and inverse-variance weighted), rounded half-even
-to the caller's milli-unit. Peaks are local maxima separated by
-at least one resolution element (1/baseline), so the top list
-is distinct candidate periods rather than samples of one peak's
-shoulder; aliases remain the astronomer's to recognise, aided
-by folding each candidate. Semi-amplitude assumes a sinusoid
-and is a lower bound on the true excursion of an eccentric or
-eclipsing signal.
+What a peak is
+--------------
+Peaks are local maxima separated by at least one resolution
+element, ranked by power, each with its semi-amplitude and
+phase of maximum from the sinusoid fit at that frequency. The
+semi-amplitude assumes a sinusoid; for an eclipsing or
+eccentric signal it understates the true excursion, and the
+payload's method note says so. The false-alarm figures are an
+approximation over roughly independent frequencies -- an
+ordering of how surprising a peak is, not a calibrated
+probability -- and they are labelled an approximation wherever
+they appear, because a false-alarm probability quoted without
+its assumptions is how noise gets published as a planet.
+
+Determinism of the grid
+-----------------------
+The trial frequencies are a deterministic function of the
+baseline, bounds, and oversample factor, so the same series
+searched twice yields the same peaks to the milli-unit. There
+is no random restarts, no adaptive refinement with hidden
+state, and no dependence on wall-clock or platform float
+library beyond the sinusoid fit itself. Reproducibility of a
+period claim starts with the grid being a function, not a
+sample.
+
+Weights are inverse variance, stated
+-----------------------------------
+Points with smaller uncertainties pull the sinusoid fit harder,
+by inverse variance, and the method note says so. An unweighted
+search would let the noisiest points -- often the ones taken
+through cloud -- vote equally with the best, and the peak list
+would reflect the weather as much as the star.
+
+Constant series are refused honestly
+-----------------------------------
+A series with no variance has no period, and the search says
+so with a typed refusal rather than returning a peak list of
+numerical noise ranked by rounding. The noun in the message is
+the caller's -- velocities or points -- so the refusal reads
+in the operator's own terms.
+
+Power is a fraction, reported in milli-units
+-------------------------------------------
+Peak power is the fractional chi-square reduction, between
+zero and one, reported in milli-units like every other exact
+quantity. A power of 900 milli is a sinusoid explaining ninety
+percent of the weighted variance, stated without float
+formatting ambiguity.
 """
+
+
+
+
+
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import datetime
-from fractions import Fraction
 
-from astrovault import validation_numbers as vn
 from astrovault.errors import refuse, state
 
 MICRO_DAYS_PER_DAY = 1_000_000
@@ -203,52 +251,3 @@ def lomb_scargle(
             )
         )
     return SearchResult(tuple(peaks), baseline, frequency_count, independent)
-
-
-def phase_bins(
-    moments: list[datetime],
-    values: list[int],
-    sigmas: list[int],
-    *,
-    period_micro_days: int,
-    epoch: datetime,
-    bins: int,
-) -> list[dict[str, object]]:
-    """Exact binned phase fold: counts beside exact bin means.
-
-    ``values``/``sigmas`` are integer milli-units; means come back
-    as ``mean_milli``/``weighted_mean_milli`` for the caller to
-    rename into its own unit. Empty bins report null means, never
-    a fabricated zero.
-    """
-    period_us = period_micro_days * 86_400
-    grouped: list[list[int]] = [[] for _ in range(bins)]
-    for index, moment in enumerate(moments):
-        delta = moment - epoch
-        delta_us = (delta.days * 86_400 + delta.seconds) * 1_000_000 + delta.microseconds
-        grouped[((delta_us % period_us) * bins) // period_us].append(index)
-    records: list[dict[str, object]] = []
-    for index, members in enumerate(grouped):
-        member_values = [values[member] for member in members]
-        weighted: int | None = None
-        if members:
-            numerator = sum((Fraction(values[m], sigmas[m] ** 2) for m in members), Fraction(0))
-            denominator = sum((Fraction(1, sigmas[m] ** 2) for m in members), Fraction(0))
-            weighted = vn.round_half_even_fraction(numerator / denominator)
-        records.append(
-            {
-                "bin": index,
-                "phase_start_milli": index * 1000 // bins,
-                "phase_end_milli": (index + 1) * 1000 // bins,
-                "count": len(members),
-                "mean_milli": (
-                    vn.round_half_even_div(sum(member_values), len(member_values))
-                    if member_values
-                    else None
-                ),
-                "weighted_mean_milli": weighted,
-                "min_milli": min(member_values) if member_values else None,
-                "max_milli": max(member_values) if member_values else None,
-            }
-        )
-    return records

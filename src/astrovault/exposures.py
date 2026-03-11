@@ -41,6 +41,25 @@ MIN_AIRMASS_MILLI = 1000
 MAX_AIRMASS_MILLI = 10_000
 
 
+def require_exposure_match(
+    store: Store, exposure_id: int, target_code: str, instrument_code: str, *, joiner: str = "on"
+) -> Row:
+    """The named exposure, if it is this target on this instrument.
+
+    Measurements that cite an exposure (photometry points, radial
+    velocities) share the mismatch refusal; ``joiner`` keeps each
+    subsystem's sentence ("not X on Y" / "not X with Y").
+    """
+    exposure = rc.fetch_by_id(store, "exposures", exposure_id, "exposure")
+    if exposure["target_code"] != target_code or exposure["instrument_code"] != instrument_code:
+        raise state(
+            "exposure_mismatch",
+            f"exposure {exposure_id} is {exposure['target_code']} {joiner} "
+            f"{exposure['instrument_code']}, not {target_code} {joiner} {instrument_code}",
+        )
+    return exposure
+
+
 def enrich_exposure(row: Row) -> Row:
     started = parse_datetime(str(row["started_at"]), "started_at")
     row["ends_at"] = format_datetime(started + dt.timedelta(seconds=int(row["duration_seconds"])))

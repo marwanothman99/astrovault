@@ -14,28 +14,80 @@ history belongs to the operator's judgement, and a suggestion
 with its RMS is the honest output. Primary and secondary minima
 are never mixed in one fit: they are half a cycle apart in
 shape even when they are half a cycle apart in time.
+
+Timing is the observation
+-------------------------
+An eclipse event is a timed minimum: the instant is the
+measurement, with its uncertainty and depth when known. Primary
+and secondary minima are different events half a cycle apart in
+shape even when they are half a cycle apart in time, and they
+are never mixed in one O-C or refinement fit, because a
+secondary minimum's timing carries the orbit's eccentricity
+information precisely by differing from the primary's. The kind
+is therefore part of every event's identity and every fit's
+selection, not a label applied afterwards.
+
+O-C exactness
+-------------
+Cycle numbers are nearest integers against the stated
+ephemeris and residuals are exact in seconds: instants are
+minute-aligned, the period is integer micro-days, and the
+residual fraction is reported beside its rounded seconds so a
+half-second residual is visible. Refinement fits cycle against
+observed seconds with the shared exact line and suggests a
+period and epoch with residual RMS; it applies nothing. An
+eclipsing binary's period history -- apsidal motion, mass
+transfer, a third body -- is science the operator interprets,
+and an automatically applied refinement would erase the very
+signal O-C work exists to reveal.
+
+Depth and uncertainty are optional, timing is not
+------------------------------------------------
+An event may be recorded with only its instant and kind, when
+that is all the observer measured; depth and timing uncertainty
+join when known. Optional fields are null, never zero, because
+a depth of zero is a claim that nothing eclipsed and an
+uncertainty of zero is a claim of perfect timing, and both
+claims would poison any later fit that read them literally.
+The instrument, when named, must be a photometry instrument:
+a minimum timed by eye is recorded without one, honestly,
+rather than attributed to whatever camera was mounted.
+
+Uncertainty bounds are sanity rails
+----------------------------------
+Timing uncertainty is bounded between a second and a day:
+below a second is a claim no eclipse timing makes, above a
+day is not a timing at all. The bounds catch unit slips --
+minutes entered as seconds -- while admitting every real
+measurement.
+
+Refinement suggests, the operator adopts
+----------------------------------------
+The refined ephemeris is a suggestion with its RMS, never an
+applied change. Adopting it is an operator act recorded where
+ephemerides live, so the history of what was believed when
+remains reconstructable from the audit trail.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from fractions import Fraction
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_photometry as vp
 from astrovault.errors import conflict, state
 from astrovault.exact_fit import fit_line
 from astrovault.facility_common import parse_at
-from astrovault.lightcurve_period import period_bound
+from astrovault.periodogram_report import period_bound
 from astrovault.photometry_common import require_photometry_instrument
 from astrovault.registry_common import insert_audited_row
-from astrovault.spectroscopy_common import fetch_optional_parent
+from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime
 
-_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 def _seconds(moment: datetime) -> int:
@@ -119,27 +171,13 @@ def record_eclipse(
         return enrich_event(row)
 
 
-def list_eclipses(
-    store: Store,
-    *,
-    target_code: str | None = None,
-    kind: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    """Paged eclipse events, oldest first; a named target must exist."""
-    target = fetch_optional_parent(store, target_code, "target_code", "targets", "target")
-    rows, total = rc.paged_table(
-        store,
-        "eclipse_events",
-        equals={
-            "target_code": target,
-            "kind": vt.optional_choice(kind, vp.ECLIPSE_KINDS, "kind"),
-        },
-        order_by="observed_at, id",
-        page=(limit, offset),
-    )
-    return [enrich_event(row) for row in rows], total
+list_eclipses = child_lister(
+    "eclipse_events",
+    "observed_at, id",
+    (("target_code", None), ("kind", vp.ECLIPSE_KINDS)),
+    parent=("target_code", "targets", "target"),
+    enrich=enrich_event,
+)
 
 
 def _events(store: Store, target_code: str, kind: str) -> list[Row]:
@@ -209,10 +247,10 @@ def eclipse_refine(
     store: Store,
     *,
     target_code: str,
+    epoch_at: str,
     kind: str = "primary",
     period_days: str | int | None = None,
     period_micro_days: int | None = None,
-    epoch_at: str,
 ) -> dict[str, object]:
     """Suggest a refined ephemeris from timed minima, exact Fraction fit.
 

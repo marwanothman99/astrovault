@@ -15,7 +15,82 @@ state exact milli-units instead. Every row goes through
 :func:`photometry_points.record_point`, so bulk and single
 writes cannot drift: a duplicate instant is a row conflict in
 both paths.
+
+Row errors are data, not failure of the file
+-------------------------------------------
+A bulk ingest file from a pipeline will contain bad rows: a
+target that was renamed, a filter spelled in a convention this
+system does not admit, an instant before the instrument
+existed. The ingest contract therefore treats row errors as
+reportable data. By default the whole file is one transaction
+and any bad row refuses the file, because a partially applied
+night is hard to reason about; with ``--skip-invalid`` the good
+rows apply and the report lists each failed row with its typed
+error, exiting 1 so a driving script notices. Neither mode
+ever guesses: a row that cannot be interpreted exactly is a
+failed row, never a coerced one.
+
+Formats
+-------
+CSV carries the header the export side writes, so a file can
+round-trip; JSON-lines carries the same fields with the exact
+integer spellings available beside the decimal ones. Both feed
+the same row validator the single-record command uses, so bulk
+and interactive recording cannot drift in what they accept --
+the classic bulk-import bug where the importer admits what the
+form refuses is designed out by sharing the creator itself,
+not merely its validation helpers.
+
+Dry runs
+--------
+A dry run validates every row against the current database
+state, including duplicate detection, and writes nothing. It
+exists so an operator can check a large file before committing
+a night to it, and its report uses the same shape as a real
+run with ``would_apply`` in place of ``applied``, so scripts
+parse one contract.
+
+Idempotence is the pipeline's friend
+-----------------------------------
+Re-ingesting a file that was already applied produces
+duplicate conflicts per row, reported as such, rather than
+doubling the night. A pipeline that crashes after applying and
+retries therefore converges: the retry reports every row as a
+duplicate, exits 1, and the operator can see that the night is
+already in. Silent doubling would halve apparent uncertainties
+and corrupt every statistic downstream.
+
+Headers are contracts
+---------------------
+The CSV header is the export header, field for field, so a
+file produced by one Astrovault instance ingests into another and
+a spreadsheet round-trip preserves meaning. A header that does
+not match is an envelope error, exit 2, before any row is
+judged: guessing column meanings from position is how a
+magnitude column becomes an uncertainty column for a whole
+season.
+
+Envelope errors versus row errors
+---------------------------------
+A file that cannot be parsed at all -- wrong header, malformed
+JSON -- is an envelope error, exit 2, because the invocation
+is wrong. A file that parses but contains bad rows is a row
+report, exit 1 under skip-invalid. The distinction tells a
+pipeline whether to fix its exporter or its data.
+
+Skip-invalid is explicit
+-----------------------
+Applying the good rows of a flawed file happens only when the
+operator asks with ``--skip-invalid``, and the report lists
+every skipped row. The default refuses the file whole, because
+a partially applied night should be a decision, not an
+accident of error handling.
 """
+
+
+
+
+
 
 from __future__ import annotations
 

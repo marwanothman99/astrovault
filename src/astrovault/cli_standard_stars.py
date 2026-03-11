@@ -5,7 +5,47 @@ Declarations only; domain rules live in ``standard_stars`` and
 (``registry-write``); zero-point and extinction reports are
 reads, the zero-point partial (exit 1) when no active standard
 was measured that night.
+
+Catalogue writes are registry writes
+-----------------------------------
+The standard-star catalogue is reference data the whole
+calibration chain trusts, so its writes sit under
+``registry-write`` with the other catalogues, not under
+scheduling with the night's observing actions. Activating a
+standard is the trust decision that lets it anchor zero-points;
+that decision deserves the stricter permission and the audit
+entry that comes with it. Zero-point and extinction reports are
+reads with a partial exit: a night that cannot be calibrated
+answers completely and exits 1, so a pipeline stops instead of
+calibrating against an invented offset.
+
+Magnitude pairs
+---------------
+Catalogue magnitudes use the same exact-unit argument pairs as
+measured points, because a catalogue value of 9.000 and a
+measured 9.000 must mean the same integer milli-magnitudes or
+every offset computed from them is quietly wrong. Sharing the
+argument declarations is what keeps that identity true as flags
+evolve.
+
+Activation is the audited decision
+---------------------------------
+Creating a candidate is bookkeeping; activating a standard is
+the decision that lets it move every subsequent zero-point.
+The commands keep those acts separate and separately audited,
+so the history of a catalogue shows when trust was granted,
+by whom, and what the magnitudes were at the time.
+
+Zero-point is a read, activation is a write
+-------------------------------------------
+Asking what tonight's zero-point is changes nothing;
+activating the standard that determines it changes everything
+downstream. The permission split between the report commands
+and the catalogue commands encodes exactly that difference.
 """
+
+
+
 
 from __future__ import annotations
 

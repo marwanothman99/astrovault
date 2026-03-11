@@ -4,7 +4,66 @@ Declarations only; domain rules live in ``spectral_features`` and
 ``feature_analysis``. Mutations need ``scheduling``; a redshift
 group with outliers and a truncated identification list are
 partial answers (exit 1 with the full payload).
+
+Features are measurements, not annotations
+-----------------------------------------
+A spectral feature recorded here is a measured line -- centre,
+width, equivalent width, identification -- with provenance to
+the spectrum it was measured on. The commands therefore look
+like measurement recording, not note-taking: exact integer
+units, an instrument that must be a spectrograph, and refusals
+when the provenance contradicts the measurement. Identification
+is a claim the operator makes and may revise; the measured
+centre is not revisable, only supersedeable by a new
+measurement, which is why update commands touch identification
+and notes and nothing else.
+
+Doppler and velocity words
+--------------------------
+Radial-velocity derivations from feature centres are reported
+with their convention stated in the payload, because a sign
+error in velocity is the classic silent corruption: the number
+looks plausible either way. The CLI declarations keep the
+convention words beside the command that produces them so the
+command reference, generated from these declarations, carries
+the warning where an operator will actually read it.
+
+Identification versus measurement
+--------------------------------
+The measured centre of a feature and the identification of
+which transition it is are different claims with different
+lifetimes. The commands let identification be revised as
+knowledge improves while the measurement stands, so the record
+shows both what was seen and what it was believed to be, and
+when the belief changed.
+
+Widths and equivalent widths are exact too
+-----------------------------------------
+Feature widths arrive in the same exact integer units as
+centres, so a line's measured shape survives storage without
+float rounding. Derived quantities state their convention in
+the payload, for the same reason velocities do: a width
+without a definition is a number looking for a misunderstanding.
+
+Features belong to spectra
+--------------------------
+A feature without its spectrum is a number without provenance,
+so the spectrum reference is required and checked. The check
+is the same provenance discipline as photometry points citing
+exposures: contradiction is refused, absence is not invented.
+
+Re-identification is audited
+---------------------------
+Changing what a feature is believed to be records actor and
+fields, because identifications feed velocity and abundance
+work downstream. The measurement stands; the belief's history
+is preserved beside it.
 """
+
+
+
+
+
 
 from __future__ import annotations
 

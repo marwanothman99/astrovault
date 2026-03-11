@@ -16,31 +16,89 @@ unlike measured points: a catalogue revision is exactly the
 event the audit trail should name, and past calibrations quoted
 the offset they used, so they stay reproducible without freezing
 the catalogue.
+
+The catalogue is a trust registry
+--------------------------------
+A standard star entry is a claim: this target's magnitudes in
+these filters are known well enough to calibrate against. The
+status lifecycle carries the trust decision -- candidate while
+the claim is being vetted, active while it anchors
+calibrations, retired when the star is found variable or the
+catalogue is superseded. Retired entries stay readable with
+their magnitudes intact, because past calibrations quoted the
+offsets they produced and must remain reproducible; retirement
+stops future use, it does not rewrite history.
+
+Corrections in place, audited
+-----------------------------
+Catalogue magnitudes are corrected in place with an audit
+entry, unlike measured points whose values never change. The
+distinction is principled: a catalogue revision is exactly the
+event the audit trail should name, with actor and fields,
+while a measurement is a fact about a night that no later
+knowledge revises. A target may carry several entries over
+time -- a re-vetted candidate beside its retired predecessor --
+and the fits read active entries only, so overlapping entries
+cannot double-count a star.
+
+One magnitude per filter, stated exactly
+---------------------------------------
+A standard's catalogue holds at most one magnitude per filter,
+enforced by uniqueness, because two values for the same filter
+would make every offset ambiguous about which claim it rested
+on. Revising the value is an audited correction; adding a
+second entry for the same target is how a re-vetted catalogue
+coexists with its predecessor. Uncertainty on a catalogue
+magnitude is recorded when known and reported beside it, but
+the fits weight standards equally through the median -- a
+catalogue uncertainty is provenance, not a licence to let one
+well-measured standard dominate a night.
+
+Status transitions are guarded
+------------------------------
+A retired standard cannot return directly to active; it passes
+through candidate re-vetting, because the reason for retirement
+-- variability, a superseded catalogue -- must be answered
+before trust is restored. The transition map in the vocabulary
+states this, and the generic mover enforces it.
+
+Catalogue uncertainty is provenance
+-----------------------------------
+A standard magnitude's uncertainty, when recorded, says how
+well the catalogue knows the value. The median fit does not
+weight by it, because a night's zero-point should rest on the
+ensemble of standards, not on the one with the smallest
+claimed error.
 """
+
+
+
+
 
 from __future__ import annotations
 
 from astrovault import registry_common as rc
-from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
-from astrovault import vocab_photometry as vp
 from astrovault.errors import conflict
 from astrovault.photometry_common import (
-    optional_filter,
     optional_uncertainty,
     parse_magnitude,
     require_filter,
 )
-from astrovault.registry_common import fetch_by_id, insert_audited_row
-from astrovault.registry_shapes import entity_shapes, inserter
-from astrovault.spectroscopy_common import fetch_optional_parent
+from astrovault.registry_shapes import child_lister, entity_shapes, inserter
 from astrovault.store import Row, Store
+from astrovault.validation_numbers import format_milli, require_id
+from astrovault.vocab_photometry import (
+    PHOTOMETRY_FILTERS,
+    STANDARD_STATUSES,
+    STANDARD_TRANSITIONS,
+)
 
 
 def _enrich_magnitude(row: Row) -> Row:
-    row["magnitude"] = vn.format_milli(int(row["magnitude_milli"]))
+    row["magnitude"] = format_milli(int(row["magnitude_milli"]))
     uncertainty = row.get("uncertainty_milli")
-    row["uncertainty"] = vn.format_milli(int(uncertainty)) if uncertainty is not None else None
+    row["uncertainty"] = format_milli(int(uncertainty)) if uncertainty is not None else None
     return row
 
 
@@ -61,7 +119,7 @@ def create_standard(
     target_code = vt.require_code(target_code, "target_code")
     values = rc.coded_values(
         code,
-        status=vt.require_choice(status, vp.STANDARD_STATUSES, "status"),
+        status=vt.require_choice(status, STANDARD_STATUSES, "status"),
         target_code=target_code,
         notes=vt.optional_text(notes, "notes"),
     )
@@ -73,8 +131,8 @@ def create_standard(
 _get, _list, _set_status = entity_shapes(
     "standard_stars",
     "standard_star",
-    vp.STANDARD_STATUSES,
-    vp.STANDARD_TRANSITIONS,
+    STANDARD_STATUSES,
+    STANDARD_TRANSITIONS,
     ("code", "notes"),
     filters=(("target_code", None),),
     parent=("target_code", "targets", "target"),
@@ -152,7 +210,7 @@ def add_magnitude(
                 f"{standard_code} already has a {values['filter_name']} catalogue "
                 f"magnitude (id {duplicate['id']}); update it instead",
             )
-        row = insert_audited_row(
+        row = rc.insert_audited_row(
             store,
             "standard_star_magnitudes",
             values,
@@ -164,26 +222,13 @@ def add_magnitude(
         return _enrich_magnitude(row)
 
 
-def list_magnitudes(
-    store: Store,
-    *,
-    standard_code: str | None = None,
-    filter_name: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    """Paged catalogue magnitudes; a named standard must exist."""
-    standard = fetch_optional_parent(
-        store, standard_code, "standard_code", "standard_stars", "standard_star"
-    )
-    rows, total = rc.paged_table(
-        store,
-        "standard_star_magnitudes",
-        equals={"standard_code": standard, "filter_name": optional_filter(filter_name)},
-        order_by="standard_code, filter_name, id",
-        page=(limit, offset),
-    )
-    return [_enrich_magnitude(row) for row in rows], total
+list_magnitudes = child_lister(
+    "standard_star_magnitudes",
+    "standard_code, filter_name, id",
+    (("standard_code", None), ("filter_name", PHOTOMETRY_FILTERS)),
+    parent=("standard_code", "standard_stars", "standard_star"),
+    enrich=_enrich_magnitude,
+)
 
 
 def update_magnitude(
@@ -199,40 +244,40 @@ def update_magnitude(
 ) -> Row:
     """Revise one catalogue magnitude, audited as a catalogue event."""
     actor = vt.require_actor(actor)
-    magnitude_id = vn.require_id(magnitude_id, "id")
+    magnitude_id = require_id(magnitude_id, "id")
     changes: dict[str, object] = {}
     if magnitude is not None or magnitude_milli is not None:
         changes["magnitude_milli"] = parse_magnitude(magnitude, magnitude_milli)
     if uncertainty is not None or uncertainty_milli is not None:
         changes["uncertainty_milli"] = optional_uncertainty(uncertainty, uncertainty_milli)
-    rc.add_notes_change(changes, notes)
-    rc.require_changes(changes)
-    with store.transaction():
-        fetch_by_id(store, "standard_star_magnitudes", magnitude_id, "standard_magnitude")
-        rc.update_row(store, "standard_star_magnitudes", magnitude_id, changes)
-        store.audit_action(
-            actor,
-            "standard_star.magnitude-update",
-            str(magnitude_id),
-            fields=sorted(changes),
-        )
-        return _enrich_magnitude(
-            fetch_by_id(store, "standard_star_magnitudes", magnitude_id, "standard_magnitude")
-        )
+    return rc.apply_notes_update(
+        store,
+        actor,
+        magnitude_id,
+        changes,
+        notes,
+        table="standard_star_magnitudes",
+        label="standard_magnitude",
+        action="standard_star.magnitude-update",
+        enrich=_enrich_magnitude,
+    )
 
 
 def delete_magnitude(store: Store, *, actor: str, magnitude_id: int) -> Row:
     """Remove one catalogue magnitude, audited."""
     actor = vt.require_actor(actor)
-    magnitude_id = vn.require_id(magnitude_id, "id")
+    magnitude_id = require_id(magnitude_id, "id")
     with store.transaction():
-        row = fetch_by_id(store, "standard_star_magnitudes", magnitude_id, "standard_magnitude")
-        store.conn.execute("DELETE FROM standard_star_magnitudes WHERE id = ?", (magnitude_id,))
-        store.audit_action(
+        existing = rc.fetch_by_id(
+            store, "standard_star_magnitudes", magnitude_id, "standard_magnitude"
+        )
+        row = rc.delete_id_row(
+            store,
             actor,
-            "standard_star.magnitude-delete",
-            str(magnitude_id),
-            standard=row["standard_code"],
-            filter_name=row["filter_name"],
+            magnitude_id,
+            table="standard_star_magnitudes",
+            label="standard_magnitude",
+            action="standard_star.magnitude-delete",
+            detail={"standard": existing["standard_code"], "filter_name": existing["filter_name"]},
         )
         return _enrich_magnitude(row)

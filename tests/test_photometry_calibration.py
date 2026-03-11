@@ -14,28 +14,14 @@ from astrovault import comp_stars, standard_calibration, standard_stars
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.store import Store
 from tests.conftest import ACTOR, raises_code
-from tests.photometry_seed import make_point
+from tests.photometry_seed import make_comp, make_point
 
 NIGHT = "2027-03-01"
 
 
 def _declare_comps(store: Store) -> None:
-    comp_stars.add_comp_star(
-        store,
-        actor=ACTOR,
-        target_code="var-1",
-        comp_target_code="comp-1",
-        filter_name="V",
-        known_magnitude="10.000",
-    )
-    comp_stars.add_comp_star(
-        store,
-        actor=ACTOR,
-        target_code="var-1",
-        comp_target_code="comp-2",
-        filter_name="V",
-        known_magnitude_milli=11_000,
-    )
+    make_comp(store)
+    make_comp(store, "comp-2", known_magnitude=None, known_magnitude_milli=11_000)
 
 
 def test_comp_star_crud(photometry_store: Store) -> None:

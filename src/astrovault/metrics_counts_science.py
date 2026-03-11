@@ -7,7 +7,47 @@ metrics and health. Spectroscopy counts follow it too -- lamps
 near lifetime use the identical ninety-percent rule the lamp
 payload uses, computed in SQL from the same stored minutes, so
 the metrics page and the lamp listing cannot disagree.
+
+Science counts describe the archive's shape
+-------------------------------------------
+Where operations counts describe backlog, science counts
+describe what the observatory has accumulated: targets by type,
+exposures by instrument, spectra reduced, velocities measured.
+They answer "how much science is in here and where" for
+planning and reporting, and they change slowly. Keeping them in
+their own sections, split from operations at the seam where
+the readers differ, means a change to a backlog definition
+cannot accidentally move a science total that a report quoted.
+
+Status breakdowns
+-----------------
+Entities with lifecycles are counted by status through the
+shared status-count statements, so a new status word appears in
+metrics the moment the vocabulary declares it, with a count of
+zero until rows use it. A status that exists in data but not in
+the vocabulary would be a schema bug, and the hygiene tests
+compare the two so it cannot arise quietly.
+
+Slow numbers, stable definitions
+--------------------------------
+Science totals are quoted in reports and proposals, so their
+definitions change rarely and only with changelog entries. A
+total that silently changed meaning between two annual reports
+would manufacture a trend; stability of definition is worth
+more than elegance of definition, and the section docstrings
+record what each total has always meant.
+
+Archive shape guides planning
+-----------------------------
+Knowing how many targets, exposures, and spectra the archive
+holds, by kind and status, is how programme planning starts:
+what follow-up is possible, what calibration is missing, what
+a proposal can honestly promise. These counts are that
+starting point, kept stable so plans compare across seasons.
 """
+
+
+
 
 from __future__ import annotations
 

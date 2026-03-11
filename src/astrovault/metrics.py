@@ -8,7 +8,72 @@ their seams in ``metrics_counts_ops`` and
 ``metrics_counts_science`` (and the facility, preservation, and
 safety domains' own count functions); ``summary_counts`` assembles
 them for metrics and health alike.
+
+What metrics are for
+--------------------
+The metrics summary is the operator's glanceable answer to "is
+the system healthy and how much is in it": entity counts by
+status, headline science counts, and the backlog-shaped numbers
+(pending, overdue, rejected) that indicate work waiting. It is
+deliberately not a reporting surface -- no time series, no
+grouping beyond status, no filters -- because a glanceable
+surface that grows query options stops being glanceable and
+starts being a second, worse query language. Anything that
+needs a filter has a list command; anything that needs history
+has the audit trail.
+
+Consistency across surfaces
+---------------------------
+The same counts feed the JSON summary, the health endpoint,
+and the Prometheus rendering, from the same section functions,
+so the three surfaces cannot disagree. A section joins all
+three in one commit or none: a count visible in Prometheus but
+absent from health is how an alert fires for a condition the
+operator cannot see in the tool they open first.
+
+Counts, not conclusions
+-----------------------
+Metrics report counts and let operators conclude. A derived
+"health score" would embed judgement nobody reviewed and hide
+the backlog number that actually needs action. The surface
+stays factual so that two operators reading it argue about
+what to do, not about what the number means.
+
+Freshness is the caller's to judge
+---------------------------------
+Counts are computed at request time from the live database;
+there is no cache to invalidate and no staleness window to
+explain. The statements are cheap enough that caching would
+buy nothing and cost the guarantee that the number describes
+now.
+
+Sections are named for readers
+-----------------------------
+Section names describe the reader's question -- operations,
+science, photometry -- not the tables counted. A reader
+scanning the summary navigates by question; the mapping from
+section to tables is the section function's business.
+
+No derived scores
+-----------------
+The summary contains counts and only counts. Any ratio or
+score an operator wants can be computed from counts whose
+definitions are stated; a precomputed score would embed a
+definition nobody can inspect from the payload.
+
+The summary is a glance, not a query
+------------------------------------
+No filters, no grouping options, no time ranges: the summary
+answers the same questions every time so that change over time
+is visible at a glance. Anything parameterised belongs to a
+list or report command built for it.
 """
+
+
+
+
+
+
 
 from __future__ import annotations
 

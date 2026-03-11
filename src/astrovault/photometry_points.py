@@ -17,7 +17,72 @@ contradicts the point is refused rather than stored beside it.
 Analysis reads ``good`` points by default (``suspect`` only on
 request, ``rejected`` never), through :func:`series_points`, so
 every analysis surface excludes the same rows.
+
+A point is a fact about a night
+------------------------------
+A recorded point's magnitude, uncertainty, filter, instrument,
+and instant never change. What may change is its quality flag
+and notes: condemning a point is the ``rejected`` flag with the
+actor recorded, not a deletion and not an edit of the value.
+That immutability is what makes every downstream number --
+calibration offsets, variability statistics, classification --
+reproducible from the stored rows at any later date, and what
+makes a published light curve auditable point by point.
+
+Provenance must agree
+---------------------
+A point may cite the exposure it was measured from, and when
+it does, the exposure must be the same target on the same
+instrument in a compatible filter. Provenance that contradicts
+the measurement is refused rather than stored beside it,
+because contradictory provenance is worse than none: it sends
+the next investigator to the wrong frame with confidence.
+Duplicate points -- same target, instant, filter, and
+instrument -- are conflicts naming the existing row, so a
+pipeline re-ingesting a night learns it already did, instead of
+doubling every point and halving every uncertainty's meaning.
+
+Airmass is recorded, not derived
+--------------------------------
+Airmass arrives with the point or not at all; the system does
+not compute it from coordinates and instant, because the
+pipeline that measured the point knows the telescope's actual
+pointing and the refraction model it used. Extinction fits use
+the recorded airmass and report how many points lacked one, so
+a fit resting on a subset says so.
+
+Listing order and filters
+-------------------------
+Points list oldest first, because a light curve is read in
+time order and a list that presented newest first would make
+every consumer reverse it. Filters by target, instrument,
+filter, and quality compose, and a named target or instrument
+must exist -- listing points of a ghost target is a typed
+not-found, not an empty page that looks like a quiet star.
+The page total counts with the same filters, so a script
+paging a season of points knows the size of what it is
+walking.
+
+Quality updates are audited with actor
+-------------------------------------
+Condemning or clearing a point records who did it, because a
+light curve's shape depends on those decisions and a later
+investigator must be able to ask the person, not just the
+database. The audit entry names the point and the fields
+changed; the flag itself is in the row.
+
+Duplicates name the existing row
+--------------------------------
+A duplicate point conflict carries the existing row's id, so a
+pipeline that re-ingests a night can verify the point is
+already stored rather than guessing. The conflict is
+information, phrased as a refusal because the write did not
+happen.
 """
+
+
+
+
 
 from __future__ import annotations
 
@@ -26,6 +91,7 @@ from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_photometry as vp
 from astrovault.errors import conflict, state
+from astrovault.exposures import require_exposure_match
 from astrovault.facility_common import parse_at
 from astrovault.photometry_common import (
     optional_filter,
@@ -35,7 +101,6 @@ from astrovault.photometry_common import (
     require_filter,
     require_photometry_instrument,
 )
-from astrovault.registry_common import fetch_by_id, insert_audited_row
 from astrovault.spectroscopy_common import fetch_optional_parent
 from astrovault.store import Row, Store
 
@@ -88,15 +153,7 @@ def record_point(
         store.fetch("targets", target_code, "target")
         require_photometry_instrument(store, instrument_code, "photometry points")
         if exposure_id is not None:
-            exposure = fetch_by_id(store, "exposures", exposure_id, "exposure")
-            if exposure["target_code"] != target_code or (
-                exposure["instrument_code"] != instrument_code
-            ):
-                raise state(
-                    "exposure_mismatch",
-                    f"exposure {exposure_id} is {exposure['target_code']} on "
-                    f"{exposure['instrument_code']}, not {target_code} on {instrument_code}",
-                )
+            exposure = require_exposure_match(store, exposure_id, target_code, instrument_code)
             if exposure["filter_name"] not in (None, values["filter_name"]):
                 raise state(
                     "exposure_mismatch",
@@ -114,7 +171,7 @@ def record_point(
                 f"{target_code} already has a {values['filter_name']} point at {instant} "
                 f"on {instrument_code} (id {duplicate['id']})",
             )
-        row = insert_audited_row(
+        row = rc.insert_audited_row(
             store,
             "photometry_points",
             values,
@@ -131,7 +188,9 @@ def record_point(
 def get_point(store: Store, point_id: int) -> Row:
     """One point by id."""
     return enrich_point(
-        fetch_by_id(store, "photometry_points", vn.require_id(point_id, "id"), "photometry_point")
+        rc.fetch_by_id(
+            store, "photometry_points", vn.require_id(point_id, "id"), "photometry_point"
+        )
     )
 
 
@@ -184,13 +243,17 @@ def update_point(
     changes: dict[str, object] = {}
     if quality is not None:
         changes["quality"] = vt.require_choice(quality, vp.POINT_QUALITIES, "quality")
-    rc.add_notes_change(changes, notes)
-    rc.require_changes(changes)
-    with store.transaction():
-        fetch_by_id(store, "photometry_points", point_id, "photometry_point")
-        rc.update_row(store, "photometry_points", point_id, changes)
-        store.audit_action(actor, "photometry.update", str(point_id), fields=sorted(changes))
-        return enrich_point(fetch_by_id(store, "photometry_points", point_id, "photometry_point"))
+    return rc.apply_notes_update(
+        store,
+        actor,
+        point_id,
+        changes,
+        notes,
+        table="photometry_points",
+        label="photometry_point",
+        action="photometry.update",
+        enrich=enrich_point,
+    )
 
 
 def series_points(

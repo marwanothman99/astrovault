@@ -17,7 +17,78 @@ comparison star was measured that night the answer is partial
 (``ok`` false, exit 1 at the CLI) with the raw points listed
 uncalibrated -- an honest "cannot calibrate tonight" instead of
 a fabricated zero offset.
+
+Why differential, and why median
+--------------------------------
+Absolute photometry through a changing atmosphere is a
+zero-point problem; differential photometry against comparison
+stars in the same field cancels most of it, because target and
+comparisons share the transparency, the airmass, and the
+instrument state. The offset estimator is the median across
+every declared comparison measured that night, not the mean,
+because one comparison with a cosmic ray or a passing cloud
+must not shift the whole night's calibration. The exact median
+fraction is reported beside its rounded milli value, so a
+half-milli median is visible as the tie it is rather than
+hidden by rounding.
+
+Declarations are per filter
+---------------------------
+A comparison star's known magnitude is known in a filter, so
+declarations are per target, comparison, and filter, and a
+calibration in V never borrows a comparison declared only in R.
+That strictness occasionally refuses a calibration an operator
+could have approximated, and that is the point: an approximated
+calibration that looks exact is worse than a refused one that
+says what is missing. Declaring the comparison in the needed
+filter is a one-command, audited act.
+
+Partial calibration
+-------------------
+When no comparison was measured that night, the raw points are
+listed uncalibrated with ``ok`` false. The operator still sees
+the night's data and exactly which comparisons were missing,
+and a pipeline exits 1 instead of publishing raw magnitudes as
+calibrated ones. When no comparisons are declared at all, that
+is a state error with its own code, because the remedy --
+declare comparisons -- is different from waiting for a night
+they are measured.
+
+Known magnitudes and their provenance
+-------------------------------------
+A comparison star's known magnitude is a catalogue claim the
+operator asserts for this target and filter; the system stores
+it exact, audits corrections to it, and never derives it from
+the measurements it calibrates -- deriving it would make the
+calibration circular and the offset zero by construction. When
+a better catalogue value arrives, correcting the declaration is
+an audited act, and calibrations quoted before the correction
+remain explainable by the value then in force, visible in the
+audit trail.
+
+Multiple comparisons, one offset
+--------------------------------
+Declaring several comparisons for one target is encouraged:
+the median across them is robust to any single star's bad
+night, and the per-comparison offsets in the report show
+whether they agree. Persistent disagreement between two
+comparisons is itself a discovery -- one of them is variable --
+and the report format makes it visible instead of averaging it
+away. A comparison found variable is deleted from the
+declaration list, audited, and the points it measured remain
+as ordinary points of that target.
+
+Agreement between comparisons is evidence
+-----------------------------------------
+When several comparisons give the same offset, the calibration
+is corroborated; when they disagree, the report shows each
+offset so the disagreement can be investigated. The median
+protects the number; the list protects the operator from
+trusting it blindly.
 """
+
+
+
 
 from __future__ import annotations
 
@@ -29,14 +100,14 @@ from astrovault.photometry_common import (
     median_fraction,
     median_milli,
     night_window,
-    optional_filter,
     parse_magnitude,
     require_filter,
 )
 from astrovault.photometry_points import enrich_point
 from astrovault.registry_common import fetch_by_id, insert_audited_row
-from astrovault.spectroscopy_common import fetch_optional_parent
+from astrovault.registry_shapes import child_lister
 from astrovault.store import Row, Store
+from astrovault.vocab_photometry import PHOTOMETRY_FILTERS
 
 
 def enrich_comp(row: Row) -> Row:
@@ -98,24 +169,13 @@ def add_comp_star(
         return enrich_comp(row)
 
 
-def list_comp_stars(
-    store: Store,
-    *,
-    target_code: str | None = None,
-    filter_name: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> tuple[list[Row], int]:
-    """Paged comparison declarations; a named target must exist."""
-    target = fetch_optional_parent(store, target_code, "target_code", "targets", "target")
-    rows, total = rc.paged_table(
-        store,
-        "comp_stars",
-        equals={"target_code": target, "filter_name": optional_filter(filter_name)},
-        order_by="target_code, filter_name, id",
-        page=(limit, offset),
-    )
-    return [enrich_comp(row) for row in rows], total
+list_comp_stars = child_lister(
+    "comp_stars",
+    "target_code, filter_name, id",
+    (("target_code", None), ("filter_name", PHOTOMETRY_FILTERS)),
+    parent=("target_code", "targets", "target"),
+    enrich=enrich_comp,
+)
 
 
 def update_comp_star(
@@ -135,13 +195,17 @@ def update_comp_star(
         changes["known_magnitude_milli"] = parse_magnitude(
             known_magnitude, known_magnitude_milli, "known_magnitude"
         )
-    rc.add_notes_change(changes, notes)
-    rc.require_changes(changes)
-    with store.transaction():
-        fetch_by_id(store, "comp_stars", comp_id, "comp_star")
-        rc.update_row(store, "comp_stars", comp_id, changes)
-        store.audit_action(actor, "photometry.comp-update", str(comp_id), fields=sorted(changes))
-        return enrich_comp(fetch_by_id(store, "comp_stars", comp_id, "comp_star"))
+    return rc.apply_notes_update(
+        store,
+        actor,
+        comp_id,
+        changes,
+        notes,
+        table="comp_stars",
+        label="comp_star",
+        action="photometry.comp-update",
+        enrich=enrich_comp,
+    )
 
 
 def delete_comp_star(store: Store, *, actor: str, comp_id: int) -> Row:
@@ -149,14 +213,15 @@ def delete_comp_star(store: Store, *, actor: str, comp_id: int) -> Row:
     actor = vt.require_actor(actor)
     comp_id = vn.require_id(comp_id, "id")
     with store.transaction():
-        row = fetch_by_id(store, "comp_stars", comp_id, "comp_star")
-        store.conn.execute("DELETE FROM comp_stars WHERE id = ?", (comp_id,))
-        store.audit_action(
+        existing = fetch_by_id(store, "comp_stars", comp_id, "comp_star")
+        row = rc.delete_id_row(
+            store,
             actor,
-            "photometry.comp-delete",
-            str(comp_id),
-            target=row["target_code"],
-            comp_target=row["comp_target_code"],
+            comp_id,
+            table="comp_stars",
+            label="comp_star",
+            action="photometry.comp-delete",
+            detail={"target": existing["target_code"], "comp_target": existing["comp_target_code"]},
         )
         return enrich_comp(row)
 

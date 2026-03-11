@@ -5,7 +5,82 @@ fills a permission group once per group so each command spec stays
 about its own arguments, and no command inherits a permission
 nobody chose -- ``add_command`` refuses a spec with neither a
 per-command nor a per-group permission.
+
+Permissions are chosen, never inherited by accident
+--------------------------------------------------
+Every command runs under a permission group, and the group is a
+security decision: it decides which operator roles may invoke
+the command at all. Declaring the group once per CLI group --
+reads, scheduling, registry writes, administration -- keeps
+that decision visible at the top of each module, where a
+reviewer reads it before the individual commands. A command
+that needs a stricter group than its siblings states it
+explicitly and the explicit statement wins; what is never
+allowed is a command with no group, which ``add_command``
+refuses at registration time, before the parser ever runs. A
+missing permission is therefore a startup failure in
+development, not a silent grant in production.
+
+Entity command bundles
+----------------------
+Code-keyed entities share a command shape -- create, show,
+list, status, update -- and the bundle helpers here generate
+that shape from one declaration, so forty entities cannot drift
+into forty dialects of the same five commands. The bundle is a
+declaration, not a framework: an entity whose lifecycle does
+not fit the shape declares its commands individually and says
+why in its module docstring. Forcing an ill-fitting entity into
+the bundle to save lines is how status commands acquire
+side effects nobody declared.
+
+Registration order
+------------------
+Groups register in the order the top-level CLI lists them, and
+that order is the order ``--help`` presents. It is grouped by
+operator workflow -- observing first, then the registries that
+support it, then administration -- rather than alphabetically,
+because the help text is documentation for a person at a
+terminal at 3 a.m., and workflow order is the order they think
+in.
+
+Groups are permission boundaries
+-------------------------------
+A CLI group is where a permission decision is stated for a
+family of commands, so the group list is also the system's
+permission map. Adding a command to an existing group is a
+claim that its risk matches the family's; a command whose risk
+differs states its own group explicitly, and the exception is
+visible in its declaration rather than buried in a handler.
+
+Help order is workflow order
+----------------------------
+Within a group, commands appear in the order an operator
+performs them -- create before show before status -- not
+alphabetically. The declaration order is therefore part of the
+documentation, and reordering commands is a documentation
+change reviewed as one.
+
+Bundles declare their exceptions
+-------------------------------
+An entity using the standard command bundle but needing one
+different command declares the bundle without that command and
+adds its own, visibly. The exception is readable in the
+declaration; nothing about the bundle silently changes shape
+based on flags nobody remembers setting.
+
+Registration failures are startup failures
+-----------------------------------------
+A command without a permission, a duplicate name, or a bundle
+exception that collides fails when the parser is built, in
+development and in tests, not when an operator invokes it at
+night. Wiring errors should be the loudest errors in the
+system, and here they are.
 """
+
+
+
+
+
 
 from __future__ import annotations
 

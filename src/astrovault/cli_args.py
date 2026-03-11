@@ -4,7 +4,84 @@ Split from ``cli_common`` at the argument seam. Repeated flag
 shapes are declared once here so dests cannot drift: a ``--site``
 flag always feeds ``site_code``, a ``--date`` always ``on_date``.
 Per-entity CLI modules compose these; they never restate a flag.
+
+Why flags are declared, not spelled
+-----------------------------------
+An argparse flag spelled inline in a command declaration carries
+three facts that must agree across the whole surface: the flag
+text an operator types, the dest the domain function receives,
+and the help wording. Spelled in one place per command, those
+facts drift -- one module feeds ``--site`` into ``site`` and
+another into ``site_code``, and the domain layer grows adapters
+for both. Declaring each shape once here makes the dest part of
+the flag's identity: composing ``cc.site_arg()`` is a promise
+about the keyword the handler will be called with, checked by
+the command-reference guard tests rather than by convention.
+
+Required, optional, and defaulted
+---------------------------------
+The helpers distinguish three intents that argparse conflates.
+A required argument has no default and its absence is a usage
+error (exit 2). An optional argument defaults to ``None`` and
+the domain decides what absence means -- usually "no filter" on
+a list, or "leave unchanged" on an update. A defaulted argument
+carries a declared vocabulary default (a quality of ``good``, a
+kind of ``primary``) and the payload echoes the effective value,
+so a script reading the output never has to know what the
+default was. Mixing these up is how a list silently filters or
+an update silently resets a field, so the intent is in the
+helper's name and signature, not in a comment.
+
+Exact-unit argument pairs
+-------------------------
+Quantities stored as exact integers are offered in both
+spellings -- decimal text for humans (``--magnitude 12.345``)
+and integer milli-units for scripts (``--magnitude-milli
+12345``) -- declared as a pair so the two dests always arrive
+together and the domain's exact parser can refuse the ambiguous
+both-spelled case. The CLI never converts: conversion is domain
+arithmetic with domain bounds, and a float parsed by argparse
+would already have lost the exactness the pair exists to keep.
+
+Help text is documentation
+--------------------------
+The help strings declared here are what the generated command
+reference prints, so they are written for the operator reading
+the reference, not as reminders to the developer. A flag whose
+help needs a paragraph is a flag whose meaning is not yet
+clear; the declaration is where that clarity is forced, once,
+for every command composing the flag.
+
+Positional arguments are rare on purpose
+----------------------------------------
+Almost everything is a named flag, because a command line in a
+script or a shell history should read as labelled facts, not
+positions to memorise. The few positionals -- a file path, a
+code being shown -- are the command's subject, obvious from
+the verb. Adding a second positional is a design smell the
+declaration review catches.
+
+Choices come from vocabularies
+------------------------------
+A flag restricted to a vocabulary imports the tuple rather
+than restating its words, so a new status or kind becomes
+available on the CLI in the same commit that declares it, and
+an removed word stops being accepted everywhere at once. The
+CLI cannot offer a choice the domain would refuse.
+
+Arg specs are values
+-------------------
+An argument declaration is an immutable value that can be
+composed, reused, and inspected by the command-reference
+generator. Nothing registers itself as a side effect of import;
+registration happens where the group declares it, in order,
+visibly.
 """
+
+
+
+
+
 
 from __future__ import annotations
 

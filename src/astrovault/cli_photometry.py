@@ -6,7 +6,47 @@ declaring comparison stars are observing-programme actions under
 ``scheduling``. Partial answers exit 1 with the full payload: a
 bulk ingest with any failed row, and a calibration whose
 comparison stars were not measured that night.
+
+Permissions and partial exits
+-----------------------------
+Recording points and declaring comparison stars are
+observing-programme actions under ``scheduling``: they are what
+an operator does during a night, alongside booking runs and
+recording exposures, and they are audited as such. Reads are
+reads. The two partial-exit commands -- ingest and calibrate
+-- exit 1 with a complete payload when the answer is "applied
+with failures" or "cannot calibrate tonight", because a script
+driving a pipeline must distinguish those from success without
+parsing prose, and from usage errors, which exit 2.
+
+Flag shapes
+-----------
+Magnitude, uncertainty, and airmass each arrive as an exact-unit
+pair declared in the shared argument module, so the decimal and
+integer spellings cannot drift between record, comp-add, and
+the standard-star commands. The CLI converts nothing; it passes
+both spellings to the domain, which refuses ambiguity with a
+typed error. That refusal is a domain rule with a code a script
+can branch on, not an argparse accident.
+
+The night workflow in one group
+------------------------------
+Record, ingest, declare comparisons, calibrate: the group's
+commands are the order of a photometric night, and the help
+text presents them so. An operator learning the system from
+``--help`` alone should be able to reconstruct the workflow,
+because at the telescope that may be the documentation at hand.
+
+Calibrate is a read with a partial exit
+---------------------------------------
+Calibration computes over stored points and changes nothing,
+so it is a read; its partial exit exists because "cannot
+calibrate tonight" must stop a pipeline. Permission and exit
+behaviour are separate axes, and this group keeps them so.
 """
+
+
+
 
 from __future__ import annotations
 

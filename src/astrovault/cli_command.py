@@ -10,7 +10,51 @@ argument's ``dest`` passes to the domain function under the same
 name; ``fields`` states only renames, ``omit`` drops dests consumed
 by a ``derived`` value, and ``derived`` computes a keyword from the
 whole namespace. Identity mappings are never restated at call sites.
+
+Exit codes are part of the contract
+----------------------------------
+Every command exits 0 on success, 1 on a partial answer or a
+typed domain refusal, and 2 on a usage error. The builders
+here are where that mapping lives, once: a domain function
+raises a typed error or returns a payload whose ``ok`` is
+false, and the builder translates. A command that invented its
+own exit behaviour would break every script that drives the
+CLI, so partial-exit commands declare their condition --
+``exit_if`` a field, ``partial_report`` for ``ok`` payloads --
+in the declaration, where the command reference can document
+it and the guard tests can check the named field exists.
+
+Rendering
+---------
+Payloads render as JSON for scripts or as text tables for
+humans from the same dictionary, so the two audiences never
+see different numbers. Paged commands render the page and the
+total; row commands render the row; report commands render the
+report. The rendering choice is in the builder's name, chosen
+at declaration time, not negotiated per invocation beyond the
+global format flag.
+
+Handlers are domain functions
+----------------------------
+A command's handler is the domain function itself, called with
+the declared dests as keywords, plus the actor where the
+command mutates. There is no adapter layer translating CLI
+words into domain words, because the dests were chosen to be
+the domain's parameter names from the start. That identity is
+what lets the same function serve the CLI, the tests, and any
+future surface without a translation table drifting between
+them.
+
+Partial exits are declared, not improvised
+------------------------------------------
+A command that can answer partially declares its condition in
+its spec, where the command reference documents it and guard
+tests verify the named field. No handler invents an exit code
+at runtime; scripts can rely on the declared contract.
 """
+
+
+
 
 from __future__ import annotations
 

@@ -5,7 +5,46 @@ Split from ``metrics`` at the section seam. Each function is one
 set-based query shared by metrics and health, so the two surfaces
 cannot disagree about a headline figure; no table is loaded into
 Python and no query runs per row.
+
+Operations counts are backlog instruments
+----------------------------------------
+The operations sections count what is waiting, overdue, or
+stuck: pending approvals, unassigned work, expiring grants.
+Each count exists because an operator acts differently when it
+is nonzero, and the section docstrings say what the action is.
+A count nobody acts on does not belong here; it belongs in a
+report someone runs deliberately. That discipline keeps the
+metrics surface short enough to read whole, which is the only
+way a glanceable surface stays glanceable as the system grows.
+
+Set-based, always
+-----------------
+Every count is a scalar subquery in one statement per section.
+Loading rows into Python to count them would make the metrics
+endpoint's cost proportional to the data it merely summarises,
+and would eventually make health checks the slowest query in
+the system. The statements are read-only, and their shape --
+one statement, named columns -- is what the Prometheus renderer
+and the JSON summary share.
+
+Definitions live with the counts
+-------------------------------
+What counts as overdue, pending, or stuck is defined in the
+section that counts it, in words, beside the statement. A
+backlog number whose definition lives in a dashboard query
+somewhere else will drift from the system's own understanding;
+here the definition and the count are one reviewed unit, and
+changing either changes both visibly.
+
+Backlog counts have owners
+--------------------------
+Each operations count corresponds to work some role can clear,
+which is why it is on the glanceable surface. A count with no
+owner is trivia; a count with an owner is a prompt.
 """
+
+
+
 
 from __future__ import annotations
 

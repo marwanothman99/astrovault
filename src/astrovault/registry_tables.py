@@ -7,7 +7,81 @@ travels as a bound parameter. Keeping the allowlists in one small
 module means a reviewer auditing what SQL the generic layer can
 emit reads one file, and a new table joins exactly one set here
 beside its migration and its literal queries.
+
+The allowlist discipline
+------------------------
+Generic helpers that interpolate a table or column name into SQL
+text are safe only while every name they can emit was written
+by a developer and reviewed. These sets are that review, made
+executable: a name not in the set is refused with a typed error
+before any SQL is built, so a future caller passing user input
+as a table name gets a refusal, not an injection. Values are
+never interpolated at all; they travel as bound parameters in
+every helper, which is why the S608 suppressions in the write
+layer can honestly cite these allowlists.
+
+Joining a set
+-------------
+A new table joins exactly the sets its access patterns need, in
+the same commit as its migration: id-keyed tables join the id
+set and the update-key map, code-keyed tables are already known
+through the schema's code-table registry, and child tables
+declare their parent so list helpers can refuse a ghost parent.
+Joining a set "just in case" is refused in review, because each
+entry is a standing permission for generic code to touch that
+table; the smallest set that serves the declared commands is
+the correct one. The hygiene tests compare these sets against
+the schema and the literal-SQL mappings, so a table added to
+one place and forgotten in another fails the suite rather than
+failing at runtime on a night shift.
+
+Page size
+---------
+The maximum page size lives here because it is a property of
+the generic list layer, not of any entity: five hundred rows is
+already more than an operator reads, and an unbounded page is
+how a script accidentally loads a decade of telemetry into
+memory. Callers may ask for less; nobody may ask for more.
+
+Reviewing the generic layer's reach
+----------------------------------
+A security review of the generic registry layer reads this
+module and the column allowlists, and thereby knows every SQL
+statement shape the layer can emit. That boundedness is the
+design: generic code with unbounded reach would need its
+callers audited instead, and callers are many. Keeping the
+reach enumerable in two small data modules is what makes the
+convenience of generic helpers compatible with auditing them.
+
+Sets, not lists
+---------------
+The allowlists are frozensets: membership is the only
+question, order is meaningless, and immutability means no
+caller can widen the generic layer's reach at runtime. A list
+would invite appending; a set that cannot be mutated makes the
+reviewed reach the actual reach, in every process, always.
+
+Child parents are declared here
+------------------------------
+Which table is a child of which parent, for list purposes, is
+stated beside the allowlists rather than inferred from column
+names. Inference would guess wrong exactly where naming is
+irregular, and a wrong guess would refuse valid lists or admit
+ghost parents; declaration makes the relationship reviewed data.
+
+Adding a table is a checklist, enforced
+--------------------------------------
+Migration, allowlist entry, literal queries, metrics and
+health entries, and the hygiene comparisons that tie them
+together: a new table that misses a step fails the suite with
+the missing piece named. The checklist is executable, which
+is why it is followed.
 """
+
+
+
+
+
 
 from __future__ import annotations
 

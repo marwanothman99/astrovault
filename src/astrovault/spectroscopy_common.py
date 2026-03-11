@@ -82,30 +82,20 @@ from __future__ import annotations
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_spectroscopy as vs
-from astrovault.errors import state
+from astrovault.instruments import require_instrument_kind
 from astrovault.store import Row, Store
 
 
 def require_spectrograph(store: Store, instrument_code: str, takes: str) -> Row:
-    """Fetch an instrument and refuse non-spectrographs and retired ones.
-
-    ``takes`` completes the refusal sentence ("it takes no radial
-    velocities", "it takes no arc lamps"), so each subsystem keeps
-    its own words while the rule and codes stay shared.
-    """
-    instrument = store.fetch("instruments", instrument_code, "instrument")
-    if instrument["kind"] != "spectrograph":
-        raise state(
-            "instrument_not_spectrograph",
-            f"instrument {instrument_code} is a {instrument['kind']}, "
-            f"not a spectrograph; it takes no {takes}",
-        )
-    if instrument["status"] == "retired":
-        raise state(
-            "instrument_retired",
-            f"instrument {instrument_code} is retired; it takes no {takes}",
-        )
-    return instrument
+    """Fetch an instrument and refuse non-spectrographs and retired ones."""
+    return require_instrument_kind(
+        store,
+        instrument_code,
+        ("spectrograph",),
+        refusal_code="instrument_not_spectrograph",
+        kind_words="a spectrograph",
+        takes=takes,
+    )
 
 
 def parse_wavelength(
