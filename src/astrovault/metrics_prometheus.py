@@ -56,6 +56,7 @@ _SUMMARY_SECTIONS = (
     "vo",
     "exoplanets",
     "spectroscopy",
+    "photometry",
 )
 
 

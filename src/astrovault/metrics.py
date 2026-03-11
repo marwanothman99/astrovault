@@ -21,6 +21,7 @@ from astrovault.metrics_counts_ops import (
     survey_counts,
     tac_counts,
 )
+from astrovault.metrics_counts_photometry import photometry_counts
 from astrovault.metrics_counts_science import (
     exoplanet_counts,
     funding_counts,
@@ -102,6 +103,7 @@ ENTITIES = (
     ("planet_candidate", "planet_candidates", "planet_candidates"),
     ("arc_lamp", "arc_lamps", "arc_lamps"),
     ("wavelength_solution", "wavelength_solutions", "wavelength_solutions"),
+    ("standard_star", "standard_stars", "standard_stars"),
 )
 
 
@@ -124,6 +126,7 @@ def summary_counts(store: Store) -> dict[str, object]:
         "vo": vo_counts(store),
         "exoplanets": exoplanet_counts(store),
         "spectroscopy": spectroscopy_counts(store),
+        "photometry": photometry_counts(store),
     }
 
 

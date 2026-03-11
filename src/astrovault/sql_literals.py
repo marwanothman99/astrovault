@@ -270,4 +270,5 @@ STATUS_COUNTS_SQL: dict[str, str] = {
     "wavelength_solution": (
         "SELECT status, COUNT(*) AS n FROM wavelength_solutions GROUP BY status"
     ),
+    "standard_star": "SELECT status, COUNT(*) AS n FROM standard_stars GROUP BY status",
 }
