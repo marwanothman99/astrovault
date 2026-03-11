@@ -74,7 +74,14 @@ accounting, a declared reference line catalogue beside custom
 lines, exact-rational wavelength-polynomial fits with atomic
 activation and drift checks, and spectral features with line
 identification, median-redshift grouping, and Doppler velocities
-that can join the radial-velocity series), and opt-in structured
+that can join the radial-velocity series), photometry and
+variable-star light curves (exact milli-magnitude points with
+quality flags and bulk ingest, differential calibration against
+declared comparison stars, a standard-star catalogue with
+median zero-points and exact extinction fits, Lomb-Scargle
+period search shared with radial velocities, exact variability
+statistics with a deterministic classification suggestion, and
+eclipse timing with O-C residuals), and opt-in structured
 JSON logging. Time is exact throughout: hours enter as decimal text and are
 stored and compared as integer minutes, calibration exposure seconds as
 integer milliseconds, seeing/airmass as integer thousandths, sizes and
@@ -241,6 +248,25 @@ uv run astrovault feature identify --wavelength-angstrom 7219.101 \
   --assumed-redshift-micro 100000
 uv run astrovault feature redshift --target south-1
 uv run astrovault feature doppler 1
+uv run astrovault target create south-comp --name "Southern Comparison" \
+  --object-type star --ra-deg 150.1 --dec-deg -30
+uv run astrovault photometry comp-add --target south-1 --comp south-comp \
+  --filter V --known-magnitude 10.000
+uv run astrovault photometry record --target south-comp \
+  --at 2027-03-01T01:00:00Z --filter V --magnitude 10.320 \
+  --uncertainty 0.020 --instrument cam-1
+uv run astrovault photometry record --target south-1 \
+  --at 2027-03-01T01:10:00Z --filter V --magnitude 12.500 \
+  --uncertainty 0.020 --instrument cam-1
+uv run astrovault photometry calibrate --target south-1 --filter V \
+  --instrument cam-1 --night 2027-03-01
+uv run astrovault standard-star create std-a --target south-comp \
+  --status active
+uv run astrovault standard-star magnitude-add --standard std-a --filter V \
+  --magnitude 10.000
+uv run astrovault standard-star zero-point --filter V --instrument cam-1 \
+  --night 2027-03-01
+uv run astrovault lightcurve classify --target south-1 --filter V
 uv run astrovault publication create pub-1 --title "Exoplanet transits" \
   --kind journal-article --journal "Journal of Examples" \
   --doi 10.12345/example.1 --drafted-on 2027-01-10
@@ -1199,6 +1225,47 @@ entity/action/id only, never payloads or audit detail.
   lists, not spectrum arrays. Health and metrics carry a
   `spectroscopy` summary (lamps near/over lifetime, active
   solutions, catalogue lines, features by kind).
+- **Photometry and light curves** (migration 24): points
+  (`photometry record|show|list|update|ingest`) store exact
+  integer milli-magnitudes and uncertainties in declared
+  broadband filters (`U|B|V|R|I|g|r|i|z|clear`) on imagers and
+  photometers, with `good|suspect|rejected` quality flags, an
+  optional exposure link that must match target/instrument/
+  filter, and optional airmass. A duplicate target/instant/
+  filter/instrument is a conflict; condemned points are flagged
+  `rejected`, never deleted. Bulk ingest shares the telemetry
+  row-error contract (rollback by default, `--skip-invalid`
+  partial, `--dry-run` counts, exit 1 on any failed row).
+  Comparison stars (`photometry comp-add|comp-list|comp-update|
+  comp-delete`) declare known magnitudes per target and filter;
+  `photometry calibrate --night` subtracts the exact median
+  comparison offset for that night/instrument/filter
+  (`calibrated = raw - offset`, exact fraction reported),
+  exiting 1 uncalibrated when no comparison was measured.
+  Standard stars (`standard-star create|show|list|status|update`,
+  `magnitude-add|magnitude-list|magnitude-update|
+  magnitude-delete`) carry catalogue magnitudes under a
+  candidate/active/retired trust lifecycle; only active
+  standards anchor `standard-star zero-point` (exact median
+  offset per night/instrument/filter, exit 1 when none measured)
+  and `standard-star extinction` (exact Fraction regression of
+  offset against airmass: coefficient, zero-point, RMS).
+  Light curves (`lightcurve stats|period|phase|classify`) read
+  `good` points in one filter (`--include-suspect` widens,
+  `rejected` never): weighted-mean chi-square as an exact
+  Fraction, p95-p5 order-statistic amplitude, a documented
+  Stetson-like consecutive-pair index, Lomb-Scargle period
+  search through the module radial velocities share, exact
+  phase folding, and a deterministic classification suggestion
+  (`stable|periodic|eclipsing|irregular|insufficient-data`) with
+  reason codes, stated as a heuristic in every payload. Eclipse
+  minima (`lightcurve eclipse-record|eclipse-list|eclipse-oc|
+  eclipse-refine`) keep primary and secondary apart; O-C
+  residuals are exact seconds against a stated ephemeris and
+  refinement suggests (never applies) a refitted period/epoch
+  from the shared exact line fit. Health and metrics carry a
+  `photometry` summary (points by quality, comparison stars,
+  active standards, eclipse events).
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -1339,6 +1406,9 @@ entity/action/id only, never payloads or audit detail.
 | `lamp` | `create`, `show`, `list`, `status`, `update`, `usage-record`, `usage-list`, `line-add`, `line-show`, `line-list`, `line-update`, `line-delete`, `seed-lines`, `catalogue` |
 | `wavesol` | `create`, `fit`, `show`, `list`, `status`, `update`, `activate`, `active`, `apply`, `inverse`, `matches`, `drift` (exit 1 beyond tolerance) |
 | `feature` | `record`, `show`, `list`, `update`, `delete`, `identify` (exit 1 when truncated), `redshift` (exit 1 on outliers), `doppler`, `record-rv` |
+| `photometry` | `record`, `show`, `list`, `update`, `ingest` (exit 1 on row failures), `comp-add`, `comp-list`, `comp-update`, `comp-delete`, `calibrate` (exit 1 if no comp measured) |
+| `lightcurve` | `stats`, `period`, `phase`, `classify`, `eclipse-record`, `eclipse-list`, `eclipse-oc`, `eclipse-refine` |
+| `standard-star` | `create`, `show`, `list`, `status`, `update`, `magnitude-add`, `magnitude-list`, `magnitude-update`, `magnitude-delete`, `zero-point` (exit 1 if none measured), `extinction` |
 | (top level) | `health`, `metrics` (`--format json|prometheus`, `--output`), `export`, `import` |
 
 List commands accept `--limit`, `--offset`, `--search`, and `--status`

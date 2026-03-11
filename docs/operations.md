@@ -911,3 +911,42 @@ non-relativistic and say so; at galaxy redshifts use the
 redshift, not the velocity. In strict mode lamp registry work
 needs `registry-write`, and usage logging, wavesol, and
 feature mutations need `scheduling`.
+
+## Photometry and light curves
+
+```bash
+astrovault photometry comp-add --target var-1 --comp comp-1 --filter V \
+  --known-magnitude 10.000
+astrovault photometry ingest points-2027-03-01.csv
+astrovault photometry calibrate --target var-1 --filter V \
+  --instrument cam-1 --night 2027-03-01
+astrovault standard-star create std-a --target std-1 --status active
+astrovault standard-star magnitude-add --standard std-a --filter V \
+  --magnitude 9.000
+astrovault standard-star zero-point --filter V --instrument cam-1 \
+  --night 2027-03-01
+astrovault standard-star extinction --filter V --instrument cam-1 \
+  --night 2027-03-01
+astrovault lightcurve stats --target var-1 --filter V
+astrovault lightcurve period --target var-1 --filter V \
+  --min-period-days 0.5 --max-period-days 10
+astrovault lightcurve classify --target var-1 --filter V
+astrovault lightcurve eclipse-oc --target var-1 --period-days 2.5 \
+  --epoch-at 2027-03-01T00:00:00Z
+```
+
+Record airmass on standard-star points or the extinction fit
+cannot use them; the payload counts points excluded for missing
+airmass. Calibrate differentially only on nights the comparison
+stars were actually measured -- exit 1 with uncalibrated points
+is the tool refusing to invent an offset, and the fix is
+observing the comparisons, not overriding. Retire a standard
+the moment it is suspected variable: retired standards anchor
+nothing, and re-vetting re-enters through `candidate`. The
+classification suggestion is triage, not a catalogue entry;
+read its reason codes and fold the candidate period before
+believing `eclipsing`. Eclipse refinement suggests, never
+applies: adopt a new ephemeris deliberately, and keep primary
+and secondary minima in separate fits. In strict mode
+photometry and eclipse recording need `scheduling`;
+standard-star catalogue work needs `registry-write`.
