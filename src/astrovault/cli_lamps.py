@@ -58,11 +58,6 @@ quiet error of calibrating tonight's spectra against a lamp
 that was replaced because its lines had shifted.
 """
 
-
-
-
-
-
 from __future__ import annotations
 
 from typing import Any

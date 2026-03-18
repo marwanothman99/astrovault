@@ -87,11 +87,6 @@ a partially applied night should be a decision, not an
 accident of error handling.
 """
 
-
-
-
-
-
 from __future__ import annotations
 
 from astrovault import photometry_points

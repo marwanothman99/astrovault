@@ -69,12 +69,6 @@ is visible at a glance. Anything parameterised belongs to a
 list or report command built for it.
 """
 
-
-
-
-
-
-
 from __future__ import annotations
 
 from astrovault.facility import facility_counts

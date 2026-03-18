@@ -42,10 +42,14 @@ Asking what tonight's zero-point is changes nothing;
 activating the standard that determines it changes everything
 downstream. The permission split between the report commands
 and the catalogue commands encodes exactly that difference.
+
+Catalogue reads are open
+------------------------
+Listing standards and magnitudes is a read available to any
+role that may look, because calibration transparency helps
+everyone. Only the trust decisions -- create, activate,
+retire, revise -- sit behind the registry-write permission.
 """
-
-
-
 
 from __future__ import annotations
 

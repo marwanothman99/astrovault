@@ -54,10 +54,6 @@ peak's clothing. The reader can see the relationship without
 recomputing it from the observations.
 """
 
-
-
-
-
 from __future__ import annotations
 
 from datetime import datetime

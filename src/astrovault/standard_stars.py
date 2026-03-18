@@ -71,10 +71,6 @@ ensemble of standards, not on the one with the smallest
 claimed error.
 """
 
-
-
-
-
 from __future__ import annotations
 
 from astrovault import registry_common as rc

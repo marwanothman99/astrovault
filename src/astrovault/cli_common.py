@@ -50,9 +50,6 @@ second list to drift. What is imported is what is exported,
 and review reads the imports.
 """
 
-
-
-
 from __future__ import annotations
 
 from astrovault.cli_args import (

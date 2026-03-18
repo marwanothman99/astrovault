@@ -43,9 +43,6 @@ which is why it is on the glanceable surface. A count with no
 owner is trivia; a count with an owner is a prompt.
 """
 
-
-
-
 from __future__ import annotations
 
 from astrovault.store import Store

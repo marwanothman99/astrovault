@@ -46,9 +46,6 @@ a proposal can honestly promise. These counts are that
 starting point, kept stable so plans compare across seasons.
 """
 
-
-
-
 from __future__ import annotations
 
 from astrovault.iq_reports import latest_night_seeing

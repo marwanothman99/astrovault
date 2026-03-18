@@ -66,11 +66,6 @@ its own report. Reproducibility is a payload property here, not
 a hope about notebooks.
 """
 
-
-
-
-
-
 from __future__ import annotations
 
 from dataclasses import dataclass

@@ -58,11 +58,6 @@ to refit the solution from stored inputs and get the same
 coefficients, which is the reproducibility bar for calibration.
 """
 
-
-
-
-
-
 from __future__ import annotations
 
 from typing import Any

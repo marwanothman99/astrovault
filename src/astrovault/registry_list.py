@@ -60,9 +60,6 @@ every consumer's loop wrong in a way that looks like missing
 data.
 """
 
-
-
-
 from __future__ import annotations
 
 import re

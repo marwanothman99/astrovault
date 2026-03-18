@@ -77,11 +77,6 @@ night. Wiring errors should be the loudest errors in the
 system, and here they are.
 """
 
-
-
-
-
-
 from __future__ import annotations
 
 from collections.abc import Callable

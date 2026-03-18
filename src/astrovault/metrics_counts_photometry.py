@@ -69,12 +69,13 @@ points turns this section into a pre-night checklist: if either
 is zero, calibration tonight will answer partial, and the time
 to fix that is before the dome opens. The counts are cheap;
 the night they save is not.
+
+Counts are integers, always present
+-----------------------------------
+Every key in the section row is an integer count, present at
+zero, so consumers never branch on absence. The shape is the
+contract; the values are the night's facts.
 """
-
-
-
-
-
 
 from __future__ import annotations
 

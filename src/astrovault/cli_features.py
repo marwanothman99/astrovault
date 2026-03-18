@@ -60,11 +60,6 @@ work downstream. The measurement stands; the belief's history
 is preserved beside it.
 """
 
-
-
-
-
-
 from __future__ import annotations
 
 from typing import Any

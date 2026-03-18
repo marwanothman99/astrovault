@@ -56,12 +56,14 @@ Sharing argument declarations does not merge the workflows;
 it only guarantees they spell shared quantities identically.
 The lamp catalogue, the solution fit, and the feature record
 remain separate commands with separate permissions and rules.
+
+Tolerances are arguments, not constants
+---------------------------------------
+Matching tolerance and similar judgement quantities are flags
+with declared defaults, echoed in payloads, because the right
+value depends on the instrument and the night. A constant
+buried in code would make that judgement invisible.
 """
-
-
-
-
-
 
 from __future__ import annotations
 

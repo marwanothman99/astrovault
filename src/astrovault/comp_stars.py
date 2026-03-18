@@ -87,9 +87,6 @@ protects the number; the list protects the operator from
 trusting it blindly.
 """
 
-
-
-
 from __future__ import annotations
 
 from astrovault import registry_common as rc

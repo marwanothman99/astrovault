@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from astrovault import bibliography, bibtex, publications
+from astrovault import bibliography, bibtex, publications, registry_write
 from astrovault import publication_authors as authors
 from astrovault import publication_links as links
 from astrovault.errors import ConflictError
@@ -55,7 +55,7 @@ def test_link_integrity_error_becomes_conflict(
     network_store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     make_publication(network_store)
-    monkeypatch.setattr(links.rc, "insert_row", _raise_integrity)
+    monkeypatch.setattr(registry_write, "insert_row", _raise_integrity)
     with raises_code(ConflictError, "publication_link_exists"):
         links.link_publication(
             network_store, actor=ACTOR, code="pub-1", kind="proposal", target_code="prop-1"

@@ -89,6 +89,12 @@ instrument restriction they judged, so two verdicts on the same
 star in different filters are visibly different questions. A
 verdict that did not name its series would invite comparison
 across filters as if they were one light curve.
+
+Verdicts name their series
+--------------------------
+Classification payloads carry target, filter, and count, so a
+verdict quoted out of context still says what it judged. The
+reason codes then say why, and the statistics say how strongly.
 """
 
 from __future__ import annotations

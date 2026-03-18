@@ -66,11 +66,6 @@ hypothesis space that produced it. A period found at the edge
 of the searched range is visibly at the edge.
 """
 
-
-
-
-
-
 from __future__ import annotations
 
 from datetime import datetime

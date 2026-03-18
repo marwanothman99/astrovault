@@ -78,11 +78,6 @@ percent of the weighted variance, stated without float
 formatting ambiguity.
 """
 
-
-
-
-
-
 from __future__ import annotations
 
 import math

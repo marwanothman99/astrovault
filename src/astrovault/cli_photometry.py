@@ -43,10 +43,14 @@ Calibration computes over stored points and changes nothing,
 so it is a read; its partial exit exists because "cannot
 calibrate tonight" must stop a pipeline. Permission and exit
 behaviour are separate axes, and this group keeps them so.
+
+Workflow order in help
+----------------------
+Commands are declared in the order of a photometric night --
+record, ingest, comparisons, calibrate -- so the help text
+itself teaches the sequence. Alphabetical order would be
+tidier and less useful at the telescope.
 """
-
-
-
 
 from __future__ import annotations
 

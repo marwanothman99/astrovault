@@ -115,12 +115,14 @@ Classification thresholds live in this vocabulary, in the
 open, where changing one is a diff a reviewer can argue with.
 A threshold buried in a function body would change verdicts
 without ever appearing in a changelog.
+
+Words are stable contracts
+--------------------------
+Filter, quality, status, and kind words are stored in rows and
+branched on by scripts, so renaming one is a migration and a
+changelog entry, never a tidy-up. New words join by declaration
+beside the bounds that govern them.
 """
-
-
-
-
-
 
 from __future__ import annotations
 

@@ -85,12 +85,13 @@ A two-point fit has zero residuals by construction. Callers
 flag that case in their payloads, because an RMS of zero from
 two points is arithmetic identity, not evidence of a good
 ephemeris or a clean extinction night.
+
+Count rides with the fit
+------------------------
+The fit carries its point count so callers can flag exact
+two-point fits and weight RMS by sample size without recounting
+their inputs. Small facts like this keep payloads honest.
 """
-
-
-
-
-
 
 from __future__ import annotations
 

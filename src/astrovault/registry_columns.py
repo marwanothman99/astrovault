@@ -73,11 +73,6 @@ two sets encode that difference, and a column's set membership
 is a claim about how its values are known.
 """
 
-
-
-
-
-
 from __future__ import annotations
 
 _SEARCH_COLUMNS = frozenset(
