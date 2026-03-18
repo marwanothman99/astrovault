@@ -35,6 +35,7 @@ from pathlib import Path
 import pytest
 
 from astrovault import instruments, rv_periodogram, throughput
+from astrovault import periodogram as periodogram_core
 from astrovault import rv_observations as rv
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.store import Store
@@ -395,11 +396,11 @@ def test_periodogram_degenerate_power_and_false_alarm_edges() -> None:
     weights = [1.0 / 8] * 8
     mean = sum(values) / 8
     variance = sum(value * value for value in values) / 8 - mean * mean
-    assert rv_periodogram._fit_at(0.1, times, values, weights, mean, variance) == (0.0, 0.0, 0.0)
+    assert periodogram_core._fit_at(0.1, times, values, weights, mean, variance) == (0.0, 0.0, 0.0)
     # Zero power is certainly a false alarm; near-unit power at large
     # n underflows the ppm figure but keeps an honest log10 ordering.
-    assert rv_periodogram._false_alarm(0.0, 80, 100.0) == (1_000_000, 0)
-    ppm, log10_milli = rv_periodogram._false_alarm(0.999999, 5000, 10.0)
+    assert periodogram_core._false_alarm(0.0, 80, 100.0) == (1_000_000, 0)
+    ppm, log10_milli = periodogram_core._false_alarm(0.999999, 5000, 10.0)
     assert ppm == 0 and log10_milli < -300_000
 
 

@@ -42,6 +42,7 @@ from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_exoplanets as vx
 from astrovault.errors import conflict, state
+from astrovault.exposures import require_exposure_match
 from astrovault.facility_common import parse_at
 from astrovault.registry_common import fetch_by_id, insert_audited_row, paged_table
 from astrovault.spectroscopy_common import require_spectrograph
@@ -122,16 +123,7 @@ def record_rv_observation(
         if candidate_code is not None:
             require_candidate_target(store, candidate_code, target_code)
         if exposure_id is not None:
-            exposure = fetch_by_id(store, "exposures", exposure_id, "exposure")
-            if exposure["target_code"] != target_code or (
-                exposure["instrument_code"] != instrument_code
-            ):
-                raise state(
-                    "exposure_mismatch",
-                    f"exposure {exposure_id} is {exposure['target_code']} with "
-                    f"{exposure['instrument_code']}, not {target_code} with "
-                    f"{instrument_code}",
-                )
+            require_exposure_match(store, exposure_id, target_code, instrument_code, joiner="with")
         duplicate = store.query_one(
             "SELECT id FROM rv_observations WHERE target_code = ? "
             "AND observed_at = ? AND instrument_code = ?",

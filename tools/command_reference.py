@@ -110,6 +110,9 @@ PARTIAL_EXIT = {
     "wavesol drift": "exits 1 while the shift exceeds tolerance",
     "feature redshift": "exits 1 while any feature is a redshift outlier",
     "feature identify": "exits 1 when the candidate list is truncated",
+    "photometry ingest": "exits 1 when any row fails",
+    "photometry calibrate": "exits 1 when no comparison star was measured that night",
+    "standard-star zero-point": "exits 1 when no active standard was measured that night",
 }
 
 

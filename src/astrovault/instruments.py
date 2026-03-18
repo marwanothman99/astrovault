@@ -64,6 +64,37 @@ def require_mounted_instrument(store: Store, telescope_code: str, instrument_cod
     return instrument
 
 
+def require_instrument_kind(
+    store: Store,
+    instrument_code: str,
+    kinds: tuple[str, ...],
+    *,
+    refusal_code: str,
+    kind_words: str,
+    takes: str,
+) -> Row:
+    """Fetch an instrument of an allowed kind, refusing retired ones.
+
+    Subsystems state their kinds and words (spectrograph,
+    imager-or-photometer) and share the rule and the
+    ``instrument_retired`` code; ``takes`` completes the refusal
+    sentence ("it takes no radial velocities").
+    """
+    instrument = store.fetch("instruments", instrument_code, "instrument")
+    if instrument["kind"] not in kinds:
+        raise state(
+            refusal_code,
+            f"instrument {instrument_code} is a {instrument['kind']}, "
+            f"not {kind_words}; it takes no {takes}",
+        )
+    if instrument["status"] == "retired":
+        raise state(
+            "instrument_retired",
+            f"instrument {instrument_code} is retired; it takes no {takes}",
+        )
+    return instrument
+
+
 get_instrument, list_instruments = read_shapes(
     "instruments",
     "instrument",

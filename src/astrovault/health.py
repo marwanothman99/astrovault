@@ -156,7 +156,12 @@ def health(store: Store) -> dict[str, object]:
         "(SELECT COUNT(*) FROM lamp_lines) AS lamp_lines, "
         "(SELECT COUNT(*) FROM wavelength_solutions) AS wavelength_solutions, "
         "(SELECT COUNT(*) FROM wave_solution_matches) AS wave_solution_matches, "
-        "(SELECT COUNT(*) FROM spectral_features) AS spectral_features"
+        "(SELECT COUNT(*) FROM spectral_features) AS spectral_features, "
+        "(SELECT COUNT(*) FROM photometry_points) AS photometry_points, "
+        "(SELECT COUNT(*) FROM comp_stars) AS comp_stars, "
+        "(SELECT COUNT(*) FROM standard_stars) AS standard_stars, "
+        "(SELECT COUNT(*) FROM standard_star_magnitudes) AS standard_star_magnitudes, "
+        "(SELECT COUNT(*) FROM eclipse_events) AS eclipse_events"
     )
     summaries = summary_counts(store)
     config = current_config()

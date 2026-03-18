@@ -772,6 +772,42 @@ under its existing rules. Lamp registry mutations declare
 feature mutations declare `scheduling`. These records do not
 travel in import/export bundles.
 
+## Photometry rules
+
+Migration 24 adds `photometry_points`, `comp_stars`,
+`standard_stars`, `standard_star_magnitudes`, and
+`eclipse_events`; declarations and bounds live in
+`vocab_photometry`. Magnitudes and uncertainties are integer
+milli-magnitudes, airmass integer milli-units, so storage is
+exact at every seam. Points attach only to imagers and
+photometers that are not retired (`photometry_common`, the
+photometry twin of the spectrograph rule), and a linked
+exposure must agree on target, instrument, and filter.
+Analysis reads `good` points in one filter through
+`series_points` (`suspect` on request, `rejected` never), so
+every light-curve surface excludes the same rows.
+Differential calibration and zero-points are exact medians
+(Fraction, half-even at the reporting boundary); the extinction
+fit and eclipse refinement share the `exact_fit` rational line
+with transit ephemeris refinement, and period search and phase
+folding share the `periodogram` module with radial velocities
+-- one Lomb-Scargle, two payload vocabularies. Classification
+thresholds are declared in `vocab_photometry` and the payload
+carries reason codes plus a heuristic note. Photometry and
+lightcurve mutations declare `scheduling`; standard-star
+catalogue mutations declare `registry-write`. These records do
+not travel in import/export bundles.
+
+Module-size discipline is a ratchet, not a hope: the hygiene
+suite caps every src module at 400 lines, with schema migration
+data modules exempt by name (append-only DDL records) and six
+pre-existing modules capped at their v0.25 sizes, shrink-only.
+The v0.25 splits (`registry_common`, `metrics`,
+`cli_spectroscopy`, `cli_common`) keep documented declared
+boundaries where import churn would otherwise dwarf the change;
+implementations live at their seams and nothing but re-exports
+may live in a boundary file.
+
 Accepted limits, recorded rather than churned: the dependency date
 cap and zero-runtime-dependency policy (SECURITY.md), actor
 attribution rather than authentication with opt-in strict mode

@@ -670,3 +670,12 @@ def spectroscopy_store(store: Store, _db_templates: dict[str, tuple[Path, Any]])
 
     _reseed(store, _db_templates, "spectroscopy", seed_spectroscopy)
     return store
+
+
+@pytest.fixture()
+def photometry_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
+    """Imagers, spectrograph, variable/comp/standard targets (photometry_seed)."""
+    from tests.photometry_seed import seed_photometry
+
+    _reseed(store, _db_templates, "photometry", seed_photometry)
+    return store

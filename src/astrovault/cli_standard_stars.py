@@ -1,0 +1,141 @@
+"""CLI declarations for the ``standard-star`` group.
+
+Declarations only; domain rules live in ``standard_stars`` and
+``standard_calibration``. Catalogue work is registry work
+(``registry-write``); zero-point and extinction reports are
+reads, the zero-point partial (exit 1) when no active standard
+was measured that night.
+
+Catalogue writes are registry writes
+-----------------------------------
+The standard-star catalogue is reference data the whole
+calibration chain trusts, so its writes sit under
+``registry-write`` with the other catalogues, not under
+scheduling with the night's observing actions. Activating a
+standard is the trust decision that lets it anchor zero-points;
+that decision deserves the stricter permission and the audit
+entry that comes with it. Zero-point and extinction reports are
+reads with a partial exit: a night that cannot be calibrated
+answers completely and exits 1, so a pipeline stops instead of
+calibrating against an invented offset.
+
+Magnitude pairs
+---------------
+Catalogue magnitudes use the same exact-unit argument pairs as
+measured points, because a catalogue value of 9.000 and a
+measured 9.000 must mean the same integer milli-magnitudes or
+every offset computed from them is quietly wrong. Sharing the
+argument declarations is what keeps that identity true as flags
+evolve.
+
+Activation is the audited decision
+---------------------------------
+Creating a candidate is bookkeeping; activating a standard is
+the decision that lets it move every subsequent zero-point.
+The commands keep those acts separate and separately audited,
+so the history of a catalogue shows when trust was granted,
+by whom, and what the magnitudes were at the time.
+
+Zero-point is a read, activation is a write
+-------------------------------------------
+Asking what tonight's zero-point is changes nothing;
+activating the standard that determines it changes everything
+downstream. The permission split between the report commands
+and the catalogue commands encodes exactly that difference.
+"""
+
+
+
+
+from __future__ import annotations
+
+from typing import Any
+
+from astrovault import cli_common as cc
+from astrovault import cli_photometry_args as pa
+from astrovault import standard_calibration, standard_stars
+from astrovault import vocab_photometry as vp
+
+_CALIBRATION_ARGS = (pa.FILTER_REQ, cc.instrument_arg(), pa.NIGHT_REQ)
+
+
+def standard_star_group(subparsers: Any) -> None:
+    """Standard catalogue, magnitudes, zero-point, extinction fit."""
+    cc.registry_group(
+        subparsers,
+        "standard-star",
+        "standard-star catalogue, zero-points, extinction fits",
+        cc.mutate(
+            "create",
+            "register a standard star against a target",
+            standard_stars.create_standard,
+            (
+                cc.CODE,
+                cc.target_arg(),
+                cc.arg("--status", choices=vp.STANDARD_STATUSES, default="candidate"),
+                cc.NOTES,
+            ),
+        ),
+        *cc.entity_commands(
+            cc.Entity(
+                "standard star",
+                "standard stars",
+                standard_stars.get_standard,
+                standard_stars.list_standards,
+                vp.STANDARD_STATUSES,
+                standard_stars.set_standard_status,
+                list_extra=(cc.target_arg(required=False),),
+            )
+        ),
+        cc.code_mutate(
+            "update",
+            "correct a standard star's notes",
+            standard_stars.update_standard,
+            cc.NOTES,
+        ),
+        cc.mutate(
+            "magnitude-add",
+            "add one catalogue magnitude to a standard star",
+            standard_stars.add_magnitude,
+            (
+                cc.req("--standard", "standard_code"),
+                pa.FILTER_REQ,
+                *pa.MAGNITUDE_ARGS,
+                *pa.UNCERTAINTY_ARGS,
+                cc.NOTES,
+            ),
+        ),
+        cc.paged_command(
+            "magnitude-list",
+            "list catalogue magnitudes",
+            standard_stars.list_magnitudes,
+            (cc.opt("--standard", "standard_code"), pa.FILTER_OPT),
+        ),
+        cc.mutate(
+            "magnitude-update",
+            "revise one catalogue magnitude",
+            standard_stars.update_magnitude,
+            (cc.ID, *pa.MAGNITUDE_ARGS, *pa.UNCERTAINTY_ARGS, cc.NOTES),
+            fields={"magnitude_id": "id"},
+        ),
+        cc.mutate(
+            "magnitude-delete",
+            "remove one catalogue magnitude",
+            standard_stars.delete_magnitude,
+            (cc.ID,),
+            fields={"magnitude_id": "id"},
+        ),
+        cc.partial_report(
+            "zero-point",
+            "median standard offset one night (exit 1 if none measured)",
+            standard_calibration.zero_point,
+            _CALIBRATION_ARGS,
+            paged=False,
+        ),
+        cc.read_command(
+            "extinction",
+            "exact extinction-coefficient fit for one night",
+            standard_calibration.extinction_fit,
+            _CALIBRATION_ARGS,
+        ),
+    )

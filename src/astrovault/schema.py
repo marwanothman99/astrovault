@@ -23,7 +23,8 @@ release; new structure arrives as a new entry in the newest data module
 ``schema_migrations_observability`` for version 20, and
 ``schema_migrations_vo`` for version 21, and
 ``schema_migrations_exoplanets`` for version 22, and
-``schema_migrations_spectroscopy`` for version 23, a new module per era so
+``schema_migrations_spectroscopy`` for version 23, and
+``schema_migrations_photometry`` for version 24, a new module per era so
 no file grows without bound). The store checks contiguity and applies
 all pending migrations in one transaction (all-or-nothing upgrade).
 
@@ -50,6 +51,7 @@ from astrovault.schema_migrations_grants import GRANT_MIGRATIONS
 from astrovault.schema_migrations_observability import OBSERVABILITY_MIGRATIONS
 from astrovault.schema_migrations_operations import OPERATIONS_MIGRATIONS
 from astrovault.schema_migrations_optics import OPTICS_MIGRATIONS
+from astrovault.schema_migrations_photometry import PHOTOMETRY_MIGRATIONS
 from astrovault.schema_migrations_pipeline import PIPELINE_MIGRATIONS
 from astrovault.schema_migrations_portability import PORTABILITY_MIGRATIONS
 from astrovault.schema_migrations_preservation import PRESERVATION_MIGRATIONS
@@ -86,6 +88,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     *VO_MIGRATIONS,
     *EXOPLANET_MIGRATIONS,
     *SPECTROSCOPY_MIGRATIONS,
+    *PHOTOMETRY_MIGRATIONS,
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]
@@ -152,5 +155,6 @@ CODE_TABLES = frozenset(
         "planet_candidates",
         "arc_lamps",
         "wavelength_solutions",
+        "standard_stars",
     }
 )
