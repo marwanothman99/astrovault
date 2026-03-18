@@ -80,10 +80,6 @@ information, phrased as a refusal because the write did not
 happen.
 """
 
-
-
-
-
 from __future__ import annotations
 
 from astrovault import registry_common as rc

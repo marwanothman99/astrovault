@@ -78,11 +78,6 @@ registration happens where the group declares it, in order,
 visibly.
 """
 
-
-
-
-
-
 from __future__ import annotations
 
 import argparse

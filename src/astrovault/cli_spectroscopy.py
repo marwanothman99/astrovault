@@ -52,11 +52,14 @@ This module's triviality is intentional and reviewed: three
 registrars, workflow order, nothing else. The substance is in
 the three modules it wires, each small enough to hold in mind
 while reviewing a change to it.
+
+The three registrars are imported, not discovered
+--------------------------------------------------
+Registration is explicit imports in workflow order, never
+plugin discovery or import-time side effects. What commands
+exist is therefore readable from the wiring, and a missing
+group is a missing line, not a loader configuration.
 """
-
-
-
-
 
 from __future__ import annotations
 

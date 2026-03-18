@@ -62,12 +62,14 @@ domain's single window definition, so calibrate, zero-point,
 and extinction always mean the same hours by the same date.
 Two definitions of night in one system would make their
 answers quietly incomparable.
+
+Argument names match domain names
+--------------------------------
+Dests here are the domain functions' parameter names verbatim,
+so a declaration reads as the call it will make. Translation
+between CLI words and domain words would be a table to drift;
+identity cannot drift.
 """
-
-
-
-
-
 
 from __future__ import annotations
 

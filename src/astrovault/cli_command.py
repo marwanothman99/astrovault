@@ -53,9 +53,6 @@ tests verify the named field. No handler invents an exit code
 at runtime; scripts can rely on the declared contract.
 """
 
-
-
-
 from __future__ import annotations
 
 import argparse

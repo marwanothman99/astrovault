@@ -46,10 +46,14 @@ A timed minimum is recorded under scheduling with the other
 observing actions, while every computation over those records
 is a read. The split mirrors the night: observing is an act,
 analysing is a look.
+
+Bounds are echoed
+-----------------
+Period bounds, bin counts, and series restrictions appear in
+analysis payloads, so a result can be repeated from its own
+report. A number whose inputs are not in its payload is a
+number that cannot be checked later.
 """
-
-
-
 
 from __future__ import annotations
 

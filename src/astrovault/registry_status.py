@@ -82,11 +82,6 @@ behaviour is therefore reviewable in its vocabulary and guard,
 and the shared sequence is tested once for all of them.
 """
 
-
-
-
-
-
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping

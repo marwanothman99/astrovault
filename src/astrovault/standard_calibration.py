@@ -91,11 +91,6 @@ invented zero. That is the contract every calibration surface
 here keeps.
 """
 
-
-
-
-
-
 from __future__ import annotations
 
 import math

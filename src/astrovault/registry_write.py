@@ -43,7 +43,6 @@ which is why the transaction boundary is always visible in the
 domain function and never hidden in this layer.
 """
 
-
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping

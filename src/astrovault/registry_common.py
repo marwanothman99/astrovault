@@ -52,9 +52,6 @@ removing the import unexports it. There is no second list to
 forget, which is the usual way boundaries rot.
 """
 
-
-
-
 from __future__ import annotations
 
 from astrovault.registry_columns import (

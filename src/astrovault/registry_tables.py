@@ -78,11 +78,6 @@ the missing piece named. The checklist is executable, which
 is why it is followed.
 """
 
-
-
-
-
-
 from __future__ import annotations
 
 import re

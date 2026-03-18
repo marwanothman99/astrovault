@@ -223,3 +223,137 @@ def test_magnitude_both_spellings_refused(photometry_store: Store) -> None:
 def test_uncertainty_must_be_positive(photometry_store: Store) -> None:
     with raises_code(ValidationError, "out_of_range"):
         make_point(photometry_store, uncertainty=None, uncertainty_milli=0)
+
+
+def test_ingest_row_shape_refusals(photometry_store: Store, tmp_path: object) -> None:
+    from pathlib import Path
+
+    from astrovault import photometry_ingest
+
+    rows = [
+        '{"target": 7, "observed_at": "2027-03-01T01:00:00Z", "filter": "V",'
+        ' "magnitude": "12.5", "uncertainty": "0.02", "instrument": "cam-1"}',
+        '{"target": "var-1", "observed_at": "2027-03-01T01:00:00Z", "filter": "V",'
+        ' "magnitude": 12.5, "uncertainty": "0.02", "instrument": "cam-1"}',
+        '{"target": "var-1", "observed_at": "2027-03-01T01:00:00Z", "filter": "V",'
+        ' "magnitude_milli": "12500", "uncertainty_milli": 20, "instrument": "cam-1"}',
+        '{"target": "var-1", "observed_at": "2027-03-01T01:00:00Z", "filter": "V",'
+        ' "magnitude": "12.5", "uncertainty": "0.02", "instrument": "cam-1",'
+        ' "exposure_id": "x"}',
+        '{"target": "var-1", "observed_at": "2027-03-01T01:00:00Z", "filter": "V",'
+        ' "magnitude": "12.5", "uncertainty": "0.02", "instrument": "cam-1",'
+        ' "quality": 3}',
+        '{"target": "var-1", "observed_at": "2027-03-01T01:00:00Z", "filter": "V",'
+        ' "magnitude": "12.5", "uncertainty": "0.02", "instrument": "cam-1",'
+        ' "notes": 3}',
+    ]
+    path = Path(str(tmp_path)) / "shapes.jsonl"
+    path.write_text("\n".join(rows) + "\n")
+    report = photometry_ingest.ingest_points(
+        photometry_store, actor=ACTOR, path=str(path), skip_invalid=True
+    )
+    assert report["applied"] == 0 and report["failed"] == len(rows)
+    failures = report["failures"]
+    assert isinstance(failures, list)
+    assert {failure["error"] for failure in failures} == {"ingest_row_shape"}
+
+
+def test_exposure_filter_mismatch(photometry_store: Store) -> None:
+    from tests.spectroscopy_seed import insert_exposure
+
+    from astrovault import targets
+
+    store = photometry_store
+    targets.create_target(
+        store,
+        actor=ACTOR,
+        code="hd1",
+        name="HD 1",
+        object_type="star",
+        ra_deg=149.5,
+        dec_deg=-29.0,
+    )
+    exposure_id = insert_exposure(store, instrument_code="cam-1")
+    store.conn.execute(
+        "UPDATE exposures SET target_code = 'var-1', filter_name = 'R' WHERE id = ?",
+        (exposure_id,),
+    )
+    store.conn.commit()
+    with raises_code(StateError, "exposure_mismatch"):
+        make_point(store, exposure_id=exposure_id)
+
+
+def test_series_too_many_points(photometry_store: Store) -> None:
+    store = photometry_store
+    store.conn.executemany(
+        "INSERT INTO photometry_points (target_code, observed_at, filter_name,"
+        " magnitude_milli, uncertainty_milli, instrument_code, quality,"
+        " created_at, updated_at) VALUES ('var-1', ?, 'V', 12000, 20, 'cam-1',"
+        " 'good', '2027-03-01T00:00:00Z', '2027-03-01T00:00:00Z')",
+        [
+            (f"2027-03-{(index // 1440) + 1:02d}T{(index // 60) % 24:02d}:{index % 60:02d}:00Z",)
+            for index in range(5001)
+        ],
+    )
+    store.conn.commit()
+    with raises_code(StateError, "too_many_points"):
+        photometry_points.series_points(store, "var-1", "V")
+
+
+def test_stetson_single_point_and_fit_predict() -> None:
+    assert lightcurve.stetson_paired_index([12_000], [20]) == 0.0
+    fit = fit_line([(0, 10), (2, 20)])
+    assert fit.predict(1) == Fraction(15)
+    assert fit.predict(4) == Fraction(30)
+
+
+def test_classify_period_search_unavailable(photometry_store: Store) -> None:
+    store = photometry_store
+    for index in range(12):
+        make_point(
+            store,
+            observed_at=f"2027-03-01T{index:02d}:00:00Z",
+            magnitude=None,
+            magnitude_milli=12_000 + (400 if index % 2 else -400),
+        )
+    report = lightcurve.classify(
+        store,
+        target_code="var-1",
+        filter_name="V",
+        min_period_days="10",
+        max_period_days="0.5",
+    )
+    assert report["classification"] == "irregular"
+    reasons = report["reasons"]
+    assert isinstance(reasons, list) and reasons[0] == "variable"
+    assert str(reasons[1]).startswith("period_search_unavailable:")
+
+
+def test_phase_fold_no_points(photometry_store: Store) -> None:
+    from astrovault import lightcurve_period
+
+    with raises_code(StateError, "insufficient_observations"):
+        lightcurve_period.phase_fold(
+            photometry_store, target_code="var-1", filter_name="V", period_days="2.5"
+        )
+
+
+def test_notes_only_updates(photometry_store: Store) -> None:
+    store = photometry_store
+    comp = make_comp(store)
+    updated = comp_stars.update_comp_star(
+        store, actor=ACTOR, comp_id=int(comp["id"]), notes="rechecked"
+    )
+    assert updated["notes"] == "rechecked"
+    assert updated["known_magnitude_milli"] == 10_000
+    make_standard(store)
+    rows, _total = standard_stars.list_magnitudes(store, standard_code="std-a")
+    magnitude_id = int(rows[0]["id"])
+    revised = standard_stars.update_magnitude(
+        store, actor=ACTOR, magnitude_id=magnitude_id, uncertainty="0.010"
+    )
+    assert revised["uncertainty_milli"] == 10
+    noted = standard_stars.update_magnitude(
+        store, actor=ACTOR, magnitude_id=magnitude_id, notes="catalogue v2"
+    )
+    assert noted["notes"] == "catalogue v2"

@@ -89,11 +89,6 @@ learned in one command means the same in all of them, which is
 what makes scripts robust across the surface.
 """
 
-
-
-
-
-
 from __future__ import annotations
 
 from datetime import timedelta
