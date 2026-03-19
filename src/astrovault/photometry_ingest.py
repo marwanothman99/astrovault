@@ -85,6 +85,13 @@ operator asks with ``--skip-invalid``, and the report lists
 every skipped row. The default refuses the file whole, because
 a partially applied night should be a decision, not an
 accident of error handling.
+
+Digit-string ids are accepted
+-----------------------------
+CSV rows carry every field as text, so an exposure id arriving
+as digits is converted exactly, while a non-digit id is a row
+shape refusal. The conversion is integer parsing, never float,
+so large ids survive intact.
 """
 
 from __future__ import annotations
