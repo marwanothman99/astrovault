@@ -246,6 +246,9 @@ def test_ingest_row_shape_refusals(photometry_store: Store, tmp_path: object) ->
         '{"target": "var-1", "observed_at": "2027-03-01T01:00:00Z", "filter": "V",'
         ' "magnitude": "12.5", "uncertainty": "0.02", "instrument": "cam-1",'
         ' "notes": 3}',
+        '{"target": "var-1", "observed_at": "2027-03-01T01:00:00Z", "filter": "V",'
+        ' "magnitude": "12.5", "uncertainty": "0.02", "instrument": "cam-1",'
+        ' "exposure_id": "999"}',
     ]
     path = Path(str(tmp_path)) / "shapes.jsonl"
     path.write_text("\n".join(rows) + "\n")
@@ -255,23 +258,19 @@ def test_ingest_row_shape_refusals(photometry_store: Store, tmp_path: object) ->
     assert report["applied"] == 0 and report["failed"] == len(rows)
     failures = report["failures"]
     assert isinstance(failures, list)
-    assert {failure["error"] for failure in failures} == {"ingest_row_shape"}
+    assert {failure["error"] for failure in failures} == {
+        "ingest_row_shape",
+        "exposure_not_found",
+    }
 
 
 def test_exposure_filter_mismatch(photometry_store: Store) -> None:
-    from tests.spectroscopy_seed import insert_exposure
-
     from astrovault import targets
+    from tests.spectroscopy_seed import insert_exposure
 
     store = photometry_store
     targets.create_target(
-        store,
-        actor=ACTOR,
-        code="hd1",
-        name="HD 1",
-        object_type="star",
-        ra_deg=149.5,
-        dec_deg=-29.0,
+        store, actor=ACTOR, code="hd1", name="HD 1", object_type="star", ra_deg=149.5, dec_deg=-29.0
     )
     exposure_id = insert_exposure(store, instrument_code="cam-1")
     store.conn.execute(
@@ -281,6 +280,10 @@ def test_exposure_filter_mismatch(photometry_store: Store) -> None:
     store.conn.commit()
     with raises_code(StateError, "exposure_mismatch"):
         make_point(store, exposure_id=exposure_id)
+    store.conn.execute("UPDATE exposures SET filter_name = 'V' WHERE id = ?", (exposure_id,))
+    store.conn.commit()
+    matched = make_point(store, exposure_id=exposure_id)
+    assert matched["exposure_id"] == exposure_id
 
 
 def test_series_too_many_points(photometry_store: Store) -> None:

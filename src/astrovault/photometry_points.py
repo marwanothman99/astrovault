@@ -78,6 +78,13 @@ pipeline that re-ingests a night can verify the point is
 already stored rather than guessing. The conflict is
 information, phrased as a refusal because the write did not
 happen.
+
+Provenance that agrees is stored
+--------------------------------
+A point citing an exposure of the same target, instrument, and
+filter keeps that citation, so the measurement can be traced to
+its frame. Agreement is checked, not assumed, and the stored
+citation is therefore evidence rather than decoration.
 """
 
 from __future__ import annotations
