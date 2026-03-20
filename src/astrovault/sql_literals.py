@@ -82,6 +82,7 @@ FETCH_BY_CODE_SQL: dict[str, str] = {
     "arc_lamps": "SELECT * FROM arc_lamps WHERE code = ?",
     "wavelength_solutions": "SELECT * FROM wavelength_solutions WHERE code = ?",
     "standard_stars": "SELECT * FROM standard_stars WHERE code = ?",
+    "astrometric_solutions": "SELECT * FROM astrometric_solutions WHERE code = ?",
 }
 
 EXISTS_BY_CODE_SQL: dict[str, str] = {
@@ -144,6 +145,7 @@ EXISTS_BY_CODE_SQL: dict[str, str] = {
     "arc_lamps": "SELECT 1 AS ok FROM arc_lamps WHERE code = ?",
     "wavelength_solutions": "SELECT 1 AS ok FROM wavelength_solutions WHERE code = ?",
     "standard_stars": "SELECT 1 AS ok FROM standard_stars WHERE code = ?",
+    "astrometric_solutions": "SELECT 1 AS ok FROM astrometric_solutions WHERE code = ?",
 }
 
 FETCH_BY_ID_SQL: dict[str, str] = {
@@ -189,6 +191,7 @@ FETCH_BY_ID_SQL: dict[str, str] = {
     "comp_stars": "SELECT * FROM comp_stars WHERE id = ?",
     "standard_star_magnitudes": "SELECT * FROM standard_star_magnitudes WHERE id = ?",
     "eclipse_events": "SELECT * FROM eclipse_events WHERE id = ?",
+    "position_measurements": "SELECT * FROM position_measurements WHERE id = ?",
 }
 
 DELETE_BY_ID_SQL: dict[str, str] = {
@@ -276,4 +279,7 @@ STATUS_COUNTS_SQL: dict[str, str] = {
         "SELECT status, COUNT(*) AS n FROM wavelength_solutions GROUP BY status"
     ),
     "standard_star": "SELECT status, COUNT(*) AS n FROM standard_stars GROUP BY status",
+    "astrometric_solution": (
+        "SELECT status, COUNT(*) AS n FROM astrometric_solutions GROUP BY status"
+    ),
 }

@@ -24,7 +24,8 @@ release; new structure arrives as a new entry in the newest data module
 ``schema_migrations_vo`` for version 21, and
 ``schema_migrations_exoplanets`` for version 22, and
 ``schema_migrations_spectroscopy`` for version 23, and
-``schema_migrations_photometry`` for version 24, a new module per era so
+``schema_migrations_photometry`` for version 24, and
+``schema_migrations_astrometry`` for version 25, a new module per era so
 no file grows without bound). The store checks contiguity and applies
 all pending migrations in one transaction (all-or-nothing upgrade).
 
@@ -41,6 +42,7 @@ including the ones whose lamps the catalogue does not match.
 
 from __future__ import annotations
 
+from astrovault.schema_migrations_astrometry import ASTROMETRY_MIGRATIONS
 from astrovault.schema_migrations_astronomy import ASTRONOMY_MIGRATIONS
 from astrovault.schema_migrations_commerce import COMMERCE_MIGRATIONS
 from astrovault.schema_migrations_data import REGISTRY_MIGRATIONS, Migration
@@ -89,6 +91,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     *EXOPLANET_MIGRATIONS,
     *SPECTROSCOPY_MIGRATIONS,
     *PHOTOMETRY_MIGRATIONS,
+    *ASTROMETRY_MIGRATIONS,
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]
@@ -156,5 +159,6 @@ CODE_TABLES = frozenset(
         "arc_lamps",
         "wavelength_solutions",
         "standard_stars",
+        "astrometric_solutions",
     }
 )

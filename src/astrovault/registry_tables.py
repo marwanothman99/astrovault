@@ -132,6 +132,7 @@ _ID_TABLES = frozenset(
         "comp_stars",
         "standard_star_magnitudes",
         "eclipse_events",
+        "position_measurements",
     }
 )
 
@@ -196,6 +197,7 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "comp_stars": "id",
     "standard_star_magnitudes": "id",
     "eclipse_events": "id",
+    "position_measurements": "id",
 }
 
 

@@ -51,7 +51,7 @@ def test_optics_metrics_and_health(site_store: Store) -> None:
     assert by_status["mirror"] == {"installed": 1, "stored": 1}
     report = health(site_store)
     assert report["status"] == "ok"
-    assert report["schema_version"] == 24
+    assert report["schema_version"] == 25
     counts = report["counts"]
     assert isinstance(counts, dict)
     assert counts["mirrors"] == 2
@@ -70,7 +70,7 @@ def test_migration_18_upgrades_v017_database(
         cf.make_site(store)
         cf.make_telescope(store)
     with cf.store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == 24
+        assert store.schema_version() == 25
         assert {
             "mirrors",
             "mirror_events",
