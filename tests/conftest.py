@@ -679,3 +679,12 @@ def photometry_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -
 
     _reseed(store, _db_templates, "photometry", seed_photometry)
     return store
+
+
+@pytest.fixture()
+def astrometry_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -> Store:
+    """Imagers, spectrograph, position targets (tests/astrometry_seed.py)."""
+    from tests.astrometry_seed import seed_astrometry
+
+    _reseed(store, _db_templates, "astrometry", seed_astrometry)
+    return store
