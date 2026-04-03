@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from astrovault import astrometric_solutions, instruments, targets
+from astrovault import astrometric_solutions, instruments, position_measurements, targets
 from astrovault.store import Store
 from tests.conftest import ACTOR
 
@@ -71,3 +71,18 @@ def make_solution(store: Store, code: str = "sol-1", **overrides: Any) -> dict[s
     }
     values.update(overrides)
     return astrometric_solutions.create_solution(store, actor=ACTOR, code=code, **values)
+
+
+def make_measurement(store: Store, **overrides: Any) -> dict[str, Any]:
+    """One good centroid measurement of pm-1 at epoch 2020.0, at nominal."""
+    values: dict[str, Any] = {
+        "target_code": "pm-1",
+        "epoch": "2020.0",
+        "ra_offset": "0",
+        "dec_offset": "0",
+        "uncertainty": "0.01",
+        "instrument_code": "cam-1",
+        "method": "centroid",
+    }
+    values.update(overrides)
+    return position_measurements.record_measurement(store, actor=ACTOR, **values)
