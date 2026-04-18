@@ -1,10 +1,12 @@
 """Exact rational least-squares line fitting, shared by domains.
 
-Transit ephemeris refinement, eclipse O-C refinement, and the
-photometric extinction fit are the same mathematics -- an
-unweighted line through integer points -- with different units
-and bounds. Stating the normal equations once here means the
-three fits cannot drift apart, and each caller keeps only its
+Transit ephemeris refinement, eclipse O-C refinement, the
+photometric extinction fit, and proper-motion slopes are the
+same mathematics -- an unweighted line through integer points
+-- with different units and bounds; the parallax fit uses the
+multi-parameter sibling solver below over quantised annual
+factors. Stating the normal equations once here means the fits
+cannot drift apart, and each caller keeps only its
 own bounds, rounding, and payload words. Arithmetic is exact
 :class:`~fractions.Fraction` throughout: with cycle counts in the
 thousands and centres in trillions of micro-days, float64 normal
@@ -139,3 +141,54 @@ def fit_line(points: list[tuple[int, int]]) -> LineFit:
     residuals = tuple(Fraction(y) - (intercept + slope * x) for x, y in points)
     ssr = sum((residual * residual for residual in residuals), Fraction(0))
     return LineFit(slope, intercept, residuals, ssr, count, sum_x, denominator)
+
+
+def solve_least_squares(
+    design: list[tuple[int, ...]], values: list[int]
+) -> tuple[Fraction, ...] | None:
+    """Exact unweighted least squares for a small integer design matrix.
+
+    The multi-parameter sibling of :func:`fit_line`: normal
+    equations over :class:`~fractions.Fraction`, solved by
+    Gaussian elimination with exact pivoting. Returns ``None``
+    when the design is singular -- the caller states that
+    refusal in its own domain words (same-season parallax
+    epochs, collinear predictors) instead of receiving a
+    silently regularised answer. Inputs are integers by
+    construction in every caller (micro-years, micro-arcseconds,
+    quantised parallax factors), so the solution is exact until
+    the caller rounds it for reporting.
+    """
+    width = len(design[0])
+    normal: list[list[Fraction]] = [
+        [sum((Fraction(row[i] * row[j]) for row in design), Fraction(0)) for j in range(width)]
+        for i in range(width)
+    ]
+    rhs: list[Fraction] = [
+        sum(
+            (Fraction(row[i] * value) for row, value in zip(design, values, strict=True)),
+            Fraction(0),
+        )
+        for i in range(width)
+    ]
+    for column in range(width):
+        pivot = max(range(column, width), key=lambda r: abs(normal[r][column]))
+        if normal[pivot][column] == 0:
+            return None
+        normal[column], normal[pivot] = normal[pivot], normal[column]
+        rhs[column], rhs[pivot] = rhs[pivot], rhs[column]
+        for row_index in range(column + 1, width):
+            factor = normal[row_index][column] / normal[column][column]
+            if factor == 0:
+                continue
+            for j in range(column, width):
+                normal[row_index][j] -= factor * normal[column][j]
+            rhs[row_index] -= factor * rhs[column]
+    solution = [Fraction(0)] * width
+    for row_index in range(width - 1, -1, -1):
+        known = sum(
+            (normal[row_index][j] * solution[j] for j in range(row_index + 1, width)),
+            Fraction(0),
+        )
+        solution[row_index] = (rhs[row_index] - known) / normal[row_index][row_index]
+    return tuple(solution)
