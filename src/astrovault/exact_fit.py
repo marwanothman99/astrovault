@@ -98,6 +98,7 @@ their inputs. Small facts like this keep payloads honest.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -144,7 +145,7 @@ def fit_line(points: list[tuple[int, int]]) -> LineFit:
 
 
 def solve_least_squares(
-    design: list[tuple[int, ...]], values: list[int]
+    design: Sequence[tuple[int, ...]], values: Sequence[int]
 ) -> tuple[Fraction, ...] | None:
     """Exact unweighted least squares for a small integer design matrix.
 
