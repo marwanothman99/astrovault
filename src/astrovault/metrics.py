@@ -72,6 +72,7 @@ list or report command built for it.
 from __future__ import annotations
 
 from astrovault.facility import facility_counts
+from astrovault.metrics_counts_astrometry import astrometry_counts
 from astrovault.metrics_counts_ops import (
     billing_counts,
     engineering_counts,
@@ -187,6 +188,7 @@ def summary_counts(store: Store) -> dict[str, object]:
         "exoplanets": exoplanet_counts(store),
         "spectroscopy": spectroscopy_counts(store),
         "photometry": photometry_counts(store),
+        "astrometry": astrometry_counts(store),
     }
 
 

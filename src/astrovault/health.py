@@ -161,7 +161,9 @@ def health(store: Store) -> dict[str, object]:
         "(SELECT COUNT(*) FROM comp_stars) AS comp_stars, "
         "(SELECT COUNT(*) FROM standard_stars) AS standard_stars, "
         "(SELECT COUNT(*) FROM standard_star_magnitudes) AS standard_star_magnitudes, "
-        "(SELECT COUNT(*) FROM eclipse_events) AS eclipse_events"
+        "(SELECT COUNT(*) FROM eclipse_events) AS eclipse_events, "
+        "(SELECT COUNT(*) FROM astrometric_solutions) AS astrometric_solutions, "
+        "(SELECT COUNT(*) FROM position_measurements) AS position_measurements"
     )
     summaries = summary_counts(store)
     config = current_config()
