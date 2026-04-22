@@ -113,6 +113,10 @@ PARTIAL_EXIT = {
     "photometry ingest": "exits 1 when any row fails",
     "photometry calibrate": "exits 1 when no comparison star was measured that night",
     "standard-star zero-point": "exits 1 when no active standard was measured that night",
+    "position pm-fit": "exits 1 while proper-motion outliers stand",
+    "position parallax-fit": "exits 1 while outliers stand or parallax is non-positive",
+    "crossmatch targets": "exits 1 while ambiguous counterparts stand",
+    "crossmatch nearest": "exits 1 when no counterpart lies inside the radius",
 }
 
 
