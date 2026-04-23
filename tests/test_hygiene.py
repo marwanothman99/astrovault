@@ -135,7 +135,6 @@ MIGRATION_DATA_MODULES = frozenset(
     }
 )
 LEGACY_MODULE_CAPS = {
-    "feature_analysis.py": 491,
     "wavelength_solutions.py": 487,
     "spectral_features.py": 445,
     "lamp_lines.py": 409,

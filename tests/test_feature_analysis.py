@@ -10,12 +10,8 @@ operators will notice, and these tests treat it as one.
 """
 
 from astrovault.errors import NotFoundError, StateError, ValidationError
-from astrovault.feature_analysis import (
-    doppler_feature,
-    identify_feature,
-    record_feature_rv,
-    redshift_estimate,
-)
+from astrovault.feature_analysis import doppler_feature, record_feature_rv, redshift_estimate
+from astrovault.feature_identify import identify_feature
 from astrovault.lamp_lines import seed_reference_lines
 from astrovault.spectral_features import record_feature
 from astrovault.store import Store
