@@ -798,12 +798,45 @@ lightcurve mutations declare `scheduling`; standard-star
 catalogue mutations declare `registry-write`. These records do
 not travel in import/export bundles.
 
+## Astrometry rules
+
+Migration 25 adds `astrometric_solutions` and
+`position_measurements`; declarations and bounds live in
+`vocab_astrometry`, exact-unit parsing and nominal-offset
+conversion in `astrometry_common`, and the pure gnomonic
+projection in `wcs`. Solutions are draft/active/superseded
+with at most one active per exposure and per product, enforced
+by partial unique indexes and by activation superseding the
+incumbent inside one transaction; evidence fields freeze
+outside draft. The transform convention (rotation zero is
+pixel +x east, +y north; FITS-like pixel centres) is stated in
+`wcs` and nowhere else. Measurements store absolute
+micro-arcsecond positions at micro-year epochs however they
+arrived, with given offsets preserved; analysis reads good
+measurements through one series function shared by the
+proper-motion and parallax fits, suspect only on request.
+Proper motion reuses the `exact_fit` rational line; parallax
+uses its multi-parameter sibling over quantised annual factors
+derived from the approximate Sun position and a circular-orbit
+Earth, three parameters per coordinate, both coordinates'
+parallaxes reported beside their mean. Frame conversion and
+precession live in `reference_frames` with cited constants
+(Hipparcos galactic matrix, mean obliquity, Lieske angles);
+the Sun/Moon ecliptic rotation now shares that module instead
+of restating it. Cross-matching is quadratic by design at the
+declared cap, great-circle exact, and ambiguity is a reported
+partial answer. Astrometry, position, and crossmatch mutations
+declare `scheduling`. These records do not travel in
+import/export bundles.
+
 Module-size discipline is a ratchet, not a hope: the hygiene
 suite caps every src module at 400 lines, with schema migration
-data modules exempt by name (append-only DDL records) and six
-pre-existing modules capped at their v0.25 sizes, shrink-only.
-The v0.25 splits (`registry_common`, `metrics`,
-`cli_spectroscopy`, `cli_common`) keep documented declared
+data modules exempt by name (append-only DDL records) and the
+remaining pre-existing modules capped at their v0.25 sizes,
+shrink-only; `feature_analysis` left the capped list in v0.26
+when identification split into `feature_identify`. The v0.25
+splits (`registry_common`, `metrics`, `cli_spectroscopy`,
+`cli_common`) keep documented declared
 boundaries where import churn would otherwise dwarf the change;
 implementations live at their seams and nothing but re-exports
 may live in a boundary file.
