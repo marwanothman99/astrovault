@@ -44,6 +44,7 @@ from __future__ import annotations
 import math
 from datetime import datetime, timedelta, timezone
 from fractions import Fraction
+from typing import cast
 
 from astrovault import astrometry_common as ac
 from astrovault import validation_numbers as vn
@@ -52,7 +53,7 @@ from astrovault.astro_bodies import sun_position
 from astrovault.coordinates import MICROARCSEC_PER_DEGREE
 from astrovault.errors import state
 from astrovault.exact_fit import solve_least_squares
-from astrovault.position_measurements import series_measurements
+from astrovault.position_measurements import SeriesOptions, series_measurements, series_reference
 from astrovault.store import Store
 
 # Light-years per parsec, stated to the digits the payload uses.
@@ -171,24 +172,10 @@ def _fit_coordinate(
     return intercept, slope, parallax_coefficient * 1000, residuals
 
 
-def fit_parallax(
-    store: Store,
-    target_code: str,
-    *,
-    reference_epoch: str | int | None = None,
-    reference_epoch_micro_year: int | None = None,
-    include_suspect: bool = False,
-    method: str | None = None,
-    instrument_code: str | None = None,
-) -> dict[str, object]:
+def fit_parallax(store: Store, target_code: str, **raw_options: object) -> dict[str, object]:
     """Joint proper-motion + parallax fit, three parameters per axis."""
-    target, rows = series_measurements(
-        store,
-        target_code,
-        include_suspect=include_suspect,
-        method=method,
-        instrument_code=instrument_code,
-    )
+    options = cast(SeriesOptions, raw_options)
+    target, rows = series_measurements(store, target_code, **options)
     if len(rows) < va.MIN_PARALLAX_POINTS:
         raise state(
             "insufficient_measurements",
@@ -202,10 +189,7 @@ def fit_parallax(
             "parallax epochs span under a quarter year; the annual "
             "term cannot be separated from proper motion",
         )
-    if reference_epoch is None and reference_epoch_micro_year is None:
-        reference = vn.round_half_even_div(sum(epochs), len(epochs))
-    else:
-        reference = ac.parse_epoch(reference_epoch, reference_epoch_micro_year)
+    reference = series_reference(rows, options)
     nominal_ra, nominal_dec = ac.nominal_microarcsec(target)
     factors = [parallax_factors(nominal_ra, nominal_dec, epoch) for epoch in epochs]
     fits: dict[str, tuple[Fraction, Fraction, Fraction, list[Fraction]]] = {}
@@ -248,12 +232,7 @@ def fit_parallax(
             }
         )
     report: dict[str, object] = {
-        "target": target_code,
-        "nominal": ac.sky_payload(nominal_ra, nominal_dec),
-        "measurements": len(rows),
-        "epoch_first": rows[0]["epoch"],
-        "epoch_last": rows[-1]["epoch"],
-        "reference_epoch": vn.format_micro(reference),
+        **ac.series_head(target_code, target, rows, reference),
         "parallax_ra_milli_arcsec": vn.round_half_even_fraction(parallax_ra),
         "parallax_dec_milli_arcsec": vn.round_half_even_fraction(parallax_dec),
         "parallax_milli_arcsec": vn.round_half_even_fraction(combined),
@@ -267,7 +246,7 @@ def fit_parallax(
         "intercept_dec_microarcsec": vn.round_half_even_fraction(fits["dec"][0]),
         "residuals": residuals,
         "outliers": outliers,
-        "include_suspect": include_suspect,
+        "include_suspect": bool(options.get("include_suspect")),
         "model": "3 parameters per coordinate (intercept, proper motion, "
         "parallax); circular-orbit Earth opposite approximate Sun; "
         "no eccentricity, aberration, or light-time",

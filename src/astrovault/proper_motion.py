@@ -35,13 +35,14 @@ either way the payload states it.
 from __future__ import annotations
 
 import math
+from typing import cast
 
 from astrovault import astrometry_common as ac
 from astrovault import validation_numbers as vn
 from astrovault import vocab_astrometry as va
 from astrovault.errors import state
 from astrovault.exact_fit import LineFit, fit_line
-from astrovault.position_measurements import series_measurements
+from astrovault.position_measurements import SeriesOptions, series_measurements, series_reference
 from astrovault.store import Row, Store
 
 SIGNIFICANCE_SIGMA = 3
@@ -110,20 +111,9 @@ def _fit_series(
 
 
 def _series_or_refuse(
-    store: Store,
-    target_code: str,
-    *,
-    include_suspect: bool,
-    method: str | None,
-    instrument_code: str | None,
+    store: Store, target_code: str, options: SeriesOptions
 ) -> tuple[Row, list[Row]]:
-    target, rows = series_measurements(
-        store,
-        target_code,
-        include_suspect=include_suspect,
-        method=method,
-        instrument_code=instrument_code,
-    )
+    target, rows = series_measurements(store, target_code, **options)
     if len(rows) < va.MIN_PROPER_MOTION_POINTS:
         raise state(
             "insufficient_measurements",
@@ -139,49 +129,24 @@ def _series_or_refuse(
     return target, rows
 
 
-def fit_proper_motion(
-    store: Store,
-    target_code: str,
-    *,
-    reference_epoch: str | int | None = None,
-    reference_epoch_micro_year: int | None = None,
-    include_suspect: bool = False,
-    method: str | None = None,
-    instrument_code: str | None = None,
-) -> dict[str, object]:
+def fit_proper_motion(store: Store, target_code: str, **raw_options: object) -> dict[str, object]:
     """Proper-motion fit for one target; ``ok`` false while outliers stand."""
-    target, rows = _series_or_refuse(
-        store,
-        target_code,
-        include_suspect=include_suspect,
-        method=method,
-        instrument_code=instrument_code,
-    )
-    if reference_epoch is None and reference_epoch_micro_year is None:
-        reference = vn.round_half_even_div(
-            sum(int(row["epoch_micro_year"]) for row in rows), len(rows)
-        )
-    else:
-        reference = ac.parse_epoch(reference_epoch, reference_epoch_micro_year)
+    options = cast(SeriesOptions, raw_options)
+    target, rows = _series_or_refuse(store, target_code, options)
+    reference = series_reference(rows, options)
     east_fit, north_fit, residuals = _fit_series(rows, reference)
     outliers = [entry for entry in residuals if entry["outlier"]]
     pm_ra = float(east_fit.slope) * 1000.0
     pm_dec = float(north_fit.slope) * 1000.0
-    nominal_ra, nominal_dec = ac.nominal_microarcsec(target)
     return {
-        "target": target_code,
-        "nominal": ac.sky_payload(nominal_ra, nominal_dec),
-        "measurements": len(rows),
-        "epoch_first": rows[0]["epoch"],
-        "epoch_last": rows[-1]["epoch"],
-        "reference_epoch": vn.format_micro(reference),
+        **ac.series_head(target_code, target, rows, reference),
         "reference_epoch_micro_year": reference,
         **_coordinate_fit(east_fit, "ra"),
         **_coordinate_fit(north_fit, "dec"),
         "pm_total_milli_arcsec_per_year": ac.round_half_even_float(math.hypot(pm_ra, pm_dec)),
         "pm_position_angle_deg": f"{math.degrees(math.atan2(pm_ra, pm_dec)) % 360.0:.3f}",
         "exact_two_point_fit": len(rows) == 2,
-        "include_suspect": include_suspect,
+        "include_suspect": bool(options.get("include_suspect")),
         "residuals": residuals,
         "outliers": len(outliers),
         "ok": not outliers,
@@ -196,18 +161,10 @@ def predict_position(
     *,
     epoch: str | int | None = None,
     epoch_micro_year: int | None = None,
-    include_suspect: bool = False,
-    method: str | None = None,
-    instrument_code: str | None = None,
+    **raw_options: object,
 ) -> dict[str, object]:
     """Predicted absolute position at one epoch from the PM fit."""
-    target, rows = _series_or_refuse(
-        store,
-        target_code,
-        include_suspect=include_suspect,
-        method=method,
-        instrument_code=instrument_code,
-    )
+    target, rows = _series_or_refuse(store, target_code, cast(SeriesOptions, raw_options))
     when = ac.parse_epoch(epoch, epoch_micro_year)
     east_fit, north_fit, _residuals = _fit_series(rows, when)
     east = vn.round_half_even_fraction(east_fit.intercept)

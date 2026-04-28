@@ -12,9 +12,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from astrovault import astrometric_solutions, instruments, position_measurements, targets
+from astrovault import astrometric_solutions, position_measurements
 from astrovault.store import Store
 from tests.conftest import ACTOR
+from tests.photometry_seed import seed_instruments, seed_target
 
 TARGETS = (
     ("pm-1", "Proper Motion One", 150.0, -30.0),
@@ -27,28 +28,14 @@ TARGETS = (
 
 
 def seed_astrometry(store: Store) -> None:
-    instruments.create_instrument(
-        store, actor=ACTOR, code="cam-1", name="Camera One", kind="imager"
-    )
-    instruments.create_instrument(
-        store, actor=ACTOR, code="phot-1", name="Photometer One", kind="photometer"
-    )
-    instruments.create_instrument(
-        store, actor=ACTOR, code="spec-1", name="Spectrograph One", kind="spectrograph"
-    )
-    instruments.create_instrument(
-        store, actor=ACTOR, code="old-cam", name="Old Camera", kind="imager"
-    )
-    instruments.set_instrument_status(store, actor=ACTOR, code="old-cam", status="retired")
+    seed_instruments(store)
     for code, name, ra, dec in TARGETS:
-        targets.create_target(
+        seed_target(
             store,
-            actor=ACTOR,
-            code=code,
-            name=name,
-            object_type="star",
-            ra_deg=ra,
-            dec_deg=dec,
+            code,
+            name,
+            ra,
+            dec,
             magnitude=11.0,
             catalogue="field-a" if code in ("pm-1", "ref-1") else "field-b",
         )

@@ -80,6 +80,9 @@ from astrovault.cli_args import (
     REASON as REASON,
 )
 from astrovault.cli_args import (
+    SKY_POSITION_ARGS as SKY_POSITION_ARGS,
+)
+from astrovault.cli_args import (
     STARTS_AT as STARTS_AT,
 )
 from astrovault.cli_args import (

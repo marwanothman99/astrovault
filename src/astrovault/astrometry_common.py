@@ -55,15 +55,18 @@ from __future__ import annotations
 import math
 from decimal import ROUND_HALF_EVEN, Decimal
 from fractions import Fraction
+from typing import TypedDict
 
 from astrovault import validation_numbers as vn
 from astrovault import vocab_astrometry as va
 from astrovault.coordinates import (
     DEC_MICROARCSEC_MAX,
     MICROARCSEC_PER_DEGREE,
+    SkyPosition,
     format_dec_microarcsec,
     format_degrees_microarcsec,
     format_ra_microarcsec,
+    resolve_sky_position,
 )
 from astrovault.errors import refuse
 from astrovault.instruments import require_instrument_kind
@@ -73,6 +76,38 @@ FULL_CIRCLE_MICROARCSEC = 360 * MICROARCSEC_PER_DEGREE
 POSITION_INSTRUMENT_KINDS = ("imager", "coronagraph", "interferometer", "radio-receiver")
 # Within this declination of a pole, east offsets are refused.
 POLE_GUARD_MICROARCSEC = MICROARCSEC_PER_DEGREE // 10
+
+
+class PositionSpellings(TypedDict, total=False):
+    """The three sky-position spellings, as keyword arguments."""
+
+    ra_deg: str | int | None
+    dec_deg: str | int | None
+    ra_sexagesimal: str | None
+    dec_sexagesimal: str | None
+    ra_microarcsec: int | None
+    dec_microarcsec: int | None
+
+
+def resolve_spellings(spellings: PositionSpellings) -> tuple[int, int]:
+    """Absolute (RA, Dec) micro-arcseconds from one spelling set."""
+    resolved = resolve_sky_position(SkyPosition(**spellings))
+    return resolved["ra_microarcsec"], resolved["dec_microarcsec"]
+
+
+def series_head(
+    target_code: str, target: Row, rows: list[Row], reference: int
+) -> dict[str, object]:
+    """Shared fit-report head: target, nominal, span, reference epoch."""
+    nominal_ra, nominal_dec = nominal_microarcsec(target)
+    return {
+        "target": target_code,
+        "nominal": sky_payload(nominal_ra, nominal_dec),
+        "measurements": len(rows),
+        "epoch_first": rows[0]["epoch"],
+        "epoch_last": rows[-1]["epoch"],
+        "reference_epoch": vn.format_micro(reference),
+    }
 
 
 def require_position_instrument(store: Store, instrument_code: str) -> Row:

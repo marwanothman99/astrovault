@@ -32,14 +32,7 @@ CENTRE_ARGS = (
     cc.int_arg("--centre-ra-microarcsec", dest="centre_ra_microarcsec"),
     cc.int_arg("--centre-dec-microarcsec", dest="centre_dec_microarcsec"),
 )
-SKY_ARGS = (
-    cc.opt("--ra-deg", "ra_deg"),
-    cc.opt("--dec-deg", "dec_deg"),
-    cc.opt("--ra", "ra_sexagesimal"),
-    cc.opt("--dec", "dec_sexagesimal"),
-    cc.int_arg("--ra-microarcsec", dest="ra_microarcsec"),
-    cc.int_arg("--dec-microarcsec", dest="dec_microarcsec"),
-)
+SKY_ARGS = cc.SKY_POSITION_ARGS
 LON_LAT_ARGS = (
     cc.opt("--lon-deg", "longitude_deg"),
     cc.opt("--lat-deg", "latitude_deg"),
@@ -101,6 +94,11 @@ UNCERTAINTY_ARGS = (
 RADIUS_ARGS = (
     cc.opt("--radius"),
     cc.int_arg("--radius-milli-arcsec", dest="radius_milli_arcsec"),
+)
+RIGHT_ARGS = (
+    cc.opt("--right-targets", "right_targets"),
+    cc.opt("--right-catalogue", "right_catalogue"),
+    *RADIUS_ARGS,
 )
 PARALLAX_ARGS = (
     cc.opt("--parallax"),

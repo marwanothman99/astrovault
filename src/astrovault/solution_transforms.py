@@ -17,10 +17,11 @@ which model produced the number.
 
 from __future__ import annotations
 
+from typing import cast
+
 from astrovault import astrometry_common as ac
 from astrovault import validation_numbers as vn
 from astrovault.astrometric_solutions import get_solution
-from astrovault.coordinates import SkyPosition, resolve_sky_position
 from astrovault.store import Row, Store
 from astrovault.wcs import WcsSolution
 
@@ -64,37 +65,18 @@ def pixel_to_sky_report(
     }
 
 
-def sky_to_pixel_report(
-    store: Store,
-    code: str,
-    *,
-    ra_deg: str | int | None = None,
-    dec_deg: str | int | None = None,
-    ra_sexagesimal: str | None = None,
-    dec_sexagesimal: str | None = None,
-    ra_microarcsec: int | None = None,
-    dec_microarcsec: int | None = None,
-) -> dict[str, object]:
+def sky_to_pixel_report(store: Store, code: str, **spellings: object) -> dict[str, object]:
     """Pixel of one sky position through a named solution."""
     _row, wcs, head = _transform_head(store, code)
-    position = resolve_sky_position(
-        SkyPosition(
-            ra_deg=ra_deg,
-            dec_deg=dec_deg,
-            ra_sexagesimal=ra_sexagesimal,
-            dec_sexagesimal=dec_sexagesimal,
-            ra_microarcsec=ra_microarcsec,
-            dec_microarcsec=dec_microarcsec,
-        )
-    )
-    x_value, y_value = wcs.sky_to_pixel(position["ra_microarcsec"], position["dec_microarcsec"])
+    ra, dec = ac.resolve_spellings(cast(ac.PositionSpellings, spellings))
+    x_value, y_value = wcs.sky_to_pixel(ra, dec)
     inside = (
         500 <= x_value <= wcs.image_width_pixels * 1000 + 500
         and 500 <= y_value <= wcs.image_height_pixels * 1000 + 500
     )
     return {
         **head,
-        **ac.sky_payload(position["ra_microarcsec"], position["dec_microarcsec"]),
+        **ac.sky_payload(ra, dec),
         "x_milli": x_value,
         "y_milli": y_value,
         "x": vn.format_milli(x_value),

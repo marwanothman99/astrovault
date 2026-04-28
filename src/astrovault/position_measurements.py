@@ -35,15 +35,33 @@ not endorsement.
 
 from __future__ import annotations
 
+from typing import TypedDict, cast
+
 from astrovault import astrometry_common as ac
 from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_astrometry as va
-from astrovault.coordinates import SkyPosition, resolve_sky_position
 from astrovault.errors import conflict, refuse, state
-from astrovault.spectroscopy_common import fetch_optional_parent
+from astrovault.spectroscopy_common import fetch_optional_parent, fetch_target_instrument_filters
 from astrovault.store import Row, Store
+
+
+class SeriesOptions(TypedDict, total=False):
+    """Fit-series selection and reference epoch, as keyword arguments."""
+
+    reference_epoch: str | int | None
+    reference_epoch_micro_year: int | None
+    include_suspect: bool
+    method: str | None
+    instrument_code: str | None
+
+
+def series_reference(rows: list[Row], options: SeriesOptions) -> int:
+    """Stated reference epoch, else the mean measured epoch."""
+    if options.get("reference_epoch") is None and options.get("reference_epoch_micro_year") is None:
+        return vn.round_half_even_div(sum(int(row["epoch_micro_year"]) for row in rows), len(rows))
+    return ac.parse_epoch(options.get("reference_epoch"), options.get("reference_epoch_micro_year"))
 
 
 def enrich_measurement(row: Row, target: Row | None = None) -> Row:
@@ -69,30 +87,15 @@ def enrich_measurement(row: Row, target: Row | None = None) -> Row:
 
 def _resolve_position(
     target: Row,
+    spellings: ac.PositionSpellings,
     *,
-    ra_deg: str | int | None,
-    dec_deg: str | int | None,
-    ra_sexagesimal: str | None,
-    dec_sexagesimal: str | None,
-    ra_microarcsec: int | None,
-    dec_microarcsec: int | None,
     ra_offset: str | int | None,
     ra_offset_microarcsec: int | None,
     dec_offset: str | int | None,
     dec_offset_microarcsec: int | None,
 ) -> tuple[int, int, int | None, int | None]:
     """Absolute position plus given offsets, from exactly one spelling."""
-    absolute_given = any(
-        value is not None
-        for value in (
-            ra_deg,
-            dec_deg,
-            ra_sexagesimal,
-            dec_sexagesimal,
-            ra_microarcsec,
-            dec_microarcsec,
-        )
-    )
+    absolute_given = any(value is not None for value in spellings.values())
     offset_given = any(
         value is not None
         for value in (ra_offset, ra_offset_microarcsec, dec_offset, dec_offset_microarcsec)
@@ -103,17 +106,8 @@ def _resolve_position(
             "give either an absolute position or east/north offsets, not both or neither",
         )
     if absolute_given:
-        position = resolve_sky_position(
-            SkyPosition(
-                ra_deg=ra_deg,
-                dec_deg=dec_deg,
-                ra_sexagesimal=ra_sexagesimal,
-                dec_sexagesimal=dec_sexagesimal,
-                ra_microarcsec=ra_microarcsec,
-                dec_microarcsec=dec_microarcsec,
-            )
-        )
-        return position["ra_microarcsec"], position["dec_microarcsec"], None, None
+        ra, dec = ac.resolve_spellings(spellings)
+        return ra, dec, None, None
     east = ac.parse_offset(ra_offset, ra_offset_microarcsec, "ra_offset")
     north = ac.parse_offset(dec_offset, dec_offset_microarcsec, "dec_offset")
     ra, dec = ac.absolute_from_offsets(ac.nominal_microarcsec(target), east, north)
@@ -127,12 +121,6 @@ def record_measurement(
     target_code: str,
     epoch: str | int | None = None,
     epoch_micro_year: int | None = None,
-    ra_deg: str | int | None = None,
-    dec_deg: str | int | None = None,
-    ra_sexagesimal: str | None = None,
-    dec_sexagesimal: str | None = None,
-    ra_microarcsec: int | None = None,
-    dec_microarcsec: int | None = None,
     ra_offset: str | int | None = None,
     ra_offset_microarcsec: int | None = None,
     dec_offset: str | int | None = None,
@@ -144,6 +132,7 @@ def record_measurement(
     quality: str = "good",
     solution_code: str | None = None,
     notes: str = "",
+    **spellings: object,
 ) -> Row:
     """Record one position measurement, audited."""
     actor = vt.require_actor(actor)
@@ -163,12 +152,7 @@ def record_measurement(
             store.fetch("astrometric_solutions", solution_code, "astrometric_solution")
         ra, dec, east, north = _resolve_position(
             target,
-            ra_deg=ra_deg,
-            dec_deg=dec_deg,
-            ra_sexagesimal=ra_sexagesimal,
-            dec_sexagesimal=dec_sexagesimal,
-            ra_microarcsec=ra_microarcsec,
-            dec_microarcsec=dec_microarcsec,
+            cast(ac.PositionSpellings, spellings),
             ra_offset=ra_offset,
             ra_offset_microarcsec=ra_offset_microarcsec,
             dec_offset=dec_offset,
@@ -232,10 +216,7 @@ def list_measurements(
     offset: int = 0,
 ) -> tuple[list[Row], int]:
     """Paged measurements, epoch order; named parents must exist."""
-    target = fetch_optional_parent(store, target_code, "target_code", "targets", "target")
-    instrument = fetch_optional_parent(
-        store, instrument_code, "instrument_code", "instruments", "instrument"
-    )
+    target, instrument = fetch_target_instrument_filters(store, target_code, instrument_code)
     rows, total = rc.paged_table(
         store,
         "position_measurements",
@@ -284,12 +265,7 @@ def update_measurement(
 
 
 def series_measurements(
-    store: Store,
-    target_code: str,
-    *,
-    include_suspect: bool = False,
-    method: str | None = None,
-    instrument_code: str | None = None,
+    store: Store, target_code: str, **raw_options: object
 ) -> tuple[Row, list[Row]]:
     """One target's analysable series, epoch order, with its target row.
 
@@ -298,12 +274,14 @@ def series_measurements(
     shares. Capped at the declared analysis bound; a longer
     series is refused with the count shown, never truncated.
     """
+    options = cast(SeriesOptions, raw_options)
     target_code = vt.require_code(target_code, "target_code")
     target = store.fetch("targets", target_code, "target")
     instrument = fetch_optional_parent(
-        store, instrument_code, "instrument_code", "instruments", "instrument"
+        store, options.get("instrument_code"), "instrument_code", "instruments", "instrument"
     )
-    qualities = ("good", "suspect") if include_suspect else ("good",)
+    qualities = ("good", "suspect") if options.get("include_suspect") else ("good",)
+    method = options.get("method")
     rows = store.query(
         "SELECT * FROM position_measurements WHERE target_code = ? "
         "AND quality IN (?, ?) AND (? IS NULL OR method = ?) "

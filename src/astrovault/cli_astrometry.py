@@ -227,9 +227,7 @@ def _crossmatch_group(subparsers: Any) -> None:
             (
                 cc.opt("--left-targets", "left_targets"),
                 cc.opt("--left-catalogue", "left_catalogue"),
-                cc.opt("--right-targets", "right_targets"),
-                cc.opt("--right-catalogue", "right_catalogue"),
-                *aa.RADIUS_ARGS,
+                *aa.RIGHT_ARGS,
             ),
             paged=False,
         ),
@@ -239,9 +237,7 @@ def _crossmatch_group(subparsers: Any) -> None:
             crossmatch.nearest_neighbour,
             (
                 cc.target_arg(),
-                cc.opt("--right-targets", "right_targets"),
-                cc.opt("--right-catalogue", "right_catalogue"),
-                *aa.RADIUS_ARGS,
+                *aa.RIGHT_ARGS,
             ),
             paged=False,
         ),

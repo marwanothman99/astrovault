@@ -42,21 +42,11 @@ from __future__ import annotations
 import math
 
 from astrovault import astrometry_common as ac
+from astrovault import coordinates as coords
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_astrometry as va
 from astrovault.astro import angular_separation_degrees
-from astrovault.coordinates import (
-    DEC_MICROARCSEC_MAX,
-    MICROARCSEC_PER_DEGREE,
-    RA_MICROARCSEC_MAX,
-    format_dec_microarcsec,
-    format_degrees_microarcsec,
-    format_ra_microarcsec,
-    parse_dec_microarcsec,
-    parse_degrees_microarcsec,
-    parse_ra_microarcsec,
-)
 from astrovault.errors import refuse
 from astrovault.store import Store
 
@@ -81,8 +71,8 @@ def obliquity_degrees(epoch_micro_year: int = J2000_EPOCH_MICRO_YEAR) -> float:
 
 
 def _unit_vector(longitude_uas: int, latitude_uas: int) -> Vector:
-    lon = math.radians(longitude_uas / MICROARCSEC_PER_DEGREE)
-    lat = math.radians(latitude_uas / MICROARCSEC_PER_DEGREE)
+    lon = math.radians(longitude_uas / coords.MICROARCSEC_PER_DEGREE)
+    lat = math.radians(latitude_uas / coords.MICROARCSEC_PER_DEGREE)
     return (math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon), math.sin(lat))
 
 
@@ -90,8 +80,8 @@ def _lon_lat(vector: Vector) -> tuple[int, int]:
     longitude = math.degrees(math.atan2(vector[1], vector[0])) % 360.0
     latitude = math.degrees(math.asin(max(-1.0, min(1.0, vector[2]))))
     return (
-        ac.wrap_ra_microarcsec(ac.round_half_even_float(longitude * MICROARCSEC_PER_DEGREE)),
-        ac.round_half_even_float(latitude * MICROARCSEC_PER_DEGREE),
+        ac.wrap_ra_microarcsec(ac.round_half_even_float(longitude * coords.MICROARCSEC_PER_DEGREE)),
+        ac.round_half_even_float(latitude * coords.MICROARCSEC_PER_DEGREE),
     )
 
 
@@ -238,10 +228,18 @@ def _resolve_axes(
             raise refuse("ambiguous_coordinate", "give one spelling per axis, not two")
         if ra_sexagesimal is None or dec_sexagesimal is None:
             raise refuse("coordinate_required", "give both ra and dec sexagesimal")
-        return parse_ra_microarcsec(ra_sexagesimal), parse_dec_microarcsec(dec_sexagesimal)
-    longitude = _axis(longitude_deg, longitude_microarcsec, "longitude", 0, RA_MICROARCSEC_MAX)
+        return coords.parse_ra_microarcsec(ra_sexagesimal), coords.parse_dec_microarcsec(
+            dec_sexagesimal
+        )
+    longitude = _axis(
+        longitude_deg, longitude_microarcsec, "longitude", 0, coords.RA_MICROARCSEC_MAX
+    )
     latitude = _axis(
-        latitude_deg, latitude_microarcsec, "latitude", -DEC_MICROARCSEC_MAX, DEC_MICROARCSEC_MAX
+        latitude_deg,
+        latitude_microarcsec,
+        "latitude",
+        -coords.DEC_MICROARCSEC_MAX,
+        coords.DEC_MICROARCSEC_MAX,
     )
     return longitude, latitude
 
@@ -259,7 +257,7 @@ def _axis(
             microarcsec, f"{field}_microarcsec", minimum=minimum, maximum=maximum
         )
     else:
-        value = parse_degrees_microarcsec(degrees, f"{field}_deg")
+        value = coords.parse_degrees_microarcsec(degrees, f"{field}_deg")
         if value < minimum or value > maximum:
             raise refuse(
                 "out_of_range",
@@ -273,14 +271,14 @@ def _frame_payload(frame: str, longitude_uas: int, latitude_uas: int) -> dict[st
         "frame": frame,
         "longitude_microarcsec": longitude_uas,
         "latitude_microarcsec": latitude_uas,
-        "longitude_deg": format_degrees_microarcsec(longitude_uas),
-        "latitude_deg": format_degrees_microarcsec(latitude_uas),
+        "longitude_deg": coords.format_degrees_microarcsec(longitude_uas),
+        "latitude_deg": coords.format_degrees_microarcsec(latitude_uas),
     }
     if frame == "equatorial":
         payload["ra_microarcsec"] = longitude_uas
         payload["dec_microarcsec"] = latitude_uas
-        payload["ra_sexagesimal"] = format_ra_microarcsec(longitude_uas)
-        payload["dec_sexagesimal"] = format_dec_microarcsec(latitude_uas)
+        payload["ra_sexagesimal"] = coords.format_ra_microarcsec(longitude_uas)
+        payload["dec_sexagesimal"] = coords.format_dec_microarcsec(latitude_uas)
     return payload
 
 
@@ -361,10 +359,10 @@ def precess_position(
     out_ra, out_dec = precess(ra, dec, start, end)
     shift_arcsec = (
         angular_separation_degrees(
-            ra / MICROARCSEC_PER_DEGREE,
-            dec / MICROARCSEC_PER_DEGREE,
-            out_ra / MICROARCSEC_PER_DEGREE,
-            out_dec / MICROARCSEC_PER_DEGREE,
+            ra / coords.MICROARCSEC_PER_DEGREE,
+            dec / coords.MICROARCSEC_PER_DEGREE,
+            out_ra / coords.MICROARCSEC_PER_DEGREE,
+            out_dec / coords.MICROARCSEC_PER_DEGREE,
         )
         * 3600.0
     )

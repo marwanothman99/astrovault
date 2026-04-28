@@ -9,7 +9,7 @@ import pytest
 from tests.conftest import json_cmd, run_cmd
 
 SETUP = (
-    "instrument create cam-1 --name Camera --kind imager",
+    "instrument create cam-1 --name AstrometryCam --kind imager",
     "target create pm-1 --name Mover --object-type star --ra-deg 150 --dec-deg -30 "
     "--catalogue field-a",
     "target create ref-1 --name Reference --object-type star --ra-deg 150.01 "

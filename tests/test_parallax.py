@@ -14,7 +14,7 @@ from tests.conftest import raises_code
 
 
 @pytest.fixture()
-def astro(astrometry_store: Store) -> Store:
+def parallax_store(astrometry_store: Store) -> Store:
     return astrometry_store
 
 
@@ -62,9 +62,9 @@ def seed_parallax_series(store: Store, parallax_mas: int = 100) -> None:
         )
 
 
-def test_synthetic_parallax_and_proper_motion_recovered(astro: Store) -> None:
-    seed_parallax_series(astro, parallax_mas=100)
-    report = par.fit_parallax(astro, "pm-1")
+def test_synthetic_parallax_and_proper_motion_recovered(parallax_store: Store) -> None:
+    seed_parallax_series(parallax_store, parallax_mas=100)
+    report = par.fit_parallax(parallax_store, "pm-1")
     assert abs(int(report["parallax_milli_arcsec"]) - 100) <= 2  # type: ignore[arg-type]
     assert abs(int(report["parallax_ra_milli_arcsec"]) - 100) <= 3  # type: ignore[arg-type]
     assert abs(int(report["parallax_dec_milli_arcsec"]) - 100) <= 3  # type: ignore[arg-type]
@@ -76,27 +76,27 @@ def test_synthetic_parallax_and_proper_motion_recovered(astro: Store) -> None:
     assert report["ok"] is True
 
 
-def test_negative_parallax_reported_without_distance(astro: Store) -> None:
-    seed_parallax_series(astro, parallax_mas=-40)
-    report = par.fit_parallax(astro, "pm-1")
+def test_negative_parallax_reported_without_distance(parallax_store: Store) -> None:
+    seed_parallax_series(parallax_store, parallax_mas=-40)
+    report = par.fit_parallax(parallax_store, "pm-1")
     assert int(report["parallax_milli_arcsec"]) < 0  # type: ignore[arg-type]
     assert report["distance_parsecs"] is None
     assert report["ok"] is False
 
 
-def test_parallax_refusals(astro: Store) -> None:
+def test_parallax_refusals(parallax_store: Store) -> None:
     with raises_code(StateError, "insufficient_measurements"):
-        par.fit_parallax(astro, "pm-1")
+        par.fit_parallax(parallax_store, "pm-1")
     for index in range(4):
         make_measurement(
-            astro,
+            parallax_store,
             epoch_micro_year=2_020_000_000 + index * 10_000,
             epoch=None,
             ra_offset="0",
             dec_offset="0",
         )
     with raises_code(StateError, "insufficient_parallax_span"):
-        par.fit_parallax(astro, "pm-1")
+        par.fit_parallax(parallax_store, "pm-1")
 
 
 def test_distance_report_exact_arithmetic() -> None:

@@ -39,7 +39,6 @@ from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_astrometry as va
-from astrovault.coordinates import SkyPosition, resolve_sky_position
 from astrovault.errors import missing, state
 from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.store import Row, Store
@@ -156,15 +155,15 @@ def create_solution(
     matched = vn.require_int(
         matched_stars, "matched_stars", minimum=0, maximum=va.MAX_MATCHED_STARS
     )
-    centre = resolve_sky_position(
-        SkyPosition(
-            ra_deg=centre_ra_deg,
-            dec_deg=centre_dec_deg,
-            ra_sexagesimal=centre_ra_sexagesimal,
-            dec_sexagesimal=centre_dec_sexagesimal,
-            ra_microarcsec=centre_ra_microarcsec,
-            dec_microarcsec=centre_dec_microarcsec,
-        )
+    centre_ra, centre_dec = ac.resolve_spellings(
+        {
+            "ra_deg": centre_ra_deg,
+            "dec_deg": centre_dec_deg,
+            "ra_sexagesimal": centre_ra_sexagesimal,
+            "dec_sexagesimal": centre_dec_sexagesimal,
+            "ra_microarcsec": centre_ra_microarcsec,
+            "dec_microarcsec": centre_dec_microarcsec,
+        }
     )
     values = rc.coded_values(
         code,
@@ -174,8 +173,8 @@ def create_solution(
         reference_catalogue=vt.require_text(
             reference_catalogue, "reference_catalogue", max_length=200
         ),
-        centre_ra_microarcsec=centre["ra_microarcsec"],
-        centre_dec_microarcsec=centre["dec_microarcsec"],
+        centre_ra_microarcsec=centre_ra,
+        centre_dec_microarcsec=centre_dec,
         reference_pixel_x_milli=ac.parse_pixel(
             reference_pixel_x, reference_pixel_x_milli, "reference_pixel_x"
         ),
