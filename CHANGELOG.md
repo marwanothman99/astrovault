@@ -6,6 +6,57 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-23
+
+### Added
+
+- Astrometry (schema migration 25): `astrometric_solutions`
+  state a WCS-like gnomonic transform in exact integers (centre
+  micro-arcseconds, reference milli-pixels, plate scale
+  milli-arcseconds per pixel, rotation milli-degrees, RMS,
+  matched stars, image size) citing an exposure, a product,
+  both (which must agree), or neither. Draft/active/superseded
+  lifecycle with atomic activation per exposure/product
+  (partial unique indexes), a three-matched-star activation
+  gate, frozen evidence outside draft, and rollback by
+  re-activation. Pixel-to-sky, sky-to-pixel (refused behind
+  the tangent plane), and footprint with spherical beside
+  planar area; no distortion terms, stated in payloads.
+- Position measurements: absolute micro-arcsecond positions at
+  exact decimal epochs (micro-years), arriving as absolute
+  coordinates or east/north offsets from the target nominal
+  (east is delta-alpha cos dec), method vocabulary, uncertainty,
+  good/suspect/rejected quality, optional instrument (position-
+  measuring kinds only) and solution provenance. Proper motion
+  is an unweighted exact-rational line per coordinate with
+  significance, outlier flags beyond 3x stated uncertainty
+  (partial exit, nothing rejected), and epoch prediction with
+  extrapolation flagging. Parallax fits intercept, proper
+  motion, and parallax per coordinate exactly over quantised
+  annual factors (circular-orbit Earth opposite the approximate
+  Sun; no eccentricity, aberration, or light-time), reporting
+  both coordinates, their mean and disagreement, exact-rational
+  distance and distance modulus; non-positive parallax reports
+  distance null with a partial exit.
+- Reference frames: equatorial/galactic (J2000 Hipparcos
+  matrix)/mean-ecliptic conversion and IAU 1976 mean
+  precession between epochs, constants cited, approximations
+  stated in payloads. Positional cross-matching of target
+  lists/catalogues by great-circle separation (RA-wrap and
+  pole safe) with nearest marking, ambiguous multiple matches
+  reported as a partial answer, and unmatched lists.
+- CLI groups `astrometry`, `position`, and `crossmatch`;
+  astrometry counts in metrics, health, and Prometheus.
+
+### Changed
+
+- Split `feature_analysis` at the identification seam into
+  `feature_identify` (leaving the legacy module-size caps),
+  shared the half-even rounding helper between `coordinates`
+  and `validation_numbers`, and the Sun/Moon ecliptic rotation
+  now shares `reference_frames` instead of restating the
+  obliquity math. Coverage floor raised to 99.87.
+
 ## [0.25.0] - 2026-12-23
 
 ### Added
