@@ -118,6 +118,7 @@ _SEARCH_COLUMNS = frozenset(
         "arxiv_id",
         "species",
         "element",
+        "reference_catalogue",
     }
 )
 
@@ -209,5 +210,6 @@ _EQUALITY_COLUMNS = frozenset(
         "solution_code",
         "standard_code",
         "comp_target_code",
+        "exposure_id",
     }
 )

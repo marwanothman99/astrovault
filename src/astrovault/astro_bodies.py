@@ -15,6 +15,7 @@ import math
 from datetime import date, datetime, time, timedelta, timezone
 
 from astrovault import astro
+from astrovault.reference_frames import ecliptic_to_equatorial_degrees
 from astrovault.vocab_operations import TWILIGHT_LEVELS
 
 # Solar depression (degrees below the horizon) defining each twilight.
@@ -42,16 +43,12 @@ def format_instant(moment: datetime) -> str:
 def _ecliptic_to_equatorial(
     longitude_deg: float, latitude_deg: float, moment: datetime
 ) -> tuple[float, float]:
-    centuries = (astro.julian_date(moment) - astro.J2000_JD) / 36525.0
-    obliquity = math.radians(23.4392911 - 0.0130042 * centuries)
-    lon, lat = math.radians(longitude_deg), math.radians(latitude_deg)
-    ra = math.atan2(
-        math.sin(lon) * math.cos(obliquity) - math.tan(lat) * math.sin(obliquity), math.cos(lon)
+    # The obliquity and rotation live in reference_frames, stated
+    # once for the Sun, Moon, and frame-conversion surfaces.
+    epoch_micro_year = 2_000_000_000 + round(
+        (astro.julian_date(moment) - astro.J2000_JD) / 365.25 * 1_000_000
     )
-    dec = math.asin(
-        math.sin(lat) * math.cos(obliquity) + math.cos(lat) * math.sin(obliquity) * math.sin(lon)
-    )
-    return astro.normalize_degrees(math.degrees(ra)), math.degrees(dec)
+    return ecliptic_to_equatorial_degrees(longitude_deg, latitude_deg, epoch_micro_year)
 
 
 def sun_position(moment: datetime) -> tuple[float, float]:

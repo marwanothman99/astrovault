@@ -178,3 +178,24 @@ def fetch_optional_parent(
     if validated is not None:
         store.fetch(table, validated, label)
     return validated
+
+
+def fetch_optional_parents(
+    store: Store, specs: tuple[tuple[str | None, str, str, str], ...]
+) -> tuple[str | None, ...]:
+    """Several optional parent filters, each required to exist if named."""
+    return tuple(fetch_optional_parent(store, *spec) for spec in specs)
+
+
+def fetch_target_instrument_filters(
+    store: Store, target_code: str | None, instrument_code: str | None
+) -> tuple[str | None, str | None]:
+    """The target/instrument list-filter pair, named parents required."""
+    target, instrument = fetch_optional_parents(
+        store,
+        (
+            (target_code, "target_code", "targets", "target"),
+            (instrument_code, "instrument_code", "instruments", "instrument"),
+        ),
+    )
+    return target, instrument

@@ -109,6 +109,7 @@ SPLIT_MODULE_CEILING = 300
 SPLIT_MODULES = ("registry_common.py", "metrics.py", "cli_spectroscopy.py", "cli_common.py")
 MIGRATION_DATA_MODULES = frozenset(
     {
+        "schema_migrations_astrometry.py",
         "schema_migrations_astronomy.py",
         "schema_migrations_commerce.py",
         "schema_migrations_data.py",
@@ -134,7 +135,6 @@ MIGRATION_DATA_MODULES = frozenset(
     }
 )
 LEGACY_MODULE_CAPS = {
-    "feature_analysis.py": 491,
     "wavelength_solutions.py": 487,
     "spectral_features.py": 445,
     "lamp_lines.py": 409,

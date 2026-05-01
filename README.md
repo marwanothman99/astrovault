@@ -81,12 +81,20 @@ declared comparison stars, a standard-star catalogue with
 median zero-points and exact extinction fits, Lomb-Scargle
 period search shared with radial velocities, exact variability
 statistics with a deterministic classification suggestion, and
-eclipse timing with O-C residuals), and opt-in structured
-JSON logging. Time is exact throughout: hours enter as decimal text and are
-stored and compared as integer minutes, calibration exposure seconds as
-integer milliseconds, seeing/airmass as integer thousandths, sizes and
-capacities as integer bytes, telescope charging is integer cents, and
-temperature/wind/pressure are integer tenths.
+eclipse timing with O-C residuals), astrometry (WCS-like
+gnomonic solutions with atomic activation per exposure,
+position measurements in exact micro-arcseconds, exact
+proper-motion and parallax fits with distance and modulus,
+galactic/ecliptic frame conversion and mean precession, and
+positional cross-matching that reports ambiguity instead of
+tie-breaking it), and opt-in structured JSON logging. Time
+and angle are exact throughout: hours enter as decimal text
+and are stored and compared as integer minutes, calibration
+exposure seconds as integer milliseconds, seeing/airmass as
+integer thousandths, sky positions as integer
+micro-arcseconds and epochs as integer micro-years, sizes and
+capacities as integer bytes, telescope charging is integer
+cents, and temperature/wind/pressure are integer tenths.
 
 It is a single-file-database tool: one SQLite database holds the whole
 network, every mutation is audited with a required actor, and every command
@@ -1266,6 +1274,54 @@ entity/action/id only, never payloads or audit detail.
   from the shared exact line fit. Health and metrics carry a
   `photometry` summary (points by quality, comparison stars,
   active standards, eclipse events).
+- **Astrometry, positions, and cross-matching** (migration 25):
+  solutions (`astrometry create|show|list|update|activate|
+  supersede|active`) state a gnomonic (TAN) transform in exact
+  integers -- centre micro-arcseconds, reference milli-pixels,
+  plate scale milli-arcseconds per pixel, rotation
+  milli-degrees, RMS, matched stars -- citing an exposure, a
+  product, both (which must agree), or neither. Activation
+  supersedes the incumbent for the same exposure/product in
+  the same transaction (partial unique indexes back the
+  promise), refuses fewer than three matched stars, and
+  rollback is re-activation; evidence fields freeze once a
+  solution leaves draft. `astrometry pixel-to-sky|sky-to-pixel|
+  footprint` read any solution (status stated in the payload),
+  refuse positions behind the tangent plane, and report
+  corners, image centre, and spherical beside planar area.
+  There are no distortion terms: the RMS is how an operator
+  judges whether the linear model was honest. Position
+  measurements (`position record|show|list|update`) store
+  absolute micro-arcsecond positions at exact decimal epochs
+  (micro-years), arriving as absolute coordinates or east/north
+  offsets from the target's nominal position (east is
+  delta-alpha cos dec), with method vocabulary, uncertainty,
+  and good/suspect/rejected quality. `position pm-fit` is an
+  unweighted exact-rational line per coordinate (mu-alpha-star
+  and mu-delta in milli-arcseconds per year beside exact
+  fractions, residual significance, outliers beyond 3x stated
+  uncertainty exiting 1, nothing rejected); `position predict`
+  evaluates it at an epoch, flagging extrapolation.
+  `position parallax-fit` fits intercept, proper motion, and
+  parallax per coordinate exactly over quantised annual
+  factors from a circular-orbit Earth opposite the approximate
+  Sun -- no eccentricity, aberration, or light-time, stated in
+  the payload -- and reports both coordinates' parallaxes,
+  their mean and disagreement, and exact-rational distance
+  with distance modulus; a non-positive parallax is reported
+  with distance null and exit 1. `position distance` converts
+  a stated parallax to parsecs, light-years, modulus, and
+  absolute magnitude. `astrometry convert` moves positions
+  between equatorial, galactic (J2000 Hipparcos matrix), and
+  mean ecliptic frames; `astrometry precess` applies IAU 1976
+  mean precession between epochs (no nutation or proper
+  motion). `crossmatch targets|nearest` matches target lists
+  or catalogues by great-circle separation -- RA-wrap and pole
+  safe -- marking the nearest candidate, listing ambiguous
+  multiple matches (exit 1 while they stand) and unmatched
+  entries on both sides. Health and metrics carry an
+  `astrometry` summary (solutions by status, measurements by
+  quality, measured targets).
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -1409,6 +1465,9 @@ entity/action/id only, never payloads or audit detail.
 | `photometry` | `record`, `show`, `list`, `update`, `ingest` (exit 1 on row failures), `comp-add`, `comp-list`, `comp-update`, `comp-delete`, `calibrate` (exit 1 if no comp measured) |
 | `lightcurve` | `stats`, `period`, `phase`, `classify`, `eclipse-record`, `eclipse-list`, `eclipse-oc`, `eclipse-refine` |
 | `standard-star` | `create`, `show`, `list`, `status`, `update`, `magnitude-add`, `magnitude-list`, `magnitude-update`, `magnitude-delete`, `zero-point` (exit 1 if none measured), `extinction` |
+| `astrometry` | `create`, `show`, `list`, `update`, `activate` (supersedes incumbent), `supersede`, `active`, `pixel-to-sky`, `sky-to-pixel`, `footprint`, `convert`, `precess` |
+| `position` | `record`, `show`, `list`, `update`, `pm-fit` (exit 1 on outliers), `predict`, `parallax-fit` (exit 1 if not ok), `distance` |
+| `crossmatch` | `targets` (exit 1 while ambiguous), `nearest` (exit 1 if none in radius) |
 | (top level) | `health`, `metrics` (`--format json|prometheus`, `--output`), `export`, `import` |
 
 List commands accept `--limit`, `--offset`, `--search`, and `--status`

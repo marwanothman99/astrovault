@@ -47,7 +47,7 @@ def test_exposition_shape_and_values(store: Store, cycle_store: Store, people_st
     assert 'astrovault_entity_total{entity="site"} 0' in lines
     assert 'astrovault_error_events_total{error_code="site_not_found"} 1' in lines
     assert "astrovault_error_events_last_24h 1" in lines
-    assert "astrovault_schema_version 24" in lines
+    assert "astrovault_schema_version 25" in lines
     assert "astrovault_up 1" in lines
     assert any(
         line.startswith('astrovault_audit_actions_total{action="proposal.create"}') for line in lines

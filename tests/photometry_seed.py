@@ -16,7 +16,8 @@ from astrovault.store import Store
 from tests.conftest import ACTOR
 
 
-def seed_photometry(store: Store) -> None:
+def seed_instruments(store: Store) -> None:
+    """cam-1 imager, phot-1 photometer, spec-1 spectrograph, old-cam retired."""
     instruments.create_instrument(
         store, actor=ACTOR, code="cam-1", name="Camera One", kind="imager"
     )
@@ -30,6 +31,33 @@ def seed_photometry(store: Store) -> None:
         store, actor=ACTOR, code="old-cam", name="Old Camera", kind="imager"
     )
     instruments.set_instrument_status(store, actor=ACTOR, code="old-cam", status="retired")
+
+
+def seed_target(
+    store: Store,
+    code: str,
+    name: str,
+    ra: float,
+    dec: float,
+    *,
+    magnitude: float = 10.0,
+    catalogue: str | None = None,
+) -> None:
+    targets.create_target(
+        store,
+        actor=ACTOR,
+        code=code,
+        name=name,
+        object_type="star",
+        ra_deg=ra,
+        dec_deg=dec,
+        magnitude=magnitude,
+        catalogue=catalogue,
+    )
+
+
+def seed_photometry(store: Store) -> None:
+    seed_instruments(store)
     for code, name, ra in (
         ("var-1", "Variable One", 150.0),
         ("comp-1", "Comparison One", 150.1),
@@ -37,16 +65,7 @@ def seed_photometry(store: Store) -> None:
         ("std-1", "Standard One", 151.0),
         ("std-2", "Standard Two", 152.0),
     ):
-        targets.create_target(
-            store,
-            actor=ACTOR,
-            code=code,
-            name=name,
-            object_type="star",
-            ra_deg=ra,
-            dec_deg=-30.0,
-            magnitude=10.0,
-        )
+        seed_target(store, code, name, ra, -30.0)
 
 
 def make_point(store: Store, **overrides: Any) -> dict[str, Any]:

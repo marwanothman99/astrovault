@@ -104,7 +104,7 @@ from astrovault.photometry_common import (
     require_filter,
     require_photometry_instrument,
 )
-from astrovault.spectroscopy_common import fetch_optional_parent
+from astrovault.spectroscopy_common import fetch_optional_parent, fetch_target_instrument_filters
 from astrovault.store import Row, Store
 
 
@@ -208,10 +208,7 @@ def list_points(
     offset: int = 0,
 ) -> tuple[list[Row], int]:
     """Paged points, oldest first; named parents must exist."""
-    target = fetch_optional_parent(store, target_code, "target_code", "targets", "target")
-    instrument = fetch_optional_parent(
-        store, instrument_code, "instrument_code", "instruments", "instrument"
-    )
+    target, instrument = fetch_target_instrument_filters(store, target_code, instrument_code)
     rows, total = rc.paged_table(
         store,
         "photometry_points",

@@ -17,6 +17,7 @@ from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from typing import Any
 
 from astrovault.errors import ValidationError
+from astrovault.validation_numbers import round_half_even_div
 
 _RA_RE = re.compile(r"^(\d{1,2}):([0-5]\d):([0-5]\d(?:\.\d+)?)$")
 _DEC_RE = re.compile(r"^([+-]?)(\d{1,2}):([0-5]\d):([0-5]\d(?:\.\d+)?)$")
@@ -159,16 +160,9 @@ def parse_degrees_microarcsec(value: str | int | None, field: str) -> int:
     return int(microarcsec)
 
 
-def _round_half_even_div(numerator: int, denominator: int) -> int:
-    quotient, remainder = divmod(abs(numerator), denominator)
-    if 2 * remainder > denominator or (2 * remainder == denominator and quotient % 2 == 1):
-        quotient += 1
-    return -quotient if numerator < 0 else quotient
-
-
 def format_ra_microarcsec(microarcsec: int) -> str:
     """Format RA micro-arcseconds as ``HH:MM:SS.ss`` (half-even centiseconds)."""
-    centiseconds = _round_half_even_div(microarcsec, 150_000) % (24 * 360_000)
+    centiseconds = round_half_even_div(microarcsec, 150_000) % (24 * 360_000)
     hours, remainder = divmod(centiseconds, 360_000)
     minutes, remainder = divmod(remainder, 6_000)
     seconds, hundredths = divmod(remainder, 100)
@@ -177,7 +171,7 @@ def format_ra_microarcsec(microarcsec: int) -> str:
 
 def format_dec_microarcsec(microarcsec: int) -> str:
     """Format Dec micro-arcseconds as ``[+-]DD:MM:SS.s`` (half-even deciseconds)."""
-    deciseconds = min(_round_half_even_div(abs(microarcsec), 100_000), 90 * 36_000)
+    deciseconds = min(round_half_even_div(abs(microarcsec), 100_000), 90 * 36_000)
     degrees, remainder = divmod(deciseconds, 36_000)
     minutes, remainder = divmod(remainder, 600)
     seconds, tenths = divmod(remainder, 10)
@@ -187,7 +181,7 @@ def format_dec_microarcsec(microarcsec: int) -> str:
 
 def format_degrees_microarcsec(microarcsec: int) -> str:
     """Display degrees for a micro-arcsecond value, half-even to 6 places."""
-    microdegrees = _round_half_even_div(microarcsec, 3_600)
+    microdegrees = round_half_even_div(microarcsec, 3_600)
     sign = "-" if microdegrees < 0 else ""
     whole, remainder = divmod(abs(microdegrees), 1_000_000)
     if remainder == 0:

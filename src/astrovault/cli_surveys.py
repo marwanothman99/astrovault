@@ -24,16 +24,7 @@ from astrovault import (
 from astrovault import vocab_engineering as ve
 from astrovault.coordinates import SkyPosition
 
-# Exact sky-position spellings shared by fields and transients: decimal
-# degrees text, sexagesimal text, or integer micro-arcseconds.
-_POSITION_ARGS = (
-    cc.opt("--ra-deg", "ra_deg"),
-    cc.opt("--dec-deg", "dec_deg"),
-    cc.opt("--ra", "ra_sexagesimal"),
-    cc.opt("--dec", "dec_sexagesimal"),
-    cc.int_arg("--ra-microarcsec", dest="ra_microarcsec"),
-    cc.int_arg("--dec-microarcsec", dest="dec_microarcsec"),
-)
+_POSITION_ARGS = cc.SKY_POSITION_ARGS
 _POSITION_DESTS = tuple(arg.dest for arg in _POSITION_ARGS)
 
 

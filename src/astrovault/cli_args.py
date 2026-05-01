@@ -185,6 +185,16 @@ def date_arg() -> Arg:
     return arg("--date", required=True, dest="on_date")
 
 
+# Exact sky-position spellings: decimal degrees text, sexagesimal
+# text, or integer micro-arcseconds, one dest set everywhere.
+SKY_POSITION_ARGS = (
+    opt("--ra-deg", "ra_deg"),
+    opt("--dec-deg", "dec_deg"),
+    opt("--ra", "ra_sexagesimal"),
+    opt("--dec", "dec_sexagesimal"),
+    int_arg("--ra-microarcsec", dest="ra_microarcsec"),
+    int_arg("--dec-microarcsec", dest="dec_microarcsec"),
+)
 LIMIT_OFFSET_ARGS = (arg("--limit", type=int, default=100), arg("--offset", type=int, default=0))
 PAGE_ARGS = (*LIMIT_OFFSET_ARGS, arg("--search", default=None), arg("--status", default=None))
 LIMIT_OFFSET_DERIVED: dict[str, Callable[[argparse.Namespace], Any]] = {

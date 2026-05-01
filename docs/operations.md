@@ -950,3 +950,45 @@ applies: adopt a new ephemeris deliberately, and keep primary
 and secondary minima in separate fits. In strict mode
 photometry and eclipse recording need `scheduling`;
 standard-star catalogue work needs `registry-write`.
+
+## Astrometry and positions
+
+```bash
+astrovault astrometry create sol-2027-03-01 --reference-catalogue Gaia-DR3 \
+  --centre-ra-deg 150 --centre-dec-deg -30 \
+  --reference-pixel-x 2048.5 --reference-pixel-y 2048.5 \
+  --plate-scale 0.25 --rotation 0 --rms 0.05 --matched-stars 120 \
+  --image-width 4096 --image-height 4096 --exposure-id 42
+astrovault astrometry footprint sol-2027-03-01
+astrovault astrometry activate sol-2027-03-01
+astrovault position record --target pm-1 --epoch 2027.2 \
+  --ra-offset 0.31 --dec-offset -0.14 --uncertainty 0.01 \
+  --instrument cam-1 --method centroid --solution sol-2027-03-01
+astrovault position pm-fit --target pm-1
+astrovault position parallax-fit --target pm-1
+astrovault position predict --target pm-1 --epoch 2030
+astrovault crossmatch targets --left-catalogue field-a \
+  --right-catalogue field-b --radius 5
+astrovault astrometry convert --from equatorial --to galactic \
+  --lon-deg 266.405 --lat-deg -28.936
+astrovault astrometry precess --ra-deg 150 --dec-deg -30 --to-epoch 2050
+```
+
+Inspect a draft's footprint and RMS before activating: activation
+supersedes the incumbent for that exposure immediately, and
+rollback is re-activating the superseded solution, so a bad
+activation is recoverable but never invisible. Record positions
+against the solution they were measured through, even after it
+is superseded -- the citation is provenance. A proper-motion fit
+exiting 1 has outliers beyond three times their stated
+uncertainty: investigate or condemn the point with
+`position update --quality rejected`; the fit itself rejects
+nothing. Parallax needs epochs spread across seasons -- the same
+month every year cannot separate parallax from proper motion and
+the fit will say so -- and its Earth is a circular orbit opposite
+the approximate Sun, so treat milli-arcsecond results as triage,
+not catalogue values. Cross-match ambiguity exits 1 with every
+candidate and separation listed; resolve it by narrowing the
+radius or by science judgement, never by expecting a silent
+tie-break. In strict mode astrometry and position mutations need
+`scheduling`.

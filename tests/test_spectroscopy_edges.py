@@ -19,7 +19,8 @@ which is precisely why they are pinned.
 from astrovault import wavelength_solutions as ws
 from astrovault.arc_lamps import record_lamp_usage, set_lamp_status
 from astrovault.errors import StateError
-from astrovault.feature_analysis import identify_feature, redshift_estimate
+from astrovault.feature_analysis import redshift_estimate
+from astrovault.feature_identify import identify_feature
 from astrovault.lamp_lines import add_lamp_line, list_lamp_lines, seed_reference_lines
 from astrovault.spectral_features import record_feature, update_feature
 from astrovault.store import Store

@@ -66,7 +66,7 @@ from typing import Any
 
 from astrovault import cli_common as cc
 from astrovault import cli_spectroscopy_args as sa
-from astrovault import feature_analysis, spectral_features
+from astrovault import feature_analysis, feature_identify, spectral_features
 from astrovault import vocab_spectroscopy as vs
 
 
@@ -143,7 +143,7 @@ def feature_group(subparsers: Any) -> None:
         cc.read_command(
             "identify",
             "rank catalogue candidates for an observed wavelength",
-            feature_analysis.identify_feature,
+            feature_identify.identify_feature,
             (
                 cc.int_arg("--feature-id", dest="feature_id"),
                 *sa.WAVELENGTH_ARGS,

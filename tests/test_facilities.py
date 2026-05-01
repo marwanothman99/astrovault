@@ -310,7 +310,7 @@ def test_migration_17_upgrades_v016_database(
         assert store.schema_version() == 16
         cf.make_site(store)
     with cf.store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == 24
+        assert store.schema_version() == 25
         assert {
             "enclosures",
             "enclosure_events",
