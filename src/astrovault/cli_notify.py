@@ -11,7 +11,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from astrovault import cli_common as cc
+from astrovault import cli_args as ca
+from astrovault import cli_command as cmd
+from astrovault import cli_groups as cg
 from astrovault import (
     notification_dispatch,
     notification_events,
@@ -45,33 +47,33 @@ def _scan_command(
     name: str, help_text: str, fn: Any, args: tuple[Any, ...], permission: str
 ) -> Any:
     """One idempotent notification scan, under its domain permission."""
-    return cc.mutate_report(name, help_text, fn, args, permission=permission)
+    return cmd.mutate_report(name, help_text, fn, args, permission=permission)
 
 
 def _id_command(name: str, help_text: str, fn: Any, args: tuple[Any, ...], **kw: Any) -> Any:
     """One notification mutation addressed by numeric id."""
-    return cc.mutate(name, help_text, fn, args, fields=_ID_FIELDS, **kw)
+    return cmd.mutate(name, help_text, fn, args, fields=_ID_FIELDS, **kw)
 
 
 def _admin_command(name: str, help_text: str, fn: Any, args: tuple[Any, ...]) -> Any:
     """One admin-permission suppression mutation addressed by email."""
-    return cc.mutate(name, help_text, fn, args, permission="admin")
+    return cmd.mutate(name, help_text, fn, args, permission="admin")
 
 
 def register_notify(subparsers: Any) -> None:
-    cc.registry_group(
+    cg.registry_group(
         subparsers,
         "notify",
         "notification outbox for an external mailer",
-        cc.mutate(
+        cmd.mutate(
             "enqueue",
             "enqueue a templated notification",
             notifications.enqueue_notification,
             (
-                cc.choice("--kind", NOTIFICATION_KINDS, required=True),
-                cc.req("--to", "recipient_email"),
-                cc.req("--dedupe-key", "dedupe_key"),
-                cc.arg(
+                ca.choice("--kind", NOTIFICATION_KINDS, required=True),
+                ca.req("--to", "recipient_email"),
+                ca.req("--dedupe-key", "dedupe_key"),
+                ca.arg(
                     "--value",
                     action="append",
                     default=[],
@@ -82,32 +84,32 @@ def register_notify(subparsers: Any) -> None:
             omit=("values_list",),
             derived={"values": _template_values},
         ),
-        cc.row_command(
+        cmd.row_command(
             "show",
             "show one notification",
             notifications.get_notification,
-            (cc.ID,),
+            (ca.ID,),
             fields=_ID_FIELDS,
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "list",
             "list notifications",
             notifications.list_notifications,
             (
-                cc.choice("--status", NOTIFICATION_STATUSES),
-                cc.choice("--kind", NOTIFICATION_KINDS),
-                cc.opt("--to", "recipient_email"),
+                ca.choice("--status", NOTIFICATION_STATUSES),
+                ca.choice("--kind", NOTIFICATION_KINDS),
+                ca.opt("--to", "recipient_email"),
             ),
         ),
-        cc.mutate_report(
+        cmd.mutate_report(
             "dispatch",
             "render pending mail for the external mailer " "(dry run unless --mark-sent)",
             notification_dispatch.dispatch_notifications,
             (
-                cc.arg("--dry-run", action="store_true", dest="dry_run"),
-                cc.arg("--mark-sent", action="store_true", dest="mark_sent"),
-                cc.opt("--output", "output_path"),
-                cc.int_arg("--limit", default=500),
+                ca.arg("--dry-run", action="store_true", dest="dry_run"),
+                ca.arg("--mark-sent", action="store_true", dest="mark_sent"),
+                ca.opt("--output", "output_path"),
+                ca.int_arg("--limit", default=500),
             ),
             permission="admin",
         ),
@@ -115,40 +117,40 @@ def register_notify(subparsers: Any) -> None:
             "fail",
             "record the mailer's failure report for one notification",
             notifications.mark_notification_failed,
-            (cc.ID, cc.req("--reason")),
+            (ca.ID, ca.req("--reason")),
         ),
         _id_command(
             "requeue",
             "return a failed or suppressed notification to pending",
             notifications.requeue_notification,
-            (cc.ID,),
+            (ca.ID,),
         ),
         _admin_command(
             "suppress",
             "suppress an email address",
             notification_dispatch.suppress_email,
-            (cc.arg("email"), cc.REASON),
+            (ca.arg("email"), ca.REASON),
         ),
         _admin_command(
             "unsuppress",
             "remove an email address from suppression",
             notification_dispatch.unsuppress_email,
-            (cc.arg("email"),),
+            (ca.arg("email"),),
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "suppressed",
             "list suppressed email addresses",
             notification_dispatch.list_suppressed,
             (),
         ),
-        cc.read_command(
+        cmd.read_command(
             "templates", "list notification kinds, placeholders, and templates", _templates
         ),
         _scan_command(
             "scan-overdue",
             "enqueue overdue-invoice notices (idempotent)",
             notification_events.scan_overdue_invoices,
-            (cc.opt("--as-of", "as_of"),),
+            (ca.opt("--as-of", "as_of"),),
             "billing",
         ),
         _scan_command(
@@ -156,8 +158,8 @@ def register_notify(subparsers: Any) -> None:
             "enqueue reminders for runs starting soon (idempotent)",
             notification_events.scan_run_reminders,
             (
-                cc.opt("--as-of", "as_of"),
-                cc.int_arg("--within-hours", dest="within_hours", default=24),
+                ca.opt("--as-of", "as_of"),
+                ca.int_arg("--within-hours", dest="within_hours", default=24),
             ),
             "scheduling",
         ),

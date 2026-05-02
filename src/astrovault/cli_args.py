@@ -1,6 +1,6 @@
 """CLI argument declarations: one ``Arg`` spec per flag shape.
 
-Split from ``cli_common`` at the argument seam. Repeated flag
+Repeated flag
 shapes are declared once here so dests cannot drift: a ``--site``
 flag always feeds ``site_code``, a ``--date`` always ``on_date``.
 Per-entity CLI modules compose these; they never restate a flag.
@@ -14,7 +14,7 @@ and the help wording. Spelled in one place per command, those
 facts drift -- one module feeds ``--site`` into ``site`` and
 another into ``site_code``, and the domain layer grows adapters
 for both. Declaring each shape once here makes the dest part of
-the flag's identity: composing ``cc.site_arg()`` is a promise
+the flag's identity: composing ``site_arg()`` is a promise
 about the keyword the handler will be called with, checked by
 the command-reference guard tests rather than by convention.
 

@@ -13,161 +13,165 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import agreements, inkind, milestones
-from astrovault import cli_common as cc
+from astrovault import cli_args as ca
+from astrovault import cli_command as cmd
+from astrovault import cli_groups as cg
 from astrovault.cli_grants import AS_OF, GRANT_ARG, money_args
 from astrovault.vocab_funding_releases import AGREEMENT_KINDS, AGREEMENT_STATUSES
 
 
 def register_agreements(subparsers: Any) -> None:
-    cc.billing_group(
+    cg.billing_group(
         subparsers,
         "agreement",
         "partner agreements and in-kind contributions",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "create a partner agreement (draft)",
             agreements.create_agreement,
             (
-                cc.CODE,
-                cc.req("--institution", "institution_code"),
-                cc.choice("--kind", AGREEMENT_KINDS, required=True),
-                cc.req("--starts-on", "starts_on"),
-                cc.req("--ends-on", "ends_on"),
-                cc.int_arg(
+                ca.CODE,
+                ca.req("--institution", "institution_code"),
+                ca.choice("--kind", AGREEMENT_KINDS, required=True),
+                ca.req("--starts-on", "starts_on"),
+                ca.req("--ends-on", "ends_on"),
+                ca.int_arg(
                     "--guaranteed-minutes-per-cycle",
                     dest="guaranteed_minutes_per_cycle",
                     default=0,
                 ),
-                cc.text_arg("--credit-terms", dest="credit_terms"),
-                cc.NOTES,
+                ca.text_arg("--credit-terms", dest="credit_terms"),
+                ca.NOTES,
             ),
         ),
-        cc.row_command(
+        cmd.row_command(
             "show",
             "show one agreement (derived expiry)",
             agreements.get_agreement,
-            (cc.CODE, AS_OF),
+            (ca.CODE, AS_OF),
         ),
-        cc.list_command(
+        cmd.list_command(
             "partner agreements",
             agreements.list_agreements,
             extra_args=(
-                cc.opt("--institution", "institution_code"),
-                cc.choice("--kind", AGREEMENT_KINDS),
+                ca.opt("--institution", "institution_code"),
+                ca.choice("--kind", AGREEMENT_KINDS),
                 AS_OF,
             ),
         ),
-        cc.status_command("partner agreement", AGREEMENT_STATUSES, agreements.set_agreement_status),
-        cc.read_command(
+        cmd.status_command(
+            "partner agreement", AGREEMENT_STATUSES, agreements.set_agreement_status
+        ),
+        cmd.read_command(
             "summary",
             "all agreements with guarantees, awards, and in-kind totals",
             agreements.agreement_summary,
             (AS_OF,),
         ),
-        cc.code_read(
+        cmd.code_read(
             "compliance",
             "guaranteed vs awarded minutes per cycle (exit 1 on shortfall)",
             agreements.compliance_report,
-            cc.opt("--cycle", "cycle_code"),
+            ca.opt("--cycle", "cycle_code"),
             AS_OF,
-            exit_code=cc.exit_unless("compliant"),
+            exit_code=cmd.exit_unless("compliant"),
         ),
-        cc.read_command(
+        cmd.read_command(
             "expiring",
             "active agreements ending soon (exit 1 while any in window)",
             agreements.expiring_agreements,
-            (AS_OF, cc.int_arg("--within-days", dest="within_days", default=90)),
-            exit_code=cc.exit_if("expiring_count"),
+            (AS_OF, ca.int_arg("--within-days", dest="within_days", default=90)),
+            exit_code=cmd.exit_if("expiring_count"),
         ),
-        cc.mutate(
+        cmd.mutate(
             "inkind-create",
             "pledge an in-kind contribution under an agreement",
             inkind.create_inkind_contribution,
             (
-                cc.CODE,
-                cc.req("--agreement", "agreement_code"),
-                cc.req("--description"),
+                ca.CODE,
+                ca.req("--agreement", "agreement_code"),
+                ca.req("--description"),
                 *money_args("--valued", "--valued-cents"),
-                cc.req("--contributed-on", "contributed_on"),
-                cc.NOTES,
+                ca.req("--contributed-on", "contributed_on"),
+                ca.NOTES,
             ),
         ),
-        cc.row_command(
+        cmd.row_command(
             "inkind-show",
             "show one in-kind contribution",
             inkind.get_inkind_contribution,
-            (cc.CODE,),
+            (ca.CODE,),
         ),
-        cc.list_command(
+        cmd.list_command(
             "in-kind contributions",
             inkind.list_inkind_contributions,
             name="inkind-list",
-            extra_args=(cc.opt("--agreement", "agreement_code"),),
+            extra_args=(ca.opt("--agreement", "agreement_code"),),
         ),
-        cc.code_mutate(
+        cmd.code_mutate(
             "inkind-receive",
             "mark a pledged contribution received",
             inkind.receive_inkind_contribution,
         ),
-        cc.code_mutate(
+        cmd.code_mutate(
             "inkind-verify",
             "verify a received contribution (segregated)",
             inkind.verify_inkind_contribution,
         ),
     )
-    cc.billing_group(
+    cg.billing_group(
         subparsers,
         "milestone",
         "grant milestones and deliverables",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "create a grant milestone",
             milestones.create_milestone,
             (
-                cc.CODE,
+                ca.CODE,
                 GRANT_ARG,
-                cc.req("--title"),
-                cc.req("--due-on", "due_on"),
-                cc.text_arg("--evidence", dest="evidence_reference"),
-                cc.NOTES,
+                ca.req("--title"),
+                ca.req("--due-on", "due_on"),
+                ca.text_arg("--evidence", dest="evidence_reference"),
+                ca.NOTES,
             ),
         ),
-        cc.row_command(
+        cmd.row_command(
             "show",
             "show one milestone (derived overdue)",
             milestones.get_milestone,
-            (cc.CODE, AS_OF),
+            (ca.CODE, AS_OF),
         ),
-        cc.list_command(
+        cmd.list_command(
             "grant milestones",
             milestones.list_milestones,
             extra_args=(
-                cc.opt("--grant", "grant_code"),
+                ca.opt("--grant", "grant_code"),
                 AS_OF,
-                cc.arg("--overdue-only", action="store_true", dest="overdue_only"),
+                ca.arg("--overdue-only", action="store_true", dest="overdue_only"),
             ),
         ),
-        cc.code_mutate(
+        cmd.code_mutate(
             "submit",
             "submit a milestone with an evidence reference",
             milestones.submit_milestone,
-            cc.text_arg("--evidence", dest="evidence_reference"),
+            ca.text_arg("--evidence", dest="evidence_reference"),
         ),
-        cc.code_mutate("accept", "accept a submitted milestone", milestones.accept_milestone),
-        cc.code_mutate(
+        cmd.code_mutate("accept", "accept a submitted milestone", milestones.accept_milestone),
+        cmd.code_mutate(
             "return", "return a submitted milestone to pending", milestones.return_milestone
         ),
-        cc.read_command(
+        cmd.read_command(
             "summary",
             "milestone counts by status with the next due",
             milestones.milestone_summary,
-            (cc.opt("--grant", "grant_code"), AS_OF),
+            (ca.opt("--grant", "grant_code"), AS_OF),
         ),
-        cc.report_command(
+        cmd.report_command(
             "overdue",
             "overdue milestones report (exit 1 while any stand)",
             milestones.overdue_report,
-            (AS_OF, cc.opt("--grant", "grant_code")),
-            exit_code=cc.exit_if("overdue_count"),
+            (AS_OF, ca.opt("--grant", "grant_code")),
+            exit_code=cmd.exit_if("overdue_count"),
         ),
     )

@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from astrovault import cli_common as cc
+from astrovault import cli_args as ca
+from astrovault import cli_command as cmd
+from astrovault import cli_groups as cg
 from astrovault import (
     data_rights,
     panel_recommendations,
@@ -20,282 +22,282 @@ from astrovault import (
 from astrovault import vocab_coordination as vc
 from astrovault.vocab_registry import SCIENCE_CATEGORIES
 
-_PANEL = cc.req("--panel", "panel_code")
-_PROPOSAL = cc.req("--proposal", "proposal_code")
+_PANEL = ca.req("--panel", "panel_code")
+_PROPOSAL = ca.req("--proposal", "proposal_code")
 
 
 def _panel(subparsers: Any) -> None:
-    cc.scheduling_group(
+    cg.scheduling_group(
         subparsers,
         "panel",
         "Time Allocation Committee panels",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "form a TAC panel for a cycle (chair becomes chair member)",
             tac_panels.create_panel,
             (
-                cc.CODE,
-                cc.req("--cycle", "cycle_code"),
-                cc.NAME,
-                cc.req("--chair", "chair_code"),
-                cc.choice("--science-category", SCIENCE_CATEGORIES, dest="science_category"),
-                cc.NOTES,
+                ca.CODE,
+                ca.req("--cycle", "cycle_code"),
+                ca.NAME,
+                ca.req("--chair", "chair_code"),
+                ca.choice("--science-category", SCIENCE_CATEGORIES, dest="science_category"),
+                ca.NOTES,
             ),
             derived={"notes": lambda a: a.notes or ""},
         ),
-        cc.show_command("panel", tac_panels.get_panel),
-        cc.list_command(
+        cmd.show_command("panel", tac_panels.get_panel),
+        cmd.list_command(
             "panels",
             tac_panels.list_panels,
             extra_args=(
-                cc.opt("--cycle", "cycle_code"),
-                cc.choice("--science-category", SCIENCE_CATEGORIES, dest="science_category"),
-                cc.opt("--chair", "chair_code"),
+                ca.opt("--cycle", "cycle_code"),
+                ca.choice("--science-category", SCIENCE_CATEGORIES, dest="science_category"),
+                ca.opt("--chair", "chair_code"),
             ),
         ),
-        cc.status_command("panel", vc.PANEL_STATUSES, tac_panels.set_panel_status),
-        cc.mutate(
+        cmd.status_command("panel", vc.PANEL_STATUSES, tac_panels.set_panel_status),
+        cmd.mutate(
             "add-member",
             "add an investigator to a panel",
             tac_panels.add_panel_member,
-            (cc.CODE, cc.req("--investigator", "investigator_code")),
+            (ca.CODE, ca.req("--investigator", "investigator_code")),
         ),
-        cc.mutate(
+        cmd.mutate(
             "remove-member",
             "remove a member (not the chair, not with live assignments)",
             tac_panels.remove_panel_member,
-            (cc.CODE, cc.req("--investigator", "investigator_code")),
+            (ca.CODE, ca.req("--investigator", "investigator_code")),
         ),
-        cc.rows_command(
+        cmd.rows_command(
             "members",
             "list panel members",
             tac_panels.list_panel_members,
-            (cc.CODE,),
+            (ca.CODE,),
         ),
-        cc.mutate(
+        cmd.mutate(
             "declare-conflict",
             "declare a member conflict with an institution or proposal",
             tac_panels.declare_conflict,
             (
-                cc.CODE,
-                cc.req("--investigator", "investigator_code"),
-                cc.opt("--institution", "institution_code"),
-                cc.opt("--proposal", "proposal_code"),
-                cc.req("--reason"),
+                ca.CODE,
+                ca.req("--investigator", "investigator_code"),
+                ca.opt("--institution", "institution_code"),
+                ca.opt("--proposal", "proposal_code"),
+                ca.req("--reason"),
             ),
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "conflicts",
             "list declared panel conflicts",
             tac_panels.list_conflicts,
-            (cc.CODE,),
+            (ca.CODE,),
             fields={"panel_code": "code"},
         ),
-        cc.mutate(
+        cmd.mutate(
             "remove-conflict",
             "remove a declared conflict by id",
             tac_panels.remove_conflict,
-            (cc.arg("conflict_id", type=int),),
+            (ca.arg("conflict_id", type=int),),
         ),
-        cc.mutate(
+        cmd.mutate(
             "recommend",
             "record a draft ranked recommendation for a proposal",
             panel_recommendations.create_recommendation,
             (
-                cc.CODE,
+                ca.CODE,
                 _PROPOSAL,
-                cc.int_arg("--recommended-minutes", required=True, dest="recommended_minutes"),
-                cc.int_arg("--rank", required=True),
-                cc.req("--rationale"),
+                ca.int_arg("--recommended-minutes", required=True, dest="recommended_minutes"),
+                ca.int_arg("--rank", required=True),
+                ca.req("--rationale"),
             ),
         ),
-        cc.mutate(
+        cmd.mutate(
             "update-recommendation",
             "revise a draft recommendation",
             panel_recommendations.update_recommendation,
             (
-                cc.arg("recommendation_id", type=int),
-                cc.int_arg("--recommended-minutes", dest="recommended_minutes"),
-                cc.int_arg("--rank"),
-                cc.opt("--rationale"),
+                ca.arg("recommendation_id", type=int),
+                ca.int_arg("--recommended-minutes", dest="recommended_minutes"),
+                ca.int_arg("--rank"),
+                ca.opt("--rationale"),
             ),
         ),
-        cc.mutate(
+        cmd.mutate(
             "finalise-recommendation",
             "finalise a recommendation (needs a reviewing quorum)",
             panel_recommendations.finalise_recommendation,
-            (cc.arg("recommendation_id", type=int),),
+            (ca.arg("recommendation_id", type=int),),
         ),
-        cc.row_command(
+        cmd.row_command(
             "recommendation",
             "show one recommendation",
             panel_recommendations.get_recommendation,
-            (cc.arg("recommendation_id", type=int),),
+            (ca.arg("recommendation_id", type=int),),
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "recommendations",
             "list recommendations by panel, proposal, or status",
             panel_recommendations.list_recommendations,
             (
-                cc.opt("--panel", "panel_code"),
-                cc.opt("--proposal", "proposal_code"),
-                cc.choice("--status", vc.RECOMMENDATION_STATUSES),
+                ca.opt("--panel", "panel_code"),
+                ca.opt("--proposal", "proposal_code"),
+                ca.choice("--status", vc.RECOMMENDATION_STATUSES),
             ),
         ),
     )
 
 
 def _assignment(subparsers: Any) -> None:
-    cc.scheduling_group(
+    cg.scheduling_group(
         subparsers,
         "assignment",
         "panel review assignments",
-        cc.mutate(
+        cmd.mutate(
             "assign",
             "assign a panel member to review a proposal",
             review_assignments.assign_review,
             (
                 _PANEL,
                 _PROPOSAL,
-                cc.req("--reviewer", "reviewer_code"),
-                cc.req("--due-on", "due_on"),
+                ca.req("--reviewer", "reviewer_code"),
+                ca.req("--due-on", "due_on"),
             ),
         ),
-        cc.mutate_report(
+        cmd.mutate_report(
             "auto-assign",
             "balance assignments across a panel (exit 1 if any proposal is short)",
             review_assignments.auto_assign_reviews,
-            (_PANEL, cc.req("--due-on", "due_on"), cc.int_arg("--buffer", default=0)),
-            exit_code=cc.exit_if("unassignable_count"),
+            (_PANEL, ca.req("--due-on", "due_on"), ca.int_arg("--buffer", default=0)),
+            exit_code=cmd.exit_if("unassignable_count"),
         ),
-        cc.row_command(
+        cmd.row_command(
             "show",
             "show one assignment (overdue is derived)",
             review_assignments.get_assignment,
-            (cc.arg("assignment_id", type=int), cc.opt("--as-of", "as_of")),
+            (ca.arg("assignment_id", type=int), ca.opt("--as-of", "as_of")),
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "list",
             "list assignments by panel, proposal, reviewer, or status",
             review_assignments.list_assignments,
             (
-                cc.opt("--panel", "panel_code"),
-                cc.opt("--proposal", "proposal_code"),
-                cc.opt("--reviewer", "reviewer_code"),
-                cc.choice("--status", vc.ASSIGNMENT_STATUSES),
-                cc.opt("--as-of", "as_of"),
+                ca.opt("--panel", "panel_code"),
+                ca.opt("--proposal", "proposal_code"),
+                ca.opt("--reviewer", "reviewer_code"),
+                ca.choice("--status", vc.ASSIGNMENT_STATUSES),
+                ca.opt("--as-of", "as_of"),
             ),
         ),
-        cc.mutate(
+        cmd.mutate(
             "complete",
             "complete an assignment (requires the review on record)",
             review_assignments.complete_assignment,
-            (cc.arg("assignment_id", type=int),),
+            (ca.arg("assignment_id", type=int),),
         ),
-        cc.mutate(
+        cmd.mutate(
             "decline",
             "decline an assignment with a reason, freeing reassignment",
             review_assignments.decline_assignment,
-            (cc.arg("assignment_id", type=int), cc.req("--reason")),
+            (ca.arg("assignment_id", type=int), ca.req("--reason")),
         ),
     )
 
 
 def _ltp(subparsers: Any) -> None:
-    cc.scheduling_group(
+    cg.scheduling_group(
         subparsers,
         "ltp",
         "long-term research programs",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "create a long-term research program",
             research_programs.create_research_program,
             (
-                cc.CODE,
-                cc.req("--pi", "pi_code"),
-                cc.req("--title"),
-                cc.int_arg("--cycles-span", required=True, dest="cycles_span"),
-                cc.req("--total-requested-hours", "total_requested_hours"),
-                cc.NOTES,
+                ca.CODE,
+                ca.req("--pi", "pi_code"),
+                ca.req("--title"),
+                ca.int_arg("--cycles-span", required=True, dest="cycles_span"),
+                ca.req("--total-requested-hours", "total_requested_hours"),
+                ca.NOTES,
             ),
             derived={"notes": lambda a: a.notes or ""},
         ),
-        cc.show_command("long-term program", research_programs.get_research_program),
-        cc.list_command(
+        cmd.show_command("long-term program", research_programs.get_research_program),
+        cmd.list_command(
             "long-term programs",
             research_programs.list_research_programs,
-            extra_args=(cc.opt("--pi", "pi_code"),),
+            extra_args=(ca.opt("--pi", "pi_code"),),
         ),
-        cc.status_command(
+        cmd.status_command(
             "long-term program",
             vc.RESEARCH_PROGRAM_STATUSES,
             research_programs.set_research_program_status,
         ),
-        cc.read_command(
+        cmd.read_command(
             "progress",
             "allocated/used minutes and completion across cycles",
             research_programs.program_progress,
-            (cc.CODE,),
+            (ca.CODE,),
         ),
     )
 
 
 def _rights(subparsers: Any) -> None:
-    cc.scheduling_group(
+    cg.scheduling_group(
         subparsers,
         "rights",
         "data rights and proprietary periods",
-        cc.mutate(
+        cmd.mutate(
             "set-policy",
             "set a cycle's default proprietary period in months",
             data_rights.set_cycle_proprietary_months,
             (
-                cc.req("--cycle", "cycle_code"),
-                cc.int_arg("--proprietary-months", required=True, dest="proprietary_months"),
+                ca.req("--cycle", "cycle_code"),
+                ca.int_arg("--proprietary-months", required=True, dest="proprietary_months"),
             ),
             kind="row",
         ),
-        cc.mutate(
+        cmd.mutate(
             "request-extension",
             "request a proprietary-period extension for a product",
             data_rights.request_extension,
             (
-                cc.req("--product", "product_code"),
-                cc.int_arg("--months", required=True, dest="extension_months"),
-                cc.req("--reason"),
+                ca.req("--product", "product_code"),
+                ca.int_arg("--months", required=True, dest="extension_months"),
+                ca.req("--reason"),
             ),
         ),
-        cc.mutate(
+        cmd.mutate(
             "approve-extension",
             "approve an extension (segregated from the requester)",
             data_rights.approve_extension,
-            (cc.arg("extension_id", type=int), cc.text_arg("--reason")),
+            (ca.arg("extension_id", type=int), ca.text_arg("--reason")),
         ),
-        cc.mutate(
+        cmd.mutate(
             "reject-extension",
             "reject an extension with a reason (segregated)",
             data_rights.reject_extension,
-            (cc.arg("extension_id", type=int), cc.req("--reason")),
+            (ca.arg("extension_id", type=int), ca.req("--reason")),
         ),
-        cc.row_command(
+        cmd.row_command(
             "extension",
             "show one extension request",
             data_rights.get_extension,
-            (cc.arg("extension_id", type=int),),
+            (ca.arg("extension_id", type=int),),
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "extensions",
             "list extension requests by product or status",
             data_rights.list_extensions,
-            (cc.opt("--product", "product_code"), cc.choice("--status", vc.EXTENSION_STATUSES)),
+            (ca.opt("--product", "product_code"), ca.choice("--status", vc.EXTENSION_STATUSES)),
         ),
-        cc.report_command(
+        cmd.report_command(
             "releases",
             "upcoming embargo expiries and public-release dates",
             data_rights.public_release_report,
             (
-                cc.req("--as-of", "as_of"),
-                cc.int_arg("--within-days", default=90, dest="within_days"),
+                ca.req("--as-of", "as_of"),
+                ca.int_arg("--within-days", default=90, dest="within_days"),
             ),
         ),
     )

@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from astrovault import cli_common as cc
+from astrovault import cli_args as ca
+from astrovault import cli_command as cmd
+from astrovault import cli_groups as cg
 from astrovault import oncall, shift_swaps
 
 
@@ -19,74 +21,74 @@ def register_roster(subparsers: Any) -> None:
 
 
 def _swaps(subparsers: Any) -> None:
-    cc.scheduling_group(
+    cg.scheduling_group(
         subparsers,
         "swap",
         "shift swap requests",
-        cc.mutate(
+        cmd.mutate(
             "request",
             "request handing a scheduled shift to another staff member",
             shift_swaps.request_swap,
             (
-                cc.CODE,
-                cc.req("--shift", "shift_code"),
-                cc.req("--requested-by", "requested_by"),
-                cc.req("--replacement", "replacement_staff_code"),
-                cc.REASON,
+                ca.CODE,
+                ca.req("--shift", "shift_code"),
+                ca.req("--requested-by", "requested_by"),
+                ca.req("--replacement", "replacement_staff_code"),
+                ca.REASON,
             ),
         ),
-        cc.mutate(
+        cmd.mutate(
             "approve",
             "approve a swap (actor must differ from requester; rechecked)",
             shift_swaps.approve_swap,
-            (cc.CODE,),
+            (ca.CODE,),
         ),
-        cc.mutate(
+        cmd.mutate(
             "reject",
             "reject a swap with a reason (actor must differ from requester)",
             shift_swaps.reject_swap,
-            (cc.CODE, cc.req("--reason")),
+            (ca.CODE, ca.req("--reason")),
         ),
-        cc.mutate(
-            "cancel", "cancel your own pending swap request", shift_swaps.cancel_swap, (cc.CODE,)
+        cmd.mutate(
+            "cancel", "cancel your own pending swap request", shift_swaps.cancel_swap, (ca.CODE,)
         ),
-        cc.show_command("swap request", shift_swaps.get_swap),
-        cc.list_command(
+        cmd.show_command("swap request", shift_swaps.get_swap),
+        cmd.list_command(
             "swap requests",
             shift_swaps.list_swaps,
             extra_args=(
-                cc.opt("--shift", "shift_code"),
-                cc.opt("--requested-by", "requested_by"),
-                cc.opt("--replacement", "replacement_staff_code"),
+                ca.opt("--shift", "shift_code"),
+                ca.opt("--requested-by", "requested_by"),
+                ca.opt("--replacement", "replacement_staff_code"),
             ),
         ),
     )
 
 
 def _oncall(subparsers: Any) -> None:
-    cc.add_group(
+    cg.add_group(
         subparsers,
         "oncall",
         "on-call rota queries",
-        cc.read_command(
+        cmd.read_command(
             "at",
             "who is on call at a site (exit 1 if nobody)",
             oncall.on_call_at,
-            (cc.site_arg(), cc.opt("--at")),
-            exit_code=cc.exit_unless("covered"),
+            (ca.site_arg(), ca.opt("--at")),
+            exit_code=cmd.exit_unless("covered"),
         ),
-        cc.read_command(
+        cmd.read_command(
             "next",
             "next on-call shift at a site (exit 1 if none rostered)",
             oncall.next_on_call,
-            (cc.site_arg(), cc.opt("--at")),
-            exit_code=cc.exit_unless("found"),
+            (ca.site_arg(), ca.opt("--at")),
+            exit_code=cmd.exit_unless("found"),
         ),
-        cc.read_command(
+        cmd.read_command(
             "gaps",
             "on-call coverage gaps over a range (exit 1 on any gap)",
             oncall.coverage_gaps,
-            (cc.site_arg(), cc.req("--from", "starts_at"), cc.req("--to", "ends_at")),
-            exit_code=cc.exit_unless("fully_covered"),
+            (ca.site_arg(), ca.req("--from", "starts_at"), ca.req("--to", "ends_at")),
+            exit_code=cmd.exit_unless("fully_covered"),
         ),
     )

@@ -1,6 +1,6 @@
 """The ``Command`` spec and its declaration factories.
 
-Split from ``cli_common`` at the command seam. A command is
+A command is
 declared once as a :class:`Command` spec -- name, help, arguments,
 the domain function, and the permission group strict-actor mode
 requires -- and the handler plumbing (mapping the parsed namespace

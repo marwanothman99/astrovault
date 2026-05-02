@@ -59,100 +59,102 @@ from __future__ import annotations
 
 from typing import Any
 
-from astrovault import cli_common as cc
+from astrovault import cli_args as ca
+from astrovault import cli_command as cmd
+from astrovault import cli_groups as cg
 from astrovault import cli_photometry_args as pa
 from astrovault import eclipse_events, lightcurve, lightcurve_period
 from astrovault import vocab_photometry as vp
 
 _SERIES_ARGS = (
-    cc.target_arg(),
+    ca.target_arg(),
     pa.FILTER_REQ,
-    cc.instrument_arg(required=False),
+    ca.instrument_arg(required=False),
     pa.INCLUDE_SUSPECT,
 )
-_EPHEMERIS_ARGS = (*pa.PERIOD_ARGS, cc.req("--epoch-at", "epoch_at"))
+_EPHEMERIS_ARGS = (*pa.PERIOD_ARGS, ca.req("--epoch-at", "epoch_at"))
 _ECLIPSE_READ_ARGS = (
-    cc.target_arg(),
-    cc.arg("--kind", choices=vp.ECLIPSE_KINDS, default="primary"),
+    ca.target_arg(),
+    ca.arg("--kind", choices=vp.ECLIPSE_KINDS, default="primary"),
     *_EPHEMERIS_ARGS,
 )
 
 
 def lightcurve_group(subparsers: Any) -> None:
     """Variability, period, phase, classification, eclipse timing."""
-    cc.scheduling_group(
+    cg.scheduling_group(
         subparsers,
         "lightcurve",
         "variable-star light curves and eclipse timing",
-        cc.read_command(
+        cmd.read_command(
             "stats",
             "exact variability statistics (chi-square, amplitude, Stetson-like)",
             lightcurve.variability_stats,
             _SERIES_ARGS,
         ),
-        cc.read_command(
+        cmd.read_command(
             "period",
             "Lomb-Scargle period search over the light curve",
             lightcurve_period.period_search,
             (
                 *_SERIES_ARGS,
                 *pa.PERIOD_RANGE_ARGS,
-                cc.int_arg("--oversample", default=5),
-                cc.int_arg("--top", default=5),
+                ca.int_arg("--oversample", default=5),
+                ca.int_arg("--top", default=5),
             ),
         ),
-        cc.read_command(
+        cmd.read_command(
             "phase",
             "exact binned phase fold at one period",
             lightcurve_period.phase_fold,
             (
                 *_SERIES_ARGS,
                 *pa.PERIOD_ARGS,
-                cc.opt("--epoch-at", "epoch_at"),
-                cc.int_arg("--bins", default=10),
+                ca.opt("--epoch-at", "epoch_at"),
+                ca.int_arg("--bins", default=10),
             ),
         ),
-        cc.read_command(
+        cmd.read_command(
             "classify",
             "classification suggestion with reason codes (heuristic)",
             lightcurve.classify,
             (
                 *_SERIES_ARGS,
-                cc.arg("--min-period-days", dest="min_period_days", default="0.05"),
-                cc.arg("--max-period-days", dest="max_period_days", default="100"),
+                ca.arg("--min-period-days", dest="min_period_days", default="0.05"),
+                ca.arg("--max-period-days", dest="max_period_days", default="100"),
             ),
         ),
-        cc.mutate(
+        cmd.mutate(
             "eclipse-record",
             "record one timed eclipse minimum",
             eclipse_events.record_eclipse,
             (
-                cc.target_arg(),
+                ca.target_arg(),
                 pa.AT_REQ,
-                cc.arg("--kind", choices=vp.ECLIPSE_KINDS, default="primary"),
-                cc.int_arg("--uncertainty-seconds", dest="uncertainty_seconds"),
-                cc.opt("--depth"),
-                cc.int_arg("--depth-milli", dest="depth_milli"),
-                cc.instrument_arg(required=False),
-                cc.NOTES,
+                ca.arg("--kind", choices=vp.ECLIPSE_KINDS, default="primary"),
+                ca.int_arg("--uncertainty-seconds", dest="uncertainty_seconds"),
+                ca.opt("--depth"),
+                ca.int_arg("--depth-milli", dest="depth_milli"),
+                ca.instrument_arg(required=False),
+                ca.NOTES,
             ),
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "eclipse-list",
             "list timed eclipse minima, oldest first",
             eclipse_events.list_eclipses,
             (
-                cc.target_arg(required=False),
-                cc.choice("--kind", vp.ECLIPSE_KINDS, dest="kind"),
+                ca.target_arg(required=False),
+                ca.choice("--kind", vp.ECLIPSE_KINDS, dest="kind"),
             ),
         ),
-        cc.read_command(
+        cmd.read_command(
             "eclipse-oc",
             "O-C residuals against a stated ephemeris",
             eclipse_events.eclipse_oc,
             _ECLIPSE_READ_ARGS,
         ),
-        cc.read_command(
+        cmd.read_command(
             "eclipse-refine",
             "suggest a refined ephemeris from timed minima (not applied)",
             eclipse_events.eclipse_refine,

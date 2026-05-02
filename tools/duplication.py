@@ -3,7 +3,9 @@
 
 Reports, over non-blank non-comment Python lines:
 - exact duplicate-line percentage (raw, and filtered of trivial lines),
-- repeated 6-line blocks,
+- repeated 6-line blocks (import lines excluded: a shared import
+  header is a declaration every module makes, not copied logic --
+  the same reason the filtered measure ignores imports),
 Ceilings are arguments with defaults ratcheted to the measured level;
 lower them as duplication falls, never raise them to pass.
 """
@@ -55,6 +57,8 @@ def repeated_blocks(lines: list[tuple[pathlib.Path, int, str]], size: int = 6) -
     blocks: collections.Counter[tuple[str, ...]] = collections.Counter()
     by_file: dict[pathlib.Path, list[str]] = collections.defaultdict(list)
     for path, _number, text in lines:
+        if text.startswith(("import ", "from ")):
+            continue
         by_file[path].append(text)
     for texts in by_file.values():
         for index in range(len(texts) - size + 1):

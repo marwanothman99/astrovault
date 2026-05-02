@@ -102,7 +102,7 @@ def test_literal_sql_mappings_name_their_table() -> None:
 # 400 or below its entry must be deleted, never raised.
 MODULE_LINE_CEILING = 400
 SPLIT_MODULE_CEILING = 300
-SPLIT_MODULES = ("metrics.py", "cli_spectroscopy.py", "cli_common.py")
+SPLIT_MODULES = ("metrics.py", "cli_spectroscopy.py")
 MIGRATION_DATA_MODULES = frozenset(
     {
         "schema_migrations_astrometry.py",

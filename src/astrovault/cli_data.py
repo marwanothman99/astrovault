@@ -12,7 +12,9 @@ import argparse
 from typing import Any
 
 from astrovault import archive, archive_reports, exposures, products
-from astrovault import cli_common as cc
+from astrovault import cli_args as ca
+from astrovault import cli_command as cmd
+from astrovault import cli_groups as cg
 from astrovault import vocab_registry as vr
 from astrovault.validation_dates import utc_now
 
@@ -29,181 +31,181 @@ def register_data(subparsers: Any) -> None:
 
 
 def _exposures(subparsers: Any) -> None:
-    cc.registry_group(
+    cg.registry_group(
         subparsers,
         "exposure",
         "exposures taken during observing runs",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "plan an exposure inside a run window",
             exposures.create_exposure,
             (
-                cc.req("--run", "run_code"),
-                cc.target_arg(),
-                cc.instrument_arg(),
-                cc.req("--started-at", "started_at"),
-                cc.int_arg("--duration-seconds", dest="duration_seconds"),
-                cc.choice("--filter", vr.EXPOSURE_FILTERS, dest="filter_name"),
-                cc.arg(
+                ca.req("--run", "run_code"),
+                ca.target_arg(),
+                ca.instrument_arg(),
+                ca.req("--started-at", "started_at"),
+                ca.int_arg("--duration-seconds", dest="duration_seconds"),
+                ca.choice("--filter", vr.EXPOSURE_FILTERS, dest="filter_name"),
+                ca.arg(
                     "--readout-mode", default=None, choices=vr.READOUT_MODES, dest="readout_mode"
                 ),
-                cc.opt("--config", "config_code"),
-                cc.opt("--seeing-arcsec", "seeing_arcsec"),
-                cc.opt("--airmass"),
-                cc.NOTES,
+                ca.opt("--config", "config_code"),
+                ca.opt("--seeing-arcsec", "seeing_arcsec"),
+                ca.opt("--airmass"),
+                ca.NOTES,
             ),
         ),
-        cc.row_command(
+        cmd.row_command(
             "show",
             "show one exposure",
             exposures.get_exposure,
-            (cc.ID,),
+            (ca.ID,),
             fields={"exposure_id": "id"},
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "list",
             "list exposures",
             exposures.list_exposures,
             (
-                cc.opt("--run", "run_code"),
-                cc.target_arg(required=False),
-                cc.instrument_arg(required=False),
-                cc.choice("--status", vr.EXPOSURE_STATUSES),
-                cc.opt("--config", "config_code"),
+                ca.opt("--run", "run_code"),
+                ca.target_arg(required=False),
+                ca.instrument_arg(required=False),
+                ca.choice("--status", vr.EXPOSURE_STATUSES),
+                ca.opt("--config", "config_code"),
             ),
         ),
-        cc.mutate(
+        cmd.mutate(
             "capture",
             "mark an exposure captured",
             exposures.capture_exposure,
-            (cc.ID, cc.opt("--seeing-arcsec", "seeing_arcsec"), cc.opt("--airmass"), cc.NOTES),
+            (ca.ID, ca.opt("--seeing-arcsec", "seeing_arcsec"), ca.opt("--airmass"), ca.NOTES),
             fields={"exposure_id": "id"},
         ),
-        cc.mutate(
+        cmd.mutate(
             "fail",
             "mark an exposure failed",
             exposures.fail_exposure,
-            (cc.ID, cc.REASON),
+            (ca.ID, ca.REASON),
             fields={"exposure_id": "id"},
         ),
     )
 
 
 def _products(subparsers: Any) -> None:
-    cc.registry_group(
+    cg.registry_group(
         subparsers,
         "product",
         "data products and lineage",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "register a data product",
             products.create_product,
             (
-                cc.CODE,
-                cc.choice("--type", vr.PRODUCT_TYPES, required=True, dest="product_type"),
-                cc.req("--pipeline", "pipeline_name"),
-                cc.req("--pipeline-version", "pipeline_version"),
-                cc.req("--file", "file_path"),
-                cc.int_arg("--size-bytes", required=True, dest="size_bytes"),
-                cc.req("--checksum", "checksum_sha256"),
-                cc.int_arg("--exposure", dest="exposure_id"),
-                cc.opt("--run", "run_code"),
-                cc.opt("--proprietary-until", "proprietary_until"),
-                cc.opt("--derived-from", "derived_from_code"),
-                cc.NOTES,
+                ca.CODE,
+                ca.choice("--type", vr.PRODUCT_TYPES, required=True, dest="product_type"),
+                ca.req("--pipeline", "pipeline_name"),
+                ca.req("--pipeline-version", "pipeline_version"),
+                ca.req("--file", "file_path"),
+                ca.int_arg("--size-bytes", required=True, dest="size_bytes"),
+                ca.req("--checksum", "checksum_sha256"),
+                ca.int_arg("--exposure", dest="exposure_id"),
+                ca.opt("--run", "run_code"),
+                ca.opt("--proprietary-until", "proprietary_until"),
+                ca.opt("--derived-from", "derived_from_code"),
+                ca.NOTES,
             ),
         ),
-        cc.show_command("product", products.get_product),
-        cc.list_command(
+        cmd.show_command("product", products.get_product),
+        cmd.list_command(
             "products",
             products.list_products,
             extra_args=(
-                cc.choice("--type", vr.PRODUCT_TYPES, dest="product_type"),
-                cc.opt("--run", "run_code"),
+                ca.choice("--type", vr.PRODUCT_TYPES, dest="product_type"),
+                ca.opt("--run", "run_code"),
             ),
         ),
-        cc.code_mutate("validate", "mark a product validated", products.validate_product),
-        cc.code_mutate(
+        cmd.code_mutate("validate", "mark a product validated", products.validate_product),
+        cmd.code_mutate(
             "withdraw",
             "withdraw a product (frees archive capacity)",
             archive.withdraw_product,
-            cc.REASON,
+            ca.REASON,
         ),
-        cc.code_read("lineage", "show a product and its ancestor chain", products.product_lineage),
-        cc.code_read(
+        cmd.code_read("lineage", "show a product and its ancestor chain", products.product_lineage),
+        cmd.code_read(
             "access",
             "public or embargoed on a date (exit 1 while embargoed/withdrawn)",
             products.product_access,
-            cc.opt("--on", "on_date"),
+            ca.opt("--on", "on_date"),
             derived={"on_date": _on_date},
-            exit_code=cc.exit_unless("public"),
+            exit_code=cmd.exit_unless("public"),
         ),
     )
 
 
 def _archive(subparsers: Any) -> None:
-    cc.registry_group(
+    cg.registry_group(
         subparsers,
         "archive",
         "archive locations, archiving, search, embargo, verification",
-        cc.mutate(
+        cmd.mutate(
             "location-create",
             "register an archive location",
             archive.create_archive_location,
             (
-                cc.CODE,
-                cc.NAME,
-                cc.choice("--medium", vr.ARCHIVE_MEDIA, required=True),
-                cc.int_arg("--capacity-bytes", required=True, dest="capacity_bytes"),
-                cc.NOTES,
+                ca.CODE,
+                ca.NAME,
+                ca.choice("--medium", vr.ARCHIVE_MEDIA, required=True),
+                ca.int_arg("--capacity-bytes", required=True, dest="capacity_bytes"),
+                ca.NOTES,
             ),
         ),
-        cc.row_command(
+        cmd.row_command(
             "location-show",
             "show one archive location",
             archive.get_archive_location,
-            (cc.CODE,),
+            (ca.CODE,),
         ),
-        cc.list_command(
+        cmd.list_command(
             "archive locations",
             archive.list_archive_locations,
-            extra_args=(cc.choice("--medium", vr.ARCHIVE_MEDIA),),
+            extra_args=(ca.choice("--medium", vr.ARCHIVE_MEDIA),),
             name="location-list",
         ),
-        cc.code_mutate(
+        cmd.code_mutate(
             "location-status",
             "change an archive location status",
             archive.set_archive_location_status,
-            cc.arg("status", choices=vr.ARCHIVE_LOCATION_STATUSES),
+            ca.arg("status", choices=vr.ARCHIVE_LOCATION_STATUSES),
         ),
-        cc.code_mutate(
+        cmd.code_mutate(
             "add",
             "archive a validated product at a location",
             archive.archive_product,
-            cc.req("--location", "location_code"),
+            ca.req("--location", "location_code"),
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "search",
             "search archived and unarchived products",
             archive_reports.archive_search,
             (
-                cc.target_arg(required=False),
-                cc.opt("--run", "run_code"),
-                cc.choice("--type", vr.PRODUCT_TYPES, dest="product_type"),
-                cc.opt("--status"),
-                cc.opt("--location", "location_code"),
-                cc.opt("--from", "from_date"),
-                cc.opt("--to", "to_date"),
+                ca.target_arg(required=False),
+                ca.opt("--run", "run_code"),
+                ca.choice("--type", vr.PRODUCT_TYPES, dest="product_type"),
+                ca.opt("--status"),
+                ca.opt("--location", "location_code"),
+                ca.opt("--from", "from_date"),
+                ca.opt("--to", "to_date"),
             ),
         ),
-        cc.read_command(
+        cmd.read_command(
             "embargo",
             "public vs embargoed product counts and bytes",
             archive_reports.embargo_report,
-            (cc.opt("--on", "on_date"),),
+            (ca.opt("--on", "on_date"),),
             derived={"on_date": _on_date},
         ),
-        cc.partial_report(
+        cmd.partial_report(
             "verify",
             "reconcile checksums, lineage, and capacity (exit 1 on problems)",
             archive_reports.archive_verify,

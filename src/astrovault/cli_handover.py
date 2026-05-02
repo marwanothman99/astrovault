@@ -10,7 +10,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from astrovault import cli_common as cc
+from astrovault import cli_args as ca
+from astrovault import cli_command as cmd
+from astrovault import cli_groups as cg
 from astrovault import handover_items, handovers, nightlog
 from astrovault.vocab_coordination import HANDOVER_SEVERITIES, NIGHT_LOG_CATEGORIES
 
@@ -21,117 +23,117 @@ def register_handover(subparsers: Any) -> None:
 
 
 def _handovers(subparsers: Any) -> None:
-    cc.scheduling_group(
+    cg.scheduling_group(
         subparsers,
         "handover",
         "shift handovers and their items",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "open a handover from outgoing to incoming staff",
             handovers.create_handover,
             (
-                cc.CODE,
-                cc.site_arg(),
-                cc.req("--outgoing", "outgoing_staff_code"),
-                cc.req("--incoming", "incoming_staff_code"),
-                cc.req("--summary"),
-                cc.opt("--outgoing-shift", "outgoing_shift_code"),
-                cc.opt("--incoming-shift", "incoming_shift_code"),
+                ca.CODE,
+                ca.site_arg(),
+                ca.req("--outgoing", "outgoing_staff_code"),
+                ca.req("--incoming", "incoming_staff_code"),
+                ca.req("--summary"),
+                ca.opt("--outgoing-shift", "outgoing_shift_code"),
+                ca.opt("--incoming-shift", "incoming_shift_code"),
             ),
         ),
-        cc.show_command("handover", handovers.get_handover),
-        cc.list_command(
+        cmd.show_command("handover", handovers.get_handover),
+        cmd.list_command(
             "handovers",
             handovers.list_handovers,
             extra_args=(
-                cc.site_arg(required=False),
-                cc.opt("--outgoing", "outgoing_staff_code"),
-                cc.opt("--incoming", "incoming_staff_code"),
+                ca.site_arg(required=False),
+                ca.opt("--outgoing", "outgoing_staff_code"),
+                ca.opt("--incoming", "incoming_staff_code"),
             ),
         ),
-        cc.read_command(
+        cmd.read_command(
             "digest",
             "open handovers per site (exit 1 over unacknowledged critical items)",
             handovers.open_handover_digest,
-            (cc.site_arg(required=False),),
-            exit_code=cc.exit_if("unacknowledged_critical"),
+            (ca.site_arg(required=False),),
+            exit_code=cmd.exit_if("unacknowledged_critical"),
         ),
-        cc.mutate(
+        cmd.mutate(
             "add-item",
             "add an open item to a handover",
             handover_items.add_handover_item,
             (
-                cc.CODE,
-                cc.req("--text"),
-                cc.arg("--severity", default="minor", choices=HANDOVER_SEVERITIES),
-                cc.opt("--incident", "incident_code"),
+                ca.CODE,
+                ca.req("--text"),
+                ca.arg("--severity", default="minor", choices=HANDOVER_SEVERITIES),
+                ca.opt("--incident", "incident_code"),
             ),
             fields={"handover_code": "code"},
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "items",
             "list a handover's items",
             handover_items.list_handover_items,
-            (cc.CODE,),
+            (ca.CODE,),
             fields={"handover_code": "code"},
         ),
-        cc.mutate(
+        cmd.mutate(
             "acknowledge",
             "incoming staff acknowledges a handover item",
             handover_items.acknowledge_handover_item,
-            (cc.arg("item_id", type=int), cc.req("--by", "acknowledged_by")),
+            (ca.arg("item_id", type=int), ca.req("--by", "acknowledged_by")),
         ),
-        cc.mutate(
+        cmd.mutate(
             "resolve",
             "resolve a handover item (critical must be acknowledged first)",
             handover_items.resolve_handover_item,
-            (cc.arg("item_id", type=int),),
+            (ca.arg("item_id", type=int),),
         ),
-        cc.mutate(
+        cmd.mutate(
             "close",
             "close a handover (refused over unacknowledged critical items)",
             handovers.close_handover,
-            (cc.CODE,),
+            (ca.CODE,),
         ),
     )
 
 
 def _nightlog(subparsers: Any) -> None:
-    cc.scheduling_group(
+    cg.scheduling_group(
         subparsers,
         "nightlog",
         "append-only night log",
-        cc.mutate(
+        cmd.mutate(
             "add",
             "append a night log entry (immutable once written)",
             nightlog.add_entry,
             (
-                cc.site_arg(),
-                cc.req("--author", "author_staff_code"),
-                cc.choice("--category", NIGHT_LOG_CATEGORIES, required=True),
-                cc.req("--text"),
-                cc.opt("--date", "log_date"),
-                cc.int_arg("--corrects", dest="corrects_entry_id"),
+                ca.site_arg(),
+                ca.req("--author", "author_staff_code"),
+                ca.choice("--category", NIGHT_LOG_CATEGORIES, required=True),
+                ca.req("--text"),
+                ca.opt("--date", "log_date"),
+                ca.int_arg("--corrects", dest="corrects_entry_id"),
             ),
         ),
-        cc.row_command(
+        cmd.row_command(
             "show",
             "show one night log entry",
             nightlog.get_entry,
-            (cc.arg("entry_id", type=int),),
+            (ca.arg("entry_id", type=int),),
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "list",
             "list night log entries in log order",
             nightlog.list_entries,
             (
-                cc.site_arg(required=False),
-                cc.opt("--date", "log_date"),
-                cc.opt("--author", "author_staff_code"),
-                cc.choice("--category", NIGHT_LOG_CATEGORIES),
-                cc.opt("--from", "from_date"),
-                cc.opt("--to", "to_date"),
-                cc.opt("--text-query", "text_query"),
+                ca.site_arg(required=False),
+                ca.opt("--date", "log_date"),
+                ca.opt("--author", "author_staff_code"),
+                ca.choice("--category", NIGHT_LOG_CATEGORIES),
+                ca.opt("--from", "from_date"),
+                ca.opt("--to", "to_date"),
+                ca.opt("--text-query", "text_query"),
             ),
         ),
     )

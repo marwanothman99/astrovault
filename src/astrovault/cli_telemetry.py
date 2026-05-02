@@ -11,13 +11,15 @@ import argparse
 from typing import Any
 
 from astrovault import alerts, telemetry, telemetry_ingest, telemetry_reports
-from astrovault import cli_common as cc
+from astrovault import cli_args as ca
+from astrovault import cli_command as cmd
+from astrovault import cli_groups as cg
 from astrovault import vocab_engineering as ve
 from astrovault.cli_safety import SCOPE_ARGS, SCOPE_FILTER_ARGS
 from astrovault.safety_common import AssetScope
 from astrovault.vocab_operations import INTERLOCK_TYPES
 
-_CHANNEL = cc.req("--channel", "channel_code")
+_CHANNEL = ca.req("--channel", "channel_code")
 
 
 def _scope(args: argparse.Namespace) -> AssetScope:
@@ -25,140 +27,140 @@ def _scope(args: argparse.Namespace) -> AssetScope:
 
 
 def register_telemetry(subparsers: Any) -> None:
-    cc.safety_group(
+    cg.safety_group(
         subparsers,
         "telemetry",
         "telemetry channels and readings",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "create a telemetry channel on a site, telescope, or instrument",
             telemetry.create_channel,
             (
-                cc.CODE,
+                ca.CODE,
                 *SCOPE_ARGS,
-                cc.NAME,
-                cc.choice("--unit", ve.TELEMETRY_UNITS, required=True),
-                cc.req("--min-value", "min_value"),
-                cc.req("--max-value", "max_value"),
-                cc.opt("--warn-low", "warn_low"),
-                cc.opt("--warn-high", "warn_high"),
-                cc.opt("--crit-low", "crit_low"),
-                cc.opt("--crit-high", "crit_high"),
-                cc.int_arg("--sampling-seconds", dest="sampling_seconds", default=60),
-                cc.NOTES,
+                ca.NAME,
+                ca.choice("--unit", ve.TELEMETRY_UNITS, required=True),
+                ca.req("--min-value", "min_value"),
+                ca.req("--max-value", "max_value"),
+                ca.opt("--warn-low", "warn_low"),
+                ca.opt("--warn-high", "warn_high"),
+                ca.opt("--crit-low", "crit_low"),
+                ca.opt("--crit-high", "crit_high"),
+                ca.int_arg("--sampling-seconds", dest="sampling_seconds", default=60),
+                ca.NOTES,
             ),
             omit=("scope_type", "scope_code"),
             derived={"scope": _scope},
         ),
-        cc.show_command("telemetry channel", telemetry.get_channel),
-        cc.list_command(
+        cmd.show_command("telemetry channel", telemetry.get_channel),
+        cmd.list_command(
             "telemetry channels",
             telemetry.list_channels,
-            extra_args=(*SCOPE_FILTER_ARGS, cc.choice("--unit", ve.TELEMETRY_UNITS)),
+            extra_args=(*SCOPE_FILTER_ARGS, ca.choice("--unit", ve.TELEMETRY_UNITS)),
         ),
-        cc.status_command(
+        cmd.status_command(
             "telemetry channel",
             ve.TELEMETRY_CHANNEL_STATUSES,
             telemetry.set_channel_status,
             "safety",
         ),
-        cc.mutate(
+        cmd.mutate(
             "record",
             "record one reading (breaches open/update an alert)",
             telemetry.record_reading,
             (
                 _CHANNEL,
-                cc.req("--recorded-at", "recorded_at"),
-                cc.opt("--value"),
-                cc.choice("--quality", ve.TELEMETRY_QUALITIES, dest="quality"),
-                cc.int_arg("--value-milli", dest="value_milli"),
+                ca.req("--recorded-at", "recorded_at"),
+                ca.opt("--value"),
+                ca.choice("--quality", ve.TELEMETRY_QUALITIES, dest="quality"),
+                ca.int_arg("--value-milli", dest="value_milli"),
             ),
             derived={"quality": lambda a: a.quality or "good"},
             omit=("quality",),
         ),
-        cc.mutate_report(
+        cmd.mutate_report(
             "ingest",
             "bulk-ingest readings from a CSV/JSON-lines file (exit 1 on row failures)",
             telemetry_ingest.ingest_readings,
             (
-                cc.arg("path"),
-                cc.choice("--format", telemetry_ingest.INGEST_FORMATS, dest="input_format"),
-                cc.arg("--skip-invalid", action="store_true", dest="skip_invalid"),
-                cc.arg("--dry-run", action="store_true", dest="dry_run"),
+                ca.arg("path"),
+                ca.choice("--format", telemetry_ingest.INGEST_FORMATS, dest="input_format"),
+                ca.arg("--skip-invalid", action="store_true", dest="skip_invalid"),
+                ca.arg("--dry-run", action="store_true", dest="dry_run"),
             ),
-            exit_code=cc.exit_if("failed"),
+            exit_code=cmd.exit_if("failed"),
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "readings",
             "list readings, newest first",
             telemetry.list_readings,
             (
-                cc.opt("--channel", "channel_code"),
-                cc.choice("--quality", ve.TELEMETRY_QUALITIES),
-                cc.choice("--breach-level", ve.BREACH_LEVELS, dest="breach_level"),
+                ca.opt("--channel", "channel_code"),
+                ca.choice("--quality", ve.TELEMETRY_QUALITIES),
+                ca.choice("--breach-level", ve.BREACH_LEVELS, dest="breach_level"),
             ),
         ),
-        cc.rows_command(
+        cmd.rows_command(
             "latest",
             "latest reading per channel",
             telemetry_reports.latest_readings,
-            (cc.opt("--channel", "channel_code"),),
+            (ca.opt("--channel", "channel_code"),),
         ),
-        cc.read_command(
+        cmd.read_command(
             "aggregate",
             "count/min/max/mean and breach counts for a channel",
             telemetry_reports.aggregate_readings,
             (
                 _CHANNEL,
-                cc.opt("--from", "from_date"),
-                cc.opt("--to", "to_date"),
+                ca.opt("--from", "from_date"),
+                ca.opt("--to", "to_date"),
             ),
         ),
-        cc.read_command(
+        cmd.read_command(
             "stale",
             "active channels with no reading within 3 sampling periods (exit 1 if any)",
             telemetry_reports.stale_channels,
             (
-                cc.opt("--as-of", "as_of"),
-                *cc.LIMIT_OFFSET_ARGS,
+                ca.opt("--as-of", "as_of"),
+                *ca.LIMIT_OFFSET_ARGS,
             ),
-            exit_code=cc.exit_if("stale_count"),
+            exit_code=cmd.exit_if("stale_count"),
         ),
     )
-    cc.safety_group(
+    cg.safety_group(
         subparsers,
         "alert",
         "telemetry alerts",
-        cc.show_command("alert", alerts.get_alert),
-        cc.list_command(
+        cmd.show_command("alert", alerts.get_alert),
+        cmd.list_command(
             "alerts",
             alerts.list_alerts,
             extra_args=(
-                cc.opt("--channel", "channel_code"),
-                cc.choice("--severity", ve.ALERT_SEVERITIES),
+                ca.opt("--channel", "channel_code"),
+                ca.choice("--severity", ve.ALERT_SEVERITIES),
             ),
         ),
-        cc.mutate(
+        cmd.mutate(
             "acknowledge",
             "acknowledge an open alert",
             alerts.acknowledge_alert,
-            (cc.CODE,),
+            (ca.CODE,),
         ),
-        cc.mutate(
+        cmd.mutate(
             "resolve",
             "resolve an alert with a stated resolution",
             alerts.resolve_alert,
-            (cc.CODE, cc.req("--resolution")),
+            (ca.CODE, ca.req("--resolution")),
         ),
-        cc.mutate(
+        cmd.mutate(
             "engage-interlock",
             "explicitly engage an interlock for a critical alert",
             alerts.engage_interlock_for_alert,
             (
-                cc.CODE,
-                cc.req("--interlock", "interlock_code"),
-                cc.choice("--type", INTERLOCK_TYPES, dest="interlock_type"),
-                cc.REASON,
+                ca.CODE,
+                ca.req("--interlock", "interlock_code"),
+                ca.choice("--type", INTERLOCK_TYPES, dest="interlock_type"),
+                ca.REASON,
             ),
             derived={"interlock_type": lambda a: a.interlock_type or "manual-hold"},
             omit=("interlock_type",),

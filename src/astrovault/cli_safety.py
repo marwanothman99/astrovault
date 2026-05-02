@@ -11,7 +11,9 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-from astrovault import cli_common as cc
+from astrovault import cli_args as ca
+from astrovault import cli_command as cmd
+from astrovault import cli_groups as cg
 from astrovault import (
     conditions,
     incidents,
@@ -24,12 +26,12 @@ from astrovault import vocab_operations as vo
 from astrovault.safety_common import AssetScope
 
 SCOPE_ARGS = (
-    cc.choice("--scope-type", vo.ASSET_SCOPES, required=True, dest="scope_type"),
-    cc.req("--scope-code", "scope_code"),
+    ca.choice("--scope-type", vo.ASSET_SCOPES, required=True, dest="scope_type"),
+    ca.req("--scope-code", "scope_code"),
 )
 SCOPE_FILTER_ARGS = (
-    cc.choice("--scope-type", vo.ASSET_SCOPES, dest="scope_type"),
-    cc.opt("--scope-code", "scope_code"),
+    ca.choice("--scope-type", vo.ASSET_SCOPES, dest="scope_type"),
+    ca.opt("--scope-code", "scope_code"),
 )
 
 
@@ -38,11 +40,11 @@ def _scope(args: argparse.Namespace) -> AssetScope:
 
 
 def _scoped(
-    name: str, help_text: str, func: Any, *args: cc.Arg, code: bool = True, **kwargs: Any
-) -> cc.Command:
+    name: str, help_text: str, func: Any, *args: ca.Arg, code: bool = True, **kwargs: Any
+) -> cmd.Command:
     """A command taking an asset scope, built into one AssetScope kwarg."""
-    lead = (cc.CODE,) if code else ()
-    return cc.mutate(
+    lead = (ca.CODE,) if code else ()
+    return cmd.mutate(
         name,
         help_text,
         func,
@@ -53,7 +55,7 @@ def _scoped(
     )
 
 
-SITE_ARG = cc.site_arg()
+SITE_ARG = ca.site_arg()
 
 
 def register_safety(subparsers: Any) -> None:
@@ -64,7 +66,7 @@ def register_safety(subparsers: Any) -> None:
 
 
 def _maintenance(subparsers: Any) -> None:
-    cc.safety_group(
+    cg.safety_group(
         subparsers,
         "maintenance",
         "maintenance windows",
@@ -72,54 +74,54 @@ def _maintenance(subparsers: Any) -> None:
             "create",
             "plan a maintenance window (exit 1 if booked runs are affected)",
             maintenance.create_maintenance_window,
-            cc.choice("--kind", vo.MAINTENANCE_KINDS, required=True),
-            cc.STARTS_AT,
-            cc.ENDS_AT,
-            cc.DESCRIPTION,
-            cc.opt("--assigned-to", "assigned_to"),
-            cc.arg(
+            ca.choice("--kind", vo.MAINTENANCE_KINDS, required=True),
+            ca.STARTS_AT,
+            ca.ENDS_AT,
+            ca.DESCRIPTION,
+            ca.opt("--assigned-to", "assigned_to"),
+            ca.arg(
                 "--no-blocks-scheduling",
                 action="store_false",
                 dest="blocks_scheduling",
                 help="window does not refuse overlapping run creation",
             ),
-            exit_code=cc.exit_if("affected_run_codes"),
+            exit_code=cmd.exit_if("affected_run_codes"),
         ),
-        cc.show_command("maintenance window", maintenance.get_maintenance_window),
-        cc.list_command(
+        cmd.show_command("maintenance window", maintenance.get_maintenance_window),
+        cmd.list_command(
             "maintenance windows",
             maintenance.list_maintenance_windows,
             extra_args=(
-                cc.choice("--kind", vo.MAINTENANCE_KINDS),
+                ca.choice("--kind", vo.MAINTENANCE_KINDS),
                 *SCOPE_FILTER_ARGS,
-                cc.opt("--assigned-to", "assigned_to"),
+                ca.opt("--assigned-to", "assigned_to"),
             ),
         ),
-        cc.status_command(
+        cmd.status_command(
             "maintenance window",
             vo.MAINTENANCE_STATUSES,
             maintenance.set_maintenance_status,
             "safety",
         ),
-        cc.read_command(
+        cmd.read_command(
             "due",
             "preventive-maintenance overdue report (exit 1 if any overdue)",
             maintenance_reports.maintenance_due,
-            (cc.opt("--as-of", "as_of"), cc.int_arg("--interval-days", dest="interval_days")),
-            exit_code=cc.exit_if("overdue_count"),
+            (ca.opt("--as-of", "as_of"), ca.int_arg("--interval-days", dest="interval_days")),
+            exit_code=cmd.exit_if("overdue_count"),
         ),
         _scoped(
             "set-interval",
             "set one asset's preventive-maintenance interval in days",
             maintenance_reports.set_maintenance_interval,
-            cc.int_arg("--days", required=True, dest="interval_days"),
+            ca.int_arg("--days", required=True, dest="interval_days"),
             code=False,
         ),
     )
 
 
 def _interlocks(subparsers: Any) -> None:
-    cc.safety_group(
+    cg.safety_group(
         subparsers,
         "interlock",
         "safety interlocks",
@@ -127,21 +129,21 @@ def _interlocks(subparsers: Any) -> None:
             "engage",
             "engage a safety interlock (reason required)",
             interlocks.engage_interlock,
-            cc.choice("--type", vo.INTERLOCK_TYPES, required=True, dest="interlock_type"),
-            cc.req("--reason"),
+            ca.choice("--type", vo.INTERLOCK_TYPES, required=True, dest="interlock_type"),
+            ca.req("--reason"),
         ),
-        cc.mutate(
+        cmd.mutate(
             "release",
             "release an interlock (a different actor than the engager)",
             interlocks.release_interlock,
-            (cc.CODE, cc.REASON),
+            (ca.CODE, ca.REASON),
         ),
-        cc.show_command("safety interlock", interlocks.get_interlock),
-        cc.list_command(
+        cmd.show_command("safety interlock", interlocks.get_interlock),
+        cmd.list_command(
             "safety interlocks",
             interlocks.list_interlocks,
             extra_args=(
-                cc.choice("--type", vo.INTERLOCK_TYPES, dest="interlock_type"),
+                ca.choice("--type", vo.INTERLOCK_TYPES, dest="interlock_type"),
                 *SCOPE_FILTER_ARGS,
             ),
         ),
@@ -149,7 +151,7 @@ def _interlocks(subparsers: Any) -> None:
 
 
 def _incidents(subparsers: Any) -> None:
-    cc.safety_group(
+    cg.safety_group(
         subparsers,
         "incident",
         "incidents",
@@ -157,101 +159,101 @@ def _incidents(subparsers: Any) -> None:
             "create",
             "report an incident",
             incidents.create_incident,
-            cc.choice("--severity", vo.INCIDENT_SEVERITIES, required=True),
-            cc.req("--title"),
-            cc.DESCRIPTION,
-            cc.opt("--occurred-at", "occurred_at"),
-            cc.opt("--maintenance-window", "maintenance_window_code"),
-            cc.opt("--run", "run_code"),
-            cc.opt("--assigned-staff", "assigned_staff_code"),
+            ca.choice("--severity", vo.INCIDENT_SEVERITIES, required=True),
+            ca.req("--title"),
+            ca.DESCRIPTION,
+            ca.opt("--occurred-at", "occurred_at"),
+            ca.opt("--maintenance-window", "maintenance_window_code"),
+            ca.opt("--run", "run_code"),
+            ca.opt("--assigned-staff", "assigned_staff_code"),
         ),
-        cc.show_command("incident", incidents.get_incident),
-        cc.list_command(
+        cmd.show_command("incident", incidents.get_incident),
+        cmd.list_command(
             "incidents",
             incidents.list_incidents,
             extra_args=(
-                cc.choice("--severity", vo.INCIDENT_SEVERITIES),
+                ca.choice("--severity", vo.INCIDENT_SEVERITIES),
                 *SCOPE_FILTER_ARGS,
-                cc.opt("--assigned-staff", "assigned_staff_code"),
+                ca.opt("--assigned-staff", "assigned_staff_code"),
             ),
         ),
-        cc.mutate(
+        cmd.mutate(
             "assign",
             "assign an open incident to a staff member (or --clear)",
             incidents.assign_incident,
-            (cc.CODE, cc.opt("--staff", "staff_code"), cc.arg("--clear", action="store_true")),
+            (ca.CODE, ca.opt("--staff", "staff_code"), ca.arg("--clear", action="store_true")),
         ),
-        cc.mutate(
+        cmd.mutate(
             "status",
             "change an incident status (resolving requires --resolution)",
             incidents.set_incident_status,
-            (cc.CODE, cc.arg("status", choices=vo.INCIDENT_STATUSES), cc.text_arg("--resolution")),
+            (ca.CODE, ca.arg("status", choices=vo.INCIDENT_STATUSES), ca.text_arg("--resolution")),
         ),
-        cc.mutate_report(
+        cmd.mutate_report(
             "escalate",
             "engage a manual hold and open emergency maintenance atomically",
             incidents.escalate_incident,
             (
-                cc.CODE,
-                cc.req("--interlock", "interlock_code"),
-                cc.req("--window", "window_code"),
-                cc.req("--window-starts-at", "window_starts_at"),
-                cc.req("--window-ends-at", "window_ends_at"),
-                cc.REASON,
+                ca.CODE,
+                ca.req("--interlock", "interlock_code"),
+                ca.req("--window", "window_code"),
+                ca.req("--window-starts-at", "window_starts_at"),
+                ca.req("--window-ends-at", "window_ends_at"),
+                ca.REASON,
             ),
         ),
     )
 
 
 def _conditions(subparsers: Any) -> None:
-    cc.safety_group(
+    cg.safety_group(
         subparsers,
         "conditions",
         "environmental conditions",
-        cc.mutate(
+        cmd.mutate(
             "add",
             "record an environmental reading (exact tenths)",
             conditions.record_reading,
             (
                 SITE_ARG,
-                cc.req("--recorded-at", "recorded_at"),
-                cc.req("--temperature-c", "temperature_c"),
-                cc.int_arg("--humidity", required=True, dest="humidity_percent"),
-                cc.req("--wind-speed-ms", "wind_speed_ms"),
-                cc.int_arg("--wind-direction", required=True, dest="wind_direction_deg"),
-                cc.req("--pressure-hpa", "pressure_hpa"),
-                cc.opt("--seeing-arcsec", "seeing_arcsec"),
-                cc.int_arg("--cloud-cover", dest="cloud_cover_percent"),
+                ca.req("--recorded-at", "recorded_at"),
+                ca.req("--temperature-c", "temperature_c"),
+                ca.int_arg("--humidity", required=True, dest="humidity_percent"),
+                ca.req("--wind-speed-ms", "wind_speed_ms"),
+                ca.int_arg("--wind-direction", required=True, dest="wind_direction_deg"),
+                ca.req("--pressure-hpa", "pressure_hpa"),
+                ca.opt("--seeing-arcsec", "seeing_arcsec"),
+                ca.int_arg("--cloud-cover", dest="cloud_cover_percent"),
             ),
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "list",
             "list environmental readings, newest first",
             conditions.list_readings,
-            (cc.site_arg(required=False),),
+            (ca.site_arg(required=False),),
         ),
-        cc.rows_command(
+        cmd.rows_command(
             "latest",
             "latest reading per site",
             conditions.latest_readings_per_site,
         ),
-        cc.read_command(
+        cmd.read_command(
             "thresholds",
             "show a site's safety thresholds (defaults if unconfigured)",
             site_thresholds.get_site_thresholds,
             (SITE_ARG,),
         ),
-        cc.mutate(
+        cmd.mutate(
             "set-thresholds",
             "configure a site's safety thresholds",
             site_thresholds.set_site_thresholds,
             (
                 SITE_ARG,
-                cc.req("--max-wind-ms", "max_wind_ms"),
-                cc.int_arg("--max-humidity", required=True, dest="max_humidity_percent"),
-                cc.req("--min-temperature-c", "min_temperature_c"),
-                cc.req("--max-temperature-c", "max_temperature_c"),
-                cc.arg(
+                ca.req("--max-wind-ms", "max_wind_ms"),
+                ca.int_arg("--max-humidity", required=True, dest="max_humidity_percent"),
+                ca.req("--min-temperature-c", "min_temperature_c"),
+                ca.req("--max-temperature-c", "max_temperature_c"),
+                ca.arg(
                     "--max-reading-age-minutes",
                     type=int,
                     default=180,
@@ -259,11 +261,11 @@ def _conditions(subparsers: Any) -> None:
                 ),
             ),
         ),
-        cc.read_command(
+        cmd.read_command(
             "evaluate",
             "evaluate site conditions (exit 1 unless safe)",
             site_thresholds.evaluate_conditions,
-            (SITE_ARG, cc.opt("--at")),
-            exit_code=cc.exit_unless("safe"),
+            (SITE_ARG, ca.opt("--at")),
+            exit_code=cmd.exit_unless("safe"),
         ),
     )

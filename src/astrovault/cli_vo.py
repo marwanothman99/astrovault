@@ -16,7 +16,9 @@ import argparse
 from pathlib import Path
 from typing import Any
 
-from astrovault import cli_common as cc
+from astrovault import cli_args as ca
+from astrovault import cli_command as cmd
+from astrovault import cli_groups as cg
 from astrovault.metrics_prometheus import write_text_atomic
 from astrovault.store import Store
 from astrovault.vo_catalogue import list_columns, list_tables
@@ -33,10 +35,10 @@ from astrovault.vo_saved import (
 )
 from astrovault.vocab_vo import VO_DEFAULT_MAX_ROWS, VO_FORMATS, VO_VISIBILITIES
 
-_FORMAT_ARG = cc.choice("--format", VO_FORMATS)
-_OUTPUT_ARG = cc.opt("--output")
-_AS_OF_ARG = cc.opt("--as-of", "as_of")
-_MAX_ROWS_ARG = cc.arg("--max-rows", type=int, default=VO_DEFAULT_MAX_ROWS)
+_FORMAT_ARG = ca.choice("--format", VO_FORMATS)
+_OUTPUT_ARG = ca.opt("--output")
+_AS_OF_ARG = ca.opt("--as-of", "as_of")
+_MAX_ROWS_ARG = ca.arg("--max-rows", type=int, default=VO_DEFAULT_MAX_ROWS)
 
 
 def _actor_of(namespace: argparse.Namespace) -> str | None:
@@ -118,100 +120,100 @@ def _run_saved(
 
 
 def register_vo(subparsers: Any) -> None:
-    cc.add_group(
+    cg.add_group(
         subparsers,
         "vo",
         "Virtual Observatory catalogue, cone search, ADQL, saved queries",
-        cc.read_command(
+        cmd.read_command(
             "tables",
             "list queryable VO tables with visible row counts",
             list_tables,
             (_AS_OF_ARG,),
             kind="rows",
         ),
-        cc.read_command(
+        cmd.read_command(
             "columns",
             "list column specs of one VO table",
             list_columns,
-            (cc.arg("table"),),
+            (ca.arg("table"),),
             kind="rows",
         ),
-        cc.read_command(
+        cmd.read_command(
             "cone",
             "cone search active targets by centre and radius",
             _cone,
             (
-                cc.req("--ra", "ra_deg", type=float),
-                cc.req("--dec", "dec_deg", type=float),
-                cc.req("--radius-deg", "radius_deg", type=float),
-                *cc.LIMIT_OFFSET_ARGS,
+                ca.req("--ra", "ra_deg", type=float),
+                ca.req("--dec", "dec_deg", type=float),
+                ca.req("--radius-deg", "radius_deg", type=float),
+                *ca.LIMIT_OFFSET_ARGS,
                 _AS_OF_ARG,
                 _FORMAT_ARG,
                 _OUTPUT_ARG,
             ),
             raw_result=True,
         ),
-        cc.read_command(
+        cmd.read_command(
             "query",
             "run one ADQL subset query (exit 1 when truncated)",
             _query,
-            (cc.arg("adql"), _AS_OF_ARG, _MAX_ROWS_ARG, _FORMAT_ARG, _OUTPUT_ARG),
+            (ca.arg("adql"), _AS_OF_ARG, _MAX_ROWS_ARG, _FORMAT_ARG, _OUTPUT_ARG),
             raw_result=True,
         ),
-        cc.mutate(
+        cmd.mutate(
             "save-query",
             "save a validated ADQL query under a code",
             create_saved_query,
             (
-                cc.CODE,
-                cc.NAME,
-                cc.req("--adql"),
-                cc.arg("--visibility", choices=VO_VISIBILITIES, default="private"),
-                cc.NOTES,
+                ca.CODE,
+                ca.NAME,
+                ca.req("--adql"),
+                ca.arg("--visibility", choices=VO_VISIBILITIES, default="private"),
+                ca.NOTES,
             ),
         ),
-        cc.read_command(
+        cmd.read_command(
             "list-queries",
             "list saved queries visible to the actor",
             list_saved_queries,
             (
-                *cc.LIMIT_OFFSET_ARGS,
-                cc.choice("--visibility", VO_VISIBILITIES),
-                cc.opt("--owner", "owner_actor"),
+                *ca.LIMIT_OFFSET_ARGS,
+                ca.choice("--visibility", VO_VISIBILITIES),
+                ca.opt("--owner", "owner_actor"),
             ),
             kind="rows",
             derived={"actor": _actor_of},
         ),
-        cc.row_command(
+        cmd.row_command(
             "show-query",
             "show one saved query visible to the actor",
             get_saved_query,
-            (cc.CODE,),
+            (ca.CODE,),
             derived={"actor": _actor_of},
         ),
-        cc.mutate(
+        cmd.mutate(
             "update-query",
             "update a saved query you own (ADQL revalidated)",
             update_saved_query,
             (
-                cc.CODE,
-                cc.opt("--name"),
-                cc.opt("--adql"),
-                cc.choice("--visibility", VO_VISIBILITIES),
-                cc.opt("--notes"),
+                ca.CODE,
+                ca.opt("--name"),
+                ca.opt("--adql"),
+                ca.choice("--visibility", VO_VISIBILITIES),
+                ca.opt("--notes"),
             ),
         ),
-        cc.mutate(
+        cmd.mutate(
             "delete-query",
             "delete a saved query you own",
             delete_saved_query,
-            (cc.CODE,),
+            (ca.CODE,),
         ),
-        cc.mutate(
+        cmd.mutate(
             "run-saved",
             "run a saved query, recording the run (exit 1 when truncated)",
             _run_saved,
-            (cc.CODE, _AS_OF_ARG, _MAX_ROWS_ARG, _FORMAT_ARG, _OUTPUT_ARG),
+            (ca.CODE, _AS_OF_ARG, _MAX_ROWS_ARG, _FORMAT_ARG, _OUTPUT_ARG),
             raw_result=True,
         ),
         permission="registry-write",

@@ -8,32 +8,16 @@ from __future__ import annotations
 
 from typing import Any
 
+from astrovault import cli_args as ca
+from astrovault import cli_command as cmd
+from astrovault import cli_groups as cg
 from astrovault import credits, invoice_lines, invoice_payments, invoices
 from astrovault import vocab_operations as vo
-from astrovault.cli_common import (
-    CODE,
-    NOTES,
-    Command,
-    arg,
-    billing_group,
-    choice,
-    exit_if,
-    exit_unless,
-    int_arg,
-    list_command,
-    opt,
-    paged_command,
-    read_command,
-    req,
-    row_command,
-    show_command,
-    text_arg,
-)
 
 
-def _verify(help_text: str, func: Any) -> Command:
+def _verify(help_text: str, func: Any) -> cmd.Command:
     """A reconciliation report command: full payload, exit 1 when not ok."""
-    return read_command("verify", help_text, func, exit_code=exit_unless("ok"))
+    return cmd.read_command("verify", help_text, func, exit_code=cmd.exit_unless("ok"))
 
 
 def register_billing(subparsers: Any) -> None:
@@ -42,41 +26,44 @@ def register_billing(subparsers: Any) -> None:
 
 
 def _credits(subparsers: Any) -> None:
-    institution = req("--institution", "institution_code")
-    billing_group(
+    institution = ca.req("--institution", "institution_code")
+    cg.billing_group(
         subparsers,
         "credits",
         "institution allocation-credit accounts",
-        Command(
+        cmd.Command(
             "open",
             "open a credit account for an institution",
             credits.open_credit_account,
             args=(institution,),
         ),
-        row_command(
+        cmd.row_command(
             "show",
             "show one institution's credit balance",
             credits.get_credit_account,
             args=(institution,),
         ),
-        paged_command("list", "list credit accounts", credits.list_credit_accounts),
-        Command(
+        cmd.paged_command("list", "list credit accounts", credits.list_credit_accounts),
+        cmd.Command(
             "transact",
             "post a grant, purchase, adjustment, or expiry to the ledger",
             credits.post_credit_transaction,
             args=(
                 institution,
-                int_arg("--delta-minutes", required=True, dest="delta_minutes"),
-                choice("--kind", vo.CREDIT_MANUAL_KINDS, required=True),
-                text_arg("--reference"),
-                arg("--reason", default="", help="required for adjustments"),
+                ca.int_arg("--delta-minutes", required=True, dest="delta_minutes"),
+                ca.choice("--kind", vo.CREDIT_MANUAL_KINDS, required=True),
+                ca.text_arg("--reference"),
+                ca.arg("--reason", default="", help="required for adjustments"),
             ),
         ),
-        paged_command(
+        cmd.paged_command(
             "ledger",
             "list credit ledger entries, newest first",
             credits.list_credit_transactions,
-            args=(opt("--institution", "institution_code"), choice("--kind", vo.CREDIT_KINDS)),
+            args=(
+                ca.opt("--institution", "institution_code"),
+                ca.choice("--kind", vo.CREDIT_KINDS),
+            ),
         ),
         _verify(
             "reconcile balances against the ledger (exit 1 on mismatch)", credits.verify_credits
@@ -85,87 +72,89 @@ def _credits(subparsers: Any) -> None:
 
 
 def _invoices(subparsers: Any) -> None:
-    billing_group(
+    cg.billing_group(
         subparsers,
         "invoice",
         "institution invoices (USD)",
-        Command(
+        cmd.Command(
             "create",
             "create a draft invoice",
             invoices.create_invoice,
             args=(
-                CODE,
-                req("--institution", "institution_code"),
-                int_arg("--tax-rate-basis-points", dest="tax_rate_basis_points", default=0),
-                NOTES,
+                ca.CODE,
+                ca.req("--institution", "institution_code"),
+                ca.int_arg("--tax-rate-basis-points", dest="tax_rate_basis_points", default=0),
+                ca.NOTES,
             ),
         ),
-        show_command("invoice", invoices.get_invoice),
-        list_command(
+        cmd.show_command("invoice", invoices.get_invoice),
+        cmd.list_command(
             "invoices",
             invoices.list_invoices,
-            extra_args=(opt("--institution", "institution_code"),),
+            extra_args=(ca.opt("--institution", "institution_code"),),
         ),
-        Command(
+        cmd.Command(
             "add-line",
             "add a quantity or minutes line to a draft invoice",
             invoice_lines.add_invoice_line,
             args=(
-                arg("invoice_code", metavar="code"),
-                req("--description"),
-                arg("--kind", default="quantity", choices=vo.INVOICE_LINE_KINDS, dest="line_kind"),
-                int_arg("--quantity"),
-                int_arg("--quantity-minutes", dest="quantity_minutes"),
-                arg(
+                ca.arg("invoice_code", metavar="code"),
+                ca.req("--description"),
+                ca.arg(
+                    "--kind", default="quantity", choices=vo.INVOICE_LINE_KINDS, dest="line_kind"
+                ),
+                ca.int_arg("--quantity"),
+                ca.int_arg("--quantity-minutes", dest="quantity_minutes"),
+                ca.arg(
                     "--unit-price",
                     required=True,
                     dest="unit_price",
                     help="decimal USD; per unit, or per hour for minutes lines",
                 ),
-                int_arg("--source-allocation", dest="source_allocation_id"),
-                opt("--source-run", "source_run_code"),
-                opt("--source-program", "source_program_code"),
+                ca.int_arg("--source-allocation", dest="source_allocation_id"),
+                ca.opt("--source-run", "source_run_code"),
+                ca.opt("--source-program", "source_program_code"),
             ),
         ),
-        paged_command(
+        cmd.paged_command(
             "lines",
             "list an invoice's lines",
             invoice_lines.list_invoice_lines,
-            args=(arg("invoice_code", metavar="code"),),
+            args=(ca.arg("invoice_code", metavar="code"),),
         ),
-        Command(
+        cmd.Command(
             "issue",
             "issue a draft invoice with a due date",
             invoices.issue_invoice,
-            args=(CODE, req("--issued-on", "issued_on"), req("--due-on", "due_on")),
+            args=(ca.CODE, ca.req("--issued-on", "issued_on"), ca.req("--due-on", "due_on")),
         ),
-        Command(
-            "void", "void an unpaid draft or issued invoice", invoices.void_invoice, args=(CODE,)
+        cmd.Command(
+            "void", "void an unpaid draft or issued invoice", invoices.void_invoice, args=(ca.CODE,)
         ),
-        Command(
+        cmd.Command(
             "pay",
             "record a payment against an issued invoice",
             invoice_payments.record_payment,
             args=(
-                arg("invoice_code", metavar="code"),
-                arg("--amount", required=True, help="decimal USD, exact cents"),
-                req("--paid-on", "paid_on"),
-                choice("--method", vo.PAYMENT_METHODS, required=True),
-                text_arg("--reference"),
+                ca.arg("invoice_code", metavar="code"),
+                ca.arg("--amount", required=True, help="decimal USD, exact cents"),
+                ca.req("--paid-on", "paid_on"),
+                ca.choice("--method", vo.PAYMENT_METHODS, required=True),
+                ca.text_arg("--reference"),
             ),
         ),
-        paged_command(
+        cmd.paged_command(
             "payments",
             "list an invoice's payments",
             invoice_payments.list_payments,
-            args=(arg("invoice_code", metavar="code"),),
+            args=(ca.arg("invoice_code", metavar="code"),),
         ),
-        read_command(
+        cmd.read_command(
             "overdue",
             "issued invoices past due with money outstanding (exit 1 if any)",
             invoice_payments.overdue_report,
-            args=(opt("--as-of", "as_of"),),
-            exit_code=exit_if("overdue_count"),
+            args=(ca.opt("--as-of", "as_of"),),
+            exit_code=cmd.exit_if("overdue_count"),
         ),
         _verify(
             "reconcile totals, tax, and payments (exit 1 on problems)",

@@ -63,7 +63,9 @@ from __future__ import annotations
 from typing import Any
 
 from astrovault import arc_lamps, lamp_lines
-from astrovault import cli_common as cc
+from astrovault import cli_args as ca
+from astrovault import cli_command as cmd
+from astrovault import cli_groups as cg
 from astrovault import cli_spectroscopy_args as sa
 from astrovault import vocab_spectroscopy as vs
 from astrovault.store import Store
@@ -77,117 +79,117 @@ def _catalogue(store: Store, lamp_type: str | None = None) -> dict[str, object]:
 
 def lamp_group(subparsers: Any) -> None:
     """Lamp registry, usage log, and the line catalogue."""
-    cc.registry_group(
+    cg.registry_group(
         subparsers,
         "lamp",
         "arc calibration lamps and the lamp-line catalogue",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "register an arc lamp on a spectrograph",
             arc_lamps.create_lamp,
             (
-                cc.CODE,
-                cc.instrument_arg(),
+                ca.CODE,
+                ca.instrument_arg(),
                 sa.TYPE_REQ,
-                cc.int_arg("--lifetime-hours", dest="lifetime_hours", required=True),
-                cc.arg("--status", choices=vs.LAMP_STATUSES, default="spare"),
-                cc.opt("--installed-on", "installed_on"),
-                cc.int_arg("--used-minutes", dest="used_minutes", default=0),
-                cc.NOTES,
+                ca.int_arg("--lifetime-hours", dest="lifetime_hours", required=True),
+                ca.arg("--status", choices=vs.LAMP_STATUSES, default="spare"),
+                ca.opt("--installed-on", "installed_on"),
+                ca.int_arg("--used-minutes", dest="used_minutes", default=0),
+                ca.NOTES,
             ),
         ),
-        *cc.entity_commands(
-            cc.Entity(
+        *cg.entity_commands(
+            cg.Entity(
                 "arc lamp",
                 "arc lamps",
                 arc_lamps.get_lamp,
                 arc_lamps.list_lamps,
                 vs.LAMP_STATUSES,
                 arc_lamps.set_lamp_status,
-                list_extra=(cc.instrument_arg(required=False), sa.TYPE_ARG),
+                list_extra=(ca.instrument_arg(required=False), sa.TYPE_ARG),
             )
         ),
-        cc.code_mutate(
+        cmd.code_mutate(
             "update",
             "correct lifetime rating, installation date, or notes",
             arc_lamps.update_lamp,
-            cc.int_arg("--lifetime-hours", dest="lifetime_hours"),
-            cc.opt("--installed-on", "installed_on"),
-            cc.NOTES,
+            ca.int_arg("--lifetime-hours", dest="lifetime_hours"),
+            ca.opt("--installed-on", "installed_on"),
+            ca.NOTES,
         ),
-        cc.code_mutate(
+        cmd.code_mutate(
             "usage-record",
             "log arc minutes against an installed lamp",
             arc_lamps.record_lamp_usage,
-            cc.req("--at", "used_at"),
-            cc.int_arg("--minutes", required=True),
-            cc.int_arg("--exposure-id", dest="exposure_id"),
-            cc.NOTES,
+            ca.req("--at", "used_at"),
+            ca.int_arg("--minutes", required=True),
+            ca.int_arg("--exposure-id", dest="exposure_id"),
+            ca.NOTES,
             permission="scheduling",
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "usage-list",
             "list a lamp's usage log, oldest first",
             arc_lamps.list_lamp_usage,
-            (cc.CODE,),
+            (ca.CODE,),
         ),
-        cc.mutate(
+        cmd.mutate(
             "line-add",
             "add a custom catalogue line",
             lamp_lines.add_lamp_line,
             (
                 sa.TYPE_REQ,
                 *sa.WAVELENGTH_ARGS,
-                cc.int_arg("--intensity", dest="relative_intensity", default=1000),
-                cc.req("--species"),
-                cc.NOTES,
+                ca.int_arg("--intensity", dest="relative_intensity", default=1000),
+                ca.req("--species"),
+                ca.NOTES,
             ),
         ),
-        cc.row_command(
+        cmd.row_command(
             "line-show",
             "show one catalogue line",
             lamp_lines.get_lamp_line,
-            (cc.ID,),
+            (ca.ID,),
             fields={"line_id": "id"},
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "line-list",
             "list catalogue lines in wavelength order",
             lamp_lines.list_lamp_lines,
             (
                 sa.TYPE_ARG,
-                cc.choice("--source", vs.LAMP_LINE_SOURCES),
-                cc.opt("--species"),
+                ca.choice("--source", vs.LAMP_LINE_SOURCES),
+                ca.opt("--species"),
                 *sa.WINDOW_ARGS,
             ),
         ),
-        cc.mutate(
+        cmd.mutate(
             "line-update",
             "correct a custom catalogue line",
             lamp_lines.update_lamp_line,
             (
-                cc.ID,
+                ca.ID,
                 *sa.WAVELENGTH_ARGS,
-                cc.int_arg("--intensity", dest="relative_intensity"),
-                cc.opt("--species"),
-                cc.NOTES,
+                ca.int_arg("--intensity", dest="relative_intensity"),
+                ca.opt("--species"),
+                ca.NOTES,
             ),
             fields={"line_id": "id"},
         ),
-        cc.mutate(
+        cmd.mutate(
             "line-delete",
             "delete a custom catalogue line no fit cites",
             lamp_lines.delete_lamp_line,
-            (cc.ID,),
+            (ca.ID,),
             fields={"line_id": "id"},
         ),
-        cc.mutate_report(
+        cmd.mutate_report(
             "seed-lines",
             "seed declared reference lines (idempotent)",
             lamp_lines.seed_reference_lines,
             (sa.TYPE_ARG,),
         ),
-        cc.read_command(
+        cmd.read_command(
             "catalogue",
             "show the declared reference line catalogue",
             _catalogue,

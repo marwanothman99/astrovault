@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from astrovault import instruments
-from astrovault.cli_common import Command
+from astrovault.cli_command import Command
 from astrovault.errors import StateError, ValidationError
 from astrovault.portability_export import export_data
 from astrovault.portability_import import import_data, parse_csv, read_input
