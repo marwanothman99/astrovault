@@ -14,9 +14,9 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from astrovault import astro, astro_bodies, visibility
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault.errors import conflict, refuse, state
+from astrovault.registry_write import update_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_datetime
 from astrovault.validation_text import require_actor_code, require_choice, require_code
@@ -169,7 +169,7 @@ def set_proposal_constraints(
                 f"proposal {proposal_code} is {proposal['status']}; "
                 "its constraints are part of the closed record",
             )
-        rc.update_row(store, "proposals", proposal_code, columns)
+        update_row(store, "proposals", proposal_code, columns)
         store.audit_action(actor, "proposal.set_constraints", proposal_code, dict(columns))
         return constraints_payload(store.fetch("proposals", proposal_code, "proposal"))
 

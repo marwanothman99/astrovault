@@ -11,11 +11,12 @@ transaction, keeping set-based totals honest.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_publications as vp
 from astrovault.errors import state
+from astrovault.registry_list import paged_table
+from astrovault.registry_write import insert_audited_row, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
 
@@ -65,7 +66,7 @@ def record_citations(
                 f"citation count for {code} would fall from {current} to {count}; "
                 "give a correction reason",
             )
-        snapshot = rc.insert_audited_row(
+        snapshot = insert_audited_row(
             store,
             "citation_snapshots",
             {
@@ -82,7 +83,7 @@ def record_citations(
             citation_count=count,
             source=source,
         )
-        rc.update_row(store, "publications", code, {"citation_count": count})
+        update_row(store, "publications", code, {"citation_count": count})
         snapshot["previous_citation_count"] = current
         snapshot["delta"] = count - current
         return snapshot
@@ -94,7 +95,7 @@ def list_citation_snapshots(
     """One publication's snapshots, newest first; publication verified."""
     code = vt.require_code(code)
     store.fetch("publications", code, "publication")
-    return rc.paged_table(
+    return paged_table(
         store,
         "citation_snapshots",
         where="WHERE publication_code = :code",

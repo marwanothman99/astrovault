@@ -14,7 +14,7 @@ from astrovault.followups import (
     list_followups,
 )
 from astrovault.notifications import list_notifications
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.run_lifecycle import start_run
 from astrovault.runs import consumed_minutes, create_run, get_run
 from astrovault.store import Store

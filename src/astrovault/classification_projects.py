@@ -28,11 +28,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_funding_releases as vf
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import inserter, lister, status_setter
+from astrovault.registry_write import coded_values, fetch_by_id, insert_row
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int
 
@@ -74,7 +74,7 @@ def _parse_options(options: Sequence[str] | None) -> list[tuple[str, str]]:
 
 
 def _insert_option(store: Store, project_code: str, code: str, label: str, order: int) -> Row:
-    row_id = rc.insert_row(
+    row_id = insert_row(
         store,
         "classification_options",
         {
@@ -84,7 +84,7 @@ def _insert_option(store: Store, project_code: str, code: str, label: str, order
             "sort_order": order,
         },
     )
-    return rc.fetch_by_id(store, "classification_options", row_id, "classification_option")
+    return fetch_by_id(store, "classification_options", row_id, "classification_option")
 
 
 def project_options(store: Store, project_code: str) -> list[Row]:
@@ -130,7 +130,7 @@ def create_project(
     actor, code = vt.require_actor_code(actor, code)
     parsed = _parse_options(options)
     release_code = vt.optional_code(release_code, "release_code")
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="draft",
         name=vt.require_text(name, "name"),

@@ -35,7 +35,6 @@ from __future__ import annotations
 from datetime import datetime
 
 from astrovault import constraints as constraint_profiles
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.allocations import fetch_allocation, require_allocation_telescope, with_cost
 from astrovault.errors import conflict, missing, state
@@ -43,6 +42,7 @@ from astrovault.instruments import require_mounted_instrument
 from astrovault.interlocks import engaged_interlocks_for_run
 from astrovault.maintenance import ensure_no_blocking_window
 from astrovault.registry_shapes import like_extra, query_lister
+from astrovault.registry_write import ensure_absent, insert_row
 from astrovault.safety_common import RunAssets
 from astrovault.shifts import require_duty_operator
 from astrovault.store import Row, Store
@@ -163,7 +163,7 @@ def create_run(
     notes = vt.optional_text(notes, "notes")
     duty_operator_code = vt.optional_code(duty_operator_code, "duty_operator_code")
     with store.transaction():
-        rc.ensure_absent(store, "observing_runs", code, "run")
+        ensure_absent(store, "observing_runs", code, "run")
         allocation = fetch_allocation(store, allocation_id)
         if allocation["status"] != "awarded":
             raise state(
@@ -221,7 +221,7 @@ def create_run(
                 f"run of {minutes} minutes would bring allocation {allocation_id} to "
                 f"{consumed + minutes} of {allocated} allocated minutes",
             )
-        rc.insert_row(
+        insert_row(
             store,
             "observing_runs",
             {

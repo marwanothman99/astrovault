@@ -30,12 +30,12 @@ coating ageing faster than its declared rate first shows up.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, refuse, state
 from astrovault.facility_common import parse_at
 from astrovault.mirror_model import predicted_reflectivity_bps, require_reflectivity_within_cap
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_write import insert_row, now_text, update_row
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 from astrovault.validation_dates import parse_date
@@ -69,7 +69,7 @@ def insert_mirror_event(
     reflectivity_bps: int | None = None,
 ) -> int:
     """Append one event row; callers own the transaction and audit."""
-    return rc.insert_row(
+    return insert_row(
         store,
         "mirror_events",
         {
@@ -169,7 +169,7 @@ def record_mirror_event(
             "a cleaning is recorded with its method and measured "
             "reflectivity (mirror clean / cleaning record), not as a bare event",
         )
-    occurred_at = parse_at(at, "at") if at else rc.now_text()
+    occurred_at = parse_at(at, "at") if at else now_text()
     coating = vt.optional_choice(coating, MIRROR_COATINGS, "coating")
     reflectivity = optional_int(reflectivity_bps, "reflectivity_bps", minimum=1, maximum=10_000)
     notes = vt.optional_text(notes, "notes")
@@ -219,7 +219,7 @@ def record_mirror_event(
             reflectivity_bps=reflectivity,
         )
         if updates:
-            rc.update_row(store, "mirrors", code, updates)
+            update_row(store, "mirrors", code, updates)
         store.audit_action(
             actor,
             f"mirror.{event}",

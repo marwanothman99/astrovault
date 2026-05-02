@@ -50,12 +50,20 @@ shaped the way it is, and why the CLI mirrors it exactly.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_exoplanets as vx
 from astrovault.errors import state
+from astrovault.registry_list import Page
 from astrovault.registry_shapes import entity_shapes
+from astrovault.registry_write import (
+    add_notes_change,
+    apply_update,
+    coded_values,
+    ensure_absent,
+    insert_row,
+    require_changes,
+)
 from astrovault.store import Row, Store
 
 
@@ -146,7 +154,7 @@ def create_candidate(
     """
     actor, code = vt.require_actor_code(actor, code)
     target_code = vt.require_code(target_code, "target_code")
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status=vt.require_choice(status, vx.CANDIDATE_STATUSES, "status"),
         target_code=target_code,
@@ -180,9 +188,9 @@ def create_candidate(
                 "target_retired",
                 f"target {target_code} is retired; it takes no new planet candidates",
             )
-        rc.ensure_absent(store, "planet_candidates", code, "candidate")
-        rc.insert_row(store, "planet_candidates", values)
-        rc.insert_row(
+        ensure_absent(store, "planet_candidates", code, "candidate")
+        insert_row(store, "planet_candidates", values)
+        insert_row(
             store,
             "ephemeris_versions",
             {
@@ -259,11 +267,11 @@ def update_candidate(
         changes["discovery_method"] = vt.require_choice(
             discovery_method, vx.DISCOVERY_METHODS, "discovery_method"
         )
-    rc.add_notes_change(changes, notes)
-    rc.require_changes(changes)
+    add_notes_change(changes, notes)
+    require_changes(changes)
     with store.transaction():
         store.fetch("planet_candidates", code, "candidate")
-        row = rc.apply_update(
+        row = apply_update(
             store,
             actor,
             code,
@@ -292,7 +300,7 @@ _shaped_get, _list_candidates, _set_candidate_status = entity_shapes(
 
 
 def list_candidates(
-    store: Store, page: rc.Page | None = None, **filters: object
+    store: Store, page: Page | None = None, **filters: object
 ) -> tuple[list[Row], int]:
     """Paged candidates, filterable by target and discovery method.
 

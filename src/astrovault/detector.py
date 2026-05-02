@@ -16,11 +16,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import vocab_engineering as ve
 from astrovault.errors import refuse, state
 from astrovault.registry_shapes import inserter, read_shapes
+from astrovault.registry_write import coded_values
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date
 from astrovault.validation_text import optional_text, require_actor_code, require_code
@@ -116,7 +116,7 @@ def create_characterisation(
             "bad_pixels_exceed_total",
             f"bad_pixel_count {bad} exceeds total_pixel_count {total}",
         )
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="draft",
         instrument_code=instrument_code,

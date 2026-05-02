@@ -9,7 +9,7 @@ from astrovault import release_manifest, releases
 from astrovault.archive import archive_product, withdraw_product
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.products import validate_product
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.store import Store
 from tests.conftest import ACTOR, factory, make_location, raises_code
 from tests.test_products import product

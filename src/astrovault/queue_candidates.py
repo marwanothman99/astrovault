@@ -12,9 +12,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from astrovault import constraints as constraint_profiles
-from astrovault import registry_common as rc
 from astrovault.allocations import fetch_allocation
 from astrovault.errors import conflict, refuse
+from astrovault.registry_list import equals_clauses
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int
 from astrovault.validation_text import require_choice, require_code
@@ -105,7 +105,7 @@ def _strictest(rows: list[Row]) -> ObservingConstraints:
 def derived_candidates(
     store: Store, telescope_code: str, allocation_id: int | None
 ) -> list[Candidate]:
-    fragment, params = rc.equals_clauses({"a.id": allocation_id})
+    fragment, params = equals_clauses({"a.id": allocation_id})
     rows = store.query(
         "SELECT rt.target_code, t.ra_deg, t.dec_deg, p.*, "
         "SUM(rt.planned_minutes) AS planned_minutes, "

@@ -18,12 +18,12 @@ completion in basis points of the program's total request, capped at
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, state
 from astrovault.people import require_active_pi
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_write import coded_values, update_row
 from astrovault.store import Row, Store
 from astrovault.vocab_coordination import RESEARCH_PROGRAM_STATUSES, RESEARCH_PROGRAM_TRANSITIONS
 
@@ -48,7 +48,7 @@ def create_research_program(
 ) -> Row:
     actor, code = vt.require_actor_code(actor, code)
     pi_code = vt.require_code(pi_code, "pi_code")
-    values = rc.coded_values(
+    values = coded_values(
         code,
         pi_code=pi_code,
         title=vt.require_text(title, "title", max_length=300),
@@ -112,7 +112,7 @@ def link_proposal(store: Store, *, actor: str, proposal_code: str, program_code:
             )
         if program_code is not None:
             require_linkable_program(store, program_code, pi_code=str(proposal["pi_code"]))
-        rc.update_row(store, "proposals", proposal_code, program_code=program_code)
+        update_row(store, "proposals", proposal_code, program_code=program_code)
         store.audit_action(
             actor,
             "proposal.link_program",

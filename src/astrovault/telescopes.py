@@ -13,11 +13,11 @@ message cannot drift between surfaces.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_write import coded_values
 from astrovault.sites import require_live_site
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date
@@ -49,7 +49,7 @@ def create_telescope(
     commissioned = (
         parse_date(commissioned_on, "commissioned_on").isoformat() if commissioned_on else None
     )
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="operational",
         name=vt.require_text(name, "name"),

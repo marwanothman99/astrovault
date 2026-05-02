@@ -12,7 +12,7 @@ from astrovault.bookings import (
 )
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.people import set_investigator_status
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.sites import create_site, set_site_status
 from astrovault.store import Store
 from astrovault.visitor_programs import (

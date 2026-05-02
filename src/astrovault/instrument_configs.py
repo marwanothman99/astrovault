@@ -21,11 +21,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import inserter, read_shapes
+from astrovault.registry_write import coded_values, update_row
 from astrovault.store import Row, Store
 from astrovault.vocab_coordination import CONFIG_KINDS, CONFIG_STATUSES
 from astrovault.vocab_registry import EXPOSURE_FILTERS, READOUT_MODES
@@ -143,7 +143,7 @@ def create_config(
 ) -> Row:
     actor, code = vt.require_actor_code(actor, code)
     instrument_code = vt.require_code(instrument_code, "instrument_code")
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="draft",
         instrument_code=instrument_code,
@@ -228,7 +228,7 @@ def update_config(store: Store, *, actor: str, code: str, changes: ConfigChanges
                 f"config {code} is {config['status']}; only drafts can be edited, "
                 "create a new version instead",
             )
-        rc.update_row(store, "instrument_configs", code, values)
+        update_row(store, "instrument_configs", code, values)
         store.audit_action(actor, "config.update", code, fields=sorted(values))
         return enrich_config(store.fetch("instrument_configs", code, "config"))
 
@@ -241,7 +241,7 @@ def new_config_version(
     new_code = vt.require_code(new_code, "new_code")
     with store.transaction():
         source = store.fetch("instrument_configs", code, "config")
-        values = rc.coded_values(
+        values = coded_values(
             new_code,
             status="draft",
             instrument_code=source["instrument_code"],

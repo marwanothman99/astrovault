@@ -12,8 +12,8 @@ are accepted as decimal text and stored as exact integer minutes.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_write import coded_values
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date_window
 from astrovault.validation_numbers import parse_hours_to_minutes, require_int, resolve_exact_unit
@@ -42,7 +42,7 @@ def create_cycle(
 ) -> Row:
     actor, code = require_actor_code(actor, code)
     starts, ends = parse_date_window(starts_on, ends_on)
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="draft",
         name=require_text(name, "name"),

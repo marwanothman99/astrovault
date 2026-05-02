@@ -30,13 +30,13 @@ from __future__ import annotations
 from fractions import Fraction
 
 from astrovault import validation_numbers as vn
-from astrovault import validation_text as vt
 from astrovault import vocab_spectroscopy as vs
 from astrovault.errors import refuse
 from astrovault.lamp_reference import ASTRO_REFERENCE_LINES
 from astrovault.spectral_features import get_feature, redshift_micro
 from astrovault.spectroscopy_common import parse_wavelength
 from astrovault.store import Store
+from astrovault.validation_text import optional_choice
 
 
 def identify_feature(
@@ -70,7 +70,7 @@ def identify_feature(
         minimum=vs.MIN_REDSHIFT_MICRO,
         maximum=vs.MAX_REDSHIFT_MICRO,
     )
-    lamp_type = vt.optional_choice(lamp_type, vs.LAMP_TYPES, "lamp_type")
+    lamp_type = optional_choice(lamp_type, vs.LAMP_TYPES, "lamp_type")
     if feature_id is not None and (
         wavelength_angstrom is not None or wavelength_milli_angstrom is not None
     ):

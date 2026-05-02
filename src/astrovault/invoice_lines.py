@@ -11,10 +11,11 @@ totals always equal the sum of the lines plus tax.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault.errors import missing, refuse, state
 from astrovault.invoices import recompute_totals
+from astrovault.registry_list import list_child_rows
+from astrovault.registry_write import fetch_by_id, insert_row
 from astrovault.store import Row, Store
 from astrovault.validation_text import optional_code, require_actor_code, require_choice, require_text
 from astrovault.vocab_operations import INVOICE_LINE_KINDS
@@ -71,7 +72,7 @@ def add_invoice_line(
                 "lines are added only while it is a draft",
             )
         _require_source(store, source_type, source_code)
-        line_id = rc.insert_row(store, "invoice_lines", values, stamp_updated=False)
+        line_id = insert_row(store, "invoice_lines", values, stamp_updated=False)
         totals = recompute_totals(store, invoice)
         store.audit_action(
             actor,
@@ -81,7 +82,7 @@ def add_invoice_line(
             amount_cents=amount_cents,
             total_cents=totals[2],
         )
-        line = rc.fetch_by_id(store, "invoice_lines", line_id, "invoice_line")
+        line = fetch_by_id(store, "invoice_lines", line_id, "invoice_line")
         line["amount"] = vn.format_money(amount_cents)
         line["unit_price"] = vn.format_money(unit_price_cents)
         line["invoice_total_cents"] = totals[2]
@@ -138,7 +139,7 @@ def _require_source(store: Store, source_type: str | None, source_code: str | No
 def list_invoice_lines(
     store: Store, invoice_code: str, *, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
-    rows, total = rc.list_child_rows(store, "invoice_lines", invoice_code, page=(limit, offset))
+    rows, total = list_child_rows(store, "invoice_lines", invoice_code, page=(limit, offset))
     for row in rows:
         row["amount"] = vn.format_money(int(row["amount_cents"]))
         row["unit_price"] = vn.format_money(int(row["unit_price_cents"]))

@@ -13,9 +13,9 @@ every stored balance against its ledger sum, set-based.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_write import fetch_by_id, insert_row, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int
 from astrovault.validation_text import optional_text, require_actor_code, require_choice, require_code
@@ -36,7 +36,7 @@ def open_credit_account(store: Store, *, actor: str, institution_code: str) -> R
                 "credit_account_exists",
                 f"institution {institution_code} already has a credit account",
             )
-        rc.insert_row(
+        insert_row(
             store, "credit_accounts", {"institution_code": institution_code, "balance_minutes": 0}
         )
         store.audit(actor, "credits.open", "institution", institution_code)
@@ -127,7 +127,7 @@ def _apply_entry(
             f"institution {institution_code} has {balance} credit minute(s); "
             f"a debit of {-delta} would overdraw the account",
         )
-    entry_id = rc.insert_row(
+    entry_id = insert_row(
         store,
         "credit_transactions",
         {
@@ -140,7 +140,7 @@ def _apply_entry(
         },
         stamp_updated=False,
     )
-    rc.update_row(store, "credit_accounts", institution_code, balance_minutes=new_balance)
+    update_row(store, "credit_accounts", institution_code, balance_minutes=new_balance)
     store.audit(
         actor,
         f"credits.{kind}",
@@ -154,7 +154,7 @@ def _apply_entry(
 
 
 def _entry_row(store: Store, entry_id: int) -> Row:
-    row = rc.fetch_by_id(store, "credit_transactions", entry_id, "credit_transaction")
+    row = fetch_by_id(store, "credit_transactions", entry_id, "credit_transaction")
     account = _account_row(store, str(row["institution_code"]))
     row["balance_minutes"] = int(account["balance_minutes"]) if account else 0
     return row

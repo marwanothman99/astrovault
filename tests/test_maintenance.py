@@ -9,7 +9,7 @@ from astrovault.maintenance import (
     set_maintenance_status,
 )
 from astrovault.maintenance_reports import maintenance_due, set_maintenance_interval
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.safety_common import AssetScope
 from astrovault.store import Store
 from tests.conftest import ACTOR, call_scoped, make_instrument, raises_code

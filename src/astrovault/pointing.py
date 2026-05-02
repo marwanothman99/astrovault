@@ -17,10 +17,10 @@ observations always produce the same figure.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault.errors import conflict, missing, state
 from astrovault.registry_shapes import inserter, read_shapes
+from astrovault.registry_write import coded_values, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_text import optional_text, require_actor_code, require_code
 from astrovault.vocab_engineering import POINTING_MODEL_STATUSES
@@ -85,7 +85,7 @@ def create_model(
         "flexure_sin": (flexure_sin, flexure_sin_microdeg),
         "flexure_cos": (flexure_cos, flexure_cos_microdeg),
     }
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="draft",
         telescope_code=telescope_code,
@@ -136,7 +136,7 @@ def activate_model(store: Store, *, actor: str, code: str) -> Row:
             (model["telescope_code"],),
         )
         if incumbent is not None:
-            rc.update_row(store, "pointing_models", incumbent["code"], status="superseded")
+            update_row(store, "pointing_models", incumbent["code"], status="superseded")
             store.audit_action(
                 actor,
                 "pointing_model.supersede",
@@ -144,7 +144,7 @@ def activate_model(store: Store, *, actor: str, code: str) -> Row:
                 telescope=model["telescope_code"],
                 superseded_by=code,
             )
-        rc.update_row(store, "pointing_models", code, status="active")
+        update_row(store, "pointing_models", code, status="active")
         store.audit_action(
             actor,
             "pointing_model.activate",
@@ -165,7 +165,7 @@ def supersede_model(store: Store, *, actor: str, code: str) -> Row:
         model = store.fetch("pointing_models", code, "pointing_model")
         if model["status"] == "superseded":
             raise state("pointing_model_superseded", f"pointing model {code} is superseded")
-        rc.update_row(store, "pointing_models", code, status="superseded")
+        update_row(store, "pointing_models", code, status="superseded")
         store.audit_action(actor, "pointing_model.supersede", code, **{"from": model["status"]})
         return enrich_model(store.fetch("pointing_models", code, "pointing_model"))
 

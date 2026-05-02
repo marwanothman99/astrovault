@@ -10,7 +10,7 @@ from astrovault.products import (
     product_lineage,
     validate_product,
 )
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.run_lifecycle import start_run
 from astrovault.store import Store
 from tests.conftest import ACTOR, call_with, raises_code

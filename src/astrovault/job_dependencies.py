@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import datetime as dt
 
-from astrovault import registry_common as rc
 from astrovault.errors import conflict, missing, state
 from astrovault.pipeline_jobs import enrich_job, job_blockers
+from astrovault.registry_write import insert_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
 from astrovault.validation_numbers import require_int
@@ -92,7 +92,7 @@ def add_dependency(store: Store, *, actor: str, code: str, depends_on_code: str)
                 "job_dependency_cycle",
                 f"job {code} depending on {depends_on_code} would close a cycle",
             )
-        rc.insert_row(
+        insert_row(
             store,
             "job_dependencies",
             {"job_code": code, "depends_on_code": depends_on_code},

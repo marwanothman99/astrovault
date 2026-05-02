@@ -29,9 +29,9 @@ impact-bearing publication, oldest first, and is a partial answer
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import vocab_publications as vp
+from astrovault.registry_list import page_bounds
 from astrovault.store import Row, Store
 from astrovault.validation_dates import (
     add_calendar_months,
@@ -205,7 +205,7 @@ def _time_records(store: Store) -> list[Row]:
 
 def time_to_publication(store: Store, limit: int = 100, offset: int = 0) -> dict[str, object]:
     """Months from earliest award to publication, per paper plus median."""
-    limit, offset = rc.page_bounds(limit, offset)
+    limit, offset = page_bounds(limit, offset)
     records = _time_records(store)
     months = [int(record["months_to_publication"]) for record in records]
     return {
@@ -235,7 +235,7 @@ def unpublished_allocations(
     horizon = vn.require_int(
         older_than_months, "older_than_months", minimum=0, maximum=vp.MAX_UNPUBLISHED_MONTHS
     )
-    limit, offset = rc.page_bounds(limit, offset)
+    limit, offset = page_bounds(limit, offset)
     moment = parse_as_of_date(as_of)
     rows = store.query(
         "SELECT a.id AS allocation_id, a.proposal_code, a.telescope_code, "

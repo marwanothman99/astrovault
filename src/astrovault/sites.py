@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_write import coded_values
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_float
 from astrovault.validation_text import optional_text, require_actor_code, require_text
@@ -27,7 +27,7 @@ def create_site(
     notes: str = "",
 ) -> Row:
     actor, code = require_actor_code(actor, code)
-    values = rc.coded_values(
+    values = coded_values(
         code,
         name=require_text(name, "name"),
         country=optional_text(country, "country", max_length=100),

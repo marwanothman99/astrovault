@@ -5,7 +5,7 @@ import pytest
 from astrovault import classification_projects as projects
 from astrovault import classifications, errors, releases, subjects
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.store import Store
 from tests.conftest import ACTOR, call_with, factory, raises_code
 from tests.test_products import product

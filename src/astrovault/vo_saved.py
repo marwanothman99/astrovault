@@ -19,9 +19,18 @@ The count moves only after a successful execution; a truncated
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.errors import denied
+from astrovault.registry_tables import MAX_PAGE_SIZE
+from astrovault.registry_write import (
+    add_notes_change,
+    apply_update,
+    ensure_absent,
+    insert_row,
+    now_text,
+    require_changes,
+    update_row,
+)
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int
 from astrovault.vo_query import execute_query, validate_adql
@@ -77,8 +86,8 @@ def create_saved_query(
         "notes": vt.optional_text(notes, "notes"),
     }
     with store.transaction():
-        rc.ensure_absent(store, "saved_queries", code, _LABEL)
-        rc.insert_row(store, "saved_queries", values)
+        ensure_absent(store, "saved_queries", code, _LABEL)
+        insert_row(store, "saved_queries", values)
         store.audit_action(
             actor,
             "saved_query.create",
@@ -107,7 +116,7 @@ def list_saved_queries(
     viewer = vt.require_actor(actor) if actor else ""
     wanted_visibility = vt.optional_choice(visibility, VO_VISIBILITIES, "visibility")
     wanted_owner = vt.require_actor(owner_actor) if owner_actor else None
-    page_limit = require_int(limit, "limit", minimum=1, maximum=rc.MAX_PAGE_SIZE)
+    page_limit = require_int(limit, "limit", minimum=1, maximum=MAX_PAGE_SIZE)
     page_offset = require_int(offset, "offset", minimum=0, maximum=10**9)
     where = (
         "(visibility = 'public' OR owner_actor = ?) "
@@ -144,11 +153,11 @@ def update_saved_query(
         changes["adql"] = adql.strip()
     if visibility is not None:
         changes["visibility"] = vt.require_choice(visibility, VO_VISIBILITIES, "visibility")
-    rc.add_notes_change(changes, notes)
-    rc.require_changes(changes)
+    add_notes_change(changes, notes)
+    require_changes(changes)
     with store.transaction():
         _fetch_owned(store, code, actor)
-        return rc.apply_update(
+        return apply_update(
             store,
             actor,
             code,
@@ -182,11 +191,11 @@ def run_saved_query(
     actor, code = vt.require_actor_code(actor, code)
     row = _fetch_visible(store, code, actor)
     result = execute_query(store, str(row["adql"]), as_of=as_of, max_rows=max_rows)
-    stamp = rc.now_text()
+    stamp = now_text()
     with store.transaction():
         current = _fetch_visible(store, code, actor)
         run_count = int(current["run_count"]) + 1
-        rc.update_row(store, "saved_queries", code, run_count=run_count, last_run_at=stamp)
+        update_row(store, "saved_queries", code, run_count=run_count, last_run_at=stamp)
         store.audit_action(
             actor,
             "saved_query.run",

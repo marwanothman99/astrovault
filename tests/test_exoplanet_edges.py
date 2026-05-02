@@ -16,7 +16,7 @@ from pathlib import Path
 from astrovault import exoplanet_candidates as candidates
 from astrovault import rv_periodogram
 from astrovault import transit_ephemeris as ephemeris
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.store import Store
 from tests.conftest import json_cmd, run_cmd
 from tests.exoplanet_seed import (

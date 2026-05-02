@@ -1,6 +1,6 @@
 """Set-based list queries for registry entities.
 
-Split from ``registry_common`` at the read seam. List queries are
+The registry helpers' read seam. List queries are
 set-based with nullable bound filter parameters and a separate
 grouped count, so listing never loads a whole table into Python
 and never issues a query per row. Spectroscopy registries reuse

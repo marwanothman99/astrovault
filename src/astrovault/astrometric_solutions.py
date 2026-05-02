@@ -35,12 +35,20 @@ owns the registry and lifecycle.
 from __future__ import annotations
 
 from astrovault import astrometry_common as ac
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_astrometry as va
 from astrovault.errors import missing, state
+from astrovault.registry_list import Page
 from astrovault.registry_shapes import inserter, read_shapes
+from astrovault.registry_write import (
+    add_notes_change,
+    apply_update,
+    coded_values,
+    fetch_by_id,
+    require_changes,
+    update_row,
+)
 from astrovault.store import Row, Store
 
 
@@ -74,7 +82,7 @@ _get, _list = read_shapes(
 def _check_provenance(store: Store, exposure_id: int | None, product_code: str | None) -> None:
     """Cited exposure/product must exist and agree with each other."""
     if exposure_id is not None:
-        rc.fetch_by_id(store, "exposures", exposure_id, "exposure")
+        fetch_by_id(store, "exposures", exposure_id, "exposure")
     if product_code is not None:
         product = store.fetch("data_products", product_code, "product")
         cited = product["exposure_id"]
@@ -111,7 +119,7 @@ def _supersede_incumbents(store: Store, actor: str, row: Row) -> list[str]:
     superseded = []
     for incumbent in incumbents:
         code = str(incumbent["code"])
-        rc.update_row(store, "astrometric_solutions", code, status="superseded")
+        update_row(store, "astrometric_solutions", code, status="superseded")
         store.audit_action(actor, "astrometric_solution.supersede", code, replaced_by=row["code"])
         superseded.append(code)
     return superseded
@@ -165,7 +173,7 @@ def create_solution(
             "dec_microarcsec": centre_dec_microarcsec,
         }
     )
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status=status,
         exposure_id=vn.optional_id(exposure_id, "exposure_id"),
@@ -211,7 +219,7 @@ def create_solution(
             # the partial unique index never sees two actives.
             row = _insert(store, {**values, "status": "draft"}, actor)
             _supersede_incumbents(store, actor, row)
-            rc.update_row(store, "astrometric_solutions", code, status="active")
+            update_row(store, "astrometric_solutions", code, status="active")
             store.audit_action(actor, "astrometric_solution.activate", code, via="create")
             return enrich_solution(
                 store.fetch("astrometric_solutions", code, "astrometric_solution")
@@ -231,12 +239,12 @@ def get_solution(store: Store, code: str) -> Row:
 
 
 def list_solutions(
-    store: Store, page: rc.Page | None = None, **filters: object
+    store: Store, page: Page | None = None, **filters: object
 ) -> tuple[list[Row], int]:
     """Paged solutions; a named exposure or product must exist."""
     exposure_id = filters.get("exposure_id")
     if exposure_id is not None:
-        rc.fetch_by_id(store, "exposures", vn.require_id(exposure_id, "exposure_id"), "exposure")  # type: ignore[arg-type]
+        fetch_by_id(store, "exposures", vn.require_id(exposure_id, "exposure_id"), "exposure")  # type: ignore[arg-type]
     return _list(store, page, **filters)
 
 
@@ -264,8 +272,8 @@ def update_solution(
         )
     if rms is not None or rms_milli_arcsec is not None:
         changes["rms_milli_arcsec"] = ac.parse_rms(rms, rms_milli_arcsec)
-    rc.add_notes_change(changes, notes)
-    rc.require_changes(changes)
+    add_notes_change(changes, notes)
+    require_changes(changes)
     with store.transaction():
         row = store.fetch("astrometric_solutions", code, "astrometric_solution")
         evidence = set(changes) - {"notes"}
@@ -276,7 +284,7 @@ def update_solution(
                 "(record a new solution instead)",
             )
         return enrich_solution(
-            rc.apply_update(
+            apply_update(
                 store,
                 actor,
                 code,
@@ -298,7 +306,7 @@ def activate_solution(store: Store, *, actor: str, code: str) -> Row:
             raise state("solution_already_active", f"solution {code} is already active")
         _require_matched(int(row["matched_stars"]))
         superseded = _supersede_incumbents(store, actor, row)
-        rc.update_row(store, "astrometric_solutions", code, status="active")
+        update_row(store, "astrometric_solutions", code, status="active")
         store.audit_action(actor, "astrometric_solution.activate", code, superseded=superseded)
         result = enrich_solution(store.fetch("astrometric_solutions", code, "astrometric_solution"))
         result["superseded"] = superseded
@@ -312,7 +320,7 @@ def supersede_solution(store: Store, *, actor: str, code: str) -> Row:
         row = store.fetch("astrometric_solutions", code, "astrometric_solution")
         if row["status"] == "superseded":
             raise state("solution_already_superseded", f"solution {code} is already superseded")
-        rc.update_row(store, "astrometric_solutions", code, status="superseded")
+        update_row(store, "astrometric_solutions", code, status="superseded")
         store.audit_action(actor, "astrometric_solution.supersede", code, from_status=row["status"])
         return enrich_solution(store.fetch("astrometric_solutions", code, "astrometric_solution"))
 
@@ -327,7 +335,7 @@ def active_solution(
             "give exactly one of exposure_id or product_code",
         )
     if exposure_id is not None:
-        rc.fetch_by_id(store, "exposures", vn.require_id(exposure_id, "exposure_id"), "exposure")
+        fetch_by_id(store, "exposures", vn.require_id(exposure_id, "exposure_id"), "exposure")
         row = store.query_one(
             "SELECT * FROM astrometric_solutions " "WHERE exposure_id = ? AND status = 'active'",
             (exposure_id,),

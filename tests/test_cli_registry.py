@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from astrovault.errors import EnvironmentProblemError, ValidationError
-from astrovault.registry_common import list_rows
+from astrovault.registry_list import list_rows
 from astrovault.render import render_rows
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store

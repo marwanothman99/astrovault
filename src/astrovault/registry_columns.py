@@ -1,6 +1,6 @@
 """Searchable and filterable column allowlists for list queries.
 
-Split from ``registry_common`` at the data seam: the only columns a
+The registry helpers' data seam: the only columns a
 list endpoint may search or equality-filter by. A column joins a
 set here in the same commit that first lists by it, so the generic
 list helper can never interpolate a name no reviewer approved.

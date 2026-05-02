@@ -29,13 +29,14 @@ instant is a conflict, not a correction.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, state
 from astrovault.facility_common import parse_at
 from astrovault.mirror_events import check_event_order, insert_mirror_event
 from astrovault.mirror_model import predicted_reflectivity_bps, require_reflectivity_within_cap
+from astrovault.registry_list import page_bounds
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_write import fetch_by_id, insert_audited_row
 from astrovault.staff import require_active_staff
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date
@@ -109,7 +110,7 @@ def record_cleaning(
                 "cleaning_exists",
                 f"mirror {mirror_code} already has a cleaning at {at}",
             )
-        row = rc.insert_audited_row(
+        row = insert_audited_row(
             store,
             "mirror_cleanings",
             {
@@ -141,7 +142,7 @@ def record_cleaning(
 
 
 def get_cleaning(store: Store, cleaning_id: int) -> Row:
-    row = rc.fetch_by_id(store, "mirror_cleanings", require_id(cleaning_id, "id"), "cleaning")
+    row = fetch_by_id(store, "mirror_cleanings", require_id(cleaning_id, "id"), "cleaning")
     return _with_prediction(store, row)
 
 
@@ -214,7 +215,7 @@ def cleaning_effectiveness_report(
             }
         )
     records.sort(key=lambda item: (int(item["mean_gain_bps"]), str(item["mirror_code"])))
-    limit, offset = rc.page_bounds(limit, offset)
+    limit, offset = page_bounds(limit, offset)
     return {
         "mirror_code": mirror_code,
         "mirrors_judged": len(records),

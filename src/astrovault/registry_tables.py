@@ -1,6 +1,6 @@
 """Allowlisted tables and columns for the generic registry helpers.
 
-Split from ``registry_common`` at the data seam: these sets are the
+The registry helpers' data seam: these sets are the
 only table and column names the generic insert, update, fetch, and
 list helpers may interpolate into SQL text, and every value still
 travels as a bound parameter. Keeping the allowlists in one small

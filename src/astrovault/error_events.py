@@ -18,7 +18,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from astrovault.errors import missing
-from astrovault.registry_common import page_bounds
+from astrovault.registry_list import page_bounds
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, utc_now
 from astrovault.validation_numbers import require_id, require_int

@@ -38,11 +38,12 @@ from __future__ import annotations
 from typing import TypedDict, cast
 
 from astrovault import astrometry_common as ac
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_astrometry as va
 from astrovault.errors import conflict, refuse, state
+from astrovault.registry_list import paged_table
+from astrovault.registry_write import apply_notes_update, fetch_by_id, insert_audited_row
 from astrovault.spectroscopy_common import fetch_optional_parent, fetch_target_instrument_filters
 from astrovault.store import Row, Store
 
@@ -170,7 +171,7 @@ def record_measurement(
                 f"{vn.format_micro(epoch_value)} on {instrument_code or 'no instrument'} "
                 f"(id {duplicate['id']})",
             )
-        row = rc.insert_audited_row(
+        row = insert_audited_row(
             store,
             "position_measurements",
             {
@@ -199,7 +200,7 @@ def record_measurement(
 
 def get_measurement(store: Store, measurement_id: int) -> Row:
     """One measurement by id, offsets derived when not given."""
-    row = rc.fetch_by_id(
+    row = fetch_by_id(
         store, "position_measurements", vn.require_id(measurement_id, "id"), "position_measurement"
     )
     return enrich_measurement(row, store.fetch("targets", str(row["target_code"]), "target"))
@@ -217,7 +218,7 @@ def list_measurements(
 ) -> tuple[list[Row], int]:
     """Paged measurements, epoch order; named parents must exist."""
     target, instrument = fetch_target_instrument_filters(store, target_code, instrument_code)
-    rows, total = rc.paged_table(
+    rows, total = paged_table(
         store,
         "position_measurements",
         equals={
@@ -250,7 +251,7 @@ def update_measurement(
     changes: dict[str, object] = {}
     if quality is not None:
         changes["quality"] = vt.require_choice(quality, va.POSITION_QUALITIES, "quality")
-    row = rc.apply_notes_update(
+    row = apply_notes_update(
         store,
         actor,
         measurement_id,

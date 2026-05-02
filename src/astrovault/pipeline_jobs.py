@@ -21,11 +21,11 @@ from __future__ import annotations
 
 import datetime as dt
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, refuse
 from astrovault.exposures import resolve_exposure_run
 from astrovault.registry_shapes import child_lister, inserter
+from astrovault.registry_write import coded_values, insert_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
 from astrovault.validation_numbers import require_id, require_int
@@ -116,7 +116,7 @@ def create_job(
     notes: str = "",
 ) -> Row:
     actor, code = vt.require_actor_code(actor, code)
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="queued",
         pipeline_name=vt.require_text(pipeline_name, "pipeline_name", max_length=200),
@@ -152,7 +152,7 @@ def create_job(
             depends_on=list(dependencies),
         )
         for dependency in dependencies:
-            rc.insert_row(
+            insert_row(
                 store,
                 "job_dependencies",
                 {"job_code": code, "depends_on_code": dependency},

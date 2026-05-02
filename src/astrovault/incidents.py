@@ -14,7 +14,6 @@ be assigned to an active staff member at report time or later with
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault import validation_dates as vd
 from astrovault import validation_text as vt
@@ -24,6 +23,8 @@ from astrovault.interlocks import InterlockSpec, insert_interlock
 from astrovault.maintenance import MAX_WINDOW_MINUTES, WindowSpec, insert_maintenance_window
 from astrovault.notification_events import notification_ids, notify_incident_critical
 from astrovault.registry_shapes import inserter, read_shapes
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import coded_values, now_text, update_row
 from astrovault.safety_common import AssetScope, require_scope_asset, run_matches_scope
 from astrovault.store import Row, Store
 
@@ -82,7 +83,7 @@ def create_incident(
         if occurred_at
         else vd.utc_now().replace(second=0, microsecond=0)
     )
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="open",
         scope_type=scope.scope_type,
@@ -158,7 +159,7 @@ def assign_incident(
             )
         if staff_code is not None:
             staff_domain.require_active_staff(store, staff_code)
-        rc.update_row(store, "incidents", code, assigned_staff_code=staff_code)
+        update_row(store, "incidents", code, assigned_staff_code=staff_code)
         store.audit_action(
             actor,
             "incident.assign",
@@ -180,13 +181,13 @@ def set_incident_status(
         raise refuse("resolution_required", "resolving an incident requires a resolution")
     with store.transaction():
         incident = store.fetch("incidents", code, "incident")
-        rc.check_transition(str(incident["status"]), status, vo.INCIDENT_TRANSITIONS, "incident")
+        check_transition(str(incident["status"]), status, vo.INCIDENT_TRANSITIONS, "incident")
         values: dict[str, object] = {"status": status}
         if status == "resolved":
-            values.update(resolution=resolution, resolved_at=rc.now_text())
+            values.update(resolution=resolution, resolved_at=now_text())
         elif status == "investigating" and incident["status"] == "resolved":
             values.update(resolution="", resolved_at=None)
-        rc.update_row(store, "incidents", code, values)
+        update_row(store, "incidents", code, values)
         store.audit_action(
             actor, "incident.status", code, **{"from": incident["status"]}, to=status
         )
@@ -248,7 +249,7 @@ def escalate_incident(
                 status="active",
             ),
         )
-        rc.update_row(
+        update_row(
             store, "incidents", code, status="investigating", maintenance_window_code=window_code
         )
         sent_ids: list[object] = []

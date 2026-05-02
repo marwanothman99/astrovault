@@ -11,12 +11,12 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from astrovault import registry_common as rc
 from astrovault import shifts as shifts_domain
 from astrovault import staff as staff_domain
 from astrovault import validation_dates as vd
 from astrovault import validation_text as vt
 from astrovault.errors import ConflictError, NotFoundError
+from astrovault.registry_list import page_bounds, paged_rows
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int
 from astrovault.vocab_coordination import CERTIFICATIONS, SHIFT_KINDS, SHIFT_LIVE_STATUSES, STAFF_ROLES
@@ -50,7 +50,7 @@ def workload_report(
         "to_ts": span.to_ts_exclusive,
         **{f"live_{index}": status for index, status in enumerate(SHIFT_LIVE_STATUSES)},
     }
-    limit, offset = rc.page_bounds(limit, offset)
+    limit, offset = page_bounds(limit, offset)
     # Literal queries throughout: live statuses are bound named
     # parameters, the grouped shape is a named CTE written in full.
     rows = store.query(
@@ -145,7 +145,7 @@ def certification_expiry_report(
     on = vd.parse_date(as_of, "as_of") if as_of else vd.utc_now().date()
     within_days = require_int(within_days, "within_days", minimum=0, maximum=3650)
     horizon = (on + timedelta(days=within_days)).isoformat()
-    rows, total = rc.paged_rows(
+    rows, total = paged_rows(
         store,
         select=("c.staff_code, m.full_name, c.certification, c.issued_on, c.expires_on"),
         from_sql=("FROM staff_certifications c JOIN staff_members m ON m.code = c.staff_code"),

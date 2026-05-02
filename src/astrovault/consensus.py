@@ -30,7 +30,7 @@ Worked boundaries, all with floored basis points:
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
+from astrovault.registry_write import update_row
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import share_bps
 
@@ -78,7 +78,7 @@ def recompute_subject(store: Store, subject: Row) -> Row:
     else:
         status = "in-progress" if votes else "unclassified"
         answer = None
-    rc.update_row(
+    update_row(
         store,
         "classification_subjects",
         subject["code"],

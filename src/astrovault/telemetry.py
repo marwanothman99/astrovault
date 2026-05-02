@@ -15,12 +15,12 @@ integer sum over count, rounded half-even to milli-units.
 from __future__ import annotations
 
 from astrovault import alerts as alert_domain
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_engineering as ve
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import child_lister, entity_shapes, inserter
+from astrovault.registry_write import coded_values, insert_row
 from astrovault.safety_common import AssetScope, require_scope_asset
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime
@@ -102,7 +102,7 @@ def create_channel(
             "thresholds must satisfy min <= crit_low <= warn_low <= warn_high "
             f"<= crit_high <= max with min < max: {present}",
         )
-    values = rc.coded_values(
+    values = coded_values(
         code,
         scope_type=scope.scope_type,
         scope_code=scope.scope_code,
@@ -194,7 +194,7 @@ def record_reading(
             )
         level = breach_level(channel, milli)
         stored_quality = "suspect" if level != "none" and quality == "good" else quality
-        reading_id = rc.insert_row(
+        reading_id = insert_row(
             store,
             "telemetry_readings",
             {

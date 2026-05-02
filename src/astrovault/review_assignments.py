@@ -20,11 +20,12 @@ import sqlite3
 from collections.abc import Mapping
 from datetime import date
 
-from astrovault import registry_common as rc
 from astrovault import tac_panels
 from astrovault.errors import conflict, denied, state
 from astrovault.people import require_active_investigator
 from astrovault.registry_shapes import query_lister
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import fetch_by_id, insert_row, now_text, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date, utc_now
 from astrovault.validation_numbers import require_actor_id, require_id, require_int
@@ -40,7 +41,7 @@ def _enrich(row: Row, as_of: date) -> Row:
 
 
 def _fetch_assignment(store: Store, assignment_id: int, as_of: date) -> Row:
-    return _enrich(rc.fetch_by_id(store, "review_assignments", assignment_id, "assignment"), as_of)
+    return _enrich(fetch_by_id(store, "review_assignments", assignment_id, "assignment"), as_of)
 
 
 def _check_assignable(store: Store, *, panel: Row, proposal: Row, reviewer_code: str) -> None:
@@ -101,7 +102,7 @@ def _insert_assignment(
     store: Store, actor: str, panel_code: str, proposal_code: str, reviewer_code: str, due_on: str
 ) -> int:
     try:
-        return rc.insert_row(
+        return insert_row(
             store,
             "review_assignments",
             {
@@ -201,8 +202,8 @@ list_assignments = query_lister(
 
 
 def _assigned_or_refuse(store: Store, assignment_id: int, target: str) -> Row:
-    assignment = rc.fetch_by_id(store, "review_assignments", assignment_id, "assignment")
-    rc.check_transition(str(assignment["status"]), target, ASSIGNMENT_TRANSITIONS, "assignment")
+    assignment = fetch_by_id(store, "review_assignments", assignment_id, "assignment")
+    check_transition(str(assignment["status"]), target, ASSIGNMENT_TRANSITIONS, "assignment")
     return assignment
 
 
@@ -221,13 +222,13 @@ def complete_assignment(store: Store, *, actor: str, assignment_id: int) -> Row:
                 f"{assignment['reviewer_code']} has no review of "
                 f"{assignment['proposal_code']} on record",
             )
-        rc.update_row(
+        update_row(
             store,
             "review_assignments",
             assignment_id,
             status="completed",
             review_id=int(review["id"]),
-            completed_at=rc.now_text(),
+            completed_at=now_text(),
         )
         store.audit(
             actor,
@@ -245,13 +246,13 @@ def decline_assignment(store: Store, *, actor: str, assignment_id: int, reason: 
     reason = require_text(reason, "reason")
     with store.transaction():
         assignment = _assigned_or_refuse(store, assignment_id, "declined")
-        rc.update_row(
+        update_row(
             store,
             "review_assignments",
             assignment_id,
             status="declined",
             decline_reason=reason,
-            declined_at=rc.now_text(),
+            declined_at=now_text(),
         )
         store.audit(
             actor,

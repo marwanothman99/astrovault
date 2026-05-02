@@ -31,10 +31,10 @@ import string
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_publications as vp
 from astrovault.errors import conflict, missing, refuse
+from astrovault.registry_write import insert_link_row
 from astrovault.store import Row, Store
 
 _PLACEHOLDERS = frozenset(
@@ -128,7 +128,7 @@ def link_publication(store: Store, *, actor: str, code: str, kind: str, target_c
                 f"publication {code} is already linked to {label} {target_code}",
             )
         try:
-            rc.insert_link_row(store, table, actor, publication_code=code, **{column: target_code})
+            insert_link_row(store, table, actor, publication_code=code, **{column: target_code})
         except sqlite3.IntegrityError as exc:
             raise conflict(
                 "publication_link_exists",

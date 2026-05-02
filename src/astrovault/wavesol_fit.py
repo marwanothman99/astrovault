@@ -89,13 +89,13 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from fractions import Fraction
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_spectroscopy as vs
 from astrovault import wave_fit
 from astrovault.errors import conflict, refuse, state
-from astrovault.registry_common import fetch_by_id
+from astrovault.registry_list import paged_table
+from astrovault.registry_write import ensure_absent, fetch_by_id, insert_row
 from astrovault.store import Row, Store
 from astrovault.wavelength_solutions import (
     enrich_solution,
@@ -233,13 +233,13 @@ def fit_solution(
             line_count=len(resolved),
             notes=notes,
         )
-        rc.ensure_absent(store, "wavelength_solutions", code, "wavesol")
-        rc.insert_row(store, "wavelength_solutions", values)
+        ensure_absent(store, "wavelength_solutions", code, "wavesol")
+        insert_row(store, "wavelength_solutions", values)
         residuals = result["residuals"]
         assert isinstance(residuals, list)  # noqa: S101 - fit contract
         for entry, residual in zip(resolved, residuals, strict=True):
             assert isinstance(residual, Fraction)  # noqa: S101 - fit contract
-            rc.insert_row(
+            insert_row(
                 store,
                 "wave_solution_matches",
                 {
@@ -270,7 +270,7 @@ def list_solution_matches(
     """Paged fit matches for one solution, in pixel order."""
     code = vt.require_code(code)
     store.fetch("wavelength_solutions", code, "wavesol")
-    rows, total = rc.paged_table(
+    rows, total = paged_table(
         store,
         "wave_solution_matches",
         equals={"solution_code": code},

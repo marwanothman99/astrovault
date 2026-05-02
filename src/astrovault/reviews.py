@@ -11,9 +11,10 @@ from __future__ import annotations
 
 import sqlite3
 
-from astrovault import registry_common as rc
 from astrovault.errors import conflict, denied, state
 from astrovault.people import require_active_investigator
+from astrovault.registry_list import list_child_rows
+from astrovault.registry_write import insert_row, update_row
 from astrovault.store import Row, Store
 from astrovault.tac_panels import segregation_blockers
 from astrovault.validation_numbers import require_float
@@ -61,7 +62,7 @@ def add_review(
                 f"co-investigator on {proposal_code} and cannot review it",
             )
         try:
-            review_id = rc.insert_row(
+            review_id = insert_row(
                 store,
                 "reviews",
                 {
@@ -79,7 +80,7 @@ def add_review(
                 f"investigator {reviewer_code} has already reviewed {proposal_code}",
             ) from exc
         if proposal["status"] == "submitted":
-            rc.update_row(store, "proposals", proposal_code, status="under_review")
+            update_row(store, "proposals", proposal_code, status="under_review")
         store.audit(
             actor,
             "review.add",
@@ -97,4 +98,4 @@ def add_review(
 def list_reviews(
     store: Store, proposal_code: str, *, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
-    return rc.list_child_rows(store, "reviews", proposal_code, page=(limit, offset))
+    return list_child_rows(store, "reviews", proposal_code, page=(limit, offset))

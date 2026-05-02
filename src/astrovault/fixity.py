@@ -30,9 +30,10 @@ import hashlib
 from datetime import timedelta
 from pathlib import Path
 
-from astrovault import registry_common as rc
 from astrovault.errors import unusable
+from astrovault.registry_list import page_bounds
 from astrovault.registry_shapes import read_shapes
+from astrovault.registry_write import ensure_absent, insert_row, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
 from astrovault.validation_text import is_sha256, optional_text, require_actor_code, require_code
@@ -98,7 +99,7 @@ def _close_audit(
                 "last_fixity_check_at = ?, updated_at = ? WHERE id = ?",
                 (verdict, stamp, stamp, copy["id"]),
             )
-        rc.update_row(
+        update_row(
             store,
             "fixity_audits",
             code,
@@ -137,7 +138,7 @@ def run_fixity_audit(
     actor, code = require_actor_code(actor, code)
     policy_code = require_code(policy_code, "policy_code")
     notes = optional_text(notes, "notes")
-    limit, _offset = rc.page_bounds(limit, 0)
+    limit, _offset = page_bounds(limit, 0)
     root_path: Path | None = None
     if root is not None:
         root_path = Path(root).expanduser().resolve()
@@ -147,7 +148,7 @@ def run_fixity_audit(
     stamp = format_datetime(moment)
     with store.transaction():
         policy = store.fetch("preservation_policies", policy_code, "preservation_policy")
-        rc.ensure_absent(store, "fixity_audits", code, "fixity_audit")
+        ensure_absent(store, "fixity_audits", code, "fixity_audit")
         cutoff = format_datetime(moment - timedelta(days=int(policy["fixity_interval_days"])))
         copies = store.query(
             "SELECT c.*, p.file_path AS file_path, p.size_bytes AS product_size_bytes, "
@@ -159,7 +160,7 @@ def run_fixity_audit(
             "ORDER BY c.product_code, c.archive_location_code",
             (policy_code, 1 if check_all else 0, cutoff),
         )
-        rc.insert_row(
+        insert_row(
             store,
             "fixity_audits",
             {

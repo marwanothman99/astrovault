@@ -18,7 +18,7 @@ from astrovault import (
 from astrovault.archive import withdraw_product
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.metrics import metrics
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.store import Store
 from tests.conftest import (
     ACTOR,

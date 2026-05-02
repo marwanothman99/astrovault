@@ -19,8 +19,9 @@ from datetime import date
 from astrovault import validation_text as vt
 from astrovault import vocab_registry as vr
 from astrovault.errors import conflict
-from astrovault.registry_common import page_bounds, update_row
+from astrovault.registry_list import page_bounds
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_write import update_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import add_months, parse_as_of_date, parse_date
 from astrovault.validation_numbers import require_int

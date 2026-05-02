@@ -12,12 +12,12 @@ field definition mid-program.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import vocab_engineering as ve
 from astrovault.coordinates import SkyPosition, enrich_sky_position, resolve_sky_position
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_write import coded_values
 from astrovault.store import Row, Store
 from astrovault.validation_text import optional_text, require_actor_code, require_text
 
@@ -46,7 +46,7 @@ def create_survey_field(
     priority: int = 3,
 ) -> Row:
     actor, code = require_actor_code(actor, code)
-    values = rc.coded_values(
+    values = coded_values(
         code,
         name=require_text(name, "name", max_length=200),
         **resolve_sky_position(position),  # type: ignore[arg-type]

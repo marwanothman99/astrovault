@@ -24,12 +24,13 @@ from __future__ import annotations
 
 import sqlite3
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_publications as vp
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import inserter, lister
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import add_notes_change, apply_update, coded_values, require_changes
 from astrovault.store import Row, Store
 from astrovault.validation_dates import optional_date, parse_date, utc_now
 
@@ -84,7 +85,7 @@ def create_publication(
     drafted_on: str | None = None,
 ) -> Row:
     actor, code = vt.require_actor_code(actor, code)
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="draft",
         title=vt.require_text(title, "title", max_length=1000),
@@ -182,8 +183,8 @@ def update_publication(
         changes["doi"] = vt.optional_doi(doi)
     if arxiv_id is not None:
         changes["arxiv_id"] = vt.optional_arxiv_id(arxiv_id)
-    rc.add_notes_change(changes, notes)
-    rc.require_changes(changes)
+    add_notes_change(changes, notes)
+    require_changes(changes)
     with store.transaction():
         store.fetch("publications", code, "publication")
         if "doi" in changes:
@@ -191,7 +192,7 @@ def update_publication(
         if "arxiv_id" in changes:
             _check_identifier_free(store, "arxiv_id", changes["arxiv_id"], code, "arxiv_id")  # type: ignore[arg-type]
         try:
-            row = rc.apply_update(
+            row = apply_update(
                 store,
                 actor,
                 code,
@@ -249,7 +250,7 @@ def set_publication_status(
     reason = vt.optional_text(reason, "reason", max_length=1000)
     with store.transaction():
         row = store.fetch("publications", code, "publication")
-        rc.check_transition(str(row["status"]), status, vp.PUBLICATION_TRANSITIONS, "publication")
+        check_transition(str(row["status"]), status, vp.PUBLICATION_TRANSITIONS, "publication")
         prior_stages = _PRIOR_STAGES[status]
         if status == "submitted" and row["status"] == "rejected":
             prior_stages = (*prior_stages, "rejected_on")
@@ -281,7 +282,7 @@ def set_publication_status(
             values["withdrawal_reason"] = reason
         elif status == "published" and row["year"] is None:
             values["year"] = entered.year
-        updated = rc.apply_update(
+        updated = apply_update(
             store,
             actor,
             code,

@@ -28,11 +28,13 @@ normally assembled before its products become public.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_funding_releases as vf
 from astrovault.errors import conflict, missing, state
+from astrovault.registry_list import paged_rows
 from astrovault.registry_shapes import inserter, lister
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import apply_update, coded_values, insert_link_row, now_text
 from astrovault.release_manifest import manifest_digest, release_item_rows
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date, utc_now
@@ -65,7 +67,7 @@ def create_release(
     notes: str = "",
 ) -> Row:
     actor, code = vt.require_actor_code(actor, code)
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="draft",
         name=vt.require_text(name, "name"),
@@ -97,7 +99,7 @@ def list_release_items(
 ) -> tuple[list[Row], int]:
     code = vt.require_code(code)
     store.fetch("data_releases", code, "release")
-    return rc.paged_rows(
+    return paged_rows(
         store,
         select=(
             "i.release_code, i.product_code, i.added_by, i.added_at, "
@@ -141,9 +143,7 @@ def add_release_item(store: Store, *, actor: str, code: str, product_code: str) 
                 "release_item_exists",
                 f"product {product_code} is already an item of release {code}",
             )
-        rc.insert_link_row(
-            store, "release_items", actor, release_code=code, product_code=product_code
-        )
+        insert_link_row(store, "release_items", actor, release_code=code, product_code=product_code)
         store.audit_action(actor, "release.add_item", code, product=product_code)
         item = next(
             row for row in release_item_rows(store, code) if row["product_code"] == product_code
@@ -178,18 +178,18 @@ def freeze_release(store: Store, *, actor: str, code: str) -> Row:
     actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
         release = store.fetch("data_releases", code, "release")
-        rc.check_transition(str(release["status"]), "frozen", vf.RELEASE_TRANSITIONS, "release")
+        check_transition(str(release["status"]), "frozen", vf.RELEASE_TRANSITIONS, "release")
         if _enrich(store, dict(release))["item_count"] == 0:
             raise state(
                 "release_empty",
                 f"release {code} has no items; add at least one validated or "
                 "archived product before freezing",
             )
-        row = rc.apply_update(
+        row = apply_update(
             store,
             actor,
             code,
-            {"status": "frozen", "frozen_at": rc.now_text(), "frozen_by": actor},
+            {"status": "frozen", "frozen_at": now_text(), "frozen_by": actor},
             "release.freeze",
             {"from": release["status"]},
             table="data_releases",
@@ -211,7 +211,7 @@ def publish_release(
     publish_date = parse_date(published_on, "published_on") if published_on else utc_now().date()
     with store.transaction():
         release = store.fetch("data_releases", code, "release")
-        rc.check_transition(str(release["status"]), "published", vf.RELEASE_TRANSITIONS, "release")
+        check_transition(str(release["status"]), "published", vf.RELEASE_TRANSITIONS, "release")
         items, digest = manifest_digest(store, release)
         embargoed = [
             {
@@ -232,7 +232,7 @@ def publish_release(
                 "embargoed_items": embargoed,
                 "manifest_sha256": None,
             }
-        row = rc.apply_update(
+        row = apply_update(
             store,
             actor,
             code,
@@ -264,15 +264,15 @@ def withdraw_release(store: Store, *, actor: str, code: str, reason: str = "") -
     reason = vt.optional_text(reason, "reason")
     with store.transaction():
         release = store.fetch("data_releases", code, "release")
-        rc.check_transition(str(release["status"]), "withdrawn", vf.RELEASE_TRANSITIONS, "release")
-        row = rc.apply_update(
+        check_transition(str(release["status"]), "withdrawn", vf.RELEASE_TRANSITIONS, "release")
+        row = apply_update(
             store,
             actor,
             code,
             {
                 "status": "withdrawn",
                 "withdrawn_by": actor,
-                "withdrawn_at": rc.now_text(),
+                "withdrawn_at": now_text(),
                 "withdrawal_reason": reason,
             },
             "release.withdraw",

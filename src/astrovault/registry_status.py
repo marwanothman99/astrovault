@@ -1,6 +1,6 @@
 """Lifecycle transitions for code-keyed registry entities.
 
-Split from ``registry_common`` at the lifecycle seam: one checked,
+The registry helpers' lifecycle seam: one checked,
 audited status move behind every entity's status command, with an
 optional guard that re-reads related state inside the write
 transaction and vetoes with a typed error (live child records, a

@@ -15,9 +15,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from astrovault import registry_common as rc
 from astrovault.errors import conflict, denied, state
 from astrovault.registry_shapes import read_shapes
+from astrovault.registry_write import insert_row, now_text, update_row
 from astrovault.safety_common import (
     AssetScope,
     RunAssets,
@@ -46,7 +46,7 @@ def insert_interlock(store: Store, *, actor: str, spec: InterlockSpec) -> Row:
     """
     require_scope_asset(store, spec.scope)
     existing = store.query_one("SELECT * FROM safety_interlocks WHERE code = ?", (spec.code,))
-    stamp = rc.now_text()
+    stamp = now_text()
     if existing is not None and existing["status"] == "engaged":
         raise conflict(
             "interlock_already_engaged",
@@ -67,9 +67,9 @@ def insert_interlock(store: Store, *, actor: str, spec: InterlockSpec) -> Row:
         "updated_at": stamp,
     }
     if existing is not None:
-        rc.update_row(store, "safety_interlocks", spec.code, values)
+        update_row(store, "safety_interlocks", spec.code, values)
     else:
-        rc.insert_row(store, "safety_interlocks", {"code": spec.code, **values})
+        insert_row(store, "safety_interlocks", {"code": spec.code, **values})
     store.audit(
         actor,
         "interlock.engage",
@@ -113,8 +113,8 @@ def release_interlock(store: Store, *, actor: str, code: str, reason: str = "") 
                 "interlock_release_segregation",
                 f"{actor} engaged interlock {code}; a different actor must release it",
             )
-        stamp = rc.now_text()
-        rc.update_row(
+        stamp = now_text()
+        update_row(
             store,
             "safety_interlocks",
             code,

@@ -38,11 +38,11 @@ from __future__ import annotations
 import math
 from datetime import date, timedelta
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_optics as vo
 from astrovault.errors import refuse
+from astrovault.registry_list import page_bounds
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date, parse_datetime, parse_range
 
@@ -300,7 +300,7 @@ def iq_nights_report(
             }
         )
     medians = [percentile_nearest_rank(sorted(values), 50) for values in by_night.values()]
-    limit, offset = rc.page_bounds(limit, offset)
+    limit, offset = page_bounds(limit, offset)
     return {
         "ok": bool(records),
         "site_code": site_code,

@@ -8,7 +8,7 @@ than three sampling periods (or it has never reported).
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
+from astrovault.registry_list import page_bounds
 from astrovault.store import Row, Store
 from astrovault.telemetry import enrich_reading
 from astrovault.validation_dates import format_datetime, parse_datetime, parse_range, utc_now
@@ -92,7 +92,7 @@ def stale_channels(
     """
     moment = parse_datetime(as_of, "as_of") if as_of else utc_now()
     stamp = format_datetime(moment)
-    limit, offset = rc.page_bounds(limit, offset)
+    limit, offset = page_bounds(limit, offset)
     count = store.query_one(
         """
         SELECT COUNT(*) AS n FROM (

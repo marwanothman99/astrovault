@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from astrovault import registry_common as rc
 from astrovault.coordinates import (
     format_dec_sexagesimal,
     format_ra_sexagesimal,
@@ -20,6 +19,7 @@ from astrovault.coordinates import (
 )
 from astrovault.errors import conflict, refuse
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_write import coded_values
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_float
 from astrovault.validation_text import optional_text, require_actor_code, require_choice, require_text
@@ -73,7 +73,7 @@ def create_target(
     catalogue: str = "",
 ) -> Row:
     actor, code = require_actor_code(actor, code)
-    values = rc.coded_values(
+    values = coded_values(
         code,
         name=require_text(name, "name"),
         ra_deg=_coordinate(

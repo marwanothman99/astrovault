@@ -17,10 +17,10 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from astrovault import registry_common as rc
 from astrovault import tac_panels
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_write import fetch_by_id, insert_row, now_text, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_actor_id, require_id, require_int
 from astrovault.validation_text import require_actor_codes, require_text
@@ -56,7 +56,7 @@ def _check_scope(panel: Row, proposal: Row) -> None:
 
 
 def _fetch(store: Store, recommendation_id: int) -> Row:
-    return rc.fetch_by_id(store, "panel_recommendations", recommendation_id, "recommendation")
+    return fetch_by_id(store, "panel_recommendations", recommendation_id, "recommendation")
 
 
 def _draft_or_refuse(store: Store, recommendation_id: int, message: str, code: str) -> Row:
@@ -95,7 +95,7 @@ def create_recommendation(
         _check_scope(panel, proposal)
         minutes, rank = _validate_minutes_rank(proposal, recommended_minutes, rank)
         try:
-            recommendation_id = rc.insert_row(
+            recommendation_id = insert_row(
                 store,
                 "panel_recommendations",
                 {
@@ -150,7 +150,7 @@ def update_recommendation(
         if rationale is not None:
             values["rationale"] = require_text(rationale, "rationale", max_length=5000)
         try:
-            rc.update_row(store, "panel_recommendations", recommendation_id, values)
+            update_row(store, "panel_recommendations", recommendation_id, values)
         except sqlite3.IntegrityError as exc:
             raise conflict(
                 "recommendation_conflict",
@@ -194,13 +194,13 @@ def finalise_recommendation(store: Store, *, actor: str, recommendation_id: int)
                 f"members with a review of {row['proposal_code']}; only "
                 f"{reviewers} have reviewed it",
             )
-        rc.update_row(
+        update_row(
             store,
             "panel_recommendations",
             recommendation_id,
             status="final",
             finalised_by=actor,
-            finalised_at=rc.now_text(),
+            finalised_at=now_text(),
         )
         store.audit(
             actor,

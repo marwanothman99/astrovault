@@ -82,8 +82,8 @@ from astrovault.exact_fit import fit_line
 from astrovault.facility_common import parse_at
 from astrovault.periodogram_report import period_bound
 from astrovault.photometry_common import require_photometry_instrument
-from astrovault.registry_common import insert_audited_row
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_write import insert_audited_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime
 

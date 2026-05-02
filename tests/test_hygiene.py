@@ -1,8 +1,8 @@
 import subprocess
 from pathlib import Path
 
-from astrovault.entity_registry import ENTITY_COUNTS
-from astrovault.registry_common import _ID_TABLES
+from astrovault.entity_registry import COUNT_SQL, STATUS_SQL
+from astrovault.registry_tables import _ID_TABLES
 from astrovault.schema import CODE_TABLES
 from astrovault.sql_literals import EXISTS_BY_CODE_SQL, FETCH_BY_CODE_SQL, FETCH_BY_ID_SQL
 
@@ -86,10 +86,11 @@ def test_literal_sql_mappings_name_their_table() -> None:
     for mapping in (FETCH_BY_CODE_SQL, EXISTS_BY_CODE_SQL, FETCH_BY_ID_SQL):
         for table, sql in mapping.items():
             assert f"FROM {table} " in sql, (table, sql)
-    for entry in ENTITY_COUNTS:
-        assert f"FROM {entry.table}" in entry.count_sql, entry
-        if entry.status_sql is not None:
-            assert f"FROM {entry.table} " in entry.status_sql, entry
+    for label, sql in COUNT_SQL.items():
+        assert sql.startswith("SELECT COUNT(*) AS n FROM "), (label, sql)
+    for label, sql in STATUS_SQL.items():
+        assert sql.startswith("SELECT status, COUNT(*) AS n FROM "), (label, sql)
+        assert sql.endswith(" GROUP BY status"), (label, sql)
 
 
 # Module-size ratchet (v0.25): no src module over 400 lines. The four
@@ -101,7 +102,7 @@ def test_literal_sql_mappings_name_their_table() -> None:
 # 400 or below its entry must be deleted, never raised.
 MODULE_LINE_CEILING = 400
 SPLIT_MODULE_CEILING = 300
-SPLIT_MODULES = ("registry_common.py", "metrics.py", "cli_spectroscopy.py", "cli_common.py")
+SPLIT_MODULES = ("metrics.py", "cli_spectroscopy.py", "cli_common.py")
 MIGRATION_DATA_MODULES = frozenset(
     {
         "schema_migrations_astrometry.py",
@@ -129,13 +130,8 @@ MIGRATION_DATA_MODULES = frozenset(
         "schema_migrations_vo.py",
     }
 )
-LEGACY_MODULE_CAPS = {
-    "wavelength_solutions.py": 487,
-    "spectral_features.py": 445,
-    "lamp_lines.py": 409,
-    "registry_shapes.py": 408,
-    "tac_panels.py": 402,
-}
+# Empty since v0.27: every legacy module shrank under the ceiling.
+LEGACY_MODULE_CAPS: dict[str, int] = {}
 
 
 def _module_lines() -> dict[str, int]:

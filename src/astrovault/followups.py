@@ -24,13 +24,14 @@ from __future__ import annotations
 from datetime import datetime
 from functools import partial
 
-from astrovault import registry_common as rc
 from astrovault import validation_dates as vd
 from astrovault import validation_text as vt
 from astrovault.allocations import fetch_allocation, require_allocation_telescope
 from astrovault.errors import conflict, state
 from astrovault.instruments import require_mounted_instrument
+from astrovault.registry_list import Page, page_bounds, paged_table
 from astrovault.registry_shapes import inserter, lister
+from astrovault.registry_write import apply_update, coded_values
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 from astrovault.validation_numbers import optional_id, require_int
@@ -85,7 +86,7 @@ def create_followup(
     )
     allocation_id = optional_id(allocation_id, "allocation_id")
     expires = vd.require_minute_aligned(vd.parse_datetime(expires_at, "expires_at"), "expires_at")
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="requested",
         event_code=event_code,
@@ -149,7 +150,7 @@ def get_followup(store: Store, code: str, *, as_of: str | None = None) -> Row:
 
 def list_followups(
     store: Store,
-    page: rc.Page | None = None,
+    page: Page | None = None,
     *,
     as_of: str | None = None,
     expired_only: bool = False,
@@ -162,8 +163,8 @@ def list_followups(
         status = page.status if page else None
         if status is not None:
             status = vt.require_choice(status, FOLLOWUP_STATUSES, "status")
-        limit, offset = rc.page_bounds(page.limit if page else 100, page.offset if page else 0)
-        rows, total = rc.paged_table(
+        limit, offset = page_bounds(page.limit if page else 100, page.offset if page else 0)
+        rows, total = paged_table(
             store,
             "followup_requests",
             where=(
@@ -191,7 +192,7 @@ def list_followups(
     return [enrich_followup(row, moment) for row in rows], total
 
 
-_apply = partial(rc.apply_update, table="followup_requests", label="followup_request")
+_apply = partial(apply_update, table="followup_requests", label="followup_request")
 
 
 def _decide(

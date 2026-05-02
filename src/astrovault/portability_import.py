@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import json
 
-from astrovault import registry_common as rc
 from astrovault.csv_input import parse_csv_rows, read_input_text
 from astrovault.errors import AstrovaultError, ValidationError, refuse
 from astrovault.portability_export import (
@@ -37,6 +36,7 @@ from astrovault.portability_export import (
 from astrovault.portability_rows import check_references, coerce_csv, validate_row
 from astrovault.portability_specs import ENTITIES, ENTITY_MAP, EntitySpec
 from astrovault.portability_status import apply_status, open_cycles_for_submission
+from astrovault.registry_write import update_row
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Row, Store
 from astrovault.validation_text import require_actor
@@ -147,7 +147,7 @@ def _update_row(store: Store, actor: str, spec: EntitySpec, values: Row) -> None
         if field.name not in ("code", "status", "telescope_code")
     }
     with store.transaction():
-        rc.update_row(store, spec.table, values["code"], mutable)
+        update_row(store, spec.table, values["code"], mutable)
         store.audit(
             actor,
             "import.update",

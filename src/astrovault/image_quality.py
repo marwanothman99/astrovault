@@ -26,12 +26,12 @@ a reading never has to know how a night is judged.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import vocab_optics as vo
 from astrovault.errors import conflict, missing
 from astrovault.facility_common import parse_at
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_write import fetch_by_id, insert_audited_row
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_telescope_at_site
 from astrovault.validation_text import (
@@ -159,7 +159,7 @@ def record_iq_reading(
                 "image_quality_reading_exists",
                 f"site {site_code} already has a {source} image-quality " f"reading at {at}",
             )
-        row = rc.insert_audited_row(
+        row = insert_audited_row(
             store,
             "image_quality_readings",
             values,
@@ -175,7 +175,7 @@ def record_iq_reading(
 
 
 def get_iq_reading(store: Store, reading_id: int) -> Row:
-    row = rc.fetch_by_id(
+    row = fetch_by_id(
         store, "image_quality_readings", vn.require_id(reading_id, "id"), "image_quality_reading"
     )
     return enrich_iq(row)

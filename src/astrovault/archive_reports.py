@@ -15,7 +15,7 @@ problem makes ``ok`` false and the CLI exits 1 with the full report still printe
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
+from astrovault.registry_list import paged_rows
 from astrovault.reports_archive import embargo_counts
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date, parse_range
@@ -45,7 +45,7 @@ def archive_search(
     product_type = optional_choice(product_type, PRODUCT_TYPES, "product_type")
     status = optional_choice(status, PRODUCT_STATUSES, "status")
     span = parse_range(from_date, to_date)
-    return rc.paged_rows(
+    return paged_rows(
         store,
         select="p.*, e.target_code AS target_code",
         from_sql="FROM data_products p LEFT JOIN exposures e ON e.id = p.exposure_id",

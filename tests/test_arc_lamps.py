@@ -25,7 +25,7 @@ from astrovault.arc_lamps import (
     update_lamp,
 )
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.store import Store
 from tests.conftest import ACTOR, raises_code
 from tests.spectroscopy_seed import insert_exposure, make_lamp

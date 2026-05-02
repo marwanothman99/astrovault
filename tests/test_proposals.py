@@ -13,7 +13,7 @@ from astrovault.proposals import (
     submit_proposal,
     withdraw_proposal,
 )
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.reviews import add_review
 from astrovault.store import Store
 from tests.conftest import ACTOR, make_institution, make_investigator, raises_code

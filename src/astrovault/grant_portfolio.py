@@ -16,9 +16,9 @@ from __future__ import annotations
 
 from datetime import date
 
-from astrovault import registry_common as rc
 from astrovault.funding_sources import funding_summary
 from astrovault.grant_reports import reporting_schedule
+from astrovault.registry_list import paged_table
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_as_of_date, parse_date
 from astrovault.validation_numbers import require_int
@@ -171,7 +171,7 @@ def pending_expenditures(
     if grant_code is not None:
         store.fetch("grants", grant_code, "grant")
     older_than_days = require_int(older_than_days, "older_than_days", minimum=0, maximum=3650)
-    rows, total = rc.paged_table(
+    rows, total = paged_table(
         store,
         "expenditures",
         where=(

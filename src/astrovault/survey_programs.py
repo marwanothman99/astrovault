@@ -19,11 +19,11 @@ of the schedule still commits.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault.config_activation import fetch_config_for_instrument
 from astrovault.errors import refuse, state
 from astrovault.instruments import require_mounted_instrument
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_write import coded_values
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 from astrovault.validation_dates import parse_date, parse_date_window
@@ -78,7 +78,7 @@ def create_survey_program(
             "an exposure config reference requires the program instrument",
         )
     starts, ends = parse_date_window(starts_on, ends_on)
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="draft",
         field_code=field_code,

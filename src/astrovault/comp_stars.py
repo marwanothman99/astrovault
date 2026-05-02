@@ -89,7 +89,6 @@ trusting it blindly.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, refuse, state
@@ -101,8 +100,13 @@ from astrovault.photometry_common import (
     require_filter,
 )
 from astrovault.photometry_points import enrich_point
-from astrovault.registry_common import fetch_by_id, insert_audited_row
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_write import (
+    apply_notes_update,
+    delete_id_row,
+    fetch_by_id,
+    insert_audited_row,
+)
 from astrovault.store import Row, Store
 from astrovault.vocab_photometry import PHOTOMETRY_FILTERS
 
@@ -192,7 +196,7 @@ def update_comp_star(
         changes["known_magnitude_milli"] = parse_magnitude(
             known_magnitude, known_magnitude_milli, "known_magnitude"
         )
-    return rc.apply_notes_update(
+    return apply_notes_update(
         store,
         actor,
         comp_id,
@@ -211,7 +215,7 @@ def delete_comp_star(store: Store, *, actor: str, comp_id: int) -> Row:
     comp_id = vn.require_id(comp_id, "id")
     with store.transaction():
         existing = fetch_by_id(store, "comp_stars", comp_id, "comp_star")
-        row = rc.delete_id_row(
+        row = delete_id_row(
             store,
             actor,
             comp_id,

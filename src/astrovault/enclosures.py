@@ -26,12 +26,12 @@ cannot follow the telescope it shelters.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_facilities as vfac
 from astrovault.errors import refuse
 from astrovault.facility_common import system_values, validate_system
 from astrovault.registry_shapes import inserter, like_extra, query_lister
+from astrovault.registry_status import set_status
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_telescope_at_site
 from astrovault.validation_numbers import require_int
@@ -176,7 +176,7 @@ list_enclosures = query_lister(
 
 
 def set_enclosure_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    rc.set_status(
+    set_status(
         store,
         actor=actor,
         table="enclosures",

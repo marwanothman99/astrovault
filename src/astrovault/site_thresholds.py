@@ -9,9 +9,9 @@ safe/unsafe/unknown contract.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault.conditions import enrich_reading
 from astrovault.errors import conflict, refuse
+from astrovault.registry_write import now_text
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
 from astrovault.validation_numbers import format_tenths, parse_decimal_tenths, require_int
@@ -94,7 +94,7 @@ def set_site_thresholds(
         raise refuse("invalid_threshold_range", "min_temperature_c must be below max_temperature_c")
     with store.transaction():
         store.fetch("sites", site_code, "site")
-        stamp = rc.now_text()
+        stamp = now_text()
         store.conn.execute(
             "INSERT INTO site_conditions(site_code, max_wind_tenths, "
             "max_humidity_percent, min_temperature_tenths, max_temperature_tenths, "

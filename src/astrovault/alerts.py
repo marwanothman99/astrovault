@@ -13,11 +13,11 @@ channel's asset scope in the same transaction and links it here.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.errors import state
 from astrovault.interlocks import InterlockSpec, insert_interlock
 from astrovault.registry_shapes import read_shapes
+from astrovault.registry_write import insert_row, now_text, update_row
 from astrovault.safety_common import AssetScope
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import format_milli
@@ -55,7 +55,7 @@ def record_breach(
     )
     if existing is None:
         code = f"alert-{reading_id}-{severity}"
-        rc.insert_row(
+        insert_row(
             store,
             "alerts",
             {
@@ -85,7 +85,7 @@ def record_breach(
     if recorded_at >= str(existing["last_seen_at"]):
         values["last_seen_at"] = recorded_at
         values["last_value_milli"] = value_milli
-    rc.update_row(store, "alerts", existing["code"], values)
+    update_row(store, "alerts", existing["code"], values)
     store.audit_action(
         actor,
         "alert.rebreach",
@@ -125,8 +125,8 @@ def acknowledge_alert(store: Store, *, actor: str, code: str) -> Row:
                 "alert_already_acknowledged",
                 f"alert {code} is already acknowledged by {alert['acknowledged_by']}",
             )
-        stamp = rc.now_text()
-        rc.update_row(
+        stamp = now_text()
+        update_row(
             store,
             "alerts",
             code,
@@ -144,12 +144,12 @@ def resolve_alert(store: Store, *, actor: str, code: str, resolution: str) -> Ro
     resolution = vt.require_text(resolution, "resolution")
     with store.transaction():
         alert = _unresolved(store, code, "resolved")
-        rc.update_row(
+        update_row(
             store,
             "alerts",
             code,
             status="resolved",
-            resolved_at=rc.now_text(),
+            resolved_at=now_text(),
             resolution=resolution,
         )
         store.audit_action(
@@ -197,7 +197,7 @@ def engage_interlock_for_alert(
             or f"critical telemetry alert {code} on channel {alert['channel_code']}",
         )
         interlock = insert_interlock(store, actor=actor, spec=spec)
-        rc.update_row(store, "alerts", code, interlock_code=interlock_code)
+        update_row(store, "alerts", code, interlock_code=interlock_code)
         store.audit_action(
             actor, "alert.engage_interlock", code, interlock=interlock_code, scope=scope.key
         )

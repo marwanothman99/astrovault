@@ -22,12 +22,13 @@ from __future__ import annotations
 
 from datetime import date
 
-from astrovault import registry_common as rc
 from astrovault import validation_dates as vd
 from astrovault import validation_text as vt
 from astrovault import vocab_funding_releases as vf
 from astrovault.errors import state
+from astrovault.registry_list import Page
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_write import coded_values
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int
 
@@ -68,7 +69,7 @@ def create_agreement(
     actor, code = vt.require_actor_code(actor, code)
     institution_code = vt.require_code(institution_code, "institution_code")
     starts, ends = vd.parse_date_window(starts_on, ends_on)
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="draft",
         institution_code=institution_code,
@@ -121,7 +122,7 @@ def get_agreement(store: Store, code: str, *, as_of: str | None = None) -> Row:
 
 
 def list_agreements(
-    store: Store, page: rc.Page | None = None, *, as_of: str | None = None, **given: object
+    store: Store, page: Page | None = None, *, as_of: str | None = None, **given: object
 ) -> tuple[list[Row], int]:
     moment = vd.parse_as_of_date(as_of)
     rows, total = _list(store, page, **given)

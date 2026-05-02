@@ -9,9 +9,10 @@ in migration 10 backstops the rule under any writer.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault.errors import conflict, missing, state
 from astrovault.instrument_configs import enrich_config
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import update_row
 from astrovault.store import Row, Store
 from astrovault.validation_text import require_actor_code, require_choice, require_code
 from astrovault.vocab_coordination import CONFIG_KINDS, CONFIG_TRANSITIONS
@@ -21,7 +22,7 @@ def _set_status(
     store: Store, actor: str, code: str, status: str, detail: dict[str, object]
 ) -> None:
     """Move one config to ``status`` and audit it under config.<verb>."""
-    rc.update_row(store, "instrument_configs", code, status=status)
+    update_row(store, "instrument_configs", code, status=status)
     verb = "activate" if status == "active" else "retire"
     store.audit_action(actor, f"config.{verb}", code, detail)
 
@@ -31,7 +32,7 @@ def activate_config(store: Store, *, actor: str, code: str) -> Row:
     actor, code = require_actor_code(actor, code)
     with store.transaction():
         config = store.fetch("instrument_configs", code, "config")
-        rc.check_transition(str(config["status"]), "active", CONFIG_TRANSITIONS, "config")
+        check_transition(str(config["status"]), "active", CONFIG_TRANSITIONS, "config")
         incumbent = store.query_one(
             "SELECT code FROM instrument_configs WHERE instrument_code = ? "
             "AND kind = ? AND status = 'active' AND code != ?",
@@ -60,7 +61,7 @@ def retire_config(store: Store, *, actor: str, code: str) -> Row:
     actor, code = require_actor_code(actor, code)
     with store.transaction():
         config = store.fetch("instrument_configs", code, "config")
-        rc.check_transition(str(config["status"]), "retired", CONFIG_TRANSITIONS, "config")
+        check_transition(str(config["status"]), "retired", CONFIG_TRANSITIONS, "config")
         _set_status(store, actor, code, "retired", {"from": config["status"]})
         return enrich_config(store.fetch("instrument_configs", code, "config"))
 

@@ -13,11 +13,12 @@ allocation cap with the actual figure replacing the planned duration.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault.allocations import fetch_allocation
 from astrovault.errors import conflict
 from astrovault.interlocks import ensure_no_engaged_interlock
 from astrovault.maintenance import ensure_no_blocking_window
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import update_row
 from astrovault.runs import consumed_minutes, fetch_run
 from astrovault.safety_common import RunAssets
 from astrovault.site_thresholds import ensure_conditions_allow_start
@@ -42,7 +43,7 @@ def _transition(
     actor, code = require_actor_code(actor, code)
     with store.transaction():
         run = fetch_run(store, code)
-        rc.check_transition(str(run["status"]), target, RUN_TRANSITIONS, "run")
+        check_transition(str(run["status"]), target, RUN_TRANSITIONS, "run")
         detail: dict[str, object] = {"from": run["status"], "to": target}
         conditions: dict[str, object] | None = None
         if target == "in_progress":
@@ -81,7 +82,7 @@ def _transition(
             values: dict[str, object] = {"status": target, "actual_minutes": actual}
         else:
             values = {"status": target}
-        rc.update_row(store, "observing_runs", code, values)
+        update_row(store, "observing_runs", code, values)
         store.audit_action(actor, f"run.{target}", code, detail)
         updated = fetch_run(store, code)
         if conditions is not None:

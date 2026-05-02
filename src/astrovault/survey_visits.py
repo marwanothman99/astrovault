@@ -22,10 +22,11 @@ from __future__ import annotations
 from datetime import timedelta
 from itertools import pairwise
 
-from astrovault import registry_common as rc
 from astrovault import validation_dates as vd
 from astrovault.errors import conflict
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import fetch_by_id, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_id, round_half_even_div
 from astrovault.validation_text import optional_code, require_actor, require_choice, require_code
@@ -34,7 +35,7 @@ from astrovault.vocab_engineering import SURVEY_VISIT_STATUSES, SURVEY_VISIT_TRA
 
 def _fetch_visit(store: Store, visit_id: int) -> Row:
     visit_id = require_id(visit_id, "visit_id")
-    return rc.fetch_by_id(store, "survey_visits", visit_id, "survey_visit")
+    return fetch_by_id(store, "survey_visits", visit_id, "survey_visit")
 
 
 def get_visit(store: Store, visit_id: int) -> Row:
@@ -67,7 +68,7 @@ def set_visit_status(
         actual_text = vd.format_datetime(actual)
     with store.transaction():
         visit = _fetch_visit(store, visit_id)
-        rc.check_transition(str(visit["status"]), status, SURVEY_VISIT_TRANSITIONS, "survey_visit")
+        check_transition(str(visit["status"]), status, SURVEY_VISIT_TRANSITIONS, "survey_visit")
         program = store.fetch("survey_programs", str(visit["program_code"]), "survey_program")
         values: dict[str, object] = {"status": status}
         if run_code is not None:
@@ -90,7 +91,7 @@ def set_visit_status(
             values["actual_at"] = None
         elif actual_text is not None:
             values["actual_at"] = actual_text
-        rc.update_row(store, "survey_visits", int(visit["id"]), values)
+        update_row(store, "survey_visits", int(visit["id"]), values)
         store.audit_action(
             actor,
             "survey_visit.status",

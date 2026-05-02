@@ -30,12 +30,13 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import vocab_engineering as ve
 from astrovault.coordinates import SkyPosition, enrich_sky_position, resolve_sky_position
 from astrovault.errors import state
+from astrovault.registry_list import Page
 from astrovault.registry_shapes import inserter, lister, status_setter
+from astrovault.registry_write import coded_values, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
 from astrovault.validation_text import optional_text, require_actor_code, require_choice, require_code
@@ -123,7 +124,7 @@ def create_transient(
             minimum=-30_000,
             maximum=40_000,
         )
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="new",
         source=require_choice(source, ve.TRANSIENT_SOURCES, "source"),
@@ -162,7 +163,7 @@ def get_transient(store: Store, code: str, *, as_of: str | None = None) -> Row:
 
 def list_transients(
     store: Store,
-    page: rc.Page | None = None,
+    page: Page | None = None,
     *,
     as_of: str | None = None,
     **given: object,
@@ -210,7 +211,7 @@ def classify_transient(
             )
         if event["classification"] == classification:
             raise state("already_in_state", f"transient event {code} is already {classification}")
-        rc.update_row(store, "transient_events", code, classification=classification)
+        update_row(store, "transient_events", code, classification=classification)
         store.audit_action(
             actor,
             "transient_event.classify",

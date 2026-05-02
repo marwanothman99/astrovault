@@ -17,11 +17,13 @@ answer, not an error: the report still prints in full).
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_registry as vr
 from astrovault.errors import conflict, refuse
+from astrovault.registry_list import equals_clauses
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import fetch_by_id, insert_row, now_text
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_date, parse_datetime, parse_range
 from astrovault.validation_numbers import require_actor_id, require_id
@@ -84,7 +86,7 @@ def record_calibration_frame(
                 "calibration_frame_exists",
                 f"checksum already recorded under plan {plan_code} as frame {duplicate['id']}",
             )
-        frame_id = rc.insert_row(
+        frame_id = insert_row(
             store,
             "calibration_frames",
             {
@@ -100,12 +102,12 @@ def record_calibration_frame(
         store.audit_action(
             actor, "calibration_frame.record", str(frame_id), plan=plan_code, run=run_code
         )
-        return rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
+        return fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
 
 
 def get_calibration_frame(store: Store, frame_id: int) -> Row:
     frame_id = require_id(frame_id, "frame_id")
-    return rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
+    return fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
 
 
 list_calibration_frames = child_lister(
@@ -123,15 +125,15 @@ def _decide_frame(
         reason = vt.require_text(reason, "rejection_reason")
     notes = vt.optional_text(notes, "quality_notes")
     with store.transaction():
-        frame = rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
-        rc.check_transition(
+        frame = fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
+        check_transition(
             str(frame["status"]), status, vr.CALIBRATION_FRAME_TRANSITIONS, "calibration_frame"
         )
         store.conn.execute(
             "UPDATE calibration_frames SET status = ?, rejection_reason = ?, "
             "quality_notes = CASE WHEN ? != '' THEN ? ELSE quality_notes END, "
             "updated_at = ? WHERE id = ?",
-            (status, reason, notes, notes, rc.now_text(), frame_id),
+            (status, reason, notes, notes, now_text(), frame_id),
         )
         store.audit_action(
             actor,
@@ -140,7 +142,7 @@ def _decide_frame(
             **{"from": frame["status"]},
             reason=reason,
         )
-        return rc.fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
+        return fetch_by_id(store, "calibration_frames", frame_id, "calibration_frame")
 
 
 def accept_calibration_frame(
@@ -182,7 +184,7 @@ def calibration_coverage(
             f"coverage range {start.isoformat()}..{end.isoformat()} "
             f"exceeds {MAX_COVERAGE_DAYS} days",
         )
-    fragment, params = rc.equals_clauses(
+    fragment, params = equals_clauses(
         {
             "p.instrument_code": vt.optional_code(instrument_code, "instrument_code"),
             "p.kind": vt.optional_choice(kind, vr.CALIBRATION_KINDS, "kind"),
