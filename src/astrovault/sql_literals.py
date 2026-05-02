@@ -1,7 +1,7 @@
 """Closed mappings of literal SQL, one entry per allowlisted table.
 
 These dictionaries are the literalisation of the generic fetch,
-exists, count, and by-status queries: the table name is never
+exists and count queries: the table name is never
 interpolated into SQL text. Each value is a complete literal query
 written out in full, keyed by the allowlisted table or entity it
 reads, so a reader (or a scanner) sees every statement the generic
@@ -197,89 +197,4 @@ FETCH_BY_ID_SQL: dict[str, str] = {
 DELETE_BY_ID_SQL: dict[str, str] = {
     "comp_stars": "DELETE FROM comp_stars WHERE id = ?",
     "standard_star_magnitudes": "DELETE FROM standard_star_magnitudes WHERE id = ?",
-}
-
-STATUS_COUNTS_SQL: dict[str, str] = {
-    "site": "SELECT status, COUNT(*) AS n FROM sites GROUP BY status",
-    "telescope": "SELECT status, COUNT(*) AS n FROM telescopes GROUP BY status",
-    "instrument": "SELECT status, COUNT(*) AS n FROM instruments GROUP BY status",
-    "institution": "SELECT status, COUNT(*) AS n FROM institutions GROUP BY status",
-    "investigator": "SELECT status, COUNT(*) AS n FROM investigators GROUP BY status",
-    "cycle": "SELECT status, COUNT(*) AS n FROM observing_cycles GROUP BY status",
-    "proposal": "SELECT status, COUNT(*) AS n FROM proposals GROUP BY status",
-    "allocation": "SELECT status, COUNT(*) AS n FROM allocations GROUP BY status",
-    "target": "SELECT status, COUNT(*) AS n FROM targets GROUP BY status",
-    "run": "SELECT status, COUNT(*) AS n FROM observing_runs GROUP BY status",
-    "calibration_plan": "SELECT status, COUNT(*) AS n FROM calibration_plans GROUP BY status",
-    "calibration_frame": "SELECT status, COUNT(*) AS n FROM calibration_frames GROUP BY status",
-    "exposure": "SELECT status, COUNT(*) AS n FROM exposures GROUP BY status",
-    "product": "SELECT status, COUNT(*) AS n FROM data_products GROUP BY status",
-    "archive_location": "SELECT status, COUNT(*) AS n FROM archive_locations GROUP BY status",
-    "maintenance_window": "SELECT status, COUNT(*) AS n FROM maintenance_windows GROUP BY status",
-    "safety_interlock": "SELECT status, COUNT(*) AS n FROM safety_interlocks GROUP BY status",
-    "incident": "SELECT status, COUNT(*) AS n FROM incidents GROUP BY status",
-    "visitor_program": "SELECT status, COUNT(*) AS n FROM visitor_programs GROUP BY status",
-    "booking": "SELECT status, COUNT(*) AS n FROM bookings GROUP BY status",
-    "invoice": "SELECT status, COUNT(*) AS n FROM invoices GROUP BY status",
-    "actor": "SELECT status, COUNT(*) AS n FROM actors GROUP BY status",
-    "staff_member": "SELECT status, COUNT(*) AS n FROM staff_members GROUP BY status",
-    "shift": "SELECT status, COUNT(*) AS n FROM shifts GROUP BY status",
-    "swap_request": "SELECT status, COUNT(*) AS n FROM swap_requests GROUP BY status",
-    "handover": "SELECT status, COUNT(*) AS n FROM handovers GROUP BY status",
-    "instrument_config": "SELECT status, COUNT(*) AS n FROM instrument_configs GROUP BY status",
-    "pipeline_job": "SELECT status, COUNT(*) AS n FROM pipeline_jobs GROUP BY status",
-    "notification": "SELECT status, COUNT(*) AS n FROM notifications GROUP BY status",
-    "panel": "SELECT status, COUNT(*) AS n FROM tac_panels GROUP BY status",
-    "research_program": "SELECT status, COUNT(*) AS n FROM research_programs GROUP BY status",
-    "review_assignment": "SELECT status, COUNT(*) AS n FROM review_assignments GROUP BY status",
-    "panel_recommendation": (
-        "SELECT status, COUNT(*) AS n FROM panel_recommendations GROUP BY " "status"
-    ),
-    "data_rights_extension": (
-        "SELECT status, COUNT(*) AS n FROM data_rights_extensions GROUP " "BY status"
-    ),
-    "telemetry_channel": "SELECT status, COUNT(*) AS n FROM telemetry_channels GROUP BY status",
-    "alert": "SELECT status, COUNT(*) AS n FROM alerts GROUP BY status",
-    "pointing_model": "SELECT status, COUNT(*) AS n FROM pointing_models GROUP BY status",
-    "detector_characterisation": (
-        "SELECT status, COUNT(*) AS n FROM detector_characterisations " "GROUP BY status"
-    ),
-    "survey_field": "SELECT status, COUNT(*) AS n FROM survey_fields GROUP BY status",
-    "survey_program": "SELECT status, COUNT(*) AS n FROM survey_programs GROUP BY status",
-    "transient_event": "SELECT status, COUNT(*) AS n FROM transient_events GROUP BY status",
-    "followup_request": "SELECT status, COUNT(*) AS n FROM followup_requests GROUP BY status",
-    "funding_source": "SELECT status, COUNT(*) AS n FROM funding_sources GROUP BY status",
-    "grant": "SELECT status, COUNT(*) AS n FROM grants GROUP BY status",
-    "expenditure": "SELECT status, COUNT(*) AS n FROM expenditures GROUP BY status",
-    "partner_agreement": "SELECT status, COUNT(*) AS n FROM partner_agreements GROUP BY status",
-    "inkind_contribution": "SELECT status, COUNT(*) AS n FROM inkind_contributions GROUP BY status",
-    "grant_milestone": "SELECT status, COUNT(*) AS n FROM grant_milestones GROUP BY status",
-    "data_release": "SELECT status, COUNT(*) AS n FROM data_releases GROUP BY status",
-    "classification_project": (
-        "SELECT status, COUNT(*) AS n FROM classification_projects GROUP " "BY status"
-    ),
-    "classification_subject": (
-        "SELECT status, COUNT(*) AS n FROM classification_subjects GROUP " "BY status"
-    ),
-    "preservation_policy": (
-        "SELECT status, COUNT(*) AS n FROM preservation_policies GROUP BY " "status"
-    ),
-    "fixity_audit": "SELECT status, COUNT(*) AS n FROM fixity_audits GROUP BY status",
-    "media_migration": "SELECT status, COUNT(*) AS n FROM media_migrations GROUP BY status",
-    "enclosure": "SELECT status, COUNT(*) AS n FROM enclosures GROUP BY status",
-    "power_system": "SELECT status, COUNT(*) AS n FROM power_systems GROUP BY status",
-    "outage": "SELECT status, COUNT(*) AS n FROM outage_events GROUP BY status",
-    "cooling_system": "SELECT status, COUNT(*) AS n FROM cooling_systems GROUP BY status",
-    "network_link": "SELECT status, COUNT(*) AS n FROM network_links GROUP BY status",
-    "mirror": "SELECT status, COUNT(*) AS n FROM mirrors GROUP BY status",
-    "publication": "SELECT status, COUNT(*) AS n FROM publications GROUP BY status",
-    "planet_candidate": ("SELECT status, COUNT(*) AS n FROM planet_candidates GROUP BY status"),
-    "arc_lamp": "SELECT status, COUNT(*) AS n FROM arc_lamps GROUP BY status",
-    "wavelength_solution": (
-        "SELECT status, COUNT(*) AS n FROM wavelength_solutions GROUP BY status"
-    ),
-    "standard_star": "SELECT status, COUNT(*) AS n FROM standard_stars GROUP BY status",
-    "astrometric_solution": (
-        "SELECT status, COUNT(*) AS n FROM astrometric_solutions GROUP BY status"
-    ),
 }

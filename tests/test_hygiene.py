@@ -1,15 +1,10 @@
 import subprocess
 from pathlib import Path
 
-from astrovault.metrics import ENTITIES
+from astrovault.entity_registry import ENTITY_COUNTS
 from astrovault.registry_common import _ID_TABLES
 from astrovault.schema import CODE_TABLES
-from astrovault.sql_literals import (
-    EXISTS_BY_CODE_SQL,
-    FETCH_BY_CODE_SQL,
-    FETCH_BY_ID_SQL,
-    STATUS_COUNTS_SQL,
-)
+from astrovault.sql_literals import EXISTS_BY_CODE_SQL, FETCH_BY_CODE_SQL, FETCH_BY_ID_SQL
 
 # Ratchet: v0.21 literalised the fragment-built queries down from 103
 # S608 suppressions to the seven allowlist-guarded generic helpers.
@@ -85,16 +80,16 @@ def test_literal_sql_mappings_cover_their_allowlists() -> None:
     assert set(FETCH_BY_CODE_SQL) == set(CODE_TABLES)
     assert set(EXISTS_BY_CODE_SQL) == set(CODE_TABLES)
     assert set(FETCH_BY_ID_SQL) == set(_ID_TABLES)
-    assert set(STATUS_COUNTS_SQL) == {label for label, _table, _health in ENTITIES}
 
 
 def test_literal_sql_mappings_name_their_table() -> None:
     for mapping in (FETCH_BY_CODE_SQL, EXISTS_BY_CODE_SQL, FETCH_BY_ID_SQL):
         for table, sql in mapping.items():
             assert f"FROM {table} " in sql, (table, sql)
-    tables = {label: table for label, table, _health in ENTITIES}
-    for label, sql in STATUS_COUNTS_SQL.items():
-        assert f"FROM {tables[label]} " in sql, (label, sql)
+    for entry in ENTITY_COUNTS:
+        assert f"FROM {entry.table}" in entry.count_sql, entry
+        if entry.status_sql is not None:
+            assert f"FROM {entry.table} " in entry.status_sql, entry
 
 
 # Module-size ratchet (v0.25): no src module over 400 lines. The four

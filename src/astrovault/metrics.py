@@ -1,6 +1,6 @@
 """Operational metrics: record counts by status for the main entities.
 
-One literal by-status query per entity (``sql_literals``), so no
+One literal by-status query per entity (``entity_registry``), so no
 table name is interpolated; each is an indexed ``GROUP BY status``.
 Entity names in the result are the operator-facing singular nouns
 used by the audit trail. The headline section counts live at
@@ -71,6 +71,7 @@ list or report command built for it.
 
 from __future__ import annotations
 
+from astrovault.entity_registry import status_counts
 from astrovault.facility import facility_counts
 from astrovault.metrics_counts_astrometry import astrometry_counts
 from astrovault.metrics_counts_ops import (
@@ -93,79 +94,7 @@ from astrovault.metrics_counts_science import (
 )
 from astrovault.preservation import preservation_counts
 from astrovault.safety_common import safety_counts
-from astrovault.sql_literals import STATUS_COUNTS_SQL
 from astrovault.store import Store
-
-# (entity label, table, health count label) — static identifiers only,
-# never user input. Health imports this registry instead of restating it.
-ENTITIES = (
-    ("site", "sites", "sites"),
-    ("telescope", "telescopes", "telescopes"),
-    ("instrument", "instruments", "instruments"),
-    ("institution", "institutions", "institutions"),
-    ("investigator", "investigators", "investigators"),
-    ("cycle", "observing_cycles", "cycles"),
-    ("proposal", "proposals", "proposals"),
-    ("allocation", "allocations", "allocations"),
-    ("target", "targets", "targets"),
-    ("run", "observing_runs", "runs"),
-    ("calibration_plan", "calibration_plans", "calibration_plans"),
-    ("calibration_frame", "calibration_frames", "calibration_frames"),
-    ("exposure", "exposures", "exposures"),
-    ("product", "data_products", "products"),
-    ("archive_location", "archive_locations", "archive_locations"),
-    ("maintenance_window", "maintenance_windows", "maintenance_windows"),
-    ("safety_interlock", "safety_interlocks", "safety_interlocks"),
-    ("incident", "incidents", "incidents"),
-    ("visitor_program", "visitor_programs", "visitor_programs"),
-    ("booking", "bookings", "bookings"),
-    ("invoice", "invoices", "invoices"),
-    ("actor", "actors", "actors"),
-    ("staff_member", "staff_members", "staff_members"),
-    ("shift", "shifts", "shifts"),
-    ("swap_request", "swap_requests", "swap_requests"),
-    ("handover", "handovers", "handovers"),
-    ("instrument_config", "instrument_configs", "instrument_configs"),
-    ("pipeline_job", "pipeline_jobs", "pipeline_jobs"),
-    ("notification", "notifications", "notifications"),
-    ("panel", "tac_panels", "panels"),
-    ("research_program", "research_programs", "research_programs"),
-    ("review_assignment", "review_assignments", "review_assignments"),
-    ("panel_recommendation", "panel_recommendations", "panel_recommendations"),
-    ("data_rights_extension", "data_rights_extensions", "data_rights_extensions"),
-    ("telemetry_channel", "telemetry_channels", "telemetry_channels"),
-    ("alert", "alerts", "alerts"),
-    ("pointing_model", "pointing_models", "pointing_models"),
-    ("detector_characterisation", "detector_characterisations", "detector_characterisations"),
-    ("survey_field", "survey_fields", "survey_fields"),
-    ("survey_program", "survey_programs", "survey_programs"),
-    ("transient_event", "transient_events", "transient_events"),
-    ("followup_request", "followup_requests", "followup_requests"),
-    ("funding_source", "funding_sources", "funding_sources"),
-    ("grant", "grants", "grants"),
-    ("expenditure", "expenditures", "expenditures"),
-    ("partner_agreement", "partner_agreements", "partner_agreements"),
-    ("inkind_contribution", "inkind_contributions", "inkind_contributions"),
-    ("grant_milestone", "grant_milestones", "grant_milestones"),
-    ("data_release", "data_releases", "data_releases"),
-    ("classification_project", "classification_projects", "classification_projects"),
-    ("classification_subject", "classification_subjects", "classification_subjects"),
-    ("preservation_policy", "preservation_policies", "preservation_policies"),
-    ("fixity_audit", "fixity_audits", "fixity_audits"),
-    ("media_migration", "media_migrations", "media_migrations"),
-    ("enclosure", "enclosures", "enclosures"),
-    ("power_system", "power_systems", "power_systems"),
-    ("outage", "outage_events", "outages"),
-    ("cooling_system", "cooling_systems", "cooling_systems"),
-    ("network_link", "network_links", "network_links"),
-    ("mirror", "mirrors", "mirrors"),
-    ("publication", "publications", "publications"),
-    ("planet_candidate", "planet_candidates", "planet_candidates"),
-    ("arc_lamp", "arc_lamps", "arc_lamps"),
-    ("wavelength_solution", "wavelength_solutions", "wavelength_solutions"),
-    ("standard_star", "standard_stars", "standard_stars"),
-    ("astrometric_solution", "astrometric_solutions", "astrometric_solutions"),
-)
 
 
 def summary_counts(store: Store) -> dict[str, object]:
@@ -193,12 +122,9 @@ def summary_counts(store: Store) -> dict[str, object]:
 
 
 def metrics(store: Store) -> dict[str, object]:
-    # One literal by-status query per entity (sql_literals), so no
-    # table name is interpolated; each is an indexed GROUP BY status.
-    by_status: dict[str, dict[str, int]] = {label: {} for label, _t, _c in ENTITIES}
-    for label, _table, _count in ENTITIES:
-        for row in store.query(STATUS_COUNTS_SQL[label]):
-            by_status[label][str(row["status"])] = int(row["n"])
+    # One literal by-status query per registry entry, so no table
+    # name is interpolated; each is an indexed GROUP BY status.
+    by_status = status_counts(store)
     totals = store.query_one(
         "SELECT (SELECT COUNT(*) FROM reviews) AS reviews, "
         "(SELECT COUNT(*) FROM audit_log) AS audit_entries, "
