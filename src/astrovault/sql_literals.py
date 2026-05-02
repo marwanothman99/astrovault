@@ -83,6 +83,8 @@ FETCH_BY_CODE_SQL: dict[str, str] = {
     "wavelength_solutions": "SELECT * FROM wavelength_solutions WHERE code = ?",
     "standard_stars": "SELECT * FROM standard_stars WHERE code = ?",
     "astrometric_solutions": "SELECT * FROM astrometric_solutions WHERE code = ?",
+    "minor_planets": "SELECT * FROM minor_planets WHERE code = ?",
+    "occultation_events": "SELECT * FROM occultation_events WHERE code = ?",
 }
 
 EXISTS_BY_CODE_SQL: dict[str, str] = {
@@ -146,6 +148,8 @@ EXISTS_BY_CODE_SQL: dict[str, str] = {
     "wavelength_solutions": "SELECT 1 AS ok FROM wavelength_solutions WHERE code = ?",
     "standard_stars": "SELECT 1 AS ok FROM standard_stars WHERE code = ?",
     "astrometric_solutions": "SELECT 1 AS ok FROM astrometric_solutions WHERE code = ?",
+    "minor_planets": "SELECT 1 AS ok FROM minor_planets WHERE code = ?",
+    "occultation_events": "SELECT 1 AS ok FROM occultation_events WHERE code = ?",
 }
 
 FETCH_BY_ID_SQL: dict[str, str] = {
@@ -192,6 +196,7 @@ FETCH_BY_ID_SQL: dict[str, str] = {
     "standard_star_magnitudes": "SELECT * FROM standard_star_magnitudes WHERE id = ?",
     "eclipse_events": "SELECT * FROM eclipse_events WHERE id = ?",
     "position_measurements": "SELECT * FROM position_measurements WHERE id = ?",
+    "occultation_reports": "SELECT * FROM occultation_reports WHERE id = ?",
 }
 
 DELETE_BY_ID_SQL: dict[str, str] = {

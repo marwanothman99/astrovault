@@ -119,6 +119,7 @@ _SEARCH_COLUMNS = frozenset(
         "species",
         "element",
         "reference_catalogue",
+        "designation",
     }
 )
 
@@ -211,5 +212,7 @@ _EQUALITY_COLUMNS = frozenset(
         "standard_code",
         "comp_target_code",
         "exposure_id",
+        "minor_planet_code",
+        "outcome",
     }
 )

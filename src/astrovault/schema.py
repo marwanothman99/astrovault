@@ -1,43 +1,16 @@
 """Append-only schema migrations, assembled from migration data modules.
 
-Each migration is a version number and the statements that move the schema
-from the previous version to this one. Migrations are never edited after
-release; new structure arrives as a new entry in the newest data module
-(``schema_migrations_data`` for versions 1-2,
-``schema_migrations_operations`` for versions 3-4,
-``schema_migrations_safety`` for version 5,
-``schema_migrations_commerce`` for version 6,
-``schema_migrations_portability`` for version 7, and
-``schema_migrations_astronomy`` for version 8 and
-``schema_migrations_staff`` for version 9, and
-``schema_migrations_pipeline`` for version 10, and
-``schema_migrations_tac`` for version 11, and
-``schema_migrations_engineering`` for version 12, and
-``schema_migrations_surveys`` for version 13, and
-``schema_migrations_grants`` for version 14, and
-``schema_migrations_releases`` for version 15, and
-``schema_migrations_preservation`` for version 16, and
-``schema_migrations_facilities`` for version 17, and
-``schema_migrations_optics`` for version 18, and
-``schema_migrations_publications`` for version 19, and
-``schema_migrations_observability`` for version 20, and
-``schema_migrations_vo`` for version 21, and
-``schema_migrations_exoplanets`` for version 22, and
-``schema_migrations_spectroscopy`` for version 23, and
-``schema_migrations_photometry`` for version 24, and
-``schema_migrations_astrometry`` for version 25, a new module per era so
-no file grows without bound). The store checks contiguity and applies
-all pending migrations in one transaction (all-or-nothing upgrade).
-
-Migration twenty-three adds the spectroscopy tables as an
-append-only step like its predecessors: no existing table
-is altered, no row is rewritten, and a database upgraded
-from any earlier version reaches the same shape as a fresh
-one.  Reference lamp lines are deliberately not seeded by
-the migration.  Seeding is an audited operator act with a
-lamp-type choice attached; a migration that populated the
-catalogue would make that choice silently, for every site,
-including the ones whose lamps the catalogue does not match.
+Each migration is a version number and the statements that
+move the schema from the previous version to this one, in a
+per-era ``schema_migrations_*`` data module so no file grows
+without bound. Migrations are never edited after release;
+new structure arrives as a new entry (version 26 adds minor
+planets and occultations). The store checks contiguity and
+applies all pending migrations in one transaction, so an
+upgrade is all-or-nothing and a database upgraded from any
+earlier version reaches the same shape as a fresh one.
+Reference data is not seeded by migrations: seeding is an
+audited operator act, not a silent schema side effect.
 """
 
 from __future__ import annotations
@@ -50,6 +23,7 @@ from astrovault.schema_migrations_engineering import ENGINEERING_MIGRATIONS
 from astrovault.schema_migrations_exoplanets import EXOPLANET_MIGRATIONS
 from astrovault.schema_migrations_facilities import FACILITY_MIGRATIONS
 from astrovault.schema_migrations_grants import GRANT_MIGRATIONS
+from astrovault.schema_migrations_minor_planets import MINOR_PLANET_MIGRATIONS
 from astrovault.schema_migrations_observability import OBSERVABILITY_MIGRATIONS
 from astrovault.schema_migrations_operations import OPERATIONS_MIGRATIONS
 from astrovault.schema_migrations_optics import OPTICS_MIGRATIONS
@@ -92,6 +66,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     *SPECTROSCOPY_MIGRATIONS,
     *PHOTOMETRY_MIGRATIONS,
     *ASTROMETRY_MIGRATIONS,
+    *MINOR_PLANET_MIGRATIONS,
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]
@@ -160,5 +135,7 @@ CODE_TABLES = frozenset(
         "wavelength_solutions",
         "standard_stars",
         "astrometric_solutions",
+        "minor_planets",
+        "occultation_events",
     }
 )

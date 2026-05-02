@@ -136,6 +136,9 @@ COUNT_SQL: dict[str, str] = {
     "eclipse_events": "SELECT COUNT(*) AS n FROM eclipse_events",
     "astrometric_solutions": "SELECT COUNT(*) AS n FROM astrometric_solutions",
     "position_measurements": "SELECT COUNT(*) AS n FROM position_measurements",
+    "minor_planets": "SELECT COUNT(*) AS n FROM minor_planets",
+    "occultation_events": "SELECT COUNT(*) AS n FROM occultation_events",
+    "occultation_reports": "SELECT COUNT(*) AS n FROM occultation_reports",
 }
 
 # Metrics label -> literal by-status query, status-bearing entities only.
@@ -220,6 +223,8 @@ STATUS_SQL: dict[str, str] = {
     "astrometric_solution": (
         "SELECT status, COUNT(*) AS n FROM astrometric_solutions GROUP BY " "status"
     ),
+    "minor_planet": "SELECT status, COUNT(*) AS n FROM minor_planets GROUP BY status",
+    "occultation_event": ("SELECT status, COUNT(*) AS n FROM occultation_events GROUP BY status"),
 }
 
 # Tables deliberately not health-counted, each with its reason. A
