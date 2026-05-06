@@ -138,7 +138,7 @@ def epoch_julian_date(epoch_micro_year: int) -> float:
 
 def mean_motion_rad_per_day(a_au: float) -> float:
     """Mean motion from Kepler's third law, Gaussian constant."""
-    return GAUSSIAN_CONSTANT / a_au**1.5
+    return float(GAUSSIAN_CONSTANT / a_au**1.5)
 
 
 def heliocentric_position(elements: OrbitalElements, moment: datetime) -> HeliocentricPosition:
