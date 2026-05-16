@@ -1,23 +1,21 @@
 """Occultation events and station reports.
 
-An event is one predicted stellar occultation: minor
-planet, star target, predicted instant (exact seconds),
-shadow width and velocity, probability in basis points.
+An event is one predicted stellar occultation: minor planet,
+star target, predicted instant (exact seconds), shadow
+width and velocity, probability in basis points.
 Predictions arrive from external computation; the
-approximate ephemeris in ``minor_planet_orbits`` does not
-derive shadow paths. Prediction corrections are allowed
-only while ``predicted``; afterwards only notes change.
-
-A report is one station's outcome. Positive reports state
-disappearance/reappearance to exact seconds; duration and
-chord are derived exactly (chord milli-km = duration
-seconds x shadow velocity milli-km/s). A chord exceeding
-the shadow width by more than a tenth is refused.
-Negative reports carry no times or chord. A positive
-report moves a predicted event to ``observed`` in the same
-transaction; ``missed`` is never inferred from negatives.
-Cancelled events accept no reports; one report per
-observer per site per event; corrections are notes-only.
+approximate ephemeris does not derive shadow paths.
+Prediction corrections are allowed only while ``predicted``;
+afterwards only notes change. A report is one station's
+outcome: positive reports state disappearance/reappearance
+to exact seconds, with duration and chord derived exactly
+(chord milli-km = duration seconds x velocity milli-km/s);
+a chord exceeding the shadow width by more than a tenth is
+refused. Negative reports carry no times or chord. A
+positive report moves a predicted event to ``observed`` in
+the same transaction; ``missed`` is never inferred from
+negatives. Cancelled events accept no reports; one report
+per observer per site per event; corrections are notes-only.
 """
 
 from __future__ import annotations
