@@ -74,6 +74,7 @@ from __future__ import annotations
 from astrovault.entity_registry import status_counts
 from astrovault.facility import facility_counts
 from astrovault.metrics_counts_astrometry import astrometry_counts
+from astrovault.metrics_counts_minor_planets import minor_planet_counts
 from astrovault.metrics_counts_ops import (
     billing_counts,
     engineering_counts,
@@ -118,6 +119,7 @@ def summary_counts(store: Store) -> dict[str, object]:
         "spectroscopy": spectroscopy_counts(store),
         "photometry": photometry_counts(store),
         "astrometry": astrometry_counts(store),
+        "minor_planets": minor_planet_counts(store),
     }
 
 

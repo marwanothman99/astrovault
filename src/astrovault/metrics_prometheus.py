@@ -58,6 +58,7 @@ _SUMMARY_SECTIONS = (
     "spectroscopy",
     "photometry",
     "astrometry",
+    "minor_planets",
 )
 
 
