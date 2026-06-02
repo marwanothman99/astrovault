@@ -125,7 +125,9 @@ def minor_planet_ephemeris(
     starts, ends = vd.parse_date_window(
         from_date, to_date, start_field="from_date", end_field="to_date"
     )
-    step = vn.require_int(step_days or 1, "step_days", minimum=1, maximum=366)
+    step = vn.require_int(
+        1 if step_days is None else step_days, "step_days", minimum=1, maximum=366
+    )
     span_days = (ends - starts).days
     if span_days > vm.MAX_EPHEMERIS_SPAN_DAYS:
         raise refuse(
