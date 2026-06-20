@@ -48,17 +48,48 @@ def make_planet(store: Store, code: str = "eros", **overrides: Any) -> dict[str,
     return minor_planets.create_minor_planet(store, actor="ops", code=code, **values)
 
 
+def make_cerro(store: Store) -> None:
+    sites.create_site(
+        store,
+        actor="ops",
+        code="cerro",
+        name="Cerro",
+        latitude_deg=-30.2,
+        longitude_deg=-70.7,
+        elevation_m=2200,
+    )
+
+
+def negative_report(store: Store, observer: str, offset: int) -> dict[str, Any]:
+    return report(
+        store,
+        observer,
+        outcome="negative",
+        cross_track_offset_km=offset,
+        disappearance_at=None,
+        reappearance_at=None,
+    )
+
+
+def circle_chords(store: Store) -> None:
+    """Two positive chords of the known 100 km circle."""
+    report(store, "Ana")
+    report(
+        store,
+        "Ben",
+        cross_track_offset_km=30,
+        disappearance_at="2027-02-28T23:59:56Z",
+        reappearance_at="2027-03-01T00:00:04Z",
+    )
+
+
+def cli_ok(db: Path, command: str) -> None:
+    assert run_cmd(db, command) == 0, command
+
+
 def seed_event(store: Store, code: str = "occ-1", **overrides: Any) -> dict[str, Any]:
     if store.query_one("SELECT code FROM sites WHERE code = 'cerro'") is None:
-        sites.create_site(
-            store,
-            actor="ops",
-            code="cerro",
-            name="Cerro",
-            latitude_deg=-30.2,
-            longitude_deg=-70.7,
-            elevation_m=2200,
-        )
+        make_cerro(store)
         targets.create_target(
             store,
             actor="ops",
@@ -470,14 +501,7 @@ def test_positive_report_exact_chord_and_observed_flip(store: Store) -> None:
 
 def test_negative_report_and_listing(store: Store) -> None:
     seed_event(store)
-    row = report(
-        store,
-        "Cid",
-        outcome="negative",
-        cross_track_offset_km=80,
-        disappearance_at=None,
-        reappearance_at=None,
-    )
+    row = negative_report(store, "Cid", 80)
     assert row["duration_seconds"] is None
     assert row["chord_length_km"] is None
     assert occultations.get_occultation_event(store, "occ-1")["status"] == "predicted"
@@ -528,22 +552,8 @@ def test_report_refusals(store: Store) -> None:
 
 def test_chord_fit_recovers_known_circle(store: Store) -> None:
     seed_event(store)
-    report(store, "Ana")
-    report(
-        store,
-        "Ben",
-        cross_track_offset_km=30,
-        disappearance_at="2027-02-28T23:59:56Z",
-        reappearance_at="2027-03-01T00:00:04Z",
-    )
-    report(
-        store,
-        "Cid",
-        outcome="negative",
-        cross_track_offset_km=80,
-        disappearance_at=None,
-        reappearance_at=None,
-    )
+    circle_chords(store)
+    negative_report(store, "Cid", 80)
     payload = chord_fit(store, code="occ-1")
     assert payload["ok"] is True
     assert payload["diameter_milli_km"] == 100_000
@@ -559,22 +569,8 @@ def test_chord_fit_partial_cases(store: Store) -> None:
     payload = chord_fit(store, code="occ-1")
     assert payload["ok"] is False
     assert payload["reason"] == "insufficient_chords"
-    report(store, "Ana")
-    report(
-        store,
-        "Ben",
-        cross_track_offset_km=30,
-        disappearance_at="2027-02-28T23:59:56Z",
-        reappearance_at="2027-03-01T00:00:04Z",
-    )
-    bad = report(
-        store,
-        "Dee",
-        outcome="negative",
-        cross_track_offset_km=10,
-        disappearance_at=None,
-        reappearance_at=None,
-    )
+    circle_chords(store)
+    bad = negative_report(store, "Dee", 10)
     payload = chord_fit(store, code="occ-1")
     assert payload["ok"] is False
     assert payload["reason"] == "inconsistent_negatives"
@@ -625,15 +621,7 @@ def test_migration_26_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     path = tmp_path / "legacy.db"
     with store_at_schema(path, monkeypatch, 25) as old:
         assert "minor_planets" not in table_names(old)
-        sites.create_site(
-            old,
-            actor="ops",
-            code="cerro",
-            name="Cerro",
-            latitude_deg=-30.2,
-            longitude_deg=-70.7,
-            elevation_m=2200,
-        )
+        make_cerro(old)
     with store_at_latest(path, monkeypatch) as upgraded:
         assert upgraded.schema_version() == 26
         names = table_names(upgraded)
@@ -662,20 +650,12 @@ def test_cli_minor_planet_and_occultation_flow(
         "minor-planet ephemeris eros --from-date 2027-01-01 --to-date 2027-03-02 --step-days 30",
     )
     assert code == 0 and len(payload["rows"]) == 3
-    assert (
-        run_cmd(
-            db, "target create star-1 --name Star --object-type star " "--ra-deg 150 --dec-deg -30"
-        )
-        == 0
-    )
-    assert (
-        run_cmd(
-            db,
-            "occultation create occ-1 --minor-planet eros --target star-1 "
-            "--predicted-at 2027-03-01T00:00:00Z --shadow-width-km 100 "
-            "--shadow-velocity 10 --probability 75",
-        )
-        == 0
+    cli_ok(db, "target create star-1 --name Star --object-type star --ra-deg 150 --dec-deg -30")
+    cli_ok(
+        db,
+        "occultation create occ-1 --minor-planet eros --target star-1 "
+        "--predicted-at 2027-03-01T00:00:00Z --shadow-width-km 100 "
+        "--shadow-velocity 10 --probability 75",
     )
     code, payload = json_cmd(db, capsys, "occultation chord-fit occ-1")
     assert code == 1 and payload["reason"] == "insufficient_chords"
@@ -684,23 +664,17 @@ def test_cli_minor_planet_and_occultation_flow(
         "--outcome positive --cross-track-offset-km {offset} "
         "--disappearance-at {start} --reappearance-at {end}"
     )
-    assert (
-        run_cmd(
-            db,
-            report_cmd.format(
-                name="Ana", offset=0, start="2027-02-28T23:59:55Z", end="2027-03-01T00:00:05Z"
-            ),
-        )
-        == 0
+    cli_ok(
+        db,
+        report_cmd.format(
+            name="Ana", offset=0, start="2027-02-28T23:59:55Z", end="2027-03-01T00:00:05Z"
+        ),
     )
-    assert (
-        run_cmd(
-            db,
-            report_cmd.format(
-                name="Ben", offset=30, start="2027-02-28T23:59:56Z", end="2027-03-01T00:00:04Z"
-            ),
-        )
-        == 0
+    cli_ok(
+        db,
+        report_cmd.format(
+            name="Ben", offset=30, start="2027-02-28T23:59:56Z", end="2027-03-01T00:00:04Z"
+        ),
     )
     code, payload = json_cmd(db, capsys, "occultation chord-fit occ-1")
     assert code == 0 and payload["diameter_km"] == "100"

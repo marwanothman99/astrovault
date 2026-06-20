@@ -16,10 +16,12 @@ mathematics in ``minor_planet_orbits``.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_minor_planets as vm
-from astrovault.errors import conflict
+from astrovault.errors import conflict, refuse
 from astrovault.minor_planet_orbits import OrbitalElements
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.registry_write import add_notes_change, apply_update, coded_values, require_changes
@@ -76,61 +78,84 @@ def _angle(text: str | int | None, exact: int | None, field: str) -> int:
     return _milli(text, exact, field, vm.MIN_ANGLE_MILLI_DEG, vm.MAX_ANGLE_MILLI_DEG)
 
 
-def _element_values(
-    *,
-    semi_major_axis: str | int | None,
-    a_milli_au: int | None,
-    eccentricity: str | int | None,
-    e_micro: int | None,
-    inclination: str | int | None,
-    i_milli_deg: int | None,
-    node: str | int | None,
-    node_milli_deg: int | None,
-    perihelion: str | int | None,
-    peri_milli_deg: int | None,
-    mean_anomaly: str | int | None,
-    mean_anomaly_milli_deg: int | None,
-    epoch: str | int | None,
-    epoch_micro_year: int | None,
-    h_magnitude: str | int | None,
-    h_milli: int | None,
-) -> dict[str, object]:
-    """All eight elements from decimal-or-exact spellings, bounded."""
+ELEMENT_FIELDS = (
+    "semi_major_axis",
+    "a_milli_au",
+    "eccentricity",
+    "e_micro",
+    "inclination",
+    "i_milli_deg",
+    "node",
+    "node_milli_deg",
+    "perihelion",
+    "peri_milli_deg",
+    "mean_anomaly",
+    "mean_anomaly_milli_deg",
+    "epoch",
+    "epoch_micro_year",
+    "h_magnitude",
+    "h_milli",
+)
+
+
+def _element_values(inputs: Mapping[str, str | int | None]) -> dict[str, object]:
+    """All eight elements from decimal-or-exact spellings, bounded.
+
+    Create and update share this one declared field set: each
+    element arrives as decimal text or exact integer units,
+    never both, and an unknown field name is refused rather
+    than silently dropped from an orbit solution.
+    """
+    unknown = sorted(set(inputs) - set(ELEMENT_FIELDS))
+    if unknown:
+        raise refuse("unknown_element_field", f"unknown element fields: {', '.join(unknown)}")
+    get = inputs.get
+
+    def exact(name: str) -> int | None:
+        value = inputs.get(name)
+        if value is not None and not isinstance(value, int):
+            raise refuse("invalid_integer", f"{name} must be an integer")
+        return value
+
     return {
         "a_milli_au": _milli(
-            semi_major_axis,
-            a_milli_au,
+            get("semi_major_axis"),
+            exact("a_milli_au"),
             "semi_major_axis",
             vm.MIN_SEMI_MAJOR_MILLI_AU,
             vm.MAX_SEMI_MAJOR_MILLI_AU,
         ),
         "e_micro": vn.parse_exact_bounded(
-            eccentricity,
-            e_micro,
+            get("eccentricity"),
+            exact("e_micro"),
             vn.parse_decimal_micro,
             "eccentricity",
             minimum=vm.MIN_ECCENTRICITY_MICRO,
             maximum=vm.MAX_ECCENTRICITY_MICRO,
         ),
         "i_milli_deg": _milli(
-            inclination,
-            i_milli_deg,
+            get("inclination"),
+            exact("i_milli_deg"),
             "inclination",
             vm.MIN_INCLINATION_MILLI_DEG,
             vm.MAX_INCLINATION_MILLI_DEG,
         ),
-        "node_milli_deg": _angle(node, node_milli_deg, "node"),
-        "peri_milli_deg": _angle(perihelion, peri_milli_deg, "perihelion"),
-        "mean_anomaly_milli_deg": _angle(mean_anomaly, mean_anomaly_milli_deg, "mean_anomaly"),
+        "node_milli_deg": _angle(get("node"), exact("node_milli_deg"), "node"),
+        "peri_milli_deg": _angle(get("perihelion"), exact("peri_milli_deg"), "perihelion"),
+        "mean_anomaly_milli_deg": _angle(
+            get("mean_anomaly"), exact("mean_anomaly_milli_deg"), "mean_anomaly"
+        ),
         "epoch_micro_year": vn.parse_exact_bounded(
-            epoch,
-            epoch_micro_year,
+            get("epoch"),
+            exact("epoch_micro_year"),
             vn.parse_decimal_micro,
             "epoch",
             minimum=vm.MIN_EPOCH_MICRO_YEAR,
             maximum=vm.MAX_EPOCH_MICRO_YEAR,
         ),
-        "h_milli": _milli(h_magnitude, h_milli, "h_magnitude", vm.MIN_H_MILLI, vm.MAX_H_MILLI),
+        "h_milli": _milli(
+            get("h_magnitude"), exact("h_milli"), "h_magnitude", vm.MIN_H_MILLI, vm.MAX_H_MILLI
+        ),
     }
 
 
@@ -152,22 +177,7 @@ def create_minor_planet(
     name: str = "",
     status: str = "unnumbered",
     notes: str = "",
-    semi_major_axis: str | int | None = None,
-    a_milli_au: int | None = None,
-    eccentricity: str | int | None = None,
-    e_micro: int | None = None,
-    inclination: str | int | None = None,
-    i_milli_deg: int | None = None,
-    node: str | int | None = None,
-    node_milli_deg: int | None = None,
-    perihelion: str | int | None = None,
-    peri_milli_deg: int | None = None,
-    mean_anomaly: str | int | None = None,
-    mean_anomaly_milli_deg: int | None = None,
-    epoch: str | int | None = None,
-    epoch_micro_year: int | None = None,
-    h_magnitude: str | int | None = None,
-    h_milli: int | None = None,
+    **elements: str | int | None,
 ) -> Row:
     """Record one minor planet with its orbital elements, audited."""
     actor, code = vt.require_actor_code(actor, code)
@@ -179,24 +189,7 @@ def create_minor_planet(
         designation=designation,
         name=vt.optional_text(name, "name", max_length=200),
         notes=vt.optional_text(notes, "notes"),
-        **_element_values(
-            semi_major_axis=semi_major_axis,
-            a_milli_au=a_milli_au,
-            eccentricity=eccentricity,
-            e_micro=e_micro,
-            inclination=inclination,
-            i_milli_deg=i_milli_deg,
-            node=node,
-            node_milli_deg=node_milli_deg,
-            perihelion=perihelion,
-            peri_milli_deg=peri_milli_deg,
-            mean_anomaly=mean_anomaly,
-            mean_anomaly_milli_deg=mean_anomaly_milli_deg,
-            epoch=epoch,
-            epoch_micro_year=epoch_micro_year,
-            h_magnitude=h_magnitude,
-            h_milli=h_milli,
-        ),
+        **_element_values(elements),
     )
     with store.transaction():
         _require_designation_free(store, designation, excluding=None)
@@ -211,22 +204,7 @@ def update_minor_planet(
     designation: str | None = None,
     name: str | None = None,
     notes: str | None = None,
-    semi_major_axis: str | int | None = None,
-    a_milli_au: int | None = None,
-    eccentricity: str | int | None = None,
-    e_micro: int | None = None,
-    inclination: str | int | None = None,
-    i_milli_deg: int | None = None,
-    node: str | int | None = None,
-    node_milli_deg: int | None = None,
-    perihelion: str | int | None = None,
-    peri_milli_deg: int | None = None,
-    mean_anomaly: str | int | None = None,
-    mean_anomaly_milli_deg: int | None = None,
-    epoch: str | int | None = None,
-    epoch_micro_year: int | None = None,
-    h_magnitude: str | int | None = None,
-    h_milli: int | None = None,
+    **elements: str | int | None,
 ) -> Row:
     """Correct elements or identity fields; status moves separately.
 
@@ -240,45 +218,10 @@ def update_minor_planet(
         changes["designation"] = vt.require_text(designation, "designation", max_length=100)
     if name is not None:
         changes["name"] = vt.optional_text(name, "name", max_length=200)
-    element_inputs = (
-        semi_major_axis,
-        a_milli_au,
-        eccentricity,
-        e_micro,
-        inclination,
-        i_milli_deg,
-        node,
-        node_milli_deg,
-        perihelion,
-        peri_milli_deg,
-        mean_anomaly,
-        mean_anomaly_milli_deg,
-        epoch,
-        epoch_micro_year,
-        h_magnitude,
-        h_milli,
-    )
-    if any(value is not None for value in element_inputs):
-        changes.update(
-            _element_values(
-                semi_major_axis=semi_major_axis,
-                a_milli_au=a_milli_au,
-                eccentricity=eccentricity,
-                e_micro=e_micro,
-                inclination=inclination,
-                i_milli_deg=i_milli_deg,
-                node=node,
-                node_milli_deg=node_milli_deg,
-                perihelion=perihelion,
-                peri_milli_deg=peri_milli_deg,
-                mean_anomaly=mean_anomaly,
-                mean_anomaly_milli_deg=mean_anomaly_milli_deg,
-                epoch=epoch,
-                epoch_micro_year=epoch_micro_year,
-                h_magnitude=h_magnitude,
-                h_milli=h_milli,
-            )
-        )
+    if any(value is not None for value in elements.values()):
+        changes.update(_element_values(elements))
+    elif elements:
+        _element_values(elements)  # unknown-field refusal even when all blank
     add_notes_change(changes, notes)
     require_changes(changes)
     with store.transaction():

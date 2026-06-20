@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from astrovault import registry_write as rw
 from astrovault import validation_dates as vd
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
@@ -29,16 +30,6 @@ from astrovault import vocab_minor_planets as vm
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_list import Page, paged_table
 from astrovault.registry_shapes import entity_shapes, inserter
-from astrovault.registry_write import (
-    add_notes_change,
-    apply_notes_update,
-    apply_update,
-    coded_values,
-    fetch_by_id,
-    insert_audited_row,
-    require_changes,
-    update_row,
-)
 from astrovault.store import Row, Store
 
 
@@ -142,7 +133,7 @@ def create_occultation_event(
         minor_planet_code=minor_planet_code, target_code=target_code
     )
     predicted = _exact_instant(predicted_at, "predicted_at")
-    values = coded_values(
+    values = rw.coded_values(
         code,
         status="predicted",
         minor_planet_code=minor_planet_code,
@@ -203,8 +194,8 @@ def update_occultation_event(
     if probability is not None or probability_bps is not None:
         changes["probability_bps"] = _probability_bps(probability, probability_bps)
     prediction_changes = sorted(changes)
-    add_notes_change(changes, notes)
-    require_changes(changes)
+    rw.add_notes_change(changes, notes)
+    rw.require_changes(changes)
     with store.transaction():
         event = store.fetch("occultation_events", code, "occultation")
         if prediction_changes and event["status"] != "predicted":
@@ -212,7 +203,7 @@ def update_occultation_event(
                 "event_not_predicted",
                 f"occultation {code} is {event['status']}; its prediction is history",
             )
-        row = apply_update(
+        row = rw.apply_update(
             store,
             actor,
             code,
@@ -311,7 +302,7 @@ def record_occultation_report(
                     f"chord {vn.format_milli(chord_milli)} km exceeds shadow width "
                     f"{event['shadow_width_km']} km by more than a tenth",
                 )
-        row = insert_audited_row(
+        row = rw.insert_audited_row(
             store,
             "occultation_reports",
             {
@@ -338,7 +329,7 @@ def record_occultation_report(
             outcome=outcome,
         )
         if outcome == "positive" and event["status"] == "predicted":
-            update_row(store, "occultation_events", event_code, {"status": "observed"})
+            rw.update_row(store, "occultation_events", event_code, {"status": "observed"})
             store.audit_action(
                 actor,
                 "occultation.status",
@@ -352,7 +343,7 @@ def record_occultation_report(
 
 def get_occultation_report(store: Store, report_id: int) -> Row:
     """One report by id."""
-    row = fetch_by_id(
+    row = rw.fetch_by_id(
         store, "occultation_reports", vn.require_id(report_id, "id"), "occultation_report"
     )
     return enrich_report(row)
@@ -387,7 +378,7 @@ def update_occultation_report(
 ) -> Row:
     """Correct a report's notes; its timing is history."""
     actor = vt.require_actor(actor)
-    return apply_notes_update(
+    return rw.apply_notes_update(
         store,
         actor,
         vn.require_id(report_id, "id"),
