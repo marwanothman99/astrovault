@@ -686,3 +686,102 @@ def test_cli_minor_planet_and_occultation_flow(
     code, payload = json_cmd(db, capsys, "minor-planet position eros --at 2027-03-01T00:00:00Z")
     assert code == 1 and payload["warnings"] == ["lost_object"]
     assert run_cmd(db, "minor-planet show ghost") == 1
+
+
+def test_unknown_and_mistyped_element_fields(store: Store) -> None:
+    with raises_code(ValidationError, "unknown_element_field"):
+        make_planet(store, bogus_element="1")
+    with raises_code(ValidationError, "invalid_integer"):
+        make_planet(
+            store, code="typed", designation="typed", a_milli_au="2500", semi_major_axis=None
+        )
+    make_planet(store)
+    with raises_code(ValidationError, "unknown_element_field"):
+        minor_planets.update_minor_planet(store, actor="ops", code="eros", bogus_element=None)
+
+
+def test_kepler_iteration_bound_is_a_state_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(orbits, "KEPLER_MAX_ITERATIONS", 0)
+    with raises_code(StateError, "kepler_not_converged"):
+        orbits.solve_kepler(1.0, 0.5)
+
+
+def test_event_update_exact_spellings_and_station(store: Store) -> None:
+    seed_event(store)
+    row = occultations.update_occultation_event(
+        store,
+        actor="ops",
+        code="occ-1",
+        shadow_velocity_milli_km_s=12_500,
+        probability_bps=6250,
+        predicted_at="2027-03-01T00:01:00Z",
+    )
+    assert row["shadow_velocity_km_s"] == "12.5"
+    assert row["probability_percent"] == "62.5"
+    assert row["predicted_at"] == "2027-03-01T00:01:00Z"
+    filed = report(store, "Ana", station="dome-2")
+    assert filed["station"] == "dome-2"
+
+
+def test_chord_fit_report_cap(store: Store) -> None:
+    seed_event(store)
+    store.conn.executemany(
+        "INSERT INTO occultation_reports(event_code, site_code, observer, outcome, "
+        "cross_track_offset_km, created_at, updated_at) VALUES "
+        "('occ-1', 'cerro', ?, 'negative', 90, '2027-01-01T00:00:00Z', "
+        "'2027-01-01T00:00:00Z')",
+        [(f"observer-{index}",) for index in range(1001)],
+    )
+    with raises_code(StateError, "too_many_reports"):
+        chord_fit(store, code="occ-1")
+
+
+def test_ephemeris_altitude_limit_without_site(store: Store) -> None:
+    make_planet(store)
+    payload = ephemeris.minor_planet_ephemeris(
+        store,
+        code="eros",
+        from_date="2027-01-01",
+        to_date="2027-01-08",
+        min_altitude_deg="35",
+    )
+    assert payload["site"] is None
+    assert payload["min_altitude_deg"] is None
+    assert payload["observable_rows"] is None
+
+
+def test_cli_catalogue_and_report_maintenance(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    cli_ok(
+        db,
+        "minor-planet create eros --designation 433-Eros --a-milli-au 1458 "
+        "--e-micro 223000 --i-milli-deg 10830 --node-milli-deg 304300 "
+        "--peri-milli-deg 178900 --mean-anomaly-milli-deg 20000 "
+        "--epoch-micro-year 2027000000 --h-milli 11160",
+    )
+    code, payload = json_cmd(db, capsys, "minor-planet show eros")
+    assert code == 0 and payload["designation"] == "433-Eros"
+    code, payload = json_cmd(db, capsys, "minor-planet list")
+    assert code == 0 and payload["total"] == 1
+    cli_ok(db, "minor-planet update eros --notes recovered-in-2027")
+    cli_ok(db, "target create star-1 --name Star --object-type star --ra-deg 150 --dec-deg -30")
+    cli_ok(
+        db,
+        "occultation create occ-1 --minor-planet eros --target star-1 "
+        "--predicted-at 2027-03-01T00:00:00Z --shadow-width-km 100 "
+        "--shadow-velocity-milli-km-s 10000 --probability-bps 7500",
+    )
+    cli_ok(db, "occultation update occ-1 --probability 80")
+    code, payload = json_cmd(db, capsys, "occultation show occ-1")
+    assert code == 0 and payload["probability_bps"] == 8000
+    cli_ok(
+        db,
+        "occultation report --event occ-1 --site cerro-alto --observer Ana "
+        "--outcome negative --cross-track-offset-km 80",
+    )
+    code, payload = json_cmd(db, capsys, "occultation report-show 1")
+    assert code == 0 and payload["outcome"] == "negative"
+    cli_ok(db, "occultation report-update 1 --notes thin-cloud")
+    cli_ok(db, "occultation status occ-1 missed")
+    code, payload = json_cmd(db, capsys, "occultation show occ-1")
+    assert code == 0 and payload["status"] == "missed"
+    assert payload["notes"] == ""

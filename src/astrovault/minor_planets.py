@@ -220,7 +220,7 @@ def update_minor_planet(
         changes["name"] = vt.optional_text(name, "name", max_length=200)
     if any(value is not None for value in elements.values()):
         changes.update(_element_values(elements))
-    elif elements:
+    elif set(elements) - set(ELEMENT_FIELDS):
         _element_values(elements)  # unknown-field refusal even when all blank
     add_notes_change(changes, notes)
     require_changes(changes)
