@@ -714,6 +714,7 @@ def test_event_update_exact_spellings_and_station(store: Store) -> None:
         code="occ-1",
         shadow_velocity_milli_km_s=12_500,
         probability_bps=6250,
+        shadow_width_km=200,
         predicted_at="2027-03-01T00:01:00Z",
     )
     assert row["shadow_velocity_km_s"] == "12.5"
