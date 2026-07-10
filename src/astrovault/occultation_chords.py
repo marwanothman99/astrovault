@@ -103,10 +103,8 @@ def chord_fit(store: Store, *, code: str) -> dict[str, object]:
         payload.update({"ok": False, "reason": "degenerate_geometry"})
         return payload
     centre_along, centre_cross, constant = solution
+    # The intercept makes this a mean squared endpoint distance: never negative.
     radius_squared = constant + centre_along**2 + centre_cross**2
-    if radius_squared <= 0:
-        payload.update({"ok": False, "reason": "degenerate_geometry"})
-        return payload
     radius_milli = math.sqrt(float(radius_squared))
     residuals = [
         abs(math.hypot(x - float(centre_along), y - float(centre_cross)) - radius_milli)

@@ -301,7 +301,10 @@ def test_update_elements_as_set(store: Store) -> None:
         store, actor="ops", code="eros", **{**ELEMENTS, "semi_major_axis": "2.6"}
     )
     assert row["a_milli_au"] == 2600
-    row = minor_planets.update_minor_planet(store, actor="ops", code="eros", notes="recovered")
+    row = minor_planets.update_minor_planet(
+        store, actor="ops", code="eros", name="Eros (recovered)", notes="recovered"
+    )
+    assert row["name"] == "Eros (recovered)"
     assert row["notes"] == "recovered"
     with raises_code(ConflictError, "designation_exists"):
         minor_planets.update_minor_planet(store, actor="ops", code="eros", designation="999 Other")
