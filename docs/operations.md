@@ -992,3 +992,49 @@ candidate and separation listed; resolve it by narrowing the
 radius or by science judgement, never by expecting a silent
 tie-break. In strict mode astrometry and position mutations need
 `scheduling`.
+
+## Minor planets and occultations
+
+```bash
+astrovault minor-planet create eros --designation "433 Eros" --name Eros \
+  --status numbered --semi-major-axis 1.458 --eccentricity 0.223 \
+  --inclination 10.83 --node 304.3 --perihelion 178.9 \
+  --mean-anomaly 20 --epoch 2027 --h-magnitude 11.16
+astrovault minor-planet position eros --at 2027-03-01T00:00:00Z --site cerro-alto
+astrovault minor-planet ephemeris eros --from-date 2027-01-01 \
+  --to-date 2027-12-31 --step-days 7 --site cerro-alto
+astrovault occultation create occ-2027-03-01 --minor-planet eros \
+  --target star-1 --predicted-at 2027-03-01T00:00:00Z \
+  --shadow-width-km 100 --shadow-velocity 10 --probability 75
+astrovault occultation report --event occ-2027-03-01 --site cerro-alto \
+  --observer Ana --outcome positive --cross-track-offset-km 0 \
+  --disappearance-at 2027-02-28T23:59:55Z \
+  --reappearance-at 2027-03-01T00:00:05Z
+astrovault occultation report --event occ-2027-03-01 --site cerro-alto \
+  --observer Cid --outcome negative --cross-track-offset-km 80
+astrovault occultation chord-fit occ-2027-03-01
+```
+
+Positions are planning-grade: Keplerian elements as stored,
+a circular 1 AU Earth opposite the approximate Sun, no
+perturbations, light-time, or aberration, and magnitude
+`H + 5*log10(r*delta)` with no phase function -- good for
+finding charts and recovery searches, not for shadow-path
+prediction, which is why occultation events record external
+predictions instead of deriving them. A lost object's
+position and ephemeris still compute but exit 1, as does an
+ephemeris with no observable row from the named site.
+Correct elements as a complete set when a better orbit
+solution lands; the audit trail keeps the previous solution
+visible. Report timings to exact seconds -- sub-second
+input is refused, never truncated -- and state each
+station's cross-track offset from the predicted centreline,
+because the chord fit believes it. One positive report
+marks the event observed; declare `missed` yourself when
+the campaign as a whole saw nothing, since a single negative
+station proves only its own sky. `chord-fit` exits 1 while
+fewer than two positive chords stand or a negative station
+falls inside the fitted circle; read the residual RMS
+beside the diameter before quoting either. In strict mode
+minor-planet catalogue work needs `registry-write`;
+occultation events and reports need `scheduling`.

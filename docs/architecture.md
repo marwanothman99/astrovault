@@ -51,22 +51,27 @@ Astrovault is layered so each rule has exactly one home:
    validation, cross-entity rules, conflict detection, and state
    transitions. Domain functions take the store and a required actor for
    mutations, and return plain row dictionaries. Status changes all flow
-   through one `registry_common.set_status` helper driven by the declared
+   through one `registry_status.set_status` helper driven by the declared
    transition tables, with guard callbacks for cross-entity vetoes
    (decommissioning a site that still hosts telescopes, and so on).
    Domain modules import shared helpers and vocabularies by name when
-   the import fits one line, and through a short module alias (`rc`,
-   `vt`/`vn`/`vd`, `vr`/`vo`/`vc`/`ve`/`vf`/`vfac`) when the list would
-   explode; creators insert through `rc.insert_row` (allowlisted table and
-   columns, bound values, timestamp stamping) with named column dicts,
-   and set-based lists share `rc.paged_rows` / `rc.paged_table` /
-   `rc.list_child_rows` / `rc.list_entities`; single-row writes share
-   `rc.update_row` (allowlisted table, key inferred, `updated_at`
-   stamped), the write-side twin of `insert_row`.
+   the import fits one line, and through a short module alias
+   (`vt`/`vn`/`vd`, `vr`/`vo`/`vc`/`ve`/`vf`/`vfac`) when the list would
+   explode; creators insert through `registry_write.insert_row`
+   (allowlisted table and columns, bound values, timestamp stamping)
+   with named column dicts, and set-based lists share
+   `registry_list.paged_rows` / `paged_table` / `list_child_rows` /
+   `list_entities`; single-row writes share `registry_write.update_row`
+   (allowlisted table, key inferred, `updated_at` stamped), the
+   write-side twin of `insert_row`. There are no re-export facades:
+   the v0.27 round deleted `registry_common` and `cli_common`, and
+   callers import the seam module that owns the helper.
 4. **CLI** (`cli.py`, `cli_*.py`) — parse, call, format. Handlers contain no
-   business rules. Commands are declared as `cli_common.Command` specs
+   business rules. Commands are declared as `cli_command.Command` specs
    (name, help, arguments, domain function, field mapping) and the handler
-   plumbing is generated once in `cli_common.py`; per-entity modules hold
+   plumbing is generated once in `cli_command.py`, with argument
+   constructors in `cli_args.py` and group/permission declaration in
+   `cli_groups.py`; per-entity modules hold
    declarations only. A handler returns `(payload, kind)` and may add an
    exit code for a negative-but-answered result (degraded health); a
    `Command` may also declare `exit_code=` derived from the payload for
@@ -362,7 +367,7 @@ entities, `child_lister` for id-keyed child tables, and `query_lister`
 for joined/computed lists (declared filter vocabularies, parent checks,
 substring/range/derived-status extras, enrichment). Audit detail is
 stated as keyword fields (or one mapping for reserved keys); the CLI
-likewise declares commands through `cli_common`, where `fields` states
+likewise declares commands through `cli_command`, where `fields` states
 only renames over the identity argument mapping and `omit` drops
 arguments a handler does not take.
 
@@ -829,17 +834,50 @@ partial answer. Astrometry, position, and crossmatch mutations
 declare `scheduling`. These records do not travel in
 import/export bundles.
 
+## Minor planet and occultation rules
+
+Migration 26 adds `minor_planets`, `occultation_events`, and
+`occultation_reports`; bounds and lifecycles live in
+`vocab_minor_planets`. Elements are exact integers (milli-AU,
+micro eccentricity capped below the solver's 0.9 bound,
+milli-degree angles, micro-year epoch, milli-magnitude H)
+parsed through one declared field set shared by create and
+update, so the two spellings of every element cannot drift;
+corrections replace the set or nothing. The pure mathematics
+in `minor_planet_orbits` (Newton Kepler solver with an
+iteration bound that raises rather than returning an
+unconverged anomaly, heliocentric rotation, circular-Earth
+geocentric place, `H + 5*log10(r*delta)` magnitude, centred
+finite-difference motion, daily-sampled alignment search) is
+planning-grade and says so in every payload: no
+perturbations, light-time, aberration, or phase function.
+Occultation predictions are recorded, never derived from
+that ephemeris. Reports derive duration and chord in exact
+integer arithmetic, refuse sub-second timings and chords
+longer than the shadow by more than a tenth, and flip a
+predicted event to observed in the recording transaction;
+the chord fit is the algebraic Kasa circle through the
+shared exact-rational least-squares solver, with negative
+stations inside the fitted circle flagged, not judged.
+Minor-planet catalogue mutations declare `registry-write`;
+occultation mutations declare `scheduling`. Health and
+metrics entity counts come from the single declared
+registry in `entity_registry.py` -- literal count SQL per
+entity, every schema table either counted or excluded with
+a stated reason, guarded by test -- which both the health
+report and the metrics status counts read. These records
+do not travel in import/export bundles.
+
 Module-size discipline is a ratchet, not a hope: the hygiene
 suite caps every src module at 400 lines, with schema migration
 data modules exempt by name (append-only DDL records) and the
-remaining pre-existing modules capped at their v0.25 sizes,
-shrink-only; `feature_analysis` left the capped list in v0.26
-when identification split into `feature_identify`. The v0.25
-splits (`registry_common`, `metrics`, `cli_spectroscopy`,
-`cli_common`) keep documented declared
-boundaries where import churn would otherwise dwarf the change;
-implementations live at their seams and nothing but re-exports
-may live in a boundary file.
+remaining pre-existing modules capped shrink-only until v0.27,
+when docstring trimming brought every legacy module under the
+400-line ceiling and the capped list emptied. The v0.25 seam
+splits (`metrics`, `cli_spectroscopy`, and the registry/CLI
+seam modules) are the boundaries themselves: implementations
+live at their seams and callers import them directly, with no
+re-export facade in between.
 
 Accepted limits, recorded rather than churned: the dependency date
 cap and zero-runtime-dependency policy (SECURITY.md), actor
