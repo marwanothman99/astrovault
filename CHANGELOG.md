@@ -6,6 +6,57 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-23
+
+### Added
+
+- Minor planets (schema migration 26): a Keplerian-element
+  catalogue in exact integers (semi-major axis milli-AU,
+  eccentricity micro capped below 0.9, milli-degree angles,
+  micro-year epoch, H milli-magnitude), each element arriving
+  as decimal text or exact units through one declared field
+  set shared by create and update, corrected as a set or not
+  at all, with a numbered/unnumbered/lost lifecycle.
+  Position and ephemeris reports propagate the elements with
+  a Newton Kepler solver (iteration bound raises rather than
+  returning an unconverged anomaly) against a circular 1 AU
+  Earth opposite the approximate Sun: geocentric RA/Dec,
+  distance, elongation, phase angle, motion, and predicted
+  magnitude `H + 5*log10(r*delta)` with no phase function,
+  approximations stated in every payload. Ephemerides judge
+  site observability by the shared darkness/altitude
+  geometry and search for opposition/conjunction; lost
+  objects and unobservable ranges exit 1.
+- Stellar occultations: externally predicted events (minor
+  planet, star target, exact-second predicted instant,
+  shadow width/velocity, probability basis points) corrected
+  only while predicted; station reports with exact-second
+  disappearance/reappearance, duration and chord derived in
+  exact integer arithmetic, chords exceeding the shadow by
+  more than a tenth refused, negatives carrying no times,
+  a positive report observing the event in the same
+  transaction, and missed never inferred from negatives.
+  Chord fit is an algebraic (Kasa) circle through positive
+  chord endpoints in the shadow plane with residual RMS and
+  inconsistent-negative flagging, exiting 1 while no circle
+  can be stated.
+- CLI groups `minor-planet` and `occultation`; minor-planet
+  counts in metrics, health, and Prometheus.
+
+### Changed
+
+- Health and metrics entity counts now read one declared
+  registry (`entity_registry.py`): literal count SQL per
+  entity, every schema table counted or excluded with a
+  stated reason, guarded by test; the duplicated hand-written
+  health subqueries and metrics entity list are deleted.
+- Deleted the `registry_common` and `cli_common` re-export
+  facades; callers import the seam modules that own each
+  helper. Module docstrings trimmed to decision/invariant
+  essentials where they restated the code, bringing every
+  legacy module under the 400-line ceiling. Duplication
+  filtered ceiling ratcheted to 20.08.
+
 ## [0.26.0] - 2026-12-23
 
 ### Added
