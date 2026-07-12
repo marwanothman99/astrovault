@@ -56,7 +56,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from astrovault import cli_common as cc
+from astrovault import cli_args as ca
+from astrovault import cli_command as cmd
+from astrovault import cli_groups as cg
 from astrovault import cli_photometry_args as pa
 from astrovault import comp_stars, photometry_ingest, photometry_points
 from astrovault import vocab_photometry as vp
@@ -66,101 +68,101 @@ from astrovault.cli_standard_stars import standard_star_group
 
 def _photometry_group(subparsers: Any) -> None:
     """Points, bulk ingest, comparison stars, differential calibration."""
-    cc.scheduling_group(
+    cg.scheduling_group(
         subparsers,
         "photometry",
         "photometry points, comparison stars, differential calibration",
-        cc.mutate(
+        cmd.mutate(
             "record",
             "record one photometry point (milli-magnitudes stored exact)",
             photometry_points.record_point,
             (
-                cc.target_arg(),
+                ca.target_arg(),
                 pa.AT_REQ,
                 pa.FILTER_REQ,
                 *pa.MAGNITUDE_ARGS,
                 *pa.UNCERTAINTY_ARGS,
-                cc.instrument_arg(),
-                cc.int_arg("--exposure-id", dest="exposure_id"),
-                cc.arg("--quality", choices=vp.POINT_QUALITIES, default="good"),
+                ca.instrument_arg(),
+                ca.int_arg("--exposure-id", dest="exposure_id"),
+                ca.arg("--quality", choices=vp.POINT_QUALITIES, default="good"),
                 *pa.AIRMASS_ARGS,
-                cc.NOTES,
+                ca.NOTES,
             ),
         ),
-        cc.row_command(
+        cmd.row_command(
             "show",
             "show one photometry point",
             photometry_points.get_point,
-            (cc.ID,),
+            (ca.ID,),
             fields={"point_id": "id"},
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "list",
             "list photometry points, oldest first",
             photometry_points.list_points,
             (
-                cc.target_arg(required=False),
-                cc.instrument_arg(required=False),
+                ca.target_arg(required=False),
+                ca.instrument_arg(required=False),
                 pa.FILTER_OPT,
                 pa.QUALITY_OPT,
             ),
         ),
-        cc.mutate(
+        cmd.mutate(
             "update",
             "correct a point's quality flag or notes (measurement is fixed)",
             photometry_points.update_point,
-            (cc.ID, pa.QUALITY_OPT, cc.NOTES),
+            (ca.ID, pa.QUALITY_OPT, ca.NOTES),
             fields={"point_id": "id"},
         ),
-        cc.mutate_report(
+        cmd.mutate_report(
             "ingest",
             "bulk-ingest points from a CSV/JSON-lines file (exit 1 on row failures)",
             photometry_ingest.ingest_points,
             (
-                cc.arg("path"),
-                cc.choice("--format", photometry_ingest.INGEST_FORMATS, dest="input_format"),
-                cc.arg("--skip-invalid", action="store_true", dest="skip_invalid"),
-                cc.arg("--dry-run", action="store_true", dest="dry_run"),
+                ca.arg("path"),
+                ca.choice("--format", photometry_ingest.INGEST_FORMATS, dest="input_format"),
+                ca.arg("--skip-invalid", action="store_true", dest="skip_invalid"),
+                ca.arg("--dry-run", action="store_true", dest="dry_run"),
             ),
-            exit_code=cc.exit_if("failed"),
+            exit_code=cmd.exit_if("failed"),
         ),
-        cc.mutate(
+        cmd.mutate(
             "comp-add",
             "declare a comparison star for a target and filter",
             comp_stars.add_comp_star,
             (
-                cc.target_arg(),
-                cc.req("--comp", "comp_target_code"),
+                ca.target_arg(),
+                ca.req("--comp", "comp_target_code"),
                 pa.FILTER_REQ,
                 *pa.KNOWN_MAGNITUDE_ARGS,
-                cc.NOTES,
+                ca.NOTES,
             ),
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "comp-list",
             "list comparison-star declarations",
             comp_stars.list_comp_stars,
-            (cc.target_arg(required=False), pa.FILTER_OPT),
+            (ca.target_arg(required=False), pa.FILTER_OPT),
         ),
-        cc.mutate(
+        cmd.mutate(
             "comp-update",
             "correct a comparison star's known magnitude or notes",
             comp_stars.update_comp_star,
-            (cc.ID, *pa.KNOWN_MAGNITUDE_ARGS, cc.NOTES),
+            (ca.ID, *pa.KNOWN_MAGNITUDE_ARGS, ca.NOTES),
             fields={"comp_id": "id"},
         ),
-        cc.mutate(
+        cmd.mutate(
             "comp-delete",
             "remove a comparison-star declaration",
             comp_stars.delete_comp_star,
-            (cc.ID,),
+            (ca.ID,),
             fields={"comp_id": "id"},
         ),
-        cc.partial_report(
+        cmd.partial_report(
             "calibrate",
             "differentially calibrate one night (exit 1 if no comp measured)",
             comp_stars.calibrate,
-            (cc.target_arg(), pa.FILTER_REQ, cc.instrument_arg(), pa.NIGHT_REQ),
+            (ca.target_arg(), pa.FILTER_REQ, ca.instrument_arg(), pa.NIGHT_REQ),
             paged=False,
         ),
     )

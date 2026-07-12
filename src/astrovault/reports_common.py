@@ -23,7 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from astrovault import registry_common as rc
+from astrovault.registry_list import page_bounds
 from astrovault.store import Row, Store
 from astrovault.validation_dates import DateRange, parse_date, parse_range, utc_now
 from astrovault.validation_numbers import round_half_even_div
@@ -130,7 +130,7 @@ def paged_section(
     ``sql``/``order_by`` are static fragments written by report code;
     every value travels in the bound ``params``.
     """
-    limit, offset = rc.page_bounds(*page)
+    limit, offset = page_bounds(*page)
     # sql is a static literal written by report code (paged_section
     # contract); every value travels in bound params.
     count = store.query_one(
@@ -152,7 +152,7 @@ def page_records(records: list[dict[str, Any]], limit: int, offset: int) -> Row:
     table rows) are sorted by the caller and paged here, with the
     same bounds validation as :func:`paged_section`.
     """
-    limit, offset = rc.page_bounds(limit, offset)
+    limit, offset = page_bounds(limit, offset)
     return section(records[offset : offset + limit], len(records), limit, offset)
 
 

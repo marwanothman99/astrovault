@@ -18,10 +18,10 @@ mode will lock actor management until the database is edited by hand.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import vocab_operations as vo
 from astrovault.errors import conflict, denied
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_write import coded_values, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_text import require_actor_code, require_choice, require_text
 
@@ -30,7 +30,7 @@ _insert = inserter("actors", "actor")
 
 def create_actor(store: Store, *, actor: str, code: str, name: str, role: str = "operator") -> Row:
     actor, code = require_actor_code(actor, code)
-    values = rc.coded_values(
+    values = coded_values(
         code,
         name=require_text(name, "name", max_length=200),
         role=require_choice(role, vo.ACTOR_ROLES, "role"),
@@ -70,7 +70,7 @@ def set_actor_role(store: Store, *, actor: str, code: str, role: str) -> Row:
         current = store.fetch("actors", code, "actor")
         if current["role"] == role:
             raise conflict("actor_role_same", f"actor {code} already has role {role}")
-        rc.update_row(store, "actors", code, role=role)
+        update_row(store, "actors", code, role=role)
         store.audit_action(actor, "actor.role", code, **{"from": current["role"]}, to=role)
         return store.fetch("actors", code, "actor")
 

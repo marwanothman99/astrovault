@@ -1,6 +1,6 @@
 """Allowlisted tables and columns for the generic registry helpers.
 
-Split from ``registry_common`` at the data seam: these sets are the
+The registry helpers' data seam: these sets are the
 only table and column names the generic insert, update, fetch, and
 list helpers may interpolate into SQL text, and every value still
 travels as a bound parameter. Keeping the allowlists in one small
@@ -133,6 +133,7 @@ _ID_TABLES = frozenset(
         "standard_star_magnitudes",
         "eclipse_events",
         "position_measurements",
+        "occultation_reports",
     }
 )
 
@@ -198,6 +199,7 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "standard_star_magnitudes": "id",
     "eclipse_events": "id",
     "position_measurements": "id",
+    "occultation_reports": "id",
 }
 
 

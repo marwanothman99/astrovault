@@ -7,8 +7,8 @@ is the small audited upsert that feeds it.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import safety_common as sc
+from astrovault.registry_write import now_text
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
 from astrovault.validation_numbers import require_int
@@ -28,7 +28,7 @@ def set_maintenance_interval(
     )
     with store.transaction():
         sc.require_scope_asset(store, scope)
-        stamp = rc.now_text()
+        stamp = now_text()
         store.conn.execute(
             "INSERT INTO asset_maintenance_config"
             "(scope_type, scope_code, interval_days, created_at, updated_at) "

@@ -323,3 +323,11 @@ def test_doi_classifier_version_and_share_bps() -> None:
     assert vn.share_bps(2, 3) == 6666 and vn.share_bps(1, 3) == 3333
     assert vn.share_bps(3, 4) == 7500 and vn.share_bps(0, 0) == 0
     assert vn.share_bps(5, 0) == 0 and vn.share_bps(10_001, 10_000) == 10_001
+
+
+def test_whole_calendar_months_reversed_span() -> None:
+    from datetime import date
+
+    assert vd.whole_calendar_months(date(2027, 1, 31), date(2027, 2, 28)) == 1
+    assert vd.whole_calendar_months(date(2027, 2, 28), date(2027, 1, 31)) == -1
+    assert vd.whole_calendar_months(date(2027, 2, 27), date(2027, 1, 31)) == 0

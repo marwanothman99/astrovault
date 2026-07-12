@@ -68,3 +68,8 @@ def test_render_report_scalar_lists_and_empty_values() -> None:
     assert "- first" in text
     assert "- second" in text
     assert text.count("(none)") == 2
+
+
+def test_render_report_list_of_mappings() -> None:
+    text = render_report({"rows": [{"code": "a", "n": 1}, {"code": "b", "n": 2}]})
+    assert "code" in text and "a" in text and "b" in text

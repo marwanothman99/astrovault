@@ -55,88 +55,90 @@ from __future__ import annotations
 
 from typing import Any
 
-from astrovault import cli_common as cc
+from astrovault import cli_args as ca
+from astrovault import cli_command as cmd
+from astrovault import cli_groups as cg
 from astrovault import cli_photometry_args as pa
 from astrovault import standard_calibration, standard_stars
 from astrovault import vocab_photometry as vp
 
-_CALIBRATION_ARGS = (pa.FILTER_REQ, cc.instrument_arg(), pa.NIGHT_REQ)
+_CALIBRATION_ARGS = (pa.FILTER_REQ, ca.instrument_arg(), pa.NIGHT_REQ)
 
 
 def standard_star_group(subparsers: Any) -> None:
     """Standard catalogue, magnitudes, zero-point, extinction fit."""
-    cc.registry_group(
+    cg.registry_group(
         subparsers,
         "standard-star",
         "standard-star catalogue, zero-points, extinction fits",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "register a standard star against a target",
             standard_stars.create_standard,
             (
-                cc.CODE,
-                cc.target_arg(),
-                cc.arg("--status", choices=vp.STANDARD_STATUSES, default="candidate"),
-                cc.NOTES,
+                ca.CODE,
+                ca.target_arg(),
+                ca.arg("--status", choices=vp.STANDARD_STATUSES, default="candidate"),
+                ca.NOTES,
             ),
         ),
-        *cc.entity_commands(
-            cc.Entity(
+        *cg.entity_commands(
+            cg.Entity(
                 "standard star",
                 "standard stars",
                 standard_stars.get_standard,
                 standard_stars.list_standards,
                 vp.STANDARD_STATUSES,
                 standard_stars.set_standard_status,
-                list_extra=(cc.target_arg(required=False),),
+                list_extra=(ca.target_arg(required=False),),
             )
         ),
-        cc.code_mutate(
+        cmd.code_mutate(
             "update",
             "correct a standard star's notes",
             standard_stars.update_standard,
-            cc.NOTES,
+            ca.NOTES,
         ),
-        cc.mutate(
+        cmd.mutate(
             "magnitude-add",
             "add one catalogue magnitude to a standard star",
             standard_stars.add_magnitude,
             (
-                cc.req("--standard", "standard_code"),
+                ca.req("--standard", "standard_code"),
                 pa.FILTER_REQ,
                 *pa.MAGNITUDE_ARGS,
                 *pa.UNCERTAINTY_ARGS,
-                cc.NOTES,
+                ca.NOTES,
             ),
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "magnitude-list",
             "list catalogue magnitudes",
             standard_stars.list_magnitudes,
-            (cc.opt("--standard", "standard_code"), pa.FILTER_OPT),
+            (ca.opt("--standard", "standard_code"), pa.FILTER_OPT),
         ),
-        cc.mutate(
+        cmd.mutate(
             "magnitude-update",
             "revise one catalogue magnitude",
             standard_stars.update_magnitude,
-            (cc.ID, *pa.MAGNITUDE_ARGS, *pa.UNCERTAINTY_ARGS, cc.NOTES),
+            (ca.ID, *pa.MAGNITUDE_ARGS, *pa.UNCERTAINTY_ARGS, ca.NOTES),
             fields={"magnitude_id": "id"},
         ),
-        cc.mutate(
+        cmd.mutate(
             "magnitude-delete",
             "remove one catalogue magnitude",
             standard_stars.delete_magnitude,
-            (cc.ID,),
+            (ca.ID,),
             fields={"magnitude_id": "id"},
         ),
-        cc.partial_report(
+        cmd.partial_report(
             "zero-point",
             "median standard offset one night (exit 1 if none measured)",
             standard_calibration.zero_point,
             _CALIBRATION_ARGS,
             paged=False,
         ),
-        cc.read_command(
+        cmd.read_command(
             "extinction",
             "exact extinction-coefficient fit for one night",
             standard_calibration.extinction_fit,

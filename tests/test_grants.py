@@ -743,7 +743,7 @@ def test_funding_summary_empty_book(store: Store) -> None:
 
 
 def test_empty_grant_and_budget_lists(grant_store: Store) -> None:
-    from astrovault.registry_common import Page
+    from astrovault.registry_list import Page
 
     assert list_grants(grant_store, Page(status="terminated")) == ([], 0)
     assert list_budget_lines(grant_store, grant_code="grant-1", category="travel") == (

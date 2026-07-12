@@ -16,11 +16,12 @@ may close with the handover; they remain visible on the record.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, missing, refuse, state
+from astrovault.registry_list import equals_clauses
 from astrovault.registry_shapes import inserter, like_extra, query_lister
+from astrovault.registry_write import coded_values, now_text, update_row
 from astrovault.store import Row, Store
 from astrovault.vocab_coordination import HANDOVER_STATUSES
 
@@ -101,7 +102,7 @@ def create_handover(
     )
     if outgoing_staff_code == incoming_staff_code:
         raise refuse("handover_same_staff", "outgoing and incoming staff must differ")
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="open",
         site_code=site_code,
@@ -183,9 +184,7 @@ def close_handover(store: Store, *, actor: str, code: str) -> Row:
                 f"handover {code} cannot close with {len(blockers)} unacknowledged "
                 f"critical item(s): {ids}",
             )
-        rc.update_row(
-            store, "handovers", code, status="closed", closed_by=actor, closed_at=rc.now_text()
-        )
+        update_row(store, "handovers", code, status="closed", closed_by=actor, closed_at=now_text())
         store.audit_action(actor, "handover.close", code)
         return _fetch(store, code)
 
@@ -201,7 +200,7 @@ def open_handover_digest(store: Store, *, site_code: str | None = None) -> dict[
     site = vt.optional_code(site_code, "site_code")
     if site is not None:
         store.fetch("sites", site, "site")
-    fragment, params = rc.equals_clauses({"h.site_code": site})
+    fragment, params = equals_clauses({"h.site_code": site})
     rows = store.query(
         "SELECT h.site_code, COUNT(DISTINCT h.code) AS open_handovers, "
         "COUNT(i.id) AS open_items, "

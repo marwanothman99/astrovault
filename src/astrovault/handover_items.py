@@ -8,10 +8,11 @@ to close over an unacknowledged critical item.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, state
 from astrovault.handovers import open_handover
+from astrovault.registry_list import list_child_rows
+from astrovault.registry_write import fetch_by_id, insert_row, now_text, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_id
 from astrovault.vocab_coordination import HANDOVER_SEVERITIES
@@ -38,7 +39,7 @@ def add_handover_item(
         open_handover(store, handover_code)
         if values["incident_code"] is not None:
             store.fetch("incidents", str(values["incident_code"]), "incident")
-        item_id = rc.insert_row(store, "handover_items", values)
+        item_id = insert_row(store, "handover_items", values)
         store.audit(
             actor,
             "handover_item.create",
@@ -48,18 +49,18 @@ def add_handover_item(
             severity=values["severity"],
             incident=values["incident_code"],
         )
-        return rc.fetch_by_id(store, "handover_items", item_id, "handover_item")
+        return fetch_by_id(store, "handover_items", item_id, "handover_item")
 
 
 def list_handover_items(
     store: Store, handover_code: str, *, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
-    return rc.list_child_rows(store, "handover_items", handover_code, page=(limit, offset))
+    return list_child_rows(store, "handover_items", handover_code, page=(limit, offset))
 
 
 def _item_and_handover(store: Store, item_id: int) -> tuple[Row, Row]:
     item_id = require_id(item_id, "item_id")
-    item = rc.fetch_by_id(store, "handover_items", item_id, "handover_item")
+    item = fetch_by_id(store, "handover_items", item_id, "handover_item")
     return item, open_handover(store, str(item["handover_code"]))
 
 
@@ -82,13 +83,13 @@ def acknowledge_handover_item(
                 f"handover item {item_id} is {item['status']}; only open items "
                 "can be acknowledged",
             )
-        rc.update_row(
+        update_row(
             store,
             "handover_items",
             item_id,
             status="acknowledged",
             acknowledged_by=acknowledged_by,
-            acknowledged_at=rc.now_text(),
+            acknowledged_at=now_text(),
         )
         store.audit(
             actor,
@@ -98,7 +99,7 @@ def acknowledge_handover_item(
             item=item_id,
             by=acknowledged_by,
         )
-        return rc.fetch_by_id(store, "handover_items", item_id, "handover_item")
+        return fetch_by_id(store, "handover_items", item_id, "handover_item")
 
 
 def resolve_handover_item(store: Store, *, actor: str, item_id: int) -> Row:
@@ -113,13 +114,13 @@ def resolve_handover_item(store: Store, *, actor: str, item_id: int) -> Row:
                 f"critical handover item {item_id} must be acknowledged by "
                 f"{handover['incoming_staff_code']} before it can be resolved",
             )
-        rc.update_row(
+        update_row(
             store,
             "handover_items",
             item_id,
             status="resolved",
             resolved_by=actor,
-            resolved_at=rc.now_text(),
+            resolved_at=now_text(),
         )
         store.audit(actor, "handover_item.resolve", "handover", str(handover["code"]), item=item_id)
-        return rc.fetch_by_id(store, "handover_items", item_id, "handover_item")
+        return fetch_by_id(store, "handover_items", item_id, "handover_item")

@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from functools import partial
 
-from astrovault import registry_common as rc
+from astrovault.registry_list import page_bounds
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import share_bps
 from astrovault.validation_text import optional_code, require_classifier_id, require_code
@@ -102,7 +102,7 @@ def _grouped_classifiers(
     project_code = optional_code(project_code, "project_code")
     if project_code is not None:
         store.fetch("classification_projects", project_code, "project")
-    limit, offset = rc.page_bounds(limit, offset)
+    limit, offset = page_bounds(limit, offset)
     counted = store.query_one(
         "SELECT COUNT(DISTINCT classifier_id) AS n FROM classifications "
         "WHERE (:project IS NULL OR project_code = :project)",

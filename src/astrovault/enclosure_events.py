@@ -12,7 +12,6 @@ unambiguous. See that module for the full contract.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_facilities as vfac
 from astrovault.enclosures import get_enclosure
@@ -20,6 +19,7 @@ from astrovault.errors import conflict, refuse, state
 from astrovault.facility_common import parse_at
 from astrovault.interlocks import raise_if_engaged
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_write import insert_row, now_text
 from astrovault.site_thresholds import evaluate_conditions
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import optional_int
@@ -121,7 +121,7 @@ def record_enclosure_event(
     """Record one enclosure event under the transition/safety rules."""
     actor, code = vt.require_actor_code(actor, code)
     event = vt.require_choice(event, vfac.ENCLOSURE_EVENTS, "event")
-    occurred_at = parse_at(at, "at") if at else rc.now_text()
+    occurred_at = parse_at(at, "at") if at else now_text()
     azimuth = optional_int(
         azimuth_milli_deg, "azimuth_milli_deg", minimum=0, maximum=vfac.AZIMUTH_MAX_MILLI_DEG
     )
@@ -154,7 +154,7 @@ def record_enclosure_event(
             if event == "rotate" and azimuth is not None
             else (None, None)
         )
-        event_id = rc.insert_row(
+        event_id = insert_row(
             store,
             "enclosure_events",
             {

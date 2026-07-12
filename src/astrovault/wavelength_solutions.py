@@ -1,136 +1,42 @@
 """Wavelength solutions: stored polynomials and atomic activation.
 
-A solution calibrates one spectrograph in one configuration (or
-configuration-less, for a fixed-format instrument). Coefficients
-are immutable after creation — a better fit is a new solution —
-so a spectrum reduced under a superseded solution can always be
-reproduced from the stored polynomial and its fit matches.
-Activation is the atomic swap instrument configurations use:
-the incumbent active solution for the same instrument and
-configuration supersedes in the same transaction, backstopped
-by the partial unique index in migration 23, so there is never
-a moment with two active solutions or (after a successful
-activation) none. A superseded solution may be re-activated to
-roll back a bad calibration.
+A solution calibrates one spectrograph in one configuration
+(or configuration-less). Coefficients are immutable -- a
+better fit is a new solution -- so reductions under a
+superseded solution stay reproducible; notes stay editable.
+Activation atomically supersedes the incumbent for the same
+instrument and configuration in one transaction, backstopped
+by migration 23's partial unique index. Re-activation rolls
+back; there is no delete or undo. Activation promises only
+that lookups return the new incumbent, not that it is good.
 
-Fitting resolves each match against the lamp-line catalogue
-when it cites a line id: the wavelength and species are
-snapshotted into the match row, so later catalogue corrections
-do not rewrite what the fit was made from. A cited line must
-belong to the lamp's type when a lamp is named — fitting a neon
-arc against argon lines is the classic misidentification, and
-the check is cheap. The configuration, when named, must be a
-spectroscopy configuration of the same instrument.
-
-Lifecycle reasoning
--------------------
-A solution is born a draft, earns activation, and is
-superseded by its successor.  The three states are the whole
-vocabulary because each answers a different operator
-question: what am I still checking, what is the pipeline
-using tonight, and what did last month's reduction use.
-Deleting a superseded solution would orphan the spectra
-calibrated with it, so there is no delete path at all.
-
-Activation is atomic per instrument and configuration
-because the failure it prevents is silent.  Two active
-solutions for one setup would make "the" wavelength of a
-pixel depend on which row a query happened to return first,
-and the resulting spectra would disagree without either
-being wrong on its own terms.  The partial unique index
-makes that state unrepresentable rather than merely unlikely.
-
-Coefficients are immutable for the same reason reference
-lines are.  A solution code cited in a reduction log must
-mean one polynomial for all time; correcting a coefficient
-means fitting a new solution and activating it, which leaves
-both the mistake and its correction in the record.  Notes
-stay editable because commentary is not calibration.
-
-Manual creation exists because solutions arrive from outside:
-a vendor pipeline, a collaborator's reduction, a legacy file
-whose matches are lost.  Importing one as a draft with stated
-coefficients and honest zero line count keeps the provenance
-visible instead of fabricating matches to satisfy the fitter.
-
-What activation does and does not promise
------------------------------------------
-Activating a solution promises that subsequent lookups for
-that instrument and configuration return it, and that the
-previous incumbent is superseded in the same transaction.
-It does not promise the solution is good.  A draft with an
-RMS of two angstrom can be activated by an operator who
-knows the night is desperate; the record shows who did it
-and what the residuals were, which is the honest version of
-that decision.  Quality gates belong to site policy, and
-site policy changes faster than schema.
-
-Rollback is re-activation, not an undo command.  The
-superseded solution still holds its coefficients, matches,
-and residuals, so returning to it is the same audited act as
-moving forward, and the audit trail shows the oscillation if
-a site flip-flops during a bad night.  An undo that erased
-the forward activation would make the spectra taken under
-it unexplainable.
-
-The configuration-less slot matters more than it looks.
-Quick-look reductions often run without a formal
-configuration record, and forcing operators to invent one
-would pollute the configuration registry with placeholders.
-A bare solution calibrates the instrument as such; a
-configured solution calibrates one setup of it; both can be
-active because they answer different questions, and the
-lookup key says which question was asked.
-
-Endpoint wavelengths are reported beside the coefficients
-because nobody sanity-checks nano-units by eye.  A solution
-claiming 4000 to 8160 angstrom across the detector can be
-compared with the grating setting in one glance; the same
-claim as four integers with fifteen digits cannot.  The
-mid-range dispersion serves the same purpose for resolution
-estimates made at the telescope.
-
-Importing an external solution
------------------------------
-Manual creation asks for coefficients, degree, and pixel
-range, and optionally the RMS and line count the external
-pipeline reported.  Those quality figures are stored as
-stated, with the line count distinguishing an imported
-claim from a local fit: a solution with matches in the
-match table was fitted here, and one without was not.
-Nothing in the payload pretends otherwise, and drift
-comparison works the same for both, which is the point of
-importing -- the external calibration can be checked
-against the incumbent before it is trusted.
-
-The lamp link on a manual solution is provenance, not a
-requirement.  A vendor solution may not name the lamp;
-forcing a guess would corrupt the record.  When the lamp
-is named it must belong to the instrument, because that
-combination, if wrong, is wrong in a way worth refusing.
-
-Concurrency note
-----------------
-Two operators activating different solutions for the same
-setup at the same moment cannot both win: the transaction
-and the partial unique index serialise them, and the loser
-supersedes the winner or is refused, never coexists with
-it.  The audit trail then shows both acts in order, which
-is the correct record of a contested night.  No locking
-protocol is exposed to callers, because the invariant is
-the database's to keep, not the caller's to remember.
+Fitting snapshots each cited lamp line's wavelength and
+species into the match row. A cited line must belong to the
+lamp's type when a lamp is named; a named configuration must
+be a spectroscopy configuration of the same instrument.
+Manual creation imports an external solution as a draft with
+stated coefficients and honest line count. Endpoint
+wavelengths and mid-range dispersion are reported beside
+the coefficients for a sanity check at a glance.
 """
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_spectroscopy as vocab
 from astrovault import wave_fit
 from astrovault.config_activation import fetch_config_for_instrument
 from astrovault.errors import conflict, missing, refuse, state
+from astrovault.registry_list import Page
 from astrovault.registry_shapes import inserter, read_shapes, status_setter
+from astrovault.registry_write import (
+    add_notes_change,
+    apply_update,
+    coded_values,
+    require_changes,
+    update_row,
+)
 from astrovault.spectroscopy_common import require_spectrograph
 from astrovault.store import Row, Store
 
@@ -259,7 +165,7 @@ def solution_values(
     notes: str,
 ) -> dict[str, object]:
     _actor, code, instrument_code, config_code, lamp_code, degree = identity
-    return rc.coded_values(
+    return coded_values(
         code,
         status="draft",
         instrument_code=instrument_code,
@@ -393,7 +299,7 @@ def get_solution(store: Store, code: str) -> Row:
 
 
 def list_solutions(
-    store: Store, page: rc.Page | None = None, **filters: object
+    store: Store, page: Page | None = None, **filters: object
 ) -> tuple[list[Row], int]:
     """Paged solutions, filterable by instrument and configuration."""
     return _list_solutions(store, page, **filters)
@@ -403,11 +309,11 @@ def update_solution(store: Store, *, actor: str, code: str, notes: str | None = 
     """Amend notes only; coefficients are immutable by design."""
     actor, code = vt.require_actor_code(actor, code)
     changes: dict[str, object] = {}
-    rc.add_notes_change(changes, notes)
-    rc.require_changes(changes)
+    add_notes_change(changes, notes)
+    require_changes(changes)
     with store.transaction():
         store.fetch("wavelength_solutions", code, "wavesol")
-        row = rc.apply_update(
+        row = apply_update(
             store,
             actor,
             code,
@@ -439,14 +345,14 @@ def activate_solution(store: Store, *, actor: str, code: str) -> Row:
         )
         superseded_code = str(incumbent["code"]) if incumbent else None
         if superseded_code is not None:
-            rc.update_row(store, "wavelength_solutions", superseded_code, {"status": "superseded"})
+            update_row(store, "wavelength_solutions", superseded_code, {"status": "superseded"})
             store.audit_action(
                 actor,
                 "wavesol.supersede",
                 superseded_code,
                 {"reason": "superseded", "by": code},
             )
-        rc.update_row(store, "wavelength_solutions", code, {"status": "active"})
+        update_row(store, "wavelength_solutions", code, {"status": "active"})
         store.audit_action(
             actor,
             "wavesol.activate",

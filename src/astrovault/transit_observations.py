@@ -55,12 +55,13 @@ from __future__ import annotations
 import fractions
 import math
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_exoplanets as vx
 from astrovault.errors import AstrovaultError, conflict, state
 from astrovault.exoplanet_candidates import enrich_candidate
+from astrovault.registry_list import paged_table
+from astrovault.registry_write import fetch_by_id, insert_audited_row
 from astrovault.store import Row, Store
 from astrovault.transit_ephemeris import centre_micro_days
 from astrovault.transit_refinement import centre_points, fit_ephemeris
@@ -156,7 +157,7 @@ def record_transit_observation(
                 f"centre from {observer_code} (id {duplicate['id']})",
             )
         values["centre_offset_milli_minutes"] = offset_milli_minutes(diff)
-        row = rc.insert_audited_row(
+        row = insert_audited_row(
             store,
             "transit_observations",
             values,
@@ -178,7 +179,7 @@ def get_transit_observation(store: Store, observation_id: int) -> Row:
     are both present; their difference is exactly what later
     refinements changed, which is the point of keeping both.
     """
-    row = rc.fetch_by_id(
+    row = fetch_by_id(
         store,
         "transit_observations",
         vn.require_id(observation_id, "id"),
@@ -205,7 +206,7 @@ def list_transit_observations(
     candidate_code = vt.optional_code(candidate_code, "candidate_code")
     if candidate_code is not None:
         store.fetch("planet_candidates", candidate_code, "candidate")
-    rows, total = rc.paged_table(
+    rows, total = paged_table(
         store,
         "transit_observations",
         equals={

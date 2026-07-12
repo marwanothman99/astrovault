@@ -6,7 +6,7 @@ import pytest
 
 from astrovault import staff
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.store import Store
 from tests.conftest import ACTOR, call_with, make_site, make_staff, raises_code
 
@@ -181,7 +181,7 @@ def test_unique_email_insert_guards(store: Store, monkeypatch) -> None:  # type:
     """The UNIQUE-constraint race maps to email_taken; other faults re-raise."""
     import sqlite3
 
-    from astrovault import registry_common as rc
+    from astrovault import registry_shapes
     from astrovault.registry_shapes import insert_audited
 
     values = {"code": "op-1", "email": "op-1@example.org"}
@@ -206,9 +206,13 @@ def test_unique_email_insert_guards(store: Store, monkeypatch) -> None:  # type:
 
         return raiser
 
-    monkeypatch.setattr(rc, "insert_row", fault("UNIQUE constraint failed: staff_members.email"))
+    monkeypatch.setattr(
+        registry_shapes, "insert_row", fault("UNIQUE constraint failed: staff_members.email")
+    )
     with raises_code(ConflictError, "email_taken", 1):
         attempt(unique_email=True)
-    monkeypatch.setattr(rc, "insert_row", fault("CHECK constraint failed: max_shift_minutes"))
+    monkeypatch.setattr(
+        registry_shapes, "insert_row", fault("CHECK constraint failed: max_shift_minutes")
+    )
     with pytest.raises(sqlite3.IntegrityError):
         attempt()

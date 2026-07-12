@@ -5,8 +5,8 @@ from __future__ import annotations
 from astrovault import validation_text as vt
 from astrovault import vocab_registry as vr
 from astrovault.errors import conflict
-from astrovault.registry_common import coded_values
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_write import coded_values
 from astrovault.store import Row, Store
 
 _insert_institution = inserter("institutions", "institution")

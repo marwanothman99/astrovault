@@ -20,11 +20,12 @@ from __future__ import annotations
 
 import sqlite3
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, refuse, state
 from astrovault.people import require_active_investigator
 from astrovault.registry_shapes import child_lister, inserter, read_shapes
+from astrovault.registry_status import set_status
+from astrovault.registry_write import coded_values, fetch_by_id, insert_row
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_actor_id
 from astrovault.vocab_coordination import PANEL_MEMBER_ROLES, PANEL_STATUSES, PANEL_TRANSITIONS
@@ -49,7 +50,7 @@ def create_panel(
 ) -> Row:
     actor, code = vt.require_actor_code(actor, code)
     cycle_code, chair_code = vt.require_codes(cycle_code=cycle_code, chair_code=chair_code)
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="forming",
         name=vt.require_text(name, "name"),
@@ -73,7 +74,7 @@ def create_panel(
             chair=chair_code,
             category=science_category,
         )
-        rc.insert_row(
+        insert_row(
             store,
             "panel_members",
             {"panel_code": code, "investigator_code": chair_code, "role": "chair"},
@@ -113,7 +114,7 @@ def _panel_guard(store: Store, panel: Row, target: str) -> None:
 
 
 def set_panel_status(store: Store, *, actor: str, code: str, status: str) -> Row:
-    return rc.set_status(
+    return set_status(
         store,
         actor=actor,
         table="tac_panels",
@@ -167,7 +168,7 @@ def add_panel_member(
                 "the chair is named at panel creation; add further members as member",
             )
         try:
-            rc.insert_row(
+            insert_row(
                 store,
                 "panel_members",
                 {"panel_code": code, "investigator_code": investigator_code, "role": role},
@@ -295,7 +296,7 @@ def declare_conflict(
         if proposal_code is not None:
             store.fetch("proposals", proposal_code, "proposal")
         try:
-            conflict_id = rc.insert_row(
+            conflict_id = insert_row(
                 store,
                 "member_conflicts",
                 {
@@ -334,7 +335,7 @@ list_conflicts = child_lister(
 def remove_conflict(store: Store, *, actor: str, conflict_id: int) -> Row:
     actor, conflict_id = require_actor_id(actor, conflict_id, "conflict_id")
     with store.transaction():
-        row = rc.fetch_by_id(store, "member_conflicts", conflict_id, "conflict")
+        row = fetch_by_id(store, "member_conflicts", conflict_id, "conflict")
         require_live_panel(store, str(row["panel_code"]))
         store.conn.execute("DELETE FROM member_conflicts WHERE id = ?", (conflict_id,))
         store.audit_action(
@@ -375,11 +376,8 @@ def reviewer_blockers(
 ) -> list[str]:
     """Why ``reviewer_code`` may not review ``proposal`` on this panel.
 
-    Empty means eligible. Segregation (PI/co-investigator) and declared
-    conflicts (the proposal itself, or the institution of the PI or any
-    co-investigator) are reported as stable reason strings so manual
-    assignment can refuse with the first and auto-assignment can count
-    exclusions per proposal.
+    Empty means eligible; segregation and declared conflicts are
+    stable reason strings for manual and auto assignment.
     """
     blockers = segregation_blockers(store, proposal=proposal, reviewer_code=reviewer_code)
     co = store.query(

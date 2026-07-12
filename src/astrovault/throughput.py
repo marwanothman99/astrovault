@@ -26,13 +26,13 @@ night cannot both be the record the exposure calculator trusts.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_optics as vo
 from astrovault.errors import conflict, state
 from astrovault.facility_common import optional_parent, partial_report
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_write import fetch_by_id, insert_audited_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date
 from astrovault.vocab_registry import EXPOSURE_FILTERS
@@ -148,7 +148,7 @@ def record_throughput(
                 f"instrument {instrument_code} already has a {filter_name} "
                 f"throughput measurement on {measured}",
             )
-        row = rc.insert_audited_row(
+        row = insert_audited_row(
             store,
             "throughput_measurements",
             values,
@@ -163,7 +163,7 @@ def record_throughput(
 
 
 def get_throughput(store: Store, measurement_id: int) -> Row:
-    row = rc.fetch_by_id(
+    row = fetch_by_id(
         store, "throughput_measurements", vn.require_id(measurement_id, "id"), "throughput"
     )
     return _with_drift(store, row)

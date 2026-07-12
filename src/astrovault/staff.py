@@ -17,11 +17,12 @@ from __future__ import annotations
 
 from datetime import date
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_coordination as vc
 from astrovault.errors import conflict, refuse
+from astrovault.registry_list import paged_rows
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_write import coded_values, fetch_by_id, insert_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date, utc_now
 from astrovault.validation_numbers import require_int
@@ -49,7 +50,7 @@ def create_staff_member(
     min_rest_minutes: int = DEFAULT_MIN_REST_MINUTES,
 ) -> Row:
     actor, code = vt.require_actor_code(actor, code)
-    values = rc.coded_values(
+    values = coded_values(
         code,
         full_name=vt.require_text(full_name, "full_name", max_length=200),
         email=vt.require_email(email),
@@ -171,7 +172,7 @@ def add_certification(
                 f"{staff_code} already holds a {certification} certification "
                 f"issued {issued} (id {duplicate['id']})",
             )
-        row_id = rc.insert_row(
+        row_id = insert_row(
             store,
             "staff_certifications",
             {
@@ -189,7 +190,7 @@ def add_certification(
             certification=certification,
             expires_on=expires.isoformat(),
         )
-        row = rc.fetch_by_id(store, "staff_certifications", row_id, "staff_certification")
+        row = fetch_by_id(store, "staff_certifications", row_id, "staff_certification")
         return enrich_certification(row, utc_now().date())
 
 
@@ -199,7 +200,7 @@ def list_certifications(
     staff_code = vt.require_code(staff_code, "staff_code")
     store.fetch("staff_members", staff_code, "staff_member")
     on = parse_date(as_of, "as_of") if as_of else utc_now().date()
-    rows, total = rc.paged_rows(
+    rows, total = paged_rows(
         store,
         select="*",
         from_sql="FROM staff_certifications",

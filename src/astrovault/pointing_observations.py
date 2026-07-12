@@ -14,11 +14,11 @@ from __future__ import annotations
 
 import math
 
-from astrovault import registry_common as rc
 from astrovault.astro import angular_separation_degrees
 from astrovault.errors import refuse, state
 from astrovault.pointing import microdeg_value
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_write import insert_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime
 from astrovault.validation_numbers import format_micro, format_milli
@@ -126,7 +126,7 @@ def record_observation(
             angles["measured_alt"],
             angles["measured_az"],
         )
-        observation_id = rc.insert_row(
+        observation_id = insert_row(
             store,
             "pointing_observations",
             {

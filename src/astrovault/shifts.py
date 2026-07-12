@@ -20,12 +20,12 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault import validation_text as vt
 from astrovault import vocab_coordination as vc
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_write import coded_values
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, parse_time_window
 
@@ -190,7 +190,7 @@ def create_shift(
     actor, code = vt.require_actor_code(actor, code)
     site_code, staff_code = vt.require_codes(site_code=site_code, staff_code=staff_code)
     starts, ends, minutes = parse_time_window(starts_at, ends_at, noun="shift")
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="scheduled",
         site_code=site_code,

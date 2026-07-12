@@ -44,7 +44,8 @@ from astrovault import vocab_exoplanets as vx
 from astrovault.errors import conflict, state
 from astrovault.exposures import require_exposure_match
 from astrovault.facility_common import parse_at
-from astrovault.registry_common import fetch_by_id, insert_audited_row, paged_table
+from astrovault.registry_list import paged_table
+from astrovault.registry_write import fetch_by_id, insert_audited_row
 from astrovault.spectroscopy_common import require_spectrograph
 from astrovault.store import Row, Store
 

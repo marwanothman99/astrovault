@@ -14,11 +14,11 @@ same segregation; only the requester may cancel their own request.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import shifts as shift_domain
 from astrovault import staff as staff_domain
 from astrovault.errors import conflict, denied, refuse, state
 from astrovault.registry_shapes import inserter, read_shapes
+from astrovault.registry_write import coded_values, now_text, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_datetime
 from astrovault.validation_text import optional_text, require_actor_code, require_codes, require_text
@@ -45,7 +45,7 @@ def request_swap(
     )
     if replacement_staff_code == requested_by:
         raise refuse("swap_same_staff", "replacement staff member must differ from the requester")
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="pending",
         shift_code=shift_code,
@@ -143,14 +143,14 @@ def approve_swap(store: Store, *, actor: str, code: str) -> Row:
             str(shift["required_certification"]) if shift["required_certification"] else None,
             exclude_shift_code=str(shift["code"]),
         )
-        rc.update_row(store, "shifts", shift["code"], staff_code=swap["replacement_staff_code"])
-        rc.update_row(
+        update_row(store, "shifts", shift["code"], staff_code=swap["replacement_staff_code"])
+        update_row(
             store,
             "swap_requests",
             code,
             status="approved",
             decided_by=actor,
-            decided_at=rc.now_text(),
+            decided_at=now_text(),
         )
         store.audit_action(
             actor,
@@ -176,14 +176,14 @@ def reject_swap(store: Store, *, actor: str, code: str, reason: str) -> Row:
     with store.transaction():
         swap = _pending_swap(store, code)
         _require_segregated(actor, swap)
-        rc.update_row(
+        update_row(
             store,
             "swap_requests",
             code,
             status="rejected",
             rejection_reason=reason,
             decided_by=actor,
-            decided_at=rc.now_text(),
+            decided_at=now_text(),
         )
         store.audit_action(actor, "swap_request.reject", code, reason=reason)
         return get_swap(store, code)
@@ -198,13 +198,13 @@ def cancel_swap(store: Store, *, actor: str, code: str) -> Row:
                 "swap_cancel_forbidden",
                 f"only requester {swap['requested_by']} may cancel swap {code}",
             )
-        rc.update_row(
+        update_row(
             store,
             "swap_requests",
             code,
             status="cancelled",
             decided_by=actor,
-            decided_at=rc.now_text(),
+            decided_at=now_text(),
         )
         store.audit_action(actor, "swap_request.cancel", code)
         return get_swap(store, code)

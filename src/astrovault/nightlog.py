@@ -12,10 +12,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault.errors import conflict, missing
 from astrovault.registry_shapes import query_lister
+from astrovault.registry_write import fetch_by_id, insert_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date, parse_range, utc_now
 from astrovault.validation_numbers import optional_id, require_id
@@ -75,14 +75,14 @@ def add_entry(
         store.fetch("sites", site_code, "site")
         staff_domain.require_active_staff(store, author_staff_code)
         if corrects is not None:
-            original = rc.fetch_by_id(store, "night_log_entries", corrects, "night_log_entry")
+            original = fetch_by_id(store, "night_log_entries", corrects, "night_log_entry")
             if original["site_code"] != site_code:
                 raise conflict(
                     "night_log_correction_site_mismatch",
                     f"entry {original['id']} belongs to site {original['site_code']}; "
                     f"a correction at {site_code} cannot reference it",
                 )
-        entry_id = rc.insert_row(store, "night_log_entries", values, stamp_updated=False)
+        entry_id = insert_row(store, "night_log_entries", values, stamp_updated=False)
         store.audit_action(
             actor,
             "night_log_entry.create",

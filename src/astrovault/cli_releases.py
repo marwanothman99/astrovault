@@ -47,13 +47,15 @@ from astrovault import (
     releases,
     subjects,
 )
-from astrovault import cli_common as cc
+from astrovault import cli_args as ca
+from astrovault import cli_command as cmd
+from astrovault import cli_groups as cg
 from astrovault.ingest_common import INGEST_FORMATS
 from astrovault.vocab_funding_releases import CLASSIFICATION_PROJECT_STATUSES
 
-_PROJECT = cc.req("--project", "project_code")
-_PROJECT_OPT = cc.opt("--project", "project_code")
-_PRODUCT = cc.req("--product", "product_code")
+_PROJECT = ca.req("--project", "project_code")
+_PROJECT_OPT = ca.opt("--project", "project_code")
+_PRODUCT = ca.req("--product", "product_code")
 
 
 def _gold_filter(args: argparse.Namespace) -> int | None:
@@ -62,133 +64,135 @@ def _gold_filter(args: argparse.Namespace) -> int | None:
 
 
 def register_releases(subparsers: Any) -> None:
-    cc.registry_group(
+    cg.registry_group(
         subparsers,
         "release",
         "data releases of validated products",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "create a draft data release",
             releases.create_release,
             (
-                cc.CODE,
-                cc.NAME,
-                cc.req("--version-label", "version_label"),
-                cc.DESCRIPTION,
-                cc.opt("--doi"),
-                cc.NOTES,
+                ca.CODE,
+                ca.NAME,
+                ca.req("--version-label", "version_label"),
+                ca.DESCRIPTION,
+                ca.opt("--doi"),
+                ca.NOTES,
             ),
         ),
-        cc.show_command("release", releases.get_release),
-        cc.list_command("releases", releases.list_releases),
-        cc.code_mutate(
+        cmd.show_command("release", releases.get_release),
+        cmd.list_command("releases", releases.list_releases),
+        cmd.code_mutate(
             "add-item", "add a validated/archived product", releases.add_release_item, _PRODUCT
         ),
-        cc.code_mutate(
+        cmd.code_mutate(
             "remove-item",
             "remove a product from a draft release",
             releases.remove_release_item,
             _PRODUCT,
         ),
-        cc.paged_command(
-            "items", "list items sorted by product code", releases.list_release_items, (cc.CODE,)
+        cmd.paged_command(
+            "items", "list items sorted by product code", releases.list_release_items, (ca.CODE,)
         ),
-        cc.code_mutate("freeze", "freeze a release, locking its item set", releases.freeze_release),
-        cc.mutate_report(
+        cmd.code_mutate(
+            "freeze", "freeze a release, locking its item set", releases.freeze_release
+        ),
+        cmd.mutate_report(
             "publish",
             "publish a frozen release (exit 1 listing embargoed items)",
             releases.publish_release,
-            (cc.CODE, cc.opt("--published-on", "published_on")),
-            exit_code=cc.exit_unless("published"),
+            (ca.CODE, ca.opt("--published-on", "published_on")),
+            exit_code=cmd.exit_unless("published"),
         ),
-        cc.code_mutate("withdraw", "withdraw a release", releases.withdraw_release, cc.REASON),
-        cc.code_read(
+        cmd.code_mutate("withdraw", "withdraw a release", releases.withdraw_release, ca.REASON),
+        cmd.code_read(
             "manifest", "deterministic checksum manifest", release_manifest.release_manifest
         ),
-        cc.code_read(
+        cmd.code_read(
             "verify",
             "verify the stored manifest checksum (exit 1 on mismatch)",
             release_manifest.verify_release,
-            exit_code=cc.exit_unless("verified"),
+            exit_code=cmd.exit_unless("verified"),
         ),
-        cc.read_command(
+        cmd.read_command(
             "summary", "release counts and published totals", release_manifest.release_summary
         ),
     )
-    cc.registry_group(
+    cg.registry_group(
         subparsers,
         "classify-project",
         "citizen-science classification projects",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "create a classification project with declared answer options",
             classification_projects.create_project,
             (
-                cc.CODE,
-                cc.NAME,
-                cc.req("--source-description", "source_description"),
-                cc.req("--question"),
-                cc.arg("--option", action="append", default=None, dest="options"),
-                cc.opt("--release", "release_code"),
-                cc.int_arg("--retirement-count", dest="retirement_count", default=5),
-                cc.int_arg(
+                ca.CODE,
+                ca.NAME,
+                ca.req("--source-description", "source_description"),
+                ca.req("--question"),
+                ca.arg("--option", action="append", default=None, dest="options"),
+                ca.opt("--release", "release_code"),
+                ca.int_arg("--retirement-count", dest="retirement_count", default=5),
+                ca.int_arg(
                     "--consensus-threshold-bps",
                     dest="consensus_threshold_bps",
                     default=6667,
                 ),
-                cc.NOTES,
+                ca.NOTES,
             ),
         ),
-        cc.show_command("classification project", classification_projects.get_project),
-        cc.list_command(
+        cmd.show_command("classification project", classification_projects.get_project),
+        cmd.list_command(
             "classification projects",
             classification_projects.list_projects,
-            extra_args=(cc.opt("--release", "release_code"),),
+            extra_args=(ca.opt("--release", "release_code"),),
         ),
-        cc.status_command(
+        cmd.status_command(
             "classification project",
             CLASSIFICATION_PROJECT_STATUSES,
             classification_projects.set_project_status,
         ),
-        cc.code_mutate(
+        cmd.code_mutate(
             "add-option",
             "add an answer option while the project is draft",
             classification_projects.add_project_option,
-            cc.req("--option"),
-            cc.text_arg("--label"),
+            ca.req("--option"),
+            ca.text_arg("--label"),
         ),
-        cc.code_read(
+        cmd.code_read(
             "progress",
             "subject and classification progress with exact bps",
             classification_reports.project_progress,
         ),
     )
-    cc.registry_group(
+    cg.registry_group(
         subparsers,
         "subject",
         "classification subjects",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "create a subject (optionally gold-standard) in a project",
             subjects.create_subject,
             (
-                cc.CODE,
+                ca.CODE,
                 _PROJECT,
-                cc.req("--image", "image_reference"),
-                cc.opt("--product", "product_code"),
-                cc.arg("--gold", action="store_true", dest="is_gold"),
-                cc.opt("--gold-answer", "gold_answer"),
-                cc.NOTES,
+                ca.req("--image", "image_reference"),
+                ca.opt("--product", "product_code"),
+                ca.arg("--gold", action="store_true", dest="is_gold"),
+                ca.opt("--gold-answer", "gold_answer"),
+                ca.NOTES,
             ),
         ),
-        cc.show_command("subject", subjects.get_subject),
-        cc.list_command(
+        cmd.show_command("subject", subjects.get_subject),
+        cmd.list_command(
             "subjects",
             subjects.list_subjects,
             extra_args=(
                 _PROJECT_OPT,
-                cc.opt("--product", "product_code"),
-                cc.arg(
+                ca.opt("--product", "product_code"),
+                ca.arg(
                     "--gold",
                     action=argparse.BooleanOptionalAction,
                     default=None,
@@ -198,74 +202,74 @@ def register_releases(subparsers: Any) -> None:
             omit=("is_gold",),
             derived={"is_gold": _gold_filter},
         ),
-        cc.code_read(
+        cmd.code_read(
             "consensus", "per-option tallies and retirement progress", subjects.subject_consensus
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "expert-queue",
             "subjects retired without consensus, oldest first",
             subjects.expert_queue,
             (_PROJECT_OPT,),
         ),
-        cc.code_mutate(
+        cmd.code_mutate(
             "expert-verdict",
             "resolve a retired subject with an expert answer (segregated)",
             subjects.expert_verdict,
-            cc.req("--answer"),
+            ca.req("--answer"),
         ),
     )
-    cc.registry_group(
+    cg.registry_group(
         subparsers,
         "classification",
         "volunteer classifications and classifier quality",
-        cc.mutate(
+        cmd.mutate(
             "record",
             "record one classifier's answer to a subject",
             classifications.record_classification,
             (
-                cc.req("--subject", "subject_code"),
-                cc.req("--classifier", "classifier_id"),
-                cc.req("--answer"),
-                cc.int_arg("--weight", default=1),
+                ca.req("--subject", "subject_code"),
+                ca.req("--classifier", "classifier_id"),
+                ca.req("--answer"),
+                ca.int_arg("--weight", default=1),
             ),
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "list",
             "list classifications",
             classifications.list_classifications,
             (
-                cc.opt("--subject", "subject_code"),
+                ca.opt("--subject", "subject_code"),
                 _PROJECT_OPT,
-                cc.opt("--classifier", "classifier_id"),
-                cc.opt("--answer", "answer_option"),
+                ca.opt("--classifier", "classifier_id"),
+                ca.opt("--answer", "answer_option"),
             ),
         ),
-        cc.mutate_report(
+        cmd.mutate_report(
             "import",
             "bulk-import classifications from CSV/JSON-lines (exit 1 on row failures)",
             classification_import.import_classifications,
             (
-                cc.arg("path"),
-                cc.choice("--format", INGEST_FORMATS, dest="input_format"),
-                cc.arg("--skip-invalid", action="store_true", dest="skip_invalid"),
-                cc.arg("--dry-run", action="store_true", dest="dry_run"),
+                ca.arg("path"),
+                ca.choice("--format", INGEST_FORMATS, dest="input_format"),
+                ca.arg("--skip-invalid", action="store_true", dest="skip_invalid"),
+                ca.arg("--dry-run", action="store_true", dest="dry_run"),
             ),
-            exit_code=cc.exit_if("failed"),
+            exit_code=cmd.exit_if("failed"),
             permission="import",
         ),
-        cc.read_command(
+        cmd.read_command(
             "stats",
             "one classifier's agreement, gold accuracy, suggested weight",
             classification_reports.classifier_stats,
-            (cc.arg("classifier_id"), _PROJECT_OPT),
+            (ca.arg("classifier_id"), _PROJECT_OPT),
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "leaderboard",
             "classifiers ranked by votes",
             classification_reports.leaderboard,
             (_PROJECT_OPT,),
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "weight-suggestions",
             "classifiers ranked by gold accuracy with suggested weights",
             classification_reports.weight_suggestions,

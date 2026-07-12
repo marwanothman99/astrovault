@@ -28,10 +28,10 @@ from __future__ import annotations
 
 import sqlite3
 
-from astrovault import registry_common as rc
 from astrovault.consensus import recompute_subject
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_write import fetch_by_id, insert_row
 from astrovault.store import Row, Store
 from astrovault.subjects import require_option
 from astrovault.validation_numbers import require_int
@@ -72,7 +72,7 @@ def record_classification(
         # The (subject, classifier) unique constraint is the arbiter,
         # including under a concurrent writer; map its violation.
         try:
-            row_id = rc.insert_row(
+            row_id = insert_row(
                 store,
                 "classifications",
                 {
@@ -99,7 +99,7 @@ def record_classification(
             weight=weight,
             subject_status=updated["status"],
         )
-        row = rc.fetch_by_id(store, "classifications", row_id, "classification")
+        row = fetch_by_id(store, "classifications", row_id, "classification")
         row["subject_status"] = updated["status"]
         row["consensus_answer"] = updated["consensus_answer"]
         row["consensus_bps"] = updated["consensus_bps"]

@@ -30,12 +30,12 @@ inventing one.
 from __future__ import annotations
 
 from astrovault import bibtex, latex_text, publication_authors, publications
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_publications as vp
 from astrovault.csv_input import read_input_text
 from astrovault.errors import AstrovaultError, refuse
 from astrovault.ingest_common import IngestRollback, finish_ingest
+from astrovault.registry_write import update_row
 from astrovault.store import Store
 from astrovault.validation_dates import optional_date
 
@@ -186,7 +186,7 @@ def _apply_entry(store: Store, actor: str, entry: bibtex.BibEntry, status: str) 
     ):
         if stage_dates[stage] is not None:
             values[column] = stage_dates[stage]
-    rc.update_row(store, "publications", code, values)
+    update_row(store, "publications", code, values)
     for name in entry.authors:
         publication_authors.add_author(store, actor=actor, code=code, external_name=name)
     return code

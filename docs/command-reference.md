@@ -1054,3 +1054,28 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | --- | --- | --- |
 | `astrovault crossmatch targets` | `--left-targets` LEFT_TARGETS; `--left-catalogue` LEFT_CATALOGUE; `--right-targets` RIGHT_TARGETS; `--right-catalogue` RIGHT_CATALOGUE; `--radius` RADIUS; `--radius-milli-arcsec` RADIUS_MILLI_ARCSEC | Cross-match two lists/catalogues (exit 1 while ambiguous). Partial answer: exits 1 while ambiguous counterparts stand. |
 | `astrovault crossmatch nearest` | `--target` TARGET_CODE — required; `--right-targets` RIGHT_TARGETS; `--right-catalogue` RIGHT_CATALOGUE; `--radius` RADIUS; `--radius-milli-arcsec` RADIUS_MILLI_ARCSEC | Nearest counterpart of one target (exit 1 if none in radius). Partial answer: exits 1 when no counterpart lies inside the radius. |
+## minor-planet
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault minor-planet create` | `code` — required; `--designation` DESIGNATION — required; `--name` NAME; `--status` STATUS — one of: `numbered`, `unnumbered`, `lost`; default `unnumbered`; `--semi-major-axis` SEMI_MAJOR_AXIS; `--a-milli-au` A_MILLI_AU; `--eccentricity` ECCENTRICITY; `--e-micro` E_MICRO; `--inclination` INCLINATION; `--i-milli-deg` I_MILLI_DEG; `--node` NODE; `--node-milli-deg` NODE_MILLI_DEG; `--perihelion` PERIHELION; `--peri-milli-deg` PERI_MILLI_DEG; `--mean-anomaly` MEAN_ANOMALY; `--mean-anomaly-milli-deg` MEAN_ANOMALY_MILLI_DEG; `--epoch` EPOCH; `--epoch-micro-year` EPOCH_MICRO_YEAR; `--h-magnitude` H_MAGNITUDE; `--h-milli` H_MILLI; `--notes` NOTES | Record a minor planet with orbital elements. |
+| `astrovault minor-planet show` | `code` — required | Show one minor planet. |
+| `astrovault minor-planet list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS | List minor planets. |
+| `astrovault minor-planet status` | `code` — required; `status` — required; one of: `numbered`, `unnumbered`, `lost` | Change a minor planet status. |
+| `astrovault minor-planet update` | `code` — required; `--designation` DESIGNATION; `--name` NAME; `--semi-major-axis` SEMI_MAJOR_AXIS; `--a-milli-au` A_MILLI_AU; `--eccentricity` ECCENTRICITY; `--e-micro` E_MICRO; `--inclination` INCLINATION; `--i-milli-deg` I_MILLI_DEG; `--node` NODE; `--node-milli-deg` NODE_MILLI_DEG; `--perihelion` PERIHELION; `--peri-milli-deg` PERI_MILLI_DEG; `--mean-anomaly` MEAN_ANOMALY; `--mean-anomaly-milli-deg` MEAN_ANOMALY_MILLI_DEG; `--epoch` EPOCH; `--epoch-micro-year` EPOCH_MICRO_YEAR; `--h-magnitude` H_MAGNITUDE; `--h-milli` H_MILLI; `--notes` NOTES | Correct elements (as a set) or identity fields. |
+| `astrovault minor-planet position` | `code` — required; `--at` AT — required; `--site` SITE_CODE | Geocentric position at an instant (exit 1 if lost). Partial answer: exits 1 for a lost object. |
+| `astrovault minor-planet ephemeris` | `code` — required; `--from-date` FROM_DATE — required; `--to-date` TO_DATE — required; `--step-days` STEP_DAYS; `--site` SITE_CODE; `--min-altitude-deg` MIN_ALTITUDE_DEG | Positions over a date range (exit 1 if lost/unobservable). Partial answer: exits 1 for a lost object or no observable row. |
+## occultation
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault occultation create` | `code` — required; `--minor-planet` MINOR_PLANET_CODE — required; `--target` TARGET_CODE — required; `--predicted-at` PREDICTED_AT — required; `--shadow-width-km` SHADOW_WIDTH_KM — required; `--shadow-velocity` SHADOW_VELOCITY; `--shadow-velocity-milli-km-s` SHADOW_VELOCITY_MILLI_KM_S; `--probability` PROBABILITY; `--probability-bps` PROBABILITY_BPS; `--notes` NOTES | Record a predicted occultation event. |
+| `astrovault occultation show` | `code` — required | Show one occultation event. |
+| `astrovault occultation list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--minor-planet` MINOR_PLANET_CODE; `--target` TARGET_CODE | List occultation events. |
+| `astrovault occultation status` | `code` — required; `status` — required; one of: `predicted`, `observed`, `missed`, `cancelled` | Change a occultation event status. |
+| `astrovault occultation update` | `code` — required; `--predicted-at` PREDICTED_AT; `--shadow-width-km` SHADOW_WIDTH_KM; `--shadow-velocity` SHADOW_VELOCITY; `--shadow-velocity-milli-km-s` SHADOW_VELOCITY_MILLI_KM_S; `--probability` PROBABILITY; `--probability-bps` PROBABILITY_BPS; `--notes` NOTES | Correct a prediction while predicted, or notes. |
+| `astrovault occultation report` | `--event` EVENT_CODE — required; `--site` SITE_CODE — required; `--observer` OBSERVER — required; `--outcome` OUTCOME — required; one of: `positive`, `negative`; `--cross-track-offset-km` CROSS_TRACK_OFFSET_KM — required; `--station` STATION; `--disappearance-at` DISAPPEARANCE_AT; `--reappearance-at` REAPPEARANCE_AT; `--notes` NOTES | Record one station's positive/negative report. |
+| `astrovault occultation report-show` | `id` — required | Show one occultation report. |
+| `astrovault occultation reports` | `--event` EVENT_CODE — required; `--outcome` OUTCOME — one of: `positive`, `negative`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List reports for one occultation event. |
+| `astrovault occultation report-update` | `id` — required; `--notes` NOTES | Correct a report's notes. |
+| `astrovault occultation chord-fit` | `code` — required | Circle fit to positive chords (exit 1 if not ok). Partial answer: exits 1 while no circle can be stated or negatives conflict. |

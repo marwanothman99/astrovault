@@ -14,15 +14,16 @@ from __future__ import annotations
 
 from functools import partial
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, state
 from astrovault.pipeline_jobs import _check_not_before, _moment, enrich_job, job_blockers
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import apply_update, now_text, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime
 from astrovault.vocab_coordination import JOB_TRANSITIONS
 
-_apply = partial(rc.apply_update, table="pipeline_jobs", label="job")
+_apply = partial(apply_update, table="pipeline_jobs", label="job")
 
 
 def _claim_row(store: Store, *, actor: str, job: Row, at: str | None) -> Row:
@@ -47,7 +48,7 @@ def _claim_row(store: Store, *, actor: str, job: Row, at: str | None) -> Row:
         "UPDATE pipeline_jobs SET status = 'running', claimed_by = ?, "
         "started_at = ?, heartbeat_at = ?, updated_at = ? "
         "WHERE code = ? AND status = 'queued' AND claimed_by IS NULL",
-        (actor, format_datetime(moment), format_datetime(moment), rc.now_text(), code),
+        (actor, format_datetime(moment), format_datetime(moment), now_text(), code),
     )
     if cursor.rowcount != 1:  # pragma: no cover - write lock serialises claims
         raise conflict("job_already_claimed", f"job {code} was claimed first")
@@ -108,7 +109,7 @@ def heartbeat_job(store: Store, *, actor: str, code: str, at: str | None = None)
         _require_worker(job, actor)
         moment = _moment(at, "at")
         _check_not_before(moment, job["heartbeat_at"] or job["started_at"], "heartbeat")
-        rc.update_row(store, "pipeline_jobs", code, heartbeat_at=format_datetime(moment))
+        update_row(store, "pipeline_jobs", code, heartbeat_at=format_datetime(moment))
         return enrich_job(store.fetch("pipeline_jobs", code, "job"))
 
 
@@ -125,7 +126,7 @@ def _finish(
 ) -> Row:
     with store.transaction():
         job = store.fetch("pipeline_jobs", code, "job")
-        rc.check_transition(str(job["status"]), status, JOB_TRANSITIONS, "job")
+        check_transition(str(job["status"]), status, JOB_TRANSITIONS, "job")
         if worker_only:
             _require_worker(job, actor)
         moment = _moment(at, "at")
@@ -209,7 +210,7 @@ def retry_job(store: Store, *, actor: str, code: str, at: str | None = None) -> 
     actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
         job = store.fetch("pipeline_jobs", code, "job")
-        rc.check_transition(str(job["status"]), "queued", JOB_TRANSITIONS, "job")
+        check_transition(str(job["status"]), "queued", JOB_TRANSITIONS, "job")
         if int(job["attempt_count"]) >= int(job["max_attempts"]):
             raise conflict(
                 "job_attempts_exhausted",

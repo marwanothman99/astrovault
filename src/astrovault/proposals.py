@@ -22,12 +22,14 @@ from __future__ import annotations
 import sqlite3
 
 from astrovault import constraints as constraint_profiles
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, refuse, state
 from astrovault.notification_events import notification_detail, notify_proposal_decided
 from astrovault.people import require_active_pi
+from astrovault.registry_list import Page, list_entities
 from astrovault.registry_shapes import getter
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import coded_values, ensure_absent, insert_row, now_text, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import parse_hours_to_minutes, require_int, resolve_exact_unit
 from astrovault.vocab_registry import PROPOSAL_STATUSES, PROPOSAL_TRANSITIONS, SCIENCE_CATEGORIES
@@ -69,7 +71,7 @@ def create_proposal(
         minimum=1,
         maximum=MAX_REQUESTED_MINUTES,
     )
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="draft",
         cycle_code=cycle_code,
@@ -94,7 +96,7 @@ def create_proposal(
         ),
     )
     with store.transaction():
-        rc.ensure_absent(store, "proposals", code, "proposal")
+        ensure_absent(store, "proposals", code, "proposal")
         cycle = store.fetch("observing_cycles", cycle_code, "cycle")
         if cycle["status"] == "closed":
             raise state("cycle_closed", f"cycle {cycle_code} is closed")
@@ -109,7 +111,7 @@ def create_proposal(
                 f"requested {minutes} minutes exceeds cycle cap "
                 f"{cycle['max_requested_minutes']} minutes for {cycle_code}",
             )
-        rc.insert_row(store, "proposals", values)
+        insert_row(store, "proposals", values)
         store.audit_action(
             actor, "proposal.create", code, cycle=cycle_code, pi=pi_code, program=program_code
         )
@@ -124,7 +126,7 @@ def list_proposals(
     *,
     cycle_code: str | None = None,
     pi_code: str | None = None,
-    page: rc.Page | None = None,
+    page: Page | None = None,
 ) -> tuple[list[Row], int]:
     if pi_code is not None and cycle_code is not None:
         # One typed equality filter per list query; refuse the ambiguous
@@ -133,7 +135,7 @@ def list_proposals(
     equality: tuple[str, object] = (
         ("pi_code", pi_code) if pi_code is not None else ("cycle_code", cycle_code)
     )
-    rows, total = rc.list_entities(
+    rows, total = list_entities(
         store,
         "proposals",
         statuses=PROPOSAL_STATUSES,
@@ -172,7 +174,7 @@ def add_co_investigator(
                 f"investigator {investigator_code} is {investigator['status']}",
             )
         try:
-            rc.insert_row(
+            insert_row(
                 store,
                 "proposal_co_investigators",
                 {"proposal_code": proposal_code, "investigator_code": investigator_code},
@@ -212,7 +214,7 @@ def submit_proposal(store: Store, *, actor: str, code: str) -> Row:
     actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
         proposal = store.fetch("proposals", code, "proposal")
-        rc.check_transition(str(proposal["status"]), "submitted", PROPOSAL_TRANSITIONS, "proposal")
+        check_transition(str(proposal["status"]), "submitted", PROPOSAL_TRANSITIONS, "proposal")
         cycle = store.fetch("observing_cycles", str(proposal["cycle_code"]), "cycle")
         if cycle["status"] != "open":
             raise state(
@@ -223,7 +225,7 @@ def submit_proposal(store: Store, *, actor: str, code: str) -> Row:
             raise refuse(
                 "abstract_required", f"proposal {code} has a blank abstract and cannot be submitted"
             )
-        rc.update_row(store, "proposals", code, status="submitted", submitted_at=rc.now_text())
+        update_row(store, "proposals", code, status="submitted", submitted_at=now_text())
         store.audit_action(actor, "proposal.submit", code, cycle=cycle["code"])
         return constraint_profiles.enrich_proposal(store.fetch("proposals", code, "proposal"))
 
@@ -232,8 +234,8 @@ def withdraw_proposal(store: Store, *, actor: str, code: str) -> Row:
     actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
         proposal = store.fetch("proposals", code, "proposal")
-        rc.check_transition(str(proposal["status"]), "withdrawn", PROPOSAL_TRANSITIONS, "proposal")
-        rc.update_row(store, "proposals", code, status="withdrawn")
+        check_transition(str(proposal["status"]), "withdrawn", PROPOSAL_TRANSITIONS, "proposal")
+        update_row(store, "proposals", code, status="withdrawn")
         store.audit_action(actor, "proposal.withdraw", code, **{"from": proposal["status"]})
         return constraint_profiles.enrich_proposal(store.fetch("proposals", code, "proposal"))
 
@@ -246,7 +248,7 @@ def decide_proposal(
     panel_code = vt.optional_code(panel_code, "panel_code")
     with store.transaction():
         proposal = store.fetch("proposals", code, "proposal")
-        rc.check_transition(str(proposal["status"]), decision, PROPOSAL_TRANSITIONS, "proposal")
+        check_transition(str(proposal["status"]), decision, PROPOSAL_TRANSITIONS, "proposal")
         cycle = store.fetch("observing_cycles", str(proposal["cycle_code"]), "cycle")
         if cycle["status"] != "review":
             raise state(
@@ -271,7 +273,7 @@ def decide_proposal(
             from astrovault.panel_recommendations import final_recommendation
 
             recommendation = final_recommendation(store, panel_code=panel_code, proposal_code=code)
-        rc.update_row(store, "proposals", code, status=decision, decided_at=rc.now_text())
+        update_row(store, "proposals", code, status=decision, decided_at=now_text())
         notification = notify_proposal_decided(store, proposal, decision)
         detail: dict[str, object] = {
             "decision": decision,

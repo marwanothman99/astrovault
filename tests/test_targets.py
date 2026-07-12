@@ -6,7 +6,7 @@ import pytest
 from astrovault import coordinates
 from astrovault.cli import main
 from astrovault.errors import ConflictError, NotFoundError, ValidationError
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.store import Store
 from astrovault.targets import get_target, list_targets, set_target_status
 from tests.conftest import ACTOR, make_target, raises_code, run_cmd

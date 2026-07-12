@@ -11,7 +11,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from astrovault import cli_common as cc
+from astrovault import cli_args as ca
+from astrovault import cli_command as cmd
+from astrovault import cli_groups as cg
 from astrovault import (
     followup_schedule,
     followups,
@@ -24,41 +26,41 @@ from astrovault import (
 from astrovault import vocab_engineering as ve
 from astrovault.coordinates import SkyPosition
 
-_POSITION_ARGS = cc.SKY_POSITION_ARGS
-_POSITION_DESTS = tuple(arg.dest for arg in _POSITION_ARGS)
+_POSITION_ARGS = ca.SKY_POSITION_ARGS
+_POSITION_DESTS = tuple(item.dest for item in _POSITION_ARGS)
 
 
 def _position(args: Any) -> SkyPosition:
     return SkyPosition(**{dest: getattr(args, dest) for dest in _POSITION_DESTS})
 
 
-_AS_OF = cc.opt("--as-of", "as_of")
-_AT = cc.opt("--at", "at")
+_AS_OF = ca.opt("--as-of", "as_of")
+_AT = ca.opt("--at", "at")
 
 
 def register_surveys(subparsers: Any) -> None:
-    cc.scheduling_group(
+    cg.scheduling_group(
         subparsers,
         "survey-field",
         "survey fields",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "create a survey field (exact centre, radius, priority)",
             survey_fields.create_survey_field,
             (
-                cc.CODE,
-                cc.NAME,
+                ca.CODE,
+                ca.NAME,
                 *_POSITION_ARGS,
-                cc.opt("--radius-arcmin", "radius_arcmin"),
-                cc.int_arg("--radius-arcmin-tenths", dest="radius_arcmin_tenths"),
-                cc.int_arg("--priority", default=3),
-                cc.NOTES,
+                ca.opt("--radius-arcmin", "radius_arcmin"),
+                ca.int_arg("--radius-arcmin-tenths", dest="radius_arcmin_tenths"),
+                ca.int_arg("--priority", default=3),
+                ca.NOTES,
             ),
             omit=_POSITION_DESTS,
             derived={"position": _position},
         ),
-        *cc.entity_commands(
-            cc.Entity(
+        *cg.entity_commands(
+            cg.Entity(
                 "survey field",
                 "survey fields",
                 survey_fields.get_survey_field,
@@ -68,30 +70,30 @@ def register_surveys(subparsers: Any) -> None:
             )
         ),
     )
-    cc.scheduling_group(
+    cg.scheduling_group(
         subparsers,
         "survey",
         "survey cadence programs and visits",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "create a survey cadence program",
             survey_programs.create_survey_program,
             (
-                cc.CODE,
-                cc.req("--field", "field_code"),
-                cc.telescope_arg(),
-                cc.instrument_arg(required=False),
-                cc.opt("--config", "config_code"),
-                cc.int_arg("--cadence-hours", required=True, dest="cadence_hours"),
-                cc.int_arg("--visits-planned", required=True, dest="visits_planned"),
-                cc.int_arg("--visit-minutes", dest="visit_minutes", default=60),
-                cc.req("--starts-on", "starts_on"),
-                cc.req("--ends-on", "ends_on"),
-                cc.NOTES,
+                ca.CODE,
+                ca.req("--field", "field_code"),
+                ca.telescope_arg(),
+                ca.instrument_arg(required=False),
+                ca.opt("--config", "config_code"),
+                ca.int_arg("--cadence-hours", required=True, dest="cadence_hours"),
+                ca.int_arg("--visits-planned", required=True, dest="visits_planned"),
+                ca.int_arg("--visit-minutes", dest="visit_minutes", default=60),
+                ca.req("--starts-on", "starts_on"),
+                ca.req("--ends-on", "ends_on"),
+                ca.NOTES,
             ),
         ),
-        *cc.entity_commands(
-            cc.Entity(
+        *cg.entity_commands(
+            cg.Entity(
                 "survey program",
                 "survey programs",
                 survey_programs.get_survey_program,
@@ -99,205 +101,205 @@ def register_surveys(subparsers: Any) -> None:
                 ve.SURVEY_PROGRAM_STATUSES,
                 survey_programs.set_survey_program_status,
                 list_extra=(
-                    cc.opt("--field", "field_code"),
-                    cc.telescope_arg(required=False),
-                    cc.instrument_arg(required=False),
-                    cc.opt("--config", "config_code"),
+                    ca.opt("--field", "field_code"),
+                    ca.telescope_arg(required=False),
+                    ca.instrument_arg(required=False),
+                    ca.opt("--config", "config_code"),
                 ),
             )
         ),
-        cc.mutate_report(
+        cmd.mutate_report(
             "generate-visits",
             "generate cadence visits from a start instant (exit 1 on conflicts)",
             survey_generation.generate_visits,
-            (cc.CODE, cc.STARTS_AT, cc.int_arg("--count")),
-            exit_code=cc.exit_if("conflict_count"),
+            (ca.CODE, ca.STARTS_AT, ca.int_arg("--count")),
+            exit_code=cmd.exit_if("conflict_count"),
         ),
-        cc.paged_command(
+        cmd.paged_command(
             "visits",
             "list a program's visits",
             survey_visits.list_visits,
-            (cc.CODE, cc.choice("--status", ve.SURVEY_VISIT_STATUSES)),
+            (ca.CODE, ca.choice("--status", ve.SURVEY_VISIT_STATUSES)),
             fields={"program_code": "code"},
         ),
-        cc.row_command(
+        cmd.row_command(
             "visit-show",
             "show one survey visit",
             survey_visits.get_visit,
-            (cc.arg("visit_id", type=int),),
+            (ca.arg("visit_id", type=int),),
         ),
-        cc.mutate(
+        cmd.mutate(
             "visit-status",
             "change a survey visit status (complete/missed/weather-lost/...)",
             survey_visits.set_visit_status,
             (
-                cc.arg("visit_id", type=int),
-                cc.arg("status", choices=ve.SURVEY_VISIT_STATUSES),
-                cc.opt("--actual-at", "actual_at"),
-                cc.opt("--run", "run_code"),
+                ca.arg("visit_id", type=int),
+                ca.arg("status", choices=ve.SURVEY_VISIT_STATUSES),
+                ca.opt("--actual-at", "actual_at"),
+                ca.opt("--run", "run_code"),
             ),
         ),
-        cc.read_command(
+        cmd.read_command(
             "compliance",
             "cadence compliance report (exit 1 while non-compliant)",
             survey_visits.compliance_report,
-            (cc.CODE, cc.opt("--from", "from_date"), cc.opt("--to", "to_date")),
-            exit_code=cc.exit_unless("compliant"),
+            (ca.CODE, ca.opt("--from", "from_date"), ca.opt("--to", "to_date")),
+            exit_code=cmd.exit_unless("compliant"),
         ),
     )
-    cc.scheduling_group(
+    cg.scheduling_group(
         subparsers,
         "transient",
         "transient events",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "record a transient event",
             transients.create_transient,
             (
-                cc.CODE,
-                cc.choice("--source", ve.TRANSIENT_SOURCES, required=True),
-                cc.req("--discovered-at", "discovered_at"),
+                ca.CODE,
+                ca.choice("--source", ve.TRANSIENT_SOURCES, required=True),
+                ca.req("--discovered-at", "discovered_at"),
                 *_POSITION_ARGS,
-                cc.opt("--magnitude"),
-                cc.int_arg("--magnitude-milli", dest="magnitude_milli"),
-                cc.opt("--uncertainty-arcmin", "uncertainty_arcmin"),
-                cc.int_arg("--uncertainty-arcmin-tenths", dest="uncertainty_arcmin_tenths"),
-                cc.arg(
+                ca.opt("--magnitude"),
+                ca.int_arg("--magnitude-milli", dest="magnitude_milli"),
+                ca.opt("--uncertainty-arcmin", "uncertainty_arcmin"),
+                ca.int_arg("--uncertainty-arcmin-tenths", dest="uncertainty_arcmin_tenths"),
+                ca.arg(
                     "--classification",
                     choices=ve.TRANSIENT_CLASSIFICATIONS,
                     default="unclassified",
                 ),
-                cc.NOTES,
+                ca.NOTES,
             ),
             omit=_POSITION_DESTS,
             derived={"position": _position},
         ),
-        cc.row_command(
+        cmd.row_command(
             "show",
             "show one transient event with its priority score",
             transients.get_transient,
-            (cc.CODE, _AS_OF),
+            (ca.CODE, _AS_OF),
         ),
-        cc.list_command(
+        cmd.list_command(
             "transient events",
             transients.list_transients,
             extra_args=(
-                cc.choice("--source", ve.TRANSIENT_SOURCES),
-                cc.choice("--classification", ve.TRANSIENT_CLASSIFICATIONS),
+                ca.choice("--source", ve.TRANSIENT_SOURCES),
+                ca.choice("--classification", ve.TRANSIENT_CLASSIFICATIONS),
                 _AS_OF,
             ),
         ),
-        cc.status_command(
+        cmd.status_command(
             "transient event", ve.TRANSIENT_STATUSES, transients.set_transient_status
         ),
-        cc.mutate(
+        cmd.mutate(
             "classify",
             "classify a transient event",
             transients.classify_transient,
-            (cc.CODE, cc.arg("classification", choices=ve.TRANSIENT_CLASSIFICATIONS), _AS_OF),
+            (ca.CODE, ca.arg("classification", choices=ve.TRANSIENT_CLASSIFICATIONS), _AS_OF),
         ),
-        cc.read_command(
+        cmd.read_command(
             "score",
             "priority score breakdown for one transient event",
             transients.transient_score,
-            (cc.CODE, _AS_OF),
+            (ca.CODE, _AS_OF),
         ),
     )
-    cc.scheduling_group(
+    cg.scheduling_group(
         subparsers,
         "followup",
         "transient follow-up requests",
-        cc.mutate(
+        cmd.mutate(
             "create",
             "request target-of-opportunity follow-up time",
             followups.create_followup,
             (
-                cc.CODE,
-                cc.req("--event", "event_code"),
-                cc.telescope_arg(),
-                cc.instrument_arg(required=False),
-                cc.opt("--proposal", "proposal_code"),
-                cc.int_arg("--allocation", dest="allocation_id"),
-                cc.int_arg("--requested-minutes", required=True, dest="requested_minutes"),
-                cc.req("--expires-at", "expires_at"),
-                cc.NOTES,
+                ca.CODE,
+                ca.req("--event", "event_code"),
+                ca.telescope_arg(),
+                ca.instrument_arg(required=False),
+                ca.opt("--proposal", "proposal_code"),
+                ca.int_arg("--allocation", dest="allocation_id"),
+                ca.int_arg("--requested-minutes", required=True, dest="requested_minutes"),
+                ca.req("--expires-at", "expires_at"),
+                ca.NOTES,
             ),
         ),
-        cc.row_command(
+        cmd.row_command(
             "show",
             "show one follow-up request (derived expiry flag)",
             followups.get_followup,
-            (cc.CODE, _AS_OF),
+            (ca.CODE, _AS_OF),
         ),
-        cc.list_command(
+        cmd.list_command(
             "follow-up requests",
             followups.list_followups,
             extra_args=(
-                cc.opt("--event", "event_code"),
-                cc.opt("--proposal", "proposal_code"),
-                cc.telescope_arg(required=False),
-                cc.opt("--requested-by", "requested_by"),
+                ca.opt("--event", "event_code"),
+                ca.opt("--proposal", "proposal_code"),
+                ca.telescope_arg(required=False),
+                ca.opt("--requested-by", "requested_by"),
                 _AS_OF,
-                cc.arg("--expired-only", action="store_true", dest="expired_only"),
+                ca.arg("--expired-only", action="store_true", dest="expired_only"),
             ),
         ),
-        cc.mutate(
+        cmd.mutate(
             "approve",
             "approve a follow-up request (segregated from the requester)",
             followups.approve_followup,
-            (cc.CODE, _AT),
+            (ca.CODE, _AT),
         ),
-        cc.mutate(
+        cmd.mutate(
             "decline",
             "decline a follow-up request with a reason (segregated)",
             followups.decline_followup,
-            (cc.CODE, cc.req("--reason"), _AT),
+            (ca.CODE, ca.req("--reason"), _AT),
         ),
-        cc.mutate(
+        cmd.mutate(
             "expire",
             "expire a requested/approved follow-up past its deadline",
             followups.expire_followup,
-            (cc.CODE, _AT),
+            (ca.CODE, _AT),
         ),
-        cc.mutate(
+        cmd.mutate(
             "schedule",
             "schedule an approved follow-up as an observing run (atomic)",
             followup_schedule.schedule_followup,
             (
-                cc.CODE,
-                cc.req("--run", "run_code"),
-                cc.STARTS_AT,
-                cc.req("--observer", "observer_code"),
-                cc.int_arg("--allocation", dest="allocation_id"),
-                cc.instrument_arg(required=False),
+                ca.CODE,
+                ca.req("--run", "run_code"),
+                ca.STARTS_AT,
+                ca.req("--observer", "observer_code"),
+                ca.int_arg("--allocation", dest="allocation_id"),
+                ca.instrument_arg(required=False),
             ),
         ),
-        cc.mutate(
+        cmd.mutate(
             "complete",
             "complete a scheduled follow-up",
             followups.complete_followup,
-            (cc.CODE, cc.opt("--completed-at", "completed_at")),
+            (ca.CODE, ca.opt("--completed-at", "completed_at")),
         ),
-        cc.mutate(
+        cmd.mutate(
             "interrupt",
             "interrupt a run for an approved follow-up (safety permission)",
             followup_schedule.interrupt_run,
             (
-                cc.CODE,
-                cc.req("--run", "run_code"),
-                cc.int_arg("--actual-minutes", required=True, dest="actual_minutes"),
-                cc.req("--reason"),
+                ca.CODE,
+                ca.req("--run", "run_code"),
+                ca.int_arg("--actual-minutes", required=True, dest="actual_minutes"),
+                ca.req("--reason"),
                 _AT,
             ),
             permission="safety",
         ),
-        cc.read_command(
+        cmd.read_command(
             "report",
             "response-time report (exit 1 while expired requests pend)",
             followup_schedule.response_report,
-            (_AS_OF, *cc.LIMIT_OFFSET_ARGS),
+            (_AS_OF, *ca.LIMIT_OFFSET_ARGS),
             omit=("limit", "offset"),
             derived={"limit": lambda a: a.limit, "offset": lambda a: a.offset},
-            exit_code=cc.exit_if("expired_pending"),
+            exit_code=cmd.exit_if("expired_pending"),
         ),
     )

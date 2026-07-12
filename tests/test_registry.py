@@ -8,7 +8,7 @@ from astrovault.instruments import (
     unmount_instrument,
 )
 from astrovault.people import create_institution, create_investigator, list_investigators
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.sites import create_site, list_sites, set_site_status
 from astrovault.store import Store
 from astrovault.telescopes import create_telescope, set_telescope_status
@@ -191,7 +191,7 @@ def test_mount_refuses_decommissioned_telescope_and_mounted_maintenance(assets: 
 
 
 def test_coded_values_initial_status() -> None:
-    from astrovault.registry_common import coded_values
+    from astrovault.registry_write import coded_values
 
     active = coded_values("site-1", name="Cerro Alto")
     assert active == {"code": "site-1", "status": "active", "name": "Cerro Alto"}

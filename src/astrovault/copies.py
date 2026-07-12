@@ -16,7 +16,6 @@ audits verify against.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.archive import (
     adjust_used_bytes,
@@ -25,6 +24,8 @@ from astrovault.archive import (
     require_capacity,
 )
 from astrovault.errors import conflict, missing
+from astrovault.registry_list import paged_table
+from astrovault.registry_write import now_text
 from astrovault.store import Row, Store
 from astrovault.vocab_registry import COPY_ROLES, FIXITY_STATUSES
 
@@ -64,7 +65,7 @@ def list_copies(
     )
     copy_role = vt.optional_choice(copy_role, COPY_ROLES, "copy_role")
     fixity_status = vt.optional_choice(fixity_status, FIXITY_STATUSES, "fixity_status")
-    return rc.paged_table(
+    return paged_table(
         store,
         "product_copies",
         equals={
@@ -144,7 +145,7 @@ def register_copy(
             require_capacity(location, size, f"copying {product_code}")
             adjust_used_bytes(store, location, size)
             charged = size
-        stamp = rc.now_text()
+        stamp = now_text()
         copy_id = insert_copy_row(
             store,
             product=product,

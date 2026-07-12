@@ -14,13 +14,13 @@ observe and do not count.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_facilities as vfac
 from astrovault.errors import conflict, refuse, state
 from astrovault.facility_common import optional_at, parse_at
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.registry_shapes import inserter, read_shapes
+from astrovault.registry_write import insert_row, now_text, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_datetime
 
@@ -54,7 +54,7 @@ def _interrupted_runs(store: Store, outage: Row, until: str) -> list[Row]:
 
 def enrich_outage(store: Store, row: Row, *, as_of: str | None = None) -> Row:
     """Attach duration, affected systems, and interrupted runs."""
-    until = str(row["ended_at"]) if row["ended_at"] else (as_of or rc.now_text())
+    until = str(row["ended_at"]) if row["ended_at"] else (as_of or now_text())
     # A future-dated ongoing outage has run for zero minutes so far;
     # clamp instead of reporting a negative duration.
     until = max(until, str(row["started_at"]))
@@ -112,7 +112,7 @@ def create_outage(
                 )
         _insert(store, values, actor, site=site_code, cause=cause)
         for system_code in systems:
-            rc.insert_row(
+            insert_row(
                 store,
                 "outage_affected_systems",
                 {"outage_code": code, "power_system_code": system_code},
@@ -150,7 +150,7 @@ def end_outage(
 ) -> Row:
     """End an ongoing outage exactly once, optionally revising cause."""
     actor, code = vt.require_actor_code(actor, code)
-    ended = parse_at(ended_at, "ended_at") if ended_at else rc.now_text()
+    ended = parse_at(ended_at, "ended_at") if ended_at else now_text()
     revised = vt.optional_choice(cause, vfac.OUTAGE_CAUSES, "cause")
     with store.transaction():
         outage = store.fetch("outage_events", code, "outage")
@@ -164,7 +164,7 @@ def end_outage(
         values: dict[str, object] = {"status": "ended", "ended_at": ended}
         if revised is not None:
             values["cause"] = revised
-        rc.update_row(store, "outage_events", code, values)
+        update_row(store, "outage_events", code, values)
         store.audit_action(
             actor, "outage.end", code, ended_at=ended, cause=revised or outage["cause"]
         )

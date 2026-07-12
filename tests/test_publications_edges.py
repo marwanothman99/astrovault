@@ -33,13 +33,13 @@ def test_integrity_errors_become_conflicts(
     with raises_code(ConflictError, "identifier_taken"):
         make_publication(people_store, "pub-2")
     monkeypatch.undo()
-    monkeypatch.setattr(publications.rc, "apply_update", _raise_integrity)
+    monkeypatch.setattr(publications, "apply_update", _raise_integrity)
     with raises_code(ConflictError, "identifier_taken"):
         publications.update_publication(
             people_store, actor=ACTOR, code="pub-1", kind="report", notes="moved"
         )
     monkeypatch.undo()
-    monkeypatch.setattr(authors.rc, "insert_audited_row", _raise_integrity)
+    monkeypatch.setattr(authors, "insert_audited_row", _raise_integrity)
     with raises_code(ConflictError, "author_conflict"):
         authors.add_author(
             people_store,

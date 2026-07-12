@@ -73,7 +73,6 @@ claimed error.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.errors import conflict
 from astrovault.photometry_common import (
@@ -81,7 +80,18 @@ from astrovault.photometry_common import (
     parse_magnitude,
     require_filter,
 )
+from astrovault.registry_list import Page
 from astrovault.registry_shapes import child_lister, entity_shapes, inserter
+from astrovault.registry_write import (
+    add_notes_change,
+    apply_notes_update,
+    apply_update,
+    coded_values,
+    delete_id_row,
+    fetch_by_id,
+    insert_audited_row,
+    require_changes,
+)
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import format_milli, require_id
 from astrovault.vocab_photometry import (
@@ -113,7 +123,7 @@ def create_standard(
     """Register a standard star against a target, audited."""
     actor, code = vt.require_actor_code(actor, code)
     target_code = vt.require_code(target_code, "target_code")
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status=vt.require_choice(status, STANDARD_STATUSES, "status"),
         target_code=target_code,
@@ -141,7 +151,7 @@ def get_standard(store: Store, code: str) -> Row:
 
 
 def list_standards(
-    store: Store, page: rc.Page | None = None, **filters: object
+    store: Store, page: Page | None = None, **filters: object
 ) -> tuple[list[Row], int]:
     """Paged standards, filterable by target; named target must exist."""
     return _list(store, page, **filters)
@@ -156,10 +166,10 @@ def update_standard(store: Store, *, actor: str, code: str, notes: str | None = 
     """Correct a standard's notes; identity and target are fixed."""
     actor, code = vt.require_actor_code(actor, code)
     changes: dict[str, object] = {}
-    rc.add_notes_change(changes, notes)
-    rc.require_changes(changes)
+    add_notes_change(changes, notes)
+    require_changes(changes)
     with store.transaction():
-        return rc.apply_update(
+        return apply_update(
             store,
             actor,
             code,
@@ -206,7 +216,7 @@ def add_magnitude(
                 f"{standard_code} already has a {values['filter_name']} catalogue "
                 f"magnitude (id {duplicate['id']}); update it instead",
             )
-        row = rc.insert_audited_row(
+        row = insert_audited_row(
             store,
             "standard_star_magnitudes",
             values,
@@ -246,7 +256,7 @@ def update_magnitude(
         changes["magnitude_milli"] = parse_magnitude(magnitude, magnitude_milli)
     if uncertainty is not None or uncertainty_milli is not None:
         changes["uncertainty_milli"] = optional_uncertainty(uncertainty, uncertainty_milli)
-    return rc.apply_notes_update(
+    return apply_notes_update(
         store,
         actor,
         magnitude_id,
@@ -264,10 +274,10 @@ def delete_magnitude(store: Store, *, actor: str, magnitude_id: int) -> Row:
     actor = vt.require_actor(actor)
     magnitude_id = require_id(magnitude_id, "id")
     with store.transaction():
-        existing = rc.fetch_by_id(
+        existing = fetch_by_id(
             store, "standard_star_magnitudes", magnitude_id, "standard_magnitude"
         )
-        row = rc.delete_id_row(
+        row = delete_id_row(
             store,
             actor,
             magnitude_id,

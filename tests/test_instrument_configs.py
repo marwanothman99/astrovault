@@ -16,7 +16,7 @@ from astrovault.instrument_configs import (
     update_config,
 )
 from astrovault.instruments import create_instrument, set_instrument_status
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.store import Store
 from tests.conftest import ACTOR, make_config, raises_code
 

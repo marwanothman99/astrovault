@@ -10,7 +10,7 @@ values compare exactly as text and as instants.
 
 The reading tail itself — insert, audit under the subsystem's
 action name, return the fresh row — is the shared
-``registry_common.insert_audited_row`` shape that mirror
+``registry_write.insert_audited_row`` shape that mirror
 cleanings, image-quality readings, and throughput measurements
 also use, so an audited child row means the same thing in every
 subsystem. What stays here is the facility-specific judgement:
@@ -23,10 +23,10 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_facilities as vfac
 from astrovault.errors import conflict, state
+from astrovault.registry_list import page_bounds
 from astrovault.registry_shapes import (
     Enrich,
     FilterSpec,
@@ -36,6 +36,7 @@ from astrovault.registry_shapes import (
     child_lister,
     entity_shapes,
 )
+from astrovault.registry_write import coded_values, insert_audited_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import (
     DateRange,
@@ -111,7 +112,7 @@ def record_reading(
                 f"{spec.label}_exists",
                 f"{spec.parent_label} {parent_code} already has a {spec.label} at {at}",
             )
-        return rc.insert_audited_row(
+        return insert_audited_row(
             store,
             spec.table,
             {spec.parent_column: parent_code, spec.at_column: at, **values},
@@ -136,7 +137,7 @@ def reading_recorder(spec: ReadingSpec) -> Callable[..., Row]:
 
 def system_values(code: str, notes: str, **fields: object) -> dict[str, object]:
     """Creator values for a facility system in its initial status."""
-    return rc.coded_values(
+    return coded_values(
         code, status="operational", notes=vt.optional_text(notes, "notes"), **fields
     )
 
@@ -176,7 +177,7 @@ def partial_report(
     Paging bounds are validated here so every facility report refuses
     the same unusable limit/offset instead of restating the check.
     """
-    limit, offset = rc.page_bounds(limit, offset)
+    limit, offset = page_bounds(limit, offset)
     return {"ok": ok, **fields, "records": rows[offset : offset + limit], "total": len(rows)}
 
 

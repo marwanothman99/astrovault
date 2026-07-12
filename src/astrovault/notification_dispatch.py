@@ -14,10 +14,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from astrovault import registry_common as rc
 from astrovault.errors import conflict, missing, unusable
 from astrovault.notifications import normalize_email
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_write import insert_row, now_text
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int
 from astrovault.validation_text import optional_text, require_actor
@@ -39,7 +39,7 @@ def suppress_email(store: Store, *, actor: str, email: str, reason: str = "") ->
         if existing is not None:
             existing["duplicate"] = True
             return existing
-        rc.insert_row(store, "suppressed_emails", {"email": email, "reason": reason})
+        insert_row(store, "suppressed_emails", {"email": email, "reason": reason})
         store.audit(actor, "notification.suppress", "suppressed_email", email, reason=reason)
         row = _suppression_row(store, email)
         assert row is not None  # noqa: S101 - just inserted
@@ -120,7 +120,7 @@ def dispatch_notifications(
         if output_path:
             _write_handoff(Path(output_path), rendered + ("\n" if rendered else ""))
         if mark_sent and rows:
-            now = rc.now_text()
+            now = now_text()
             store.conn.execute(
                 "UPDATE notifications SET status = 'sent', sent_at = ?, "
                 "attempts = attempts + 1, updated_at = ? WHERE id IN "

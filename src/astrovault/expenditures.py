@@ -23,19 +23,20 @@ from __future__ import annotations
 
 from functools import partial
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_funding_releases as vf
 from astrovault.errors import conflict, missing, state
 from astrovault.grant_budget import counted_spent_cents
 from astrovault.grants import MAX_TOTAL_CENTS
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_status import check_transition, transition
+from astrovault.registry_write import apply_update, coded_values, now_text
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date
 from astrovault.validation_numbers import parse_exact_bounded, parse_money_cents
 
 _insert = inserter("expenditures", "expenditure")
-_apply = partial(rc.apply_update, table="expenditures", label="expenditure")
+_apply = partial(apply_update, table="expenditures", label="expenditure")
 
 
 def create_expenditure(
@@ -57,7 +58,7 @@ def create_expenditure(
     grant_code = vt.require_code(grant_code, "grant_code")
     spent = parse_date(spent_on, "spent_on")
     override = vt.optional_text(period_override_reason, "period_override_reason")
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="recorded",
         grant_code=grant_code,
@@ -135,7 +136,7 @@ def _decide(store: Store, *, actor: str, code: str, decision: str, reason: str =
         reason = vt.require_text(reason, "reason")
     with store.transaction():
         row = store.fetch("expenditures", code, "expenditure")
-        rc.check_transition(str(row["status"]), decision, vf.EXPENDITURE_TRANSITIONS, "expenditure")
+        check_transition(str(row["status"]), decision, vf.EXPENDITURE_TRANSITIONS, "expenditure")
         vt.require_segregated(
             actor,
             row["recorded_by"],
@@ -160,7 +161,7 @@ def _decide(store: Store, *, actor: str, code: str, decision: str, reason: str =
                     f"{grant_code} {category} allocation {allocated} cents "
                     f"({counted} already counted, {remaining} remaining)",
                 )
-        values: dict[str, object] = {"status": decision, "decided_at": rc.now_text()}
+        values: dict[str, object] = {"status": decision, "decided_at": now_text()}
         if decision == "approved":
             values["approved_by"] = actor
         else:
@@ -190,7 +191,7 @@ def reject_expenditure(store: Store, *, actor: str, code: str, reason: str) -> R
 
 
 def reimburse_expenditure(store: Store, *, actor: str, code: str) -> Row:
-    return rc.transition(
+    return transition(
         store,
         table="expenditures",
         label="expenditure",
@@ -199,7 +200,7 @@ def reimburse_expenditure(store: Store, *, actor: str, code: str) -> Row:
         target="reimbursed",
         transitions=vf.EXPENDITURE_TRANSITIONS,
         noun="expenditure",
-        values={"reimbursed_by": actor, "reimbursed_at": rc.now_text()},
+        values={"reimbursed_by": actor, "reimbursed_at": now_text()},
         check=lambda row, _actor: (
             {},
             {"grant": row["grant_code"], "amount_cents": row["amount_cents"]},

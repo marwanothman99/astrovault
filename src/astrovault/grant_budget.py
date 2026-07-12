@@ -15,10 +15,10 @@ from __future__ import annotations
 
 import json
 
-from astrovault import registry_common as rc
 from astrovault.errors import conflict, missing
 from astrovault.grants import MAX_TOTAL_CENTS, budget_totals, fetch_live_grant, overhead_expected_cents
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_write import fetch_by_id, insert_row, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import parse_exact_bounded, parse_money_cents
 from astrovault.validation_text import optional_text, require_actor_code, require_choice
@@ -134,7 +134,7 @@ def write_budget_line(
             _check_budget_write(
                 store, grant, category, cents, replacing=int(line["allocated_cents"])
             )
-            rc.update_row(store, "grant_budget_lines", int(line["id"]), allocated_cents=cents)
+            update_row(store, "grant_budget_lines", int(line["id"]), allocated_cents=cents)
             store.audit_action(
                 actor,
                 "grant.budget_adjust",
@@ -143,7 +143,7 @@ def write_budget_line(
                 **{"from": line["allocated_cents"]},
                 to=cents,
             )
-            return rc.fetch_by_id(store, "grant_budget_lines", int(line["id"]), "budget_line")
+            return fetch_by_id(store, "grant_budget_lines", int(line["id"]), "budget_line")
         if line is not None:
             raise conflict(
                 "budget_line_exists",
@@ -151,7 +151,7 @@ def write_budget_line(
                 "adjust it instead of adding another",
             )
         _check_budget_write(store, grant, category, cents, replacing=0)
-        line_id = rc.insert_row(
+        line_id = insert_row(
             store,
             "grant_budget_lines",
             {
@@ -168,7 +168,7 @@ def write_budget_line(
             category=category,
             allocated_cents=cents,
         )
-        return rc.fetch_by_id(store, "grant_budget_lines", line_id, "budget_line")
+        return fetch_by_id(store, "grant_budget_lines", line_id, "budget_line")
 
 
 _list_budget_lines = child_lister(

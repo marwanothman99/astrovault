@@ -19,10 +19,10 @@ from __future__ import annotations
 import math
 from fractions import Fraction
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault.errors import refuse
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_write import insert_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, parse_range
 from astrovault.validation_text import optional_code, require_actor_code, require_choice, require_code
@@ -77,7 +77,7 @@ def record_focus(
         store.fetch("telescopes", telescope_code, "telescope")
         if instrument is not None:
             store.fetch("instruments", instrument, "instrument")
-        record_id = rc.insert_row(store, "focus_records", values, stamp_updated=False)
+        record_id = insert_row(store, "focus_records", values, stamp_updated=False)
         store.audit(
             actor,
             "focus.record",

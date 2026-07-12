@@ -2,7 +2,7 @@ import pytest
 
 from astrovault import errors
 from astrovault.interlocks import engage_interlock, get_interlock, list_interlocks, release_interlock
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.safety_common import AssetScope
 from astrovault.store import Store
 from tests.conftest import ACTOR, call_scoped, raises_code

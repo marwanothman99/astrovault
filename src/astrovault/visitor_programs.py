@@ -20,12 +20,13 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_operations as vo
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import inserter, read_shapes
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import coded_values, now_text, update_row
 from astrovault.sites import require_live_site
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, parse_time_window, utc_now
@@ -73,7 +74,7 @@ def create_program(
         minimum=0,
         maximum=10**12,
     )
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="draft",
         name=vt.require_text(name, "name"),
@@ -132,7 +133,7 @@ def sync_program_fullness(store: Store, program: Row) -> str:
     full = seated_seats(store, str(program["code"])) >= int(program["capacity"])
     target = "full" if full else "open"
     if target != status:
-        rc.update_row(store, "visitor_programs", program["code"], status=target)
+        update_row(store, "visitor_programs", program["code"], status=target)
     return target
 
 
@@ -157,7 +158,7 @@ def set_program_status(
                 "program_full_is_derived",
                 "full is maintained by the booking rules and cannot be set by hand",
             )
-        rc.check_transition(str(program["status"]), status, vo.PROGRAM_TRANSITIONS, "program")
+        check_transition(str(program["status"]), status, vo.PROGRAM_TRANSITIONS, "program")
         detail: dict[str, object] = {"from": program["status"], "to": status}
         extra: dict[str, int] = {}
         if status == "completed":
@@ -167,7 +168,7 @@ def set_program_status(
         detail.update(extra)
         if reason:
             detail["override_reason"] = reason
-        rc.update_row(store, "visitor_programs", code, status=status)
+        update_row(store, "visitor_programs", code, status=status)
         store.audit_action(actor, "program.status", code, detail)
         result = get_program(store, code)
         result.update(extra)
@@ -194,12 +195,12 @@ def _complete_bookings(store: Store, program: Row, moment: datetime, reason: str
     store.conn.execute(
         "UPDATE bookings SET status = 'no-show', updated_at = ? "
         "WHERE program_code = ? AND status = 'confirmed'",
-        (rc.now_text(), program["code"]),
+        (now_text(), program["code"]),
     )
     store.conn.execute(
         "UPDATE bookings SET status = 'cancelled', updated_at = ? "
         "WHERE program_code = ? AND status = 'waitlisted'",
-        (rc.now_text(), program["code"]),
+        (now_text(), program["code"]),
     )
     return {
         "bookings_no_show": counts.get("confirmed", 0),
@@ -219,7 +220,7 @@ def _cancel_bookings(store: Store, program: Row) -> dict[str, int]:
         "refund_cents = CASE WHEN status = 'confirmed' THEN amount_cents "
         "ELSE refund_cents END, updated_at = ? "
         "WHERE program_code = ? AND status IN ('confirmed', 'waitlisted')",
-        (rc.now_text(), program["code"]),
+        (now_text(), program["code"]),
     )
     return {
         "bookings_cancelled": counts.get("confirmed", 0) + counts.get("waitlisted", 0),

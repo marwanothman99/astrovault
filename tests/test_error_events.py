@@ -36,8 +36,8 @@ def record(store: Store, code: str = "site_not_found", exit_code: int = 1, **kw:
 
 
 def test_migration_20_and_record_list_show(store: Store) -> None:
-    assert LATEST_VERSION == 25
-    assert store.schema_version() == 25
+    assert LATEST_VERSION == 26
+    assert store.schema_version() == 26
     first = record(store)
     record(store, code="validation_error", exit_code=2, actor="ops-lead")
     rows, total = list_error_events(store)
@@ -221,3 +221,8 @@ def test_health_logging_summary_via_cli(blank_db: Path, capsys: pytest.CaptureFi
         "correlation_id": "req-health42",
         "log_file": None,
     }
+
+
+def test_show_missing_error_event(store: Store) -> None:
+    with raises_code(NotFoundError, "error_event_not_found"):
+        show_error_event(store, id=9999)

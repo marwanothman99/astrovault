@@ -6,7 +6,7 @@ from astrovault.errors import ConflictError, NotFoundError, StateError, Validati
 from astrovault.invoice_lines import add_invoice_line, list_invoice_lines
 from astrovault.invoice_payments import list_payments, overdue_report, record_payment, verify_invoices
 from astrovault.invoices import create_invoice, get_invoice, issue_invoice, list_invoices, void_invoice
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.store import Store
 from tests.conftest import ACTOR, call_with, raises_code
 

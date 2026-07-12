@@ -123,14 +123,22 @@ one documented default.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_spectroscopy as vs
 from astrovault.errors import conflict, state
 from astrovault.facility_common import parse_at
-from astrovault.registry_common import fetch_by_id, insert_audited_row
+from astrovault.registry_list import Page, paged_table
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_write import (
+    add_notes_change,
+    apply_update,
+    coded_values,
+    fetch_by_id,
+    insert_audited_row,
+    require_changes,
+    update_row,
+)
 from astrovault.spectroscopy_common import require_spectrograph
 from astrovault.store import Row, Store
 from astrovault.validation_dates import optional_date
@@ -177,7 +185,7 @@ def create_lamp(
     """
     actor, code = vt.require_actor_code(actor, code)
     instrument_code = vt.require_code(instrument_code, "instrument_code")
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status=vt.require_choice(status, vs.LAMP_STATUSES, "status"),
         instrument_code=instrument_code,
@@ -231,9 +239,7 @@ def get_lamp(store: Store, code: str) -> Row:
     return _get_lamp(store, code)
 
 
-def list_lamps(
-    store: Store, page: rc.Page | None = None, **filters: object
-) -> tuple[list[Row], int]:
+def list_lamps(store: Store, page: Page | None = None, **filters: object) -> tuple[list[Row], int]:
     """Paged lamps, filterable by instrument and lamp type.
 
     A named instrument must exist, so a mistyped filter is
@@ -277,8 +283,8 @@ def update_lamp(
         )
     if installed_on is not None:
         changes["installed_on"] = optional_date(installed_on, "installed_on")
-    rc.add_notes_change(changes, notes)
-    rc.require_changes(changes)
+    add_notes_change(changes, notes)
+    require_changes(changes)
     with store.transaction():
         lamp = store.fetch("arc_lamps", code, "lamp")
         if lamp["status"] == "retired" and set(changes) - {"notes"}:
@@ -286,7 +292,7 @@ def update_lamp(
                 "lamp_retired",
                 f"lamp {code} is retired; only its notes may still change",
             )
-        row = rc.apply_update(
+        row = apply_update(
             store,
             actor,
             code,
@@ -363,9 +369,7 @@ def record_lamp_usage(
             minutes=minutes,
             used_at=instant,
         )
-        rc.update_row(
-            store, "arc_lamps", code, {"used_minutes": int(lamp["used_minutes"]) + minutes}
-        )
+        update_row(store, "arc_lamps", code, {"used_minutes": int(lamp["used_minutes"]) + minutes})
         fresh = enrich_lamp(store.fetch("arc_lamps", code, "lamp"))
         row["lamp_used_minutes"] = fresh["used_minutes"]
         row["lamp_remaining_minutes"] = fresh["remaining_minutes"]
@@ -380,7 +384,7 @@ def list_lamp_usage(
     """Paged usage log for one lamp, oldest first; the lamp must exist."""
     code = vt.require_code(code)
     store.fetch("arc_lamps", code, "lamp")
-    return rc.paged_table(
+    return paged_table(
         store,
         "lamp_usage_log",
         equals={"lamp_code": code},

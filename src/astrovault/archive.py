@@ -17,11 +17,12 @@ frees every location it charged.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_registry as vr
 from astrovault.errors import conflict
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import insert_row, now_text, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int
 
@@ -149,7 +150,7 @@ def adjust_used_bytes(store: Store, location: Row, delta: int) -> int:
         "status = CASE WHEN ? = capacity_bytes THEN 'full' "
         "WHEN status = 'full' THEN 'active' ELSE status END, "
         "updated_at = ? WHERE code = ?",
-        (new_used, new_used, rc.now_text(), location["code"]),
+        (new_used, new_used, now_text(), location["code"]),
     )
     location["used_bytes"] = new_used
     return new_used
@@ -159,7 +160,7 @@ def insert_copy_row(
     store: Store, *, product: Row, location_code: str, copy_role: str, actor: str, stamp: str
 ) -> int:
     """Insert one copy-ledger row snapshotting the product's size/checksum."""
-    return rc.insert_row(
+    return insert_row(
         store,
         "product_copies",
         {
@@ -187,13 +188,13 @@ def archive_product(store: Store, *, actor: str, code: str, location_code: str) 
     location_code = vt.require_code(location_code, "location_code")
     with store.transaction():
         product = store.fetch("data_products", code, "product")
-        rc.check_transition(str(product["status"]), "archived", vr.PRODUCT_TRANSITIONS, "product")
+        check_transition(str(product["status"]), "archived", vr.PRODUCT_TRANSITIONS, "product")
         location = store.fetch("archive_locations", location_code, "archive_location")
         require_active_location(location, "products archive only to active locations")
         size = int(product["size_bytes"])
         require_capacity(location, size, f"archiving {code}")
-        stamp = rc.now_text()
-        rc.update_row(
+        stamp = now_text()
+        update_row(
             store,
             "data_products",
             code,
@@ -235,7 +236,7 @@ def withdraw_product(store: Store, *, actor: str, code: str, reason: str = "") -
     reason = vt.optional_text(reason, "reason")
     with store.transaction():
         product = store.fetch("data_products", code, "product")
-        rc.check_transition(str(product["status"]), "withdrawn", vr.PRODUCT_TRANSITIONS, "product")
+        check_transition(str(product["status"]), "withdrawn", vr.PRODUCT_TRANSITIONS, "product")
         copies = store.query(
             "SELECT * FROM product_copies WHERE product_code = ? ORDER BY id", (code,)
         )
@@ -258,7 +259,7 @@ def withdraw_product(store: Store, *, actor: str, code: str, reason: str = "") -
             freed = int(product["size_bytes"])
             adjust_used_bytes(store, location, -freed)
         store.conn.execute("DELETE FROM product_copies WHERE product_code = ?", (code,))
-        rc.update_row(store, "data_products", code, status="withdrawn")
+        update_row(store, "data_products", code, status="withdrawn")
         store.audit_action(
             actor,
             "product.withdraw",

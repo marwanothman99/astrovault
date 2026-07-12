@@ -13,10 +13,11 @@ midpoint, and end.
 from __future__ import annotations
 
 from astrovault import constraints as constraint_profiles
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_registry as vr
 from astrovault.errors import conflict, missing, refuse, state
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import insert_row, now_text
 from astrovault.runs import fetch_run
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_int
@@ -104,7 +105,7 @@ def add_run_target(
                 f"{run_code} to {already + planned_minutes} planned minutes, over "
                 f"its {run['duration_minutes']}-minute window",
             )
-        rc.insert_row(
+        insert_row(
             store,
             "run_targets",
             {
@@ -183,7 +184,7 @@ def reorder_run_targets(
         store.conn.execute(
             "UPDATE run_targets SET sequence = sequence + 100000, updated_at = ? "
             "WHERE run_code = ?",
-            (rc.now_text(), run_code),
+            (now_text(), run_code),
         )
         for sequence, target_code in enumerate(wanted, start=1):
             store.conn.execute(
@@ -210,11 +211,11 @@ def mark_run_target(
                 "while it is in progress",
             )
         entry = _fetch_plan_entry(store, run_code, target_code)
-        rc.check_transition(str(entry["status"]), status, vr.RUN_TARGET_TRANSITIONS, "run target")
+        check_transition(str(entry["status"]), status, vr.RUN_TARGET_TRANSITIONS, "run target")
         store.conn.execute(
             "UPDATE run_targets SET status = ?, updated_at = ? "
             "WHERE run_code = ? AND target_code = ?",
-            (status, rc.now_text(), run_code, target_code),
+            (status, now_text(), run_code, target_code),
         )
         store.audit_action(
             actor,

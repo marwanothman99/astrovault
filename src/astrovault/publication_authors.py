@@ -20,10 +20,11 @@ from __future__ import annotations
 
 from sqlite3 import IntegrityError
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, missing, refuse
+from astrovault.registry_list import paged_rows
+from astrovault.registry_write import add_notes_change, insert_audited_row, now_text, require_changes
 from astrovault.store import Row, Store
 from astrovault.vocab_publications import MAX_AUTHOR_ORDER
 
@@ -69,7 +70,7 @@ def list_authors(
     """One publication's byline in order; publication verified first."""
     code = vt.require_code(code)
     store.fetch("publications", code, "publication")
-    rows, total = rc.paged_rows(
+    rows, total = paged_rows(
         store,
         select="a.*, i.full_name AS investigator_name, inst.name AS institution_name",
         from_sql=(
@@ -154,7 +155,7 @@ def add_author(
                     f"author {holder['id']}",
                 )
         try:
-            row = rc.insert_audited_row(
+            row = insert_audited_row(
                 store,
                 "publication_authors",
                 {
@@ -206,14 +207,14 @@ def update_author(
         changes["institution_code"] = None
     elif institution_code is not None:
         changes["institution_code"] = institution_code
-    rc.add_notes_change(changes, notes)
-    rc.require_changes(changes)
+    add_notes_change(changes, notes)
+    require_changes(changes)
     with store.transaction():
         store.fetch("publications", code, "publication")
         _fetch_author(store, code, author_id)
         if institution_code is not None:
             store.fetch("institutions", institution_code, "institution")
-        changes["updated_at"] = rc.now_text()
+        changes["updated_at"] = now_text()
         current = _fetch_author(store, code, author_id)
         merged = {**current, **changes}
         store.conn.execute(
@@ -307,7 +308,7 @@ def reorder_authors(
         for position, author_id in enumerate(ids, start=1):
             store.conn.execute(
                 "UPDATE publication_authors SET author_order = ?, updated_at = ? " "WHERE id = ?",
-                (staging + position, rc.now_text(), author_id),
+                (staging + position, now_text(), author_id),
             )
         store.conn.execute(
             "UPDATE publication_authors SET author_order = author_order - ? "

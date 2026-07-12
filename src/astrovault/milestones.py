@@ -16,12 +16,14 @@ from __future__ import annotations
 
 from datetime import date
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_funding_releases as vf
 from astrovault.errors import refuse
 from astrovault.grants import fetch_live_grant
+from astrovault.registry_list import Page, page_bounds, paged_table
 from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_status import transition
+from astrovault.registry_write import coded_values, now_text
 from astrovault.store import Row, Store
 from astrovault.validation_dates import derive_effective_status, parse_as_of_date, parse_date, utc_now
 from astrovault.validation_numbers import share_bps
@@ -59,7 +61,7 @@ def create_milestone(
     actor, code = vt.require_actor_code(actor, code)
     grant_code = vt.require_code(grant_code, "grant_code")
     due = parse_date(due_on, "due_on")
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="pending",
         grant_code=grant_code,
@@ -91,7 +93,7 @@ def get_milestone(store: Store, code: str, *, as_of: str | None = None) -> Row:
 
 def list_milestones(
     store: Store,
-    page: rc.Page | None = None,
+    page: Page | None = None,
     *,
     as_of: str | None = None,
     overdue_only: bool = False,
@@ -109,8 +111,8 @@ def list_milestones(
             raise refuse("unknown_filter", f"unknown list filter(s): {unknown}")
         if grant_code is not None:
             store.fetch("grants", grant_code, "grant")
-        limit, offset = rc.page_bounds(page.limit if page else 100, page.offset if page else 0)
-        rows, total = rc.paged_table(
+        limit, offset = page_bounds(page.limit if page else 100, page.offset if page else 0)
+        rows, total = paged_table(
             store,
             "grant_milestones",
             where=(
@@ -131,7 +133,7 @@ def _milestone_transition(
     store: Store, actor: str, code: str, target: str, **kwargs: object
 ) -> Row:
     return enrich_milestone(
-        rc.transition(
+        transition(
             store,
             table="grant_milestones",
             label="grant_milestone",
@@ -151,7 +153,7 @@ def submit_milestone(store: Store, *, actor: str, code: str, evidence_reference:
     def check(row: Row, _actor: str) -> tuple[dict[str, object], dict[str, object]]:
         resolved = vt.require_text(evidence or str(row["evidence_reference"]), "evidence_reference")
         return (
-            {"evidence_reference": resolved, "submitted_at": rc.now_text()},
+            {"evidence_reference": resolved, "submitted_at": now_text()},
             {"grant": row["grant_code"], "evidence_reference": resolved},
         )
 
@@ -164,7 +166,7 @@ def accept_milestone(store: Store, *, actor: str, code: str) -> Row:
         actor,
         code,
         "accepted",
-        values={"accepted_by": actor, "accepted_at": rc.now_text()},
+        values={"accepted_by": actor, "accepted_at": now_text()},
         check=lambda row, _actor: (
             {},
             {"grant": row["grant_code"], "evidence_reference": row["evidence_reference"]},
@@ -196,7 +198,7 @@ def overdue_report(
     """Every overdue milestone (derived), oldest due first; exit-1 payload."""
     rows, total = list_milestones(
         store,
-        rc.Page(limit=limit, offset=offset),
+        Page(limit=limit, offset=offset),
         as_of=as_of,
         overdue_only=True,
         grant_code=grant_code,

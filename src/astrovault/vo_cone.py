@@ -21,7 +21,7 @@ import math
 
 from astrovault.astro import angular_separation_degrees
 from astrovault.errors import refuse
-from astrovault.registry_common import MAX_PAGE_SIZE
+from astrovault.registry_tables import MAX_PAGE_SIZE
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_float, require_int
 from astrovault.vo_catalogue import get_table, resolve_as_of

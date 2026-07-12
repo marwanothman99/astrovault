@@ -14,9 +14,9 @@ import json
 from typing import cast
 
 from astrovault import handovers, nightlog, oncall, roster_reports, staffing
-from astrovault import registry_common as rc
 from astrovault import staff as staff_domain
 from astrovault.errors import refuse
+from astrovault.registry_list import equals_clauses, page_bounds
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_date, parse_range, utc_now
 from astrovault.validation_text import optional_choice, optional_code, require_code
@@ -41,7 +41,7 @@ def certification_matrix(
     on = parse_date(as_of, "as_of") if as_of else utc_now().date()
     role = optional_choice(staff_role, STAFF_ROLES, "staff_role")
     limit, offset = _page(limit, offset)
-    fragment, params = rc.equals_clauses({"staff_role": role})
+    fragment, params = equals_clauses({"staff_role": role})
     where = "FROM staff_members WHERE status != 'departed' AND " + fragment
     members = store.query(
         "SELECT code, full_name, staff_role, home_site_code, status "
@@ -62,7 +62,7 @@ def certification_matrix(
 
 
 def _page(limit: int, offset: int) -> tuple[int, int]:
-    return rc.page_bounds(limit, offset)
+    return page_bounds(limit, offset)
 
 
 def _latest_certifications(store: Store, staff_codes: list[str]) -> dict[tuple[str, str], Row]:

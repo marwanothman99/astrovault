@@ -14,12 +14,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from astrovault import registry_common as rc
 from astrovault import safety_common as sc
 from astrovault import vocab_operations as vo
 from astrovault.errors import conflict
 from astrovault.notification_events import notification_ids, notify_maintenance_scheduled
 from astrovault.registry_shapes import read_shapes
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import ensure_absent, insert_row, now_text
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_time_window
 from astrovault.validation_text import optional_code, optional_text, require_actor_code, require_choice
@@ -53,7 +54,7 @@ def insert_maintenance_window(store: Store, *, actor: str, spec: WindowSpec) -> 
     Shared by window creation and incident escalation, so overlap and
     scope rules cannot diverge between the two paths.
     """
-    rc.ensure_absent(store, "maintenance_windows", spec.code, "maintenance_window")
+    ensure_absent(store, "maintenance_windows", spec.code, "maintenance_window")
     sc.require_scope_asset(store, spec.scope)
     if spec.assigned_to is not None:
         store.fetch("investigators", spec.assigned_to, "investigator")
@@ -77,7 +78,7 @@ def insert_maintenance_window(store: Store, *, actor: str, spec: WindowSpec) -> 
             f"{clash['ends_at']}) already covers {spec.scope.label} "
             "in that period",
         )
-    rc.insert_row(
+    insert_row(
         store,
         "maintenance_windows",
         {
@@ -182,14 +183,12 @@ def set_maintenance_status(store: Store, *, actor: str, code: str, status: str) 
     status = require_choice(status, vo.MAINTENANCE_STATUSES, "status")
     with store.transaction():
         window = store.fetch("maintenance_windows", code, "maintenance_window")
-        rc.check_transition(
-            str(window["status"]), status, vo.MAINTENANCE_TRANSITIONS, "maintenance"
-        )
+        check_transition(str(window["status"]), status, vo.MAINTENANCE_TRANSITIONS, "maintenance")
         store.conn.execute(
             "UPDATE maintenance_windows SET status = ?, "
             "completed_at = CASE WHEN ? = 'completed' THEN ? ELSE completed_at END, "
             "updated_at = ? WHERE code = ?",
-            (status, status, rc.now_text(), rc.now_text(), code),
+            (status, status, now_text(), now_text(), code),
         )
         store.audit(
             actor,

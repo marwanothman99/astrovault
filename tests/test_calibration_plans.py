@@ -6,7 +6,8 @@ from astrovault.calibration_plans import (
     set_calibration_plan_status,
 )
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
-from astrovault.registry_common import Page, set_status
+from astrovault.registry_list import Page
+from astrovault.registry_status import set_status
 from astrovault.store import Store
 from astrovault.vocab_registry import INSTRUMENT_STATUSES, INSTRUMENT_TRANSITIONS
 from tests.conftest import ACTOR, make_instrument, make_plan, raises_code

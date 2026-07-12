@@ -19,11 +19,12 @@ withdrawing live in :mod:`astrovault.archive` because they move capacity.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, refuse, state
 from astrovault.exposures import resolve_exposure_run
 from astrovault.registry_shapes import read_shapes
+from astrovault.registry_status import set_status
+from astrovault.registry_write import ensure_absent, insert_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import optional_date, parse_date
 from astrovault.validation_numbers import require_id, require_int
@@ -96,7 +97,7 @@ def create_product(
             "raw_product_has_parent", "raw products are originals and have no derived_from parent"
         )
     with store.transaction():
-        rc.ensure_absent(store, "data_products", code, "product")
+        ensure_absent(store, "data_products", code, "product")
         exposure, run_code = resolve_exposure_run(
             store, exposure_id, run_code, mismatch_code="product_run_mismatch"
         )
@@ -115,7 +116,7 @@ def create_product(
                     "nothing derives from a withdrawn product",
                 )
             _check_lineage(store, code, derived_from_code)
-        rc.insert_row(
+        insert_row(
             store,
             "data_products",
             {
@@ -158,7 +159,7 @@ get_product, list_products = read_shapes(
 
 def validate_product(store: Store, *, actor: str, code: str) -> Row:
     """produced -> validated: the pipeline output passed quality checks."""
-    return rc.set_status(
+    return set_status(
         store,
         actor=actor,
         table="data_products",

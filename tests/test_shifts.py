@@ -2,7 +2,7 @@
 
 from astrovault import shifts, staff, staffing
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.store import Store
 from tests.conftest import ACTOR, make_shift, make_staff, raises_code
 from tests.test_staff import certify

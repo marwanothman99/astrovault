@@ -17,7 +17,7 @@ from astrovault.people import (
     set_institution_status,
     set_investigator_status,
 )
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.sites import get_site
 from astrovault.store import Store
 from astrovault.telescopes import get_telescope, list_telescopes

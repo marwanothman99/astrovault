@@ -5,7 +5,7 @@ lifecycle status change, paged list with declared filters. Entities
 declare table, label, and vocabulary (plus guard/enrich hooks) once
 through :func:`entity_shapes`/:func:`read_shapes`; behaviour cannot
 drift between entities because there is only one implementation, in
-``registry_common``.
+the registry seam modules.
 """
 
 from __future__ import annotations
@@ -14,10 +14,11 @@ import sqlite3
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, refuse
-from astrovault.registry_common import Page, StatusGuard
+from astrovault.registry_list import Page, list_entities, paged_rows, paged_table
+from astrovault.registry_status import StatusGuard, set_status
+from astrovault.registry_write import ensure_absent, insert_row
 from astrovault.schema import CODE_TABLES
 from astrovault.store import Row, Store
 from astrovault.validation_dates import optional_date
@@ -52,7 +53,7 @@ def status_setter(
     """Lifecycle setter auditing as ``<label>.status``."""
 
     def set_status_for(store: Store, *, actor: str, code: str, status: str) -> Row:
-        row = rc.set_status(
+        row = set_status(
             store,
             actor=actor,
             table=table,
@@ -128,12 +129,11 @@ def lister(
 ) -> Lister:
     """Paged list with declared, validated equality filters.
 
-    Filters arrive under their column names (``site_code=...``); unknown
-    filters are refused rather than silently ignored, choice filters are
-    checked against their vocabulary, and code filters as codes. With
-    ``parent=(filter_column, table, label)`` a given filter value must
-    name an existing parent record (typed not-found), so listing children
-    of a ghost parent is an error, not an empty page.
+    Unknown filters are refused, choice filters checked against
+    their vocabulary, code filters as codes. With ``parent`` a
+    given filter value must name an existing parent record, so
+    listing children of a ghost parent is an error, not an
+    empty page.
     """
     specs: tuple[FilterSpec, ...] = filters
     if equality_column is not None:
@@ -148,7 +148,7 @@ def lister(
             parent_value = dict(validated).get(column)
             if parent_value is not None:
                 store.fetch(parent_table, str(parent_value), parent_label)
-        rows, total = rc.list_entities(
+        rows, total = list_entities(
             store,
             table,
             statuses=statuses,
@@ -213,19 +213,16 @@ def insert_audited(
 ) -> Row:
     """Insert one code-keyed record, audit ``<label>.create``, return it.
 
-    The shared creator tail: callers validate and run cross-entity
-    checks inside their transaction first, in their own order; the
-    code's absence is ensured here inside the write transaction
-    (nested calls join the caller's), so no creator restates either. With
-    ``unique_email`` (investigators, staff members) the email must be
-    unique in the table: the pre-check names the holder, and the UNIQUE
-    constraint remains the real arbiter under a concurrent writer, its
-    violation mapping to the same typed conflict.
+    Callers validate and run cross-entity checks inside their
+    transaction first; the code's absence is ensured here inside
+    the write transaction. With ``unique_email`` the pre-check
+    names the holder and the UNIQUE constraint arbitrates under
+    a concurrent writer, mapping to the same typed conflict.
     """
     with store.transaction():
         if unique_email and table not in CODE_TABLES:
             raise refuse("unknown_table", f"cannot insert into {table!r}")
-        rc.ensure_absent(store, table, str(values["code"]), label)
+        ensure_absent(store, table, str(values["code"]), label)
         email = str(values["email"]) if unique_email else None
         if email is not None:
             # Closed mapping: the two unique-email tables, literal SQL.
@@ -240,7 +237,7 @@ def insert_audited(
                 )
         code = str(values["code"])
         try:
-            rc.insert_row(store, table, values)
+            insert_row(store, table, values)
         except sqlite3.IntegrityError as exc:
             if email is None or "email" not in str(exc):
                 raise
@@ -301,11 +298,8 @@ def child_lister(
 ) -> Lister:
     """Paged list of an id-keyed child table with declared filters.
 
-    The id-keyed twin of :func:`lister`: filters arrive under their
-    column names, choice filters validate against their vocabulary and
-    code filters as codes, unknown filters are refused, and with
-    ``parent=(filter_column, table, label)`` a given parent filter must
-    name an existing record.
+    The id-keyed twin of :func:`lister`, with the same filter
+    validation and parent-existence rule.
     """
 
     def list_children(
@@ -316,7 +310,7 @@ def child_lister(
             column, parent_table, parent_label = parent
             if equals.get(column) is not None:
                 store.fetch(parent_table, str(equals[column]), parent_label)
-        rows, total = rc.paged_table(
+        rows, total = paged_table(
             store, table, equals=equals, order_by=order_by, page=(limit, offset)
         )
         return ([enrich(row) for row in rows] if enrich is not None else rows), total
@@ -337,12 +331,9 @@ def query_lister(
 ) -> Lister:
     """Paged list over a join/computed select with declared filters.
 
-    The joined twin of :func:`child_lister`: caller keywords map to SQL
-    columns (``proposal_code`` -> ``a.proposal_code``) and validate by
-    vocabulary exactly as child filters do; ``extra`` adds static WHERE
-    clauses (ranges, substring search, derived-status overrides) and
-    ``parent=(filter_keyword, table, label)`` requires a given parent
-    filter to name an existing record.
+    Caller keywords map to SQL columns and validate as child
+    filters do; ``extra`` adds static WHERE clauses and
+    ``parent`` requires a given parent filter to exist.
     """
 
     def list_query(
@@ -371,7 +362,7 @@ def query_lister(
             keyword, parent_table, parent_label = parent
             if equals.get(filters[keyword][0]) is not None:
                 store.fetch(parent_table, str(equals[filters[keyword][0]]), parent_label)
-        rows, total = rc.paged_rows(
+        rows, total = paged_rows(
             store,
             select=select,
             from_sql=from_sql,

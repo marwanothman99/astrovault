@@ -13,9 +13,10 @@ and payment sums against totals and status, in one set-based query.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault.errors import conflict, refuse, state
 from astrovault.invoices import decorate_invoice
+from astrovault.registry_list import list_child_rows
+from astrovault.registry_write import fetch_by_id, insert_row, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date, utc_now
 from astrovault.validation_numbers import format_money, parse_money_cents, require_int, tax_cents
@@ -68,7 +69,7 @@ def record_payment(
                 f"total {format_money(total)} "
                 f"({format_money(total - already)} outstanding)",
             )
-        payment_id = rc.insert_row(
+        payment_id = insert_row(
             store,
             "invoice_payments",
             {
@@ -83,7 +84,7 @@ def record_payment(
         )
         settled = already + amount_cents == total
         if settled:
-            rc.update_row(store, "invoices", invoice_code, status="paid")
+            update_row(store, "invoices", invoice_code, status="paid")
         store.audit_action(
             actor,
             "invoice.payment",
@@ -93,7 +94,7 @@ def record_payment(
             method=method,
             outstanding_cents=total - already - amount_cents,
         )
-        payment = rc.fetch_by_id(store, "invoice_payments", payment_id, "invoice_payment")
+        payment = fetch_by_id(store, "invoice_payments", payment_id, "invoice_payment")
         payment["amount"] = format_money(amount_cents)
         payment["invoice_status"] = "paid" if settled else "issued"
         payment["outstanding_cents"] = total - already - amount_cents
@@ -104,7 +105,7 @@ def record_payment(
 def list_payments(
     store: Store, invoice_code: str, *, limit: int = 100, offset: int = 0
 ) -> tuple[list[Row], int]:
-    rows, total = rc.list_child_rows(store, "invoice_payments", invoice_code, page=(limit, offset))
+    rows, total = list_child_rows(store, "invoice_payments", invoice_code, page=(limit, offset))
     for row in rows:
         row["amount"] = format_money(int(row["amount_cents"]))
     return rows, total

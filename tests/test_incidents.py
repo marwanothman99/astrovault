@@ -11,7 +11,7 @@ from astrovault.incidents import (
 )
 from astrovault.interlocks import get_interlock
 from astrovault.maintenance import get_maintenance_window
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.safety_common import AssetScope
 from astrovault.store import Store
 from tests.conftest import ACTOR, call_scoped, call_with, raises_code

@@ -60,13 +60,13 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_exoplanets as vx
 from astrovault import vocab_optics as vo
 from astrovault.detector_snr import exposure_snr
 from astrovault.exposure_calc import sky_rate_milli_e_per_s_per_pixel
+from astrovault.registry_list import page_bounds
 from astrovault.store import Row, Store
 from astrovault.throughput import latest_throughput
 from astrovault.transit_ephemeris import cycles_between, datetime_to_micro_days
@@ -183,7 +183,7 @@ def followup_priority(
         maximum=vo.EXPOSURE_MAX_PIXEL_SCALE_MILLI_ARCSEC,
     )
     aperture = vn.require_int(aperture_pixels, "aperture_pixels", minimum=1, maximum=1_000_000)
-    limit, offset = rc.page_bounds(limit, offset)
+    limit, offset = page_bounds(limit, offset)
     measurement = latest_throughput(store, instrument_code, filter_name)
     if throughput_bps is not None:
         throughput: int | None = vn.require_int(

@@ -7,10 +7,11 @@ unmounting is its own audited step so the physical history stays honest.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, state
 from astrovault.registry_shapes import inserter, read_shapes
+from astrovault.registry_status import set_status
+from astrovault.registry_write import coded_values, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_numbers import require_float
 from astrovault.vocab_registry import INSTRUMENT_KINDS, INSTRUMENT_STATUSES, INSTRUMENT_TRANSITIONS
@@ -35,7 +36,7 @@ def create_instrument(
         if pixel_scale_arcsec is not None
         else None
     )
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="available",
         name=vt.require_text(name, "name"),
@@ -125,7 +126,7 @@ def mount_instrument(store: Store, *, actor: str, code: str, telescope_code: str
             raise conflict(
                 "telescope_decommissioned", f"telescope {telescope_code} is decommissioned"
             )
-        rc.update_row(store, "instruments", code, telescope_code=telescope_code, status="mounted")
+        update_row(store, "instruments", code, telescope_code=telescope_code, status="mounted")
         store.audit_action(actor, "instrument.mount", code, telescope=telescope_code)
         return store.fetch("instruments", code, "instrument")
 
@@ -140,7 +141,7 @@ def unmount_instrument(store: Store, *, actor: str, code: str) -> Row:
                 f"instrument {code} is not mounted (status {instrument['status']})",
             )
         previous = instrument["telescope_code"]
-        rc.update_row(store, "instruments", code, telescope_code=None, status="available")
+        update_row(store, "instruments", code, telescope_code=None, status="available")
         store.audit_action(actor, "instrument.unmount", code, telescope=previous)
         return store.fetch("instruments", code, "instrument")
 
@@ -155,7 +156,7 @@ def _guard_instrument_not_mounted(store: Store, instrument: Row, status: str) ->
 
 
 def _set_status(store: Store, *, actor: str, code: str, status: str, audit_action: str) -> Row:
-    return rc.set_status(
+    return set_status(
         store,
         actor=actor,
         table="instruments",

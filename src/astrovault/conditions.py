@@ -16,10 +16,10 @@ must not silently ground a network — the warning is audited instead.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault.errors import conflict
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_write import insert_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, require_minute_aligned
 from astrovault.validation_text import require_actor_code
@@ -105,7 +105,7 @@ def record_reading(
                 "environmental_reading_exists",
                 f"site {site_code} already has a reading at {values['recorded_at']}",
             )
-        reading_id = rc.insert_row(store, "environmental_readings", values, stamp_updated=False)
+        reading_id = insert_row(store, "environmental_readings", values, stamp_updated=False)
         store.audit(
             actor,
             "conditions.record",

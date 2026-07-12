@@ -25,13 +25,14 @@ from __future__ import annotations
 
 import datetime as dt
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_registry as vr
 from astrovault.config_activation import require_usable_config
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import fetch_by_id, insert_row, now_text
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime
 
@@ -50,7 +51,7 @@ def require_exposure_match(
     velocities) share the mismatch refusal; ``joiner`` keeps each
     subsystem's sentence ("not X on Y" / "not X with Y").
     """
-    exposure = rc.fetch_by_id(store, "exposures", exposure_id, "exposure")
+    exposure = fetch_by_id(store, "exposures", exposure_id, "exposure")
     if exposure["target_code"] != target_code or exposure["instrument_code"] != instrument_code:
         raise state(
             "exposure_mismatch",
@@ -231,7 +232,7 @@ def create_exposure(
                 f"instrument {instrument_code} already has exposure {clash['id']} "
                 "overlapping this window",
             )
-        exposure_id = rc.insert_row(
+        exposure_id = insert_row(
             store,
             "exposures",
             {
@@ -258,12 +259,12 @@ def create_exposure(
             filter=filter_name,
             config=config_code,
         )
-        return enrich_exposure(rc.fetch_by_id(store, "exposures", exposure_id, "exposure"))
+        return enrich_exposure(fetch_by_id(store, "exposures", exposure_id, "exposure"))
 
 
 def get_exposure(store: Store, exposure_id: int) -> Row:
     exposure_id = vn.require_id(exposure_id, "exposure_id")
-    return enrich_exposure(rc.fetch_by_id(store, "exposures", exposure_id, "exposure"))
+    return enrich_exposure(fetch_by_id(store, "exposures", exposure_id, "exposure"))
 
 
 list_exposures = child_lister(
@@ -295,8 +296,8 @@ def _decide_exposure(
     airmass_milli = _airmass(airmass)
     notes = vt.optional_text(notes, "notes")
     with store.transaction():
-        exposure = rc.fetch_by_id(store, "exposures", exposure_id, "exposure")
-        rc.check_transition(str(exposure["status"]), status, vr.EXPOSURE_TRANSITIONS, "exposure")
+        exposure = fetch_by_id(store, "exposures", exposure_id, "exposure")
+        check_transition(str(exposure["status"]), status, vr.EXPOSURE_TRANSITIONS, "exposure")
         run = store.fetch("observing_runs", str(exposure["run_code"]), "run")
         if run["status"] not in ("in_progress", "completed"):
             raise state(
@@ -309,7 +310,7 @@ def _decide_exposure(
             "seeing_milli_arcsec = COALESCE(?, seeing_milli_arcsec), "
             "airmass_milli = COALESCE(?, airmass_milli), "
             "notes = CASE WHEN ? != '' THEN ? ELSE notes END, updated_at = ? WHERE id = ?",
-            (status, seeing, airmass_milli, notes, notes, rc.now_text(), exposure_id),
+            (status, seeing, airmass_milli, notes, notes, now_text(), exposure_id),
         )
         store.audit_action(
             actor,
@@ -318,7 +319,7 @@ def _decide_exposure(
             **{"from": exposure["status"]},
             run=run["code"],
         )
-        return enrich_exposure(rc.fetch_by_id(store, "exposures", exposure_id, "exposure"))
+        return enrich_exposure(fetch_by_id(store, "exposures", exposure_id, "exposure"))
 
 
 def capture_exposure(

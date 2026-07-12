@@ -1,6 +1,6 @@
 """Registering declared commands and groups on the parser.
 
-Split from ``cli_common`` at the registration seam: ``add_group``
+``add_group``
 fills a permission group once per group so each command spec stays
 about its own arguments, and no command inherits a permission
 nobody chose -- ``add_command`` refuses a spec with neither a

@@ -1,6 +1,6 @@
 """Generic registry writes: insert, update, link, and fetch-by-id.
 
-Split from ``registry_common`` at the write seam. Every helper here
+The registry helpers' write seam. Every helper here
 writes through the allowlists in ``registry_tables`` with bound
 values, stamps created/updated times in one place, and audits
 through the store, so a domain creator states its values and its

@@ -19,12 +19,13 @@ resume it, do not cancel it.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault import vocab_registry as vr
 from astrovault.archive import adjust_used_bytes, require_active_location
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import inserter, read_shapes
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import now_text, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import add_months, parse_date, utc_now
 from astrovault.validation_numbers import require_int
@@ -131,7 +132,7 @@ def _set_migration(
     detail: dict[str, object] | None = None,
 ) -> Row:
     """Update a migration row and audit the transition, returning it fresh."""
-    rc.update_row(store, "media_migrations", code, values)
+    update_row(store, "media_migrations", code, values)
     store.audit_action(actor, action, code, detail or {})
     return store.fetch("media_migrations", code, "media_migration")
 
@@ -149,7 +150,7 @@ def _fail(store: Store, *, actor: str, code: str, reason: str) -> dict[str, obje
                 "status": "failed",
                 "failure_reason": reason,
                 "executed_by": actor,
-                "started_at": migration["started_at"] or rc.now_text(),
+                "started_at": migration["started_at"] or now_text(),
             },
             {"reason": reason, "products_moved": int(migration["products_moved"])},
         )
@@ -176,13 +177,13 @@ def execute_migration(
                 "invalid_transition",
                 f"media migration cannot move from {migration['status']} to running",
             )
-        rc.update_row(
+        update_row(
             store,
             "media_migrations",
             code,
             status="running",
             executed_by=actor,
-            started_at=migration["started_at"] or rc.now_text(),
+            started_at=migration["started_at"] or now_text(),
             failure_reason="",
         )
         store.audit_action(actor, "media_migration.execute", code)
@@ -212,12 +213,12 @@ def _execute_batch(
             (migration["from_location_code"], batch_size),
         )
         if not copies:
-            rc.update_row(
+            update_row(
                 store,
                 "media_migrations",
                 code,
                 status="completed",
-                finished_at=rc.now_text(),
+                finished_at=now_text(),
                 failure_reason="",
             )
             store.audit_action(
@@ -256,10 +257,10 @@ def _execute_batch(
                 store.conn.execute(
                     "UPDATE product_copies SET archive_location_code = ?, "
                     "updated_at = ? WHERE id = ?",
-                    (destination["code"], rc.now_text(), copy["id"]),
+                    (destination["code"], now_text(), copy["id"]),
                 )
                 if copy["copy_role"] == "primary":
-                    rc.update_row(
+                    update_row(
                         store,
                         "data_products",
                         str(copy["product_code"]),
@@ -268,7 +269,7 @@ def _execute_batch(
                 moved += 1
                 moved_bytes += size
         if moved:
-            rc.update_row(
+            update_row(
                 store,
                 "media_migrations",
                 code,
@@ -285,7 +286,7 @@ def cancel_migration(store: Store, *, actor: str, code: str, reason: str = "") -
     reason = vt.optional_text(reason, "reason")
     with store.transaction():
         migration = store.fetch("media_migrations", code, "media_migration")
-        rc.check_transition(
+        check_transition(
             str(migration["status"]), "cancelled", vr.MEDIA_MIGRATION_TRANSITIONS, "media migration"
         )
         return _set_migration(

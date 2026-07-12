@@ -19,10 +19,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from astrovault import registry_common as rc
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.notification_events import notification_detail, notify_invoice_issued
 from astrovault.registry_shapes import query_lister
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import coded_values, ensure_absent, insert_row, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date, utc_now
 from astrovault.validation_numbers import format_money, require_int, tax_cents
@@ -67,7 +68,7 @@ def create_invoice(
     actor, code = require_actor_code(actor, code)
     notes = optional_text(notes, "notes")
     institution_code = require_code(institution_code, "institution_code")
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="draft",
         institution_code=institution_code,
@@ -78,9 +79,9 @@ def create_invoice(
         notes=notes,
     )
     with store.transaction():
-        rc.ensure_absent(store, "invoices", code, "invoice")
+        ensure_absent(store, "invoices", code, "invoice")
         store.fetch("institutions", institution_code, "institution")
-        rc.insert_row(store, "invoices", values)
+        insert_row(store, "invoices", values)
         store.audit_action(
             actor,
             "invoice.create",
@@ -142,7 +143,7 @@ def recompute_totals(store: Store, invoice: Row) -> tuple[int, int, int]:
     )
     subtotal = int(row["subtotal"]) if row else 0
     tax = tax_cents(subtotal, int(invoice["tax_rate_basis_points"]))
-    rc.update_row(
+    update_row(
         store,
         "invoices",
         invoice["code"],
@@ -161,7 +162,7 @@ def issue_invoice(store: Store, *, actor: str, code: str, issued_on: str, due_on
         raise refuse("due_before_issued", f"due_on {due} is before issued_on {issued}")
     with store.transaction():
         invoice = store.fetch("invoices", code, "invoice")
-        rc.check_transition(str(invoice["status"]), "issued", INVOICE_TRANSITIONS, "invoice")
+        check_transition(str(invoice["status"]), "issued", INVOICE_TRANSITIONS, "invoice")
         lines = store.query_one(
             "SELECT COUNT(*) AS n FROM invoice_lines WHERE invoice_code = ?", (code,)
         )
@@ -173,7 +174,7 @@ def issue_invoice(store: Store, *, actor: str, code: str, issued_on: str, due_on
             raise state(
                 "invoice_total_zero", f"invoice {code} totals zero; a zero invoice is not issued"
             )
-        rc.update_row(
+        update_row(
             store,
             "invoices",
             code,
@@ -200,7 +201,7 @@ def void_invoice(store: Store, *, actor: str, code: str) -> Row:
     actor, code = require_actor_code(actor, code)
     with store.transaction():
         invoice = store.fetch("invoices", code, "invoice")
-        rc.check_transition(str(invoice["status"]), "void", INVOICE_TRANSITIONS, "invoice")
+        check_transition(str(invoice["status"]), "void", INVOICE_TRANSITIONS, "invoice")
         paid = store.query_one(
             "SELECT COALESCE(SUM(amount_cents), 0) AS cents FROM invoice_payments "
             "WHERE invoice_code = ?",
@@ -212,6 +213,6 @@ def void_invoice(store: Store, *, actor: str, code: str) -> Row:
                 f"invoice {code} has {paid['cents']} cents of payments; "
                 "only an unpaid invoice can be voided",
             )
-        rc.update_row(store, "invoices", code, status="void")
+        update_row(store, "invoices", code, status="void")
         store.audit_action(actor, "invoice.void", code, **{"from": invoice["status"]})
         return get_invoice(store, code)

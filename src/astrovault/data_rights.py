@@ -22,10 +22,12 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.errors import conflict, state
+from astrovault.registry_list import paged_rows
 from astrovault.registry_shapes import child_lister
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import fetch_by_id, insert_row, now_text, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import add_months, parse_date
 from astrovault.validation_numbers import require_actor_id, require_id, require_int
@@ -48,7 +50,7 @@ def set_cycle_proprietary_months(
     )
     with store.transaction():
         cycle = store.fetch("observing_cycles", cycle_code, "cycle")
-        rc.update_row(store, "observing_cycles", cycle_code, proprietary_months=months)
+        update_row(store, "observing_cycles", cycle_code, proprietary_months=months)
         store.audit_action(
             actor,
             "cycle.set_proprietary_months",
@@ -105,7 +107,7 @@ def request_extension(
                 "no_embargo_to_extend",
                 f"product {product_code} has no proprietary period to extend",
             )
-        extension_id = rc.insert_row(
+        extension_id = insert_row(
             store,
             "data_rights_extensions",
             {
@@ -125,7 +127,7 @@ def request_extension(
             extension=extension_id,
             months=months,
         )
-        return rc.fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
+        return fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
 
 
 def _decide_extension(
@@ -136,8 +138,8 @@ def _decide_extension(
     if decision == "rejected" and not reason:
         reason = vt.require_text(reason, "reason")
     with store.transaction():
-        row = rc.fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
-        rc.check_transition(str(row["status"]), decision, EXTENSION_TRANSITIONS, "extension")
+        row = fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
+        check_transition(str(row["status"]), decision, EXTENSION_TRANSITIONS, "extension")
         vt.require_segregated(
             actor,
             row["requested_by"],
@@ -149,7 +151,7 @@ def _decide_extension(
             "status": decision,
             "decided_by": actor,
             "decision_reason": reason,
-            "decided_at": rc.now_text(),
+            "decided_at": now_text(),
         }
         detail: dict[str, object] = {"extension": extension_id, "decision": decision}
         if decision == "approved":
@@ -169,15 +171,15 @@ def _decide_extension(
                 int(row["extension_months"]),
             ).isoformat()
             values["new_proprietary_until"] = new_until
-            rc.update_row(
+            update_row(
                 store, "data_products", str(row["product_code"]), proprietary_until=new_until
             )
             detail.update({"months": row["extension_months"], "proprietary_until": new_until})
-        rc.update_row(store, "data_rights_extensions", extension_id, values)
+        update_row(store, "data_rights_extensions", extension_id, values)
         store.audit(
             actor, f"rights.{decision}_extension", "product", str(row["product_code"]), detail
         )
-        return rc.fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
+        return fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
 
 
 def approve_extension(store: Store, *, actor: str, extension_id: int, reason: str = "") -> Row:
@@ -195,7 +197,7 @@ def reject_extension(store: Store, *, actor: str, extension_id: int, reason: str
 
 def get_extension(store: Store, extension_id: int) -> Row:
     extension_id = require_id(extension_id, "extension_id")
-    return rc.fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
+    return fetch_by_id(store, "data_rights_extensions", extension_id, "extension")
 
 
 list_extensions = child_lister(
@@ -220,7 +222,7 @@ def public_release_report(
     on = parse_date(as_of, "as_of")
     within = require_int(within_days, "within_days", minimum=0, maximum=3650)
     until = on + timedelta(days=within)
-    rows, total = rc.paged_rows(
+    rows, total = paged_rows(
         store,
         select="code, product_type, status, proprietary_until, size_bytes",
         from_sql="FROM data_products",

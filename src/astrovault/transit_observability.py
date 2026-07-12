@@ -51,11 +51,11 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from astrovault import astro, astro_bodies, visibility
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_exoplanets as vx
 from astrovault.errors import refuse, state
+from astrovault.registry_list import page_bounds
 from astrovault.store import Row, Store
 from astrovault.transit_ephemeris import (
     cycles_between,
@@ -219,7 +219,7 @@ def observable_transits(
             "range_too_large",
             f"observability range may span at most {vx.MAX_OBSERVABLE_RANGE_DAYS} days",
         )
-    limit, offset = rc.page_bounds(limit, offset)
+    limit, offset = page_bounds(limit, offset)
     start_micro, end_micro = date_range_micro_days(starts, ends)
     first, last = cycles_between(candidate, start_micro, end_micro)
     predicted = max(0, last - first + 1)

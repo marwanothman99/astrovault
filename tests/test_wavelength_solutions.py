@@ -21,7 +21,7 @@ fail an operator auditing the calibration a year later.
 from astrovault import instruments
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.lamp_lines import seed_reference_lines
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.store import Store
 from astrovault.wavelength_solutions import (
     activate_solution,

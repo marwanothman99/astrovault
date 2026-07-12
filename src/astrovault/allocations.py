@@ -22,11 +22,12 @@ formatted as ``estimated_cost``; a rate of 0 means not charged.
 from __future__ import annotations
 
 from astrovault import credits
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault.errors import conflict, missing, state
 from astrovault.notification_events import notification_detail, notify_allocation_awarded
 from astrovault.registry_shapes import query_lister
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import insert_row, update_row
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 from astrovault.validation_text import require_actor_codes
@@ -90,7 +91,7 @@ def award_allocation(
                 f"{already + allocated_minutes} minutes, over its requested "
                 f"{requested} minutes ({already} already awarded)",
             )
-        allocation_id = rc.insert_row(
+        allocation_id = insert_row(
             store,
             "allocations",
             {
@@ -144,7 +145,7 @@ def _charge_award(
         reference=f"allocation:{allocation_id}",
         allow_unfunded=allow_unfunded,
     )
-    rc.update_row(
+    update_row(
         store,
         "allocations",
         allocation_id,
@@ -187,9 +188,9 @@ def _set_allocation_status(store: Store, *, actor: str, allocation_id: int, stat
     actor, allocation_id = vn.require_actor_id(actor, allocation_id, "allocation_id")
     with store.transaction():
         allocation = fetch_allocation(store, allocation_id)
-        rc.check_transition(str(allocation["status"]), status, ALLOCATION_TRANSITIONS, "allocation")
+        check_transition(str(allocation["status"]), status, ALLOCATION_TRANSITIONS, "allocation")
         refunded = _refund_award(store, actor=actor, allocation=allocation)
-        rc.update_row(
+        update_row(
             store,
             "allocations",
             allocation_id,

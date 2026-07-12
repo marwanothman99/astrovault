@@ -9,7 +9,7 @@ from astrovault import release_manifest, releases
 from astrovault.archive import archive_product, withdraw_product
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.products import validate_product
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.store import Store
 from tests.conftest import ACTOR, factory, make_location, raises_code
 from tests.test_products import product
@@ -255,7 +255,7 @@ def test_migration_15_upgrade_preserves_existing_data(tmp_path, monkeypatch) -> 
             "VALUES ('astro-inst', 'Institute', 't', 't')"
         )
     with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == LATEST_VERSION == 25
+        assert store.schema_version() == LATEST_VERSION == 26
         names = table_names(store)
         assert {
             "data_releases",

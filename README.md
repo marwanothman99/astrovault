@@ -87,7 +87,11 @@ position measurements in exact micro-arcseconds, exact
 proper-motion and parallax fits with distance and modulus,
 galactic/ecliptic frame conversion and mean precession, and
 positional cross-matching that reports ambiguity instead of
-tie-breaking it), and opt-in structured JSON logging. Time
+tie-breaking it), minor planets and stellar occultations
+(Keplerian-element catalogue with position/ephemeris reports
+and opposition/conjunction search, predicted occultation
+events with exact-second station reports and a chord circle
+fit), and opt-in structured JSON logging. Time
 and angle are exact throughout: hours enter as decimal text
 and are stored and compared as integer minutes, calibration
 exposure seconds as integer milliseconds, seeing/airmass as
@@ -1322,6 +1326,50 @@ entity/action/id only, never payloads or audit detail.
   entries on both sides. Health and metrics carry an
   `astrometry` summary (solutions by status, measurements by
   quality, measured targets).
+- **Minor planets and occultations** (migration 26): the
+  catalogue (`minor-planet create|show|list|status|update`)
+  stores Keplerian elements in exact integers -- semi-major
+  axis milli-AU, eccentricity micro, inclination/node/
+  perihelion/mean-anomaly milli-degrees at a micro-year
+  epoch, absolute magnitude H milli -- each arriving as
+  decimal text or exact units, corrected as a set or not at
+  all, with a numbered/unnumbered/lost lifecycle.
+  `minor-planet position` propagates the elements (Newton
+  Kepler solver, eccentricity refused at 0.9 and beyond)
+  against a circular 1 AU Earth opposite the approximate
+  Sun: geocentric RA/Dec, distance, elongation, phase angle,
+  motion arcsec/hour, and predicted magnitude
+  `H + 5*log10(r*delta)` with no phase function, the
+  approximation stated in every payload. `minor-planet
+  ephemeris` states positions over a date range at a step,
+  judges observability from a named site by the same
+  darkness/altitude geometry as fixed targets, and searches
+  the range for opposition/conjunction; a lost object (or
+  no observable row from the site) exits 1. Occultations
+  (`occultation create|show|list|status|update`) record
+  externally predicted events -- minor planet, star target,
+  predicted instant to exact seconds, shadow width km,
+  shadow velocity, probability basis points -- corrected
+  only while predicted. Station reports (`occultation
+  report|report-show|reports|report-update`) state
+  positive disappearance/reappearance to exact seconds,
+  with duration and chord length derived exactly (chord
+  milli-km = duration seconds x shadow velocity milli-km/s;
+  a chord exceeding the shadow width by more than a tenth
+  is refused), or a negative with no times; a positive
+  report moves a predicted event to observed, missed is
+  never inferred from negatives, and cancelled events take
+  no reports. `occultation chord-fit` fits an algebraic
+  (Kasa) circle to positive chord endpoints in the shadow
+  plane -- circular limb, straight shadow motion, offsets
+  as reported -- stating centre, diameter, and residual
+  RMS, flagging negative stations inside the fitted circle,
+  and exiting 1 while fewer than two chords stand or
+  negatives conflict. Health and metrics carry a
+  `minor_planets` summary (planets and events by status,
+  reports by outcome). These records do not travel in
+  import/export bundles; backup/restore is the full-fidelity
+  path.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -1468,6 +1516,8 @@ entity/action/id only, never payloads or audit detail.
 | `astrometry` | `create`, `show`, `list`, `update`, `activate` (supersedes incumbent), `supersede`, `active`, `pixel-to-sky`, `sky-to-pixel`, `footprint`, `convert`, `precess` |
 | `position` | `record`, `show`, `list`, `update`, `pm-fit` (exit 1 on outliers), `predict`, `parallax-fit` (exit 1 if not ok), `distance` |
 | `crossmatch` | `targets` (exit 1 while ambiguous), `nearest` (exit 1 if none in radius) |
+| `minor-planet` | `create`, `show`, `list`, `status`, `update`, `position` (exit 1 if lost), `ephemeris` (exit 1 if lost/unobservable) |
+| `occultation` | `create`, `show`, `list`, `status`, `update`, `report`, `report-show`, `reports`, `report-update`, `chord-fit` (exit 1 if not ok) |
 | (top level) | `health`, `metrics` (`--format json|prometheus`, `--output`), `export`, `import` |
 
 List commands accept `--limit`, `--offset`, `--search`, and `--status`

@@ -33,7 +33,6 @@ from __future__ import annotations
 
 from datetime import date
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_optics as vo
@@ -44,6 +43,7 @@ from astrovault.mirror_model import (
     require_reflectivity_within_cap,
 )
 from astrovault.registry_shapes import inserter, read_shapes
+from astrovault.registry_write import coded_values, update_row
 from astrovault.store import Row, Store
 from astrovault.telescopes import require_live_telescope
 from astrovault.validation_dates import parse_as_of_date, parse_date, utc_now
@@ -106,7 +106,7 @@ def create_mirror(
         vn.require_int(reflectivity_bps, "reflectivity_bps", minimum=1, maximum=10_000),
         "reflectivity_bps",
     )
-    values = rc.coded_values(
+    values = coded_values(
         code,
         status="stored",
         telescope_code=telescope_code,
@@ -165,6 +165,6 @@ def retire_mirror(store: Store, *, actor: str, code: str, reason: str = "") -> R
             )
         if mirror["status"] == "retired":
             raise state("mirror_already_retired", f"mirror {code} is already retired")
-        rc.update_row(store, "mirrors", code, status="retired")
+        update_row(store, "mirrors", code, status="retired")
         store.audit_action(actor, "mirror.retire", code, reason=reason)
     return get_mirror(store, code)

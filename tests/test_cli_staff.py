@@ -179,48 +179,50 @@ def test_mutations_require_actor(db: Path) -> None:
     assert main(argv) == 2
 
 
-def test_cli_common_helpers_and_permission_guards() -> None:
+def test_cli_declaration_helpers_and_permission_guards() -> None:
     import argparse
 
-    from astrovault import cli_common as cc
+    from astrovault import cli_args as ca
+    from astrovault import cli_command as cmd
+    from astrovault import cli_groups as cg
 
-    assert cc.req("--email").options == {"required": True}
-    assert cc.opt("--site", "site_code").dest == "site_code"
-    assert cc.choice("--kind", ("night",), required=True).options["choices"] == ("night",)
-    assert cc.int_arg("--days", required=True).options["type"] is int
-    assert cc.text_arg("--reason", required=True).options == {"required": True}
-    assert cc.text_arg("--reason").options == {"default": ""}
+    assert ca.req("--email").options == {"required": True}
+    assert ca.opt("--site", "site_code").dest == "site_code"
+    assert ca.choice("--kind", ("night",), required=True).options["choices"] == ("night",)
+    assert ca.int_arg("--days", required=True).options["type"] is int
+    assert ca.text_arg("--reason", required=True).options == {"required": True}
+    assert ca.text_arg("--reason").options == {"default": ""}
     parser = argparse.ArgumentParser()
     subparsers = parser.add_subparsers()
     with pytest.raises(ValueError, match="declares no permission"):
-        cc.add_command(subparsers, cc.Command("x", "x", lambda store: None))
+        cg.add_command(subparsers, cmd.Command("x", "x", lambda store: None))
     with pytest.raises(ValueError, match="unknown permission"):
-        cc.add_group(subparsers, "g", "g", permission="everything")
+        cg.add_group(subparsers, "g", "g", permission="everything")
 
     # Partial reports: paged by default, key selects the payload flag
     # whose falsy value makes the answer partial (exit 1).
-    paged = cc.partial_report("load", "load report", lambda store: {"ok": True})
+    paged = cmd.partial_report("load", "load report", lambda store: {"ok": True})
     assert [item.dest for item in paged.args] == ["limit", "offset"]
     assert paged.permission == "read" and paged.kind == "report"
     assert paged.exit_code is not None
     assert paged.exit_code({"ok": True}) == 0
     assert paged.exit_code({"ok": False}) == 1
-    ready = cc.partial_report(
+    ready = cmd.partial_report(
         "readiness", "readiness", lambda store: {"ready": False}, key="ready", paged=False
     )
     assert ready.args == ()
     assert ready.exit_code is not None and ready.exit_code({"ready": False}) == 1
     # Reading pairs: one mutation inheriting the group permission and
     # one paged read whose limit/offset are derived, never passed raw.
-    record, listing = cc.reading_commands(
+    record, listing = cmd.reading_commands(
         record_name="reading",
         record_help="record one reading",
         record_func=lambda store, actor: {"recorded": True},
-        record_args=(cc.req("--system", "system_code"),),
+        record_args=(ca.req("--system", "system_code"),),
         list_name="readings",
         list_help="list readings",
         list_func=lambda store, system_code, limit, offset: ([], 0),
-        list_args=(cc.req("--system", "system_code"),),
+        list_args=(ca.req("--system", "system_code"),),
     )
     assert (record.name, record.mutating, record.permission) == ("reading", True, None)
     assert (listing.name, listing.mutating, listing.permission) == ("readings", False, "read")
@@ -228,30 +230,30 @@ def test_cli_common_helpers_and_permission_guards() -> None:
     assert listing.omit == ("limit", "offset")
     # Entity specs drive the show/list/status trio and system groups:
     # create first, trio next, subsystem extras last, one permission.
-    entity = cc.Entity(
+    entity = cg.Entity(
         "widget",
         "widgets",
         lambda store, code: {"code": code},
         lambda store, page: ([], 0),
         ("operational", "decommissioned"),
         lambda store, actor, code, status: {"code": code, "status": status},
-        list_extra=(cc.site_arg(required=False),),
+        list_extra=(ca.site_arg(required=False),),
     )
-    trio = cc.entity_commands(entity)
+    trio = cg.entity_commands(entity)
     assert [command.name for command in trio] == ["show", "list", "status"]
     assert trio[0].help == "show one widget"
     assert trio[1].help == "list widgets"
     assert trio[2].args[1].options["choices"] == ("operational", "decommissioned")
     with pytest.raises(ValueError, match="no create command"):
-        cc.system_group(subparsers, "widget", "widgets", entity=entity)
-    cc.system_group(
+        cg.system_group(subparsers, "widget", "widgets", entity=entity)
+    cg.system_group(
         subparsers,
         "widget",
         "widgets",
-        cc.mutate(
-            "create", "create a widget", lambda store, actor, code: {"code": code}, (cc.CODE,)
+        cmd.mutate(
+            "create", "create a widget", lambda store, actor, code: {"code": code}, (ca.CODE,)
         ),
-        cc.read_command("summary", "widget summary", lambda store: {"widgets": 0}),
+        cmd.read_command("summary", "widget summary", lambda store: {"widgets": 0}),
         entity=entity,
         permission="safety",
     )
@@ -274,15 +276,15 @@ def test_cli_common_helpers_and_permission_guards() -> None:
         seen.update(kwargs)
         return {"accepted": True}
 
-    mapped = cc.mutate(
+    mapped = cmd.mutate(
         "capture",
         "capture mapped arguments",
         capture,
         (
-            cc.CODE,
-            cc.opt("--site", "site_code"),
-            cc.arg("--mode", default="auto"),
-            cc.arg("--scale", type=int, default=2),
+            ca.CODE,
+            ca.opt("--site", "site_code"),
+            ca.arg("--mode", default="auto"),
+            ca.arg("--scale", type=int, default=2),
         ),
         fields={"widget_code": "code"},
         omit=("mode",),
@@ -303,7 +305,7 @@ def test_cli_common_helpers_and_permission_guards() -> None:
     }
     # Raw-result commands return their payload tuple untouched, which
     # export/import style commands use to choose text vs summary.
-    raw = cc.read_command(
+    raw = cmd.read_command(
         "export",
         "export widgets",
         lambda store: ("widget-1\n", "text", 0),
@@ -313,7 +315,7 @@ def test_cli_common_helpers_and_permission_guards() -> None:
     # A read command may not smuggle a mutation permission, and an
     # unknown permission group is refused at declaration time.
     with pytest.raises(ValueError, match="must declare permission='read'"):
-        cc.Command(
+        cmd.Command(
             "sneaky",
             "sneaky read",
             lambda store: None,
@@ -321,15 +323,15 @@ def test_cli_common_helpers_and_permission_guards() -> None:
             permission="safety",
         )
     with pytest.raises(ValueError, match="unknown permission group"):
-        cc.Command("odd", "odd command", lambda store: None, permission="everything")
+        cmd.Command("odd", "odd command", lambda store: None, permission="everything")
 
     # Exit helpers are exact inverses over the same payload flag, and
     # page_from_args carries only the four paging/search fields.
-    assert cc.exit_if("understaffed")({"understaffed": True}) == 1
-    assert cc.exit_if("understaffed")({"understaffed": False}) == 0
-    assert cc.exit_unless("covered")({"covered": True}) == 0
-    assert cc.exit_unless("covered")({"covered": False}) == 1
-    page = cc.page_from_args(
+    assert cmd.exit_if("understaffed")({"understaffed": True}) == 1
+    assert cmd.exit_if("understaffed")({"understaffed": False}) == 0
+    assert cmd.exit_unless("covered")({"covered": True}) == 0
+    assert cmd.exit_unless("covered")({"covered": False}) == 1
+    page = cmd.page_from_args(
         argparse.Namespace(status="operational", search="dome", limit=25, offset=50)
     )
     assert (page.status, page.search, page.limit, page.offset) == (
@@ -341,23 +343,23 @@ def test_cli_common_helpers_and_permission_guards() -> None:
 
     # Shared code flags always feed the same dests, required or not,
     # so CLI declarations cannot drift from domain parameter names.
-    assert cc.site_arg().dest == "site_code"
-    assert cc.site_arg(required=False).options["default"] is None
-    assert cc.telescope_arg().dest == "telescope_code"
-    assert cc.instrument_arg(required=False).dest == "instrument_code"
-    assert cc.target_arg().dest == "target_code"
-    assert cc.staff_arg().dest == "staff_code"
-    assert cc.staff_arg(flag="--assigned-to", dest="assigned_to").dest == "assigned_to"
-    assert cc.date_arg().dest == "on_date"
-    assert cc.date_arg().options["required"] is True
-    assert cc.CODE.dest == "code"
-    assert cc.ID.options["type"] is int
-    assert cc.NAME.dest == "name"
-    assert cc.NOTES.options == {"default": ""}
-    assert cc.STARTS_AT.dest == "starts_at"
-    assert cc.ENDS_AT.dest == "ends_at"
-    assert cc.REASON.dest == "reason"
-    assert cc.DESCRIPTION.dest == "description"
+    assert ca.site_arg().dest == "site_code"
+    assert ca.site_arg(required=False).options["default"] is None
+    assert ca.telescope_arg().dest == "telescope_code"
+    assert ca.instrument_arg(required=False).dest == "instrument_code"
+    assert ca.target_arg().dest == "target_code"
+    assert ca.staff_arg().dest == "staff_code"
+    assert ca.staff_arg(flag="--assigned-to", dest="assigned_to").dest == "assigned_to"
+    assert ca.date_arg().dest == "on_date"
+    assert ca.date_arg().options["required"] is True
+    assert ca.CODE.dest == "code"
+    assert ca.ID.options["type"] is int
+    assert ca.NAME.dest == "name"
+    assert ca.NOTES.options == {"default": ""}
+    assert ca.STARTS_AT.dest == "starts_at"
+    assert ca.ENDS_AT.dest == "ends_at"
+    assert ca.REASON.dest == "reason"
+    assert ca.DESCRIPTION.dest == "description"
 
 
 def test_staff_reports_cli(db: Path, capsys: pytest.CaptureFixture[str]) -> None:

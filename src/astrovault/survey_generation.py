@@ -14,10 +14,10 @@ from __future__ import annotations
 from datetime import timedelta
 
 from astrovault import maintenance
-from astrovault import registry_common as rc
 from astrovault import safety_common as sc
 from astrovault import validation_dates as vd
 from astrovault.errors import refuse, state
+from astrovault.registry_write import insert_row, update_row
 from astrovault.store import Row, Store
 from astrovault.survey_programs import MAX_VISITS_PLANNED
 from astrovault.validation_numbers import require_int
@@ -117,14 +117,14 @@ def generate_visits(
                     }
                 )
                 continue
-            visit_id = rc.insert_row(
+            visit_id = insert_row(
                 store,
                 "survey_visits",
                 {"program_code": code, "scheduled_at": slot_text, "status": "scheduled"},
             )
             created.append({"id": visit_id, "scheduled_at": slot_text})
         if not anchor_text:
-            rc.update_row(store, "survey_programs", code, schedule_anchor_at=slot_texts[0])
+            update_row(store, "survey_programs", code, schedule_anchor_at=slot_texts[0])
         store.audit_action(
             actor,
             "survey_program.generate_visits",

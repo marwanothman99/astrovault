@@ -166,7 +166,7 @@ def test_migration_4_upgrades_v03_database(tmp_path, monkeypatch) -> None:  # ty
 
 
 def test_registry_helpers_reject_unknown_identifiers(store: Store) -> None:
-    from astrovault.registry_common import fetch_by_id, insert_row
+    from astrovault.registry_write import fetch_by_id, insert_row
 
     with raises_code(ValidationError, "unknown_table"):
         fetch_by_id(store, "sites", 1, "site")
@@ -233,16 +233,17 @@ def test_migrations_upgrade_v05_database(tmp_path, monkeypatch) -> None:  # type
 
 
 def test_registry_write_and_list_guards(store: Store) -> None:
-    from astrovault import registry_common as rc
+    from astrovault.registry_list import list_child_rows, paged_table
+    from astrovault.registry_write import update_row
 
     with raises_code(ValidationError, "unknown_table"):
-        rc.update_row(store, "audit_log", 1, {"actor": "x"})
+        update_row(store, "audit_log", 1, {"actor": "x"})
     with raises_code(ValidationError, "unknown_column"):
-        rc.update_row(store, "sites", "s1", {"name; DROP TABLE sites": "x"})
+        update_row(store, "sites", "s1", {"name; DROP TABLE sites": "x"})
     with raises_code(ValidationError, "unknown_table"):
-        rc.paged_table(store, "schema_migrations", order_by="version")
+        paged_table(store, "schema_migrations", order_by="version")
     with raises_code(ValidationError, "unknown_table"):
-        rc.list_child_rows(store, "bookings", "pub-night")
+        list_child_rows(store, "bookings", "pub-night")
 
 
 def test_savepoint_rolls_back_one_row_only(store: Store) -> None:

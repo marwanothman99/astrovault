@@ -1,6 +1,6 @@
 """Searchable and filterable column allowlists for list queries.
 
-Split from ``registry_common`` at the data seam: the only columns a
+The registry helpers' data seam: the only columns a
 list endpoint may search or equality-filter by. A column joins a
 set here in the same commit that first lists by it, so the generic
 list helper can never interpolate a name no reviewer approved.
@@ -119,6 +119,7 @@ _SEARCH_COLUMNS = frozenset(
         "species",
         "element",
         "reference_catalogue",
+        "designation",
     }
 )
 
@@ -211,5 +212,7 @@ _EQUALITY_COLUMNS = frozenset(
         "standard_code",
         "comp_target_code",
         "exposure_id",
+        "minor_planet_code",
+        "outcome",
     }
 )

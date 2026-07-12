@@ -59,7 +59,8 @@ from astrovault import vocab_exoplanets as vx
 from astrovault.errors import state
 from astrovault.exact_fit import fit_line
 from astrovault.exoplanet_candidates import enrich_candidate
-from astrovault.registry_common import insert_row, paged_table, update_row
+from astrovault.registry_list import paged_table
+from astrovault.registry_write import insert_row, update_row
 from astrovault.store import Row, Store
 
 

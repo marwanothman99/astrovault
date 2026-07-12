@@ -6,7 +6,7 @@ import pytest
 
 from astrovault import actors
 from astrovault.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationError
-from astrovault.registry_common import Page
+from astrovault.registry_list import Page
 from astrovault.store import Store
 from astrovault.vocab_operations import PERMISSION_GROUPS, ROLE_PERMISSIONS
 from tests.conftest import raises_code

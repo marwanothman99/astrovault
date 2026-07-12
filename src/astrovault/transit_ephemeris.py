@@ -56,12 +56,12 @@ from __future__ import annotations
 import math
 from datetime import date, datetime, timedelta, timezone
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_exoplanets as vx
 from astrovault.errors import refuse
 from astrovault.exoplanet_candidates import enrich_candidate
+from astrovault.registry_list import page_bounds
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date_window
 
@@ -189,7 +189,7 @@ def predict_transits(
             "range_too_large",
             f"prediction range may span at most {vx.MAX_PREDICT_RANGE_DAYS} days",
         )
-    limit, offset = rc.page_bounds(limit, offset)
+    limit, offset = page_bounds(limit, offset)
     start_micro, end_micro = date_range_micro_days(starts, ends)
     first, last = cycles_between(candidate, start_micro, end_micro)
     total = max(0, last - first + 1)

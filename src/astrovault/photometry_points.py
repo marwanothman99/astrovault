@@ -89,7 +89,6 @@ citation is therefore evidence rather than decoration.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_photometry as vp
@@ -104,6 +103,8 @@ from astrovault.photometry_common import (
     require_filter,
     require_photometry_instrument,
 )
+from astrovault.registry_list import paged_table
+from astrovault.registry_write import apply_notes_update, fetch_by_id, insert_audited_row
 from astrovault.spectroscopy_common import fetch_optional_parent, fetch_target_instrument_filters
 from astrovault.store import Row, Store
 
@@ -174,7 +175,7 @@ def record_point(
                 f"{target_code} already has a {values['filter_name']} point at {instant} "
                 f"on {instrument_code} (id {duplicate['id']})",
             )
-        row = rc.insert_audited_row(
+        row = insert_audited_row(
             store,
             "photometry_points",
             values,
@@ -191,9 +192,7 @@ def record_point(
 def get_point(store: Store, point_id: int) -> Row:
     """One point by id."""
     return enrich_point(
-        rc.fetch_by_id(
-            store, "photometry_points", vn.require_id(point_id, "id"), "photometry_point"
-        )
+        fetch_by_id(store, "photometry_points", vn.require_id(point_id, "id"), "photometry_point")
     )
 
 
@@ -209,7 +208,7 @@ def list_points(
 ) -> tuple[list[Row], int]:
     """Paged points, oldest first; named parents must exist."""
     target, instrument = fetch_target_instrument_filters(store, target_code, instrument_code)
-    rows, total = rc.paged_table(
+    rows, total = paged_table(
         store,
         "photometry_points",
         equals={
@@ -243,7 +242,7 @@ def update_point(
     changes: dict[str, object] = {}
     if quality is not None:
         changes["quality"] = vt.require_choice(quality, vp.POINT_QUALITIES, "quality")
-    return rc.apply_notes_update(
+    return apply_notes_update(
         store,
         actor,
         point_id,

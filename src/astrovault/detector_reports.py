@@ -11,7 +11,6 @@ calculator and flags full-well saturation.
 
 from __future__ import annotations
 
-from astrovault import registry_common as rc
 from astrovault import validation_numbers as vn
 from astrovault.detector import (
     AcceptanceCriteria,
@@ -21,6 +20,7 @@ from astrovault.detector import (
 )
 from astrovault.detector_snr import exposure_snr
 from astrovault.errors import state
+from astrovault.registry_write import update_row
 from astrovault.store import Row, Store
 from astrovault.validation_text import require_actor_code
 
@@ -109,7 +109,7 @@ def accept_characterisation(
                 "detector_acceptance_failed",
                 f"characterisation {code} fails acceptance criteria: {failed}",
             )
-        rc.update_row(store, "detector_characterisations", code, status="accepted")
+        update_row(store, "detector_characterisations", code, status="accepted")
         store.audit_action(
             actor,
             "detector_characterisation.accept",

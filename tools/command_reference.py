@@ -117,6 +117,9 @@ PARTIAL_EXIT = {
     "position parallax-fit": "exits 1 while outliers stand or parallax is non-positive",
     "crossmatch targets": "exits 1 while ambiguous counterparts stand",
     "crossmatch nearest": "exits 1 when no counterpart lies inside the radius",
+    "minor-planet position": "exits 1 for a lost object",
+    "minor-planet ephemeris": "exits 1 for a lost object or no observable row",
+    "occultation chord-fit": "exits 1 while no circle can be stated or negatives conflict",
 }
 
 

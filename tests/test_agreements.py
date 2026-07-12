@@ -266,7 +266,7 @@ def test_milestone_overdue_filters(grant_store: Store) -> None:
         grant_store, as_of="2027-04-01", overdue_only=True, grant_code="grant-1"
     )
     assert total == 1 and rows[0]["code"] == "ms-1"
-    from astrovault.registry_common import Page
+    from astrovault.registry_list import Page
 
     with raises_code(NotFoundError, "grant_not_found"):
         list_milestones(grant_store, as_of="2027-04-01", overdue_only=True, grant_code="ghost")

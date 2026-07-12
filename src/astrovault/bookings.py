@@ -21,11 +21,12 @@ from __future__ import annotations
 
 import datetime as dt
 
-from astrovault import registry_common as rc
 from astrovault import vocab_operations as vo
 from astrovault.errors import conflict, state
 from astrovault.notification_events import notification_detail, notify_booking_confirmed
 from astrovault.registry_shapes import read_shapes
+from astrovault.registry_status import check_transition
+from astrovault.registry_write import ensure_absent, insert_row, update_row
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime, utc_now
 from astrovault.validation_numbers import format_money, require_int
@@ -65,7 +66,7 @@ def create_booking(
         "party_size": party_size,
     }
     with store.transaction():
-        rc.ensure_absent(store, "bookings", code, "booking")
+        ensure_absent(store, "bookings", code, "booking")
         program = store.fetch("visitor_programs", program_code, "program")
         if program["status"] not in vo.PROGRAM_BOOKABLE_STATUSES:
             raise state(
@@ -95,7 +96,7 @@ def create_booking(
         values["status"] = status
         values["amount_cents"] = party_size * int(program["ticket_price_cents"])
         values["refund_cents"] = 0
-        rc.insert_row(store, "bookings", values)
+        insert_row(store, "bookings", values)
         notification = None
         if status == "confirmed":
             notification = notify_booking_confirmed(
@@ -132,9 +133,9 @@ def cancel_booking(store: Store, *, actor: str, code: str) -> Row:
     actor, code = require_actor_code(actor, code)
     with store.transaction():
         booking = store.fetch("bookings", code, "booking")
-        rc.check_transition(str(booking["status"]), "cancelled", vo.BOOKING_TRANSITIONS, "booking")
+        check_transition(str(booking["status"]), "cancelled", vo.BOOKING_TRANSITIONS, "booking")
         refund = int(booking["amount_cents"]) if booking["status"] == "confirmed" else 0
-        rc.update_row(store, "bookings", code, status="cancelled", refund_cents=refund)
+        update_row(store, "bookings", code, status="cancelled", refund_cents=refund)
         promoted: list[str] = []
         if booking["status"] == "confirmed":
             promoted = _promote_waitlist(store, actor, str(booking["program_code"]))
@@ -162,7 +163,7 @@ def _promote_waitlist(store: Store, actor: str, program_code: str) -> list[str]:
         party = int(candidate["party_size"])
         if party > free:
             continue  # keeps its place; a later smaller party may still fit
-        rc.update_row(store, "bookings", candidate["code"], status="confirmed")
+        update_row(store, "bookings", candidate["code"], status="confirmed")
         notify_booking_confirmed(
             store, store.fetch("bookings", str(candidate["code"]), "booking"), program
         )
@@ -180,7 +181,7 @@ def check_in_booking(store: Store, *, actor: str, code: str, at: str | None = No
     moment = parse_datetime(at, "at") if at else utc_now()
     with store.transaction():
         booking = store.fetch("bookings", code, "booking")
-        rc.check_transition(str(booking["status"]), "checked-in", vo.BOOKING_TRANSITIONS, "booking")
+        check_transition(str(booking["status"]), "checked-in", vo.BOOKING_TRANSITIONS, "booking")
         program = decorate_program(
             store.fetch("visitor_programs", str(booking["program_code"]), "program")
         )
@@ -194,7 +195,7 @@ def check_in_booking(store: Store, *, actor: str, code: str, at: str | None = No
                 f"{format_datetime(opens)} to {program['ends_at']}; "
                 f"{format_datetime(moment)} is outside that window",
             )
-        rc.update_row(
+        update_row(
             store, "bookings", code, status="checked-in", checked_in_at=format_datetime(moment)
         )
         store.audit_action(actor, "booking.check_in", code, program=program["code"])
@@ -207,7 +208,7 @@ def mark_no_show(store: Store, *, actor: str, code: str, at: str | None = None) 
     moment = parse_datetime(at, "at") if at else utc_now()
     with store.transaction():
         booking = store.fetch("bookings", code, "booking")
-        rc.check_transition(str(booking["status"]), "no-show", vo.BOOKING_TRANSITIONS, "booking")
+        check_transition(str(booking["status"]), "no-show", vo.BOOKING_TRANSITIONS, "booking")
         program = store.fetch("visitor_programs", str(booking["program_code"]), "program")
         ends = parse_datetime(str(program["ends_at"]), "ends_at")
         if moment <= ends:
@@ -216,7 +217,7 @@ def mark_no_show(store: Store, *, actor: str, code: str, at: str | None = None) 
                 f"program {program['code']} ends at {program['ends_at']}; "
                 "a no-show can only be marked after it ends",
             )
-        rc.update_row(store, "bookings", code, status="no-show")
+        update_row(store, "bookings", code, status="no-show")
         sync_program_fullness(store, program)
         store.audit_action(actor, "booking.no_show", code, program=program["code"])
         return get_booking(store, code)

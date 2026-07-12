@@ -12,10 +12,10 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from astrovault import registry_common as rc
 from astrovault import validation_text as vt
 from astrovault.errors import refuse
 from astrovault.registry_shapes import query_lister
+from astrovault.registry_write import now_text
 from astrovault.store import Row, Store
 from astrovault.validation_dates import parse_date, parse_range
 from astrovault.validation_numbers import require_int
@@ -31,7 +31,7 @@ def set_staffing_requirement(
     min_staff = require_int(min_staff, "min_staff", minimum=0, maximum=100)
     with store.transaction():
         store.fetch("sites", site_code, "site")
-        stamp = rc.now_text()
+        stamp = now_text()
         store.conn.execute(
             "INSERT INTO site_staffing_requirements"
             "(site_code, shift_kind, min_staff, created_at, updated_at) VALUES (?, ?, ?, ?, ?) "
