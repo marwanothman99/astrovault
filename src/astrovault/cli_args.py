@@ -86,6 +86,8 @@ from dataclasses import dataclass, field
 from operator import attrgetter
 from typing import Any
 
+from astrovault.coordinates import SkyPosition
+
 
 @dataclass(frozen=True)
 class Arg:
@@ -201,3 +203,18 @@ LIMIT_OFFSET_DERIVED: dict[str, Callable[[argparse.Namespace], Any]] = {
     "limit": attrgetter("limit"),
     "offset": attrgetter("offset"),
 }
+
+
+SKY_POSITION_DESTS = tuple(item.dest for item in SKY_POSITION_ARGS)
+
+
+def sky_position_from_args(args: Any) -> SkyPosition:
+    """The declared sky-position flags as one domain value object."""
+    return SkyPosition(**{dest: getattr(args, dest) for dest in SKY_POSITION_DESTS})
+
+
+def optional_sky_position_from_args(args: Any) -> SkyPosition | None:
+    """A sky position only when at least one spelling was given."""
+    if all(getattr(args, dest) is None for dest in SKY_POSITION_DESTS):
+        return None
+    return sky_position_from_args(args)

@@ -24,14 +24,10 @@ from astrovault import (
     transients,
 )
 from astrovault import vocab_engineering as ve
-from astrovault.coordinates import SkyPosition
 
 _POSITION_ARGS = ca.SKY_POSITION_ARGS
-_POSITION_DESTS = tuple(item.dest for item in _POSITION_ARGS)
-
-
-def _position(args: Any) -> SkyPosition:
-    return SkyPosition(**{dest: getattr(args, dest) for dest in _POSITION_DESTS})
+_POSITION_DESTS = ca.SKY_POSITION_DESTS
+_position = ca.sky_position_from_args
 
 
 _AS_OF = ca.opt("--as-of", "as_of")
