@@ -59,6 +59,7 @@ _SUMMARY_SECTIONS = (
     "photometry",
     "astrometry",
     "minor_planets",
+    "microlensing",
 )
 
 
