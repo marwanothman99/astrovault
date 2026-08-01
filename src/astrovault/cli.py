@@ -36,6 +36,7 @@ from astrovault.cli_facilities import register_facilities
 from astrovault.cli_facility_ops import register_facility_ops
 from astrovault.cli_grants import register_grants
 from astrovault.cli_handover import register_handover
+from astrovault.cli_microlensing import register_microlensing
 from astrovault.cli_minor_planets import register_minor_planets
 from astrovault.cli_mirrors import register_mirrors
 from astrovault.cli_notify import register_notify
@@ -168,6 +169,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_photometry(subparsers)
     register_astrometry(subparsers)
     register_minor_planets(subparsers)
+    register_microlensing(subparsers)
     return parser
 
 

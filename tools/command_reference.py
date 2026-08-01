@@ -120,6 +120,12 @@ PARTIAL_EXIT = {
     "minor-planet position": "exits 1 for a lost object",
     "minor-planet ephemeris": "exits 1 for a lost object or no observable row",
     "occultation chord-fit": "exits 1 while no circle can be stated or negatives conflict",
+    "alert ingest": "exits 1 when any row fails",
+    "alert triage": "exits 1 when the packet is rejected by stream rules",
+    "microlensing predict": "exits 1 for a false-alarm event",
+    "microlensing threshold": "exits 1 when the threshold is never or always crossed",
+    "microlensing residuals": "exits 1 while anomalous points stand or none are usable",
+    "microlensing refit": "exits 1 when the refit cannot run",
 }
 
 
