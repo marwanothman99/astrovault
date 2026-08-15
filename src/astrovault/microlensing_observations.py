@@ -44,8 +44,8 @@ from astrovault.registry_list import paged_rows
 from astrovault.registry_write import fetch_by_id, insert_audited_row, update_row
 from astrovault.store import Row, Store
 
-_LINK_SELECT = (
-    "SELECT o.id AS id, o.event_code AS event_code, "
+_LINK_COLUMNS = (
+    "o.id AS id, o.event_code AS event_code, "
     "o.photometry_point_id AS photometry_point_id, o.notes AS notes, "
     "o.created_at AS created_at, o.updated_at AS updated_at, "
     "p.target_code AS target_code, p.observed_at AS observed_at, "
@@ -109,7 +109,9 @@ def link_observation(
             event=event_code,
             photometry_point_id=point_id,
         )
-        linked = store.query_one(f"{_LINK_SELECT} {_LINK_FROM} WHERE o.id = ?", (row["id"],))
+        linked = store.query_one(
+            f"SELECT {_LINK_COLUMNS} {_LINK_FROM} WHERE o.id = ?", (row["id"],)
+        )
         assert linked is not None  # noqa: S101 - just inserted in this transaction
         return _enrich_link(linked)
 
@@ -141,9 +143,9 @@ def list_observations(
     store.fetch("microlensing_events", event_code, "microlensing_event")
     rows, total = paged_rows(
         store,
-        select=_LINK_SELECT,
+        select=_LINK_COLUMNS,
         from_sql=_LINK_FROM,
-        where="o.event_code = :event_code",
+        where="WHERE o.event_code = :event_code",
         params={"event_code": event_code},
         order_by="p.observed_at, o.id",
         page=(limit, offset),
@@ -155,7 +157,7 @@ def _usable_points(
     store: Store, event_code: str, *, include_suspect: bool
 ) -> tuple[list[Row], dict[str, int]]:
     rows = store.query(
-        f"{_LINK_SELECT} {_LINK_FROM} WHERE o.event_code = ? ORDER BY p.observed_at, o.id",
+        f"SELECT {_LINK_COLUMNS} {_LINK_FROM} WHERE o.event_code = ? ORDER BY p.observed_at, o.id",
         (event_code,),
     )
     if len(rows) > vm.MAX_ANALYSIS_POINTS:

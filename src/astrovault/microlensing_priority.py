@@ -158,21 +158,24 @@ def promote_to_followup(
         if linked is None:
             linked = transient_code or f"{code[:56]}-tr"
             params = params_of(event)
-            transients.create_transient(
-                store,
-                actor=actor,
-                code=str(linked),
-                source="other",
-                discovered_at=vd.format_datetime(moment),
-                position=SkyPosition(
-                    ra_microarcsec=int(event["ra_microarcsec"]),
-                    dec_microarcsec=int(event["dec_microarcsec"]),
-                ),
-                magnitude_milli=predicted_magnitude_milli(params, datetime_to_mjd(moment)),
-                classification="other",
-                notes=f"microlensing event {code} promoted to follow-up",
-            )
-            update_row(store, "microlensing_events", code, transient_code=linked)
+            if store.exists("transient_events", str(linked)):
+                update_row(store, "microlensing_events", code, transient_code=linked)
+            else:
+                transients.create_transient(
+                    store,
+                    actor=actor,
+                    code=str(linked),
+                    source="other",
+                    discovered_at=vd.format_datetime(moment),
+                    position=SkyPosition(
+                        ra_microarcsec=int(event["ra_microarcsec"]),
+                        dec_microarcsec=int(event["dec_microarcsec"]),
+                    ),
+                    magnitude_milli=predicted_magnitude_milli(params, datetime_to_mjd(moment)),
+                    classification="other",
+                    notes=f"microlensing event {code} promoted to follow-up",
+                )
+                update_row(store, "microlensing_events", code, transient_code=linked)
         request = followups.create_followup(
             store,
             actor=actor,

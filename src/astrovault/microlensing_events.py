@@ -238,8 +238,6 @@ def create_event(
     with store.transaction():
         if target_code is not None:
             store.fetch("targets", target_code, "target")
-        if transient_code is not None:
-            store.fetch("transient_events", transient_code, "transient_event")
         if alert_packet_id is not None:
             packet = fetch_by_id(store, "alert_packets", alert_packet_id, "alert_packet")
             packet_transient = packet["transient_code"]
@@ -250,6 +248,8 @@ def create_event(
                     f"not {transient_code}",
                 )
             values["transient_code"] = packet_transient or transient_code
+        if values["transient_code"] is not None:
+            store.fetch("transient_events", str(values["transient_code"]), "transient_event")
         return _insert(
             store,
             values,
