@@ -217,5 +217,6 @@ _EQUALITY_COLUMNS = frozenset(
         "outcome",
         "stream_code",
         "transient_code",
+        "format",
     }
 )
