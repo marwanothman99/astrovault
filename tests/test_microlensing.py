@@ -531,3 +531,51 @@ def test_promote_to_followup_closed_event(store: Store) -> None:
     )
     assert request["transient_code"] == "tr-named"
     assert alert_packets.list_packets(store)[1] == 0
+
+
+def test_event_update_transient_link_and_t0_at_type(store: Store) -> None:
+    from astrovault import transients
+
+    make_event(store)
+    transients.create_transient(
+        store,
+        actor=ACTOR,
+        code="tr-link",
+        source="other",
+        discovered_at="2027-02-01T00:00:00Z",
+        position=POSITION,
+    )
+    row = microlensing_events.update_event(
+        store, actor=ACTOR, code="ml-1", transient_code="tr-link"
+    )
+    assert row["transient_code"] == "tr-link"
+    row = microlensing_events.update_event(store, actor=ACTOR, code="ml-1", clear_transient=True)
+    assert row["transient_code"] is None
+    with raises_code(ValidationError, "invalid_datetime"):
+        make_event(store, "ml-bad-t0", t0=None, t0_at=123)
+
+
+def test_refit_at_optimum_breaks_when_steps_exhausted() -> None:
+    params = MicrolensingParams(61_000_000_000, 1_000, 100, 18_000, 0)
+    points = [
+        LightPoint(
+            mjd=61000 + offset / 10,
+            magnitude_milli=predicted_magnitude_milli(params, 61000 + offset / 10),
+            uncertainty_milli=20,
+        )
+        for offset in range(-5, 6)
+    ]
+    result = refit(params, points)
+    assert result.params == params
+    assert result.chi2_after == 0
+
+
+def test_analysis_point_caps(store: Store, monkeypatch: Any) -> None:
+    synthetic_points(store)
+    monkeypatch.setattr(microlensing_observations.vm, "MAX_ANALYSIS_POINTS", 2)
+    with raises_code(StateError, "too_many_points"):
+        microlensing_observations.residuals_report(store, "ml-1")
+    monkeypatch.setattr(microlensing_observations.vm, "MAX_ANALYSIS_POINTS", 5000)
+    monkeypatch.setattr(microlensing_observations, "MAX_REFIT_POINTS", 4)
+    report = microlensing_observations.refit_event(store, actor=ACTOR, code="ml-1")
+    assert report["ok"] is False and report["reason"] == "too_many_points"

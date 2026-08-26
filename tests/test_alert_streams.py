@@ -475,3 +475,29 @@ def test_ingest_row_errors_rollback_and_skip(store: Store, tmp_path: Path) -> No
     assert report["applied"] == 0 and report["dry_run"] is True
     _rows, total = alert_packets.list_packets(store)
     assert total == 1
+
+
+def test_packet_edges_candidate_outside_radius_and_payload_type(store: Store) -> None:
+    make_stream(store, dedupe_radius_arcsec=120)
+    make_packet(store)
+    # Same declination band and window, but 10 degrees away in RA:
+    # a dedupe candidate the separation check must pass over.
+    far_ra = make_packet(
+        store,
+        "evt-far-ra",
+        received_at="2027-03-01T01:00:00Z",
+        position=SkyPosition(ra_deg="276.405", dec_deg="-28.936"),
+    )
+    assert far_ra["status"] == "new"
+    with raises_code(ValidationError, "invalid_payload"):
+        make_packet(store, "evt-bad-payload", payload=123)  # type: ignore[arg-type]
+    row = make_stream(store, "default-flag-feed", auto_promote=None)
+    assert row["auto_promote_enabled"] is False
+
+
+def test_reject_keeps_rule_reasons(store: Store) -> None:
+    make_stream(store, min_score_bps=9500)
+    weak = make_packet(store, score_bps=100)
+    assert weak["triage_reason_list"] == ["score_below_min"]
+    rejected = alert_packets.reject_packet(store, actor=ACTOR, packet_id=int(weak["id"]))
+    assert rejected["triage_reason_list"] == ["score_below_min", "manual_rejection"]
