@@ -113,18 +113,10 @@ def _t0_value(t0: str | int | None, t0_micro_day: int | None, t0_at: str | None)
 
 
 def _blend_value(blend: str | int | None, blend_bps: int | None) -> int:
-    def percent_to_bps(value: str | int | None, field: str) -> int:
-        milli_percent = vn.parse_decimal_milli(value, field)
-        if milli_percent % 10:
-            raise refuse(
-                "fractional_bps", f"{field} is not a whole number of basis points: {value!r}"
-            )
-        return milli_percent // 10
-
     return vn.parse_exact_bounded(
         blend,
         blend_bps,
-        percent_to_bps,
+        vn.parse_percent_bps,
         "blend",
         minimum=vm.MIN_BLEND_BPS,
         maximum=vm.MAX_BLEND_BPS,
@@ -144,27 +136,17 @@ def _parameter_values(inputs: Mapping[str, object], *, required: bool) -> dict[s
     def stated(*names: str) -> bool:
         return required or any(inputs.get(name) is not None for name in names)
 
-    def text(name: str) -> str | int | None:
-        value = inputs.get(name)
-        if value is not None and not isinstance(value, str | int):
-            raise refuse("invalid_decimal", f"{name} must be decimal text")
-        return value
-
-    def exact(name: str) -> int | None:
-        value = inputs.get(name)
-        if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
-            raise refuse("invalid_integer", f"{name} must be an integer")
-        return value
-
     if stated("t0", "t0_micro_day", "t0_at"):
         t0_at = inputs.get("t0_at")
         if t0_at is not None and not isinstance(t0_at, str):
             raise refuse("invalid_datetime", "t0_at must be an ISO datetime")
-        values["t0_micro_day"] = _t0_value(text("t0"), exact("t0_micro_day"), t0_at)
+        values["t0_micro_day"] = _t0_value(
+            vn.spelling_text(inputs, "t0"), vn.spelling_exact(inputs, "t0_micro_day"), t0_at
+        )
     if stated("u0", "u0_micro"):
         values["u0_micro"] = vn.parse_exact_bounded(
-            text("u0"),
-            exact("u0_micro"),
+            vn.spelling_text(inputs, "u0"),
+            vn.spelling_exact(inputs, "u0_micro"),
             vn.parse_decimal_micro,
             "u0",
             minimum=vm.MIN_U0_MICRO,
@@ -172,8 +154,8 @@ def _parameter_values(inputs: Mapping[str, object], *, required: bool) -> dict[s
         )
     if stated("te_days", "te_milli_days"):
         values["te_milli_days"] = vn.parse_exact_bounded(
-            text("te_days"),
-            exact("te_milli_days"),
+            vn.spelling_text(inputs, "te_days"),
+            vn.spelling_exact(inputs, "te_milli_days"),
             vn.parse_decimal_milli,
             "te_days",
             minimum=vm.MIN_TE_MILLI_DAYS,
@@ -181,10 +163,14 @@ def _parameter_values(inputs: Mapping[str, object], *, required: bool) -> dict[s
         )
     if stated("source_magnitude", "source_magnitude_milli"):
         values["source_magnitude_milli"] = parse_magnitude(
-            text("source_magnitude"), exact("source_magnitude_milli"), "source_magnitude"
+            vn.spelling_text(inputs, "source_magnitude"),
+            vn.spelling_exact(inputs, "source_magnitude_milli"),
+            "source_magnitude",
         )
     if stated("blend", "blend_bps"):
-        values["blend_bps"] = _blend_value(text("blend"), exact("blend_bps"))
+        values["blend_bps"] = _blend_value(
+            vn.spelling_text(inputs, "blend"), vn.spelling_exact(inputs, "blend_bps")
+        )
     return values
 
 

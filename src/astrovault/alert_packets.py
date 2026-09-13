@@ -99,6 +99,10 @@ def _duplicate_of(store: Store, stream: Row, values: Row) -> tuple[int, str] | N
     return None
 
 
+def _packet_row(store: Store, packet_id: int) -> Row:
+    return _packet_row(store, packet_id)
+
+
 def _promote_row(store: Store, actor: str, stream: Row, packet: Row, transient_code: str) -> Row:
     """Create the transient and link the packet, in this transaction."""
     classification = str(packet["classification"])
@@ -127,7 +131,7 @@ def _promote_row(store: Store, actor: str, stream: Row, packet: Row, transient_c
     store.audit_action(
         actor, "alert_packet.promote", str(packet["id"]), transient_code=transient_code
     )
-    return enrich_packet(fetch_by_id(store, "alert_packets", int(packet["id"]), "alert_packet"))
+    return _packet_row(store, int(packet["id"]))
 
 
 def record_packet(
@@ -268,7 +272,7 @@ def triage_packet(store: Store, *, actor: str, packet_id: int) -> dict[str, obje
         store.audit_action(
             actor, "alert_packet.triage", str(packet["id"]), status=status, reasons=reasons
         )
-        row = enrich_packet(fetch_by_id(store, "alert_packets", int(packet["id"]), "alert_packet"))
+        row = _packet_row(store, int(packet["id"]))
         return {"ok": not reasons, "packet": row, "reasons": reasons}
 
 
@@ -320,4 +324,4 @@ def reject_packet(store: Store, *, actor: str, packet_id: int, reason: str = "")
             changes["notes"] = note
         update_row(store, "alert_packets", int(packet["id"]), changes)
         store.audit_action(actor, "alert_packet.reject", str(packet["id"]), reason=note)
-        return enrich_packet(fetch_by_id(store, "alert_packets", int(packet["id"]), "alert_packet"))
+        return _packet_row(store, int(packet["id"]))

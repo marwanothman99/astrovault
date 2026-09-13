@@ -207,6 +207,13 @@ LIMIT_OFFSET_DERIVED: dict[str, Callable[[argparse.Namespace], Any]] = {
 
 SKY_POSITION_DESTS = tuple(item.dest for item in SKY_POSITION_ARGS)
 
+# The bulk-ingest flag pair every ingest command declares together:
+# partial application and its dry-run rehearsal.
+INGEST_FLAG_ARGS = (
+    arg("--skip-invalid", action="store_true", dest="skip_invalid"),
+    arg("--dry-run", action="store_true", dest="dry_run"),
+)
+
 
 def sky_position_from_args(args: Any) -> SkyPosition:
     """The declared sky-position flags as one domain value object."""

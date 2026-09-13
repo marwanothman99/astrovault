@@ -83,18 +83,10 @@ def _exact_instant(value: str | None, field: str) -> datetime:
 def _probability_bps(probability: str | int | None, probability_bps: int | None) -> int:
     """Probability as percent text or exact basis points."""
 
-    def percent_to_bps(value: str | int | None, field: str) -> int:
-        milli_percent = vn.parse_decimal_milli(value, field)
-        if milli_percent % 10:
-            raise refuse(
-                "fractional_bps", f"{field} is not a whole number of basis points: {value!r}"
-            )
-        return milli_percent // 10
-
     return vn.parse_exact_bounded(
         probability,
         probability_bps,
-        percent_to_bps,
+        vn.parse_percent_bps,
         "probability",
         minimum=vm.MIN_PROBABILITY_BPS,
         maximum=vm.MAX_PROBABILITY_BPS,

@@ -41,6 +41,17 @@ RULE_FIELDS = (
 )
 
 
+_DEDUPE_BOUNDS = {
+    "dedupe_window_hours": (vm.MIN_DEDUPE_WINDOW_HOURS, vm.MAX_DEDUPE_WINDOW_HOURS),
+    "dedupe_radius_arcsec": (vm.MIN_DEDUPE_RADIUS_ARCSEC, vm.MAX_DEDUPE_RADIUS_ARCSEC),
+}
+
+
+def _dedupe_value(value: int, field: str) -> int:
+    minimum, maximum = _DEDUPE_BOUNDS[field]
+    return vn.require_int(value, field, minimum=minimum, maximum=maximum)
+
+
 def flag_value(value: bool | int | None, field: str, *, default: int) -> int:
     """One 0/1 flag from a bool or integer spelling, or refuse."""
     if value is None:
@@ -80,16 +91,6 @@ get_stream, list_streams, set_stream_status = entity_shapes(
 )
 
 
-def _optional_milli(
-    text: str | int | None, exact: int | None, field: str, minimum: int, maximum: int
-) -> int | None:
-    if text is None and exact is None:
-        return None
-    return vn.parse_exact_bounded(
-        text, exact, vn.parse_decimal_milli, field, minimum=minimum, maximum=maximum
-    )
-
-
 def _optional_dec(text: str | int | None, exact: int | None, field: str) -> int | None:
     if text is None and exact is None:
         return None
@@ -107,55 +108,47 @@ def _rule_values(inputs: Mapping[str, object]) -> dict[str, object]:
     if unknown:
         raise refuse("unknown_rule_field", f"unknown rule fields: {', '.join(unknown)}")
 
-    def text(name: str) -> str | int | None:
-        value = inputs.get(name)
-        if value is not None and not isinstance(value, str | int):
-            raise refuse("invalid_decimal", f"{name} must be decimal text")
-        return value
-
-    def exact(name: str) -> int | None:
-        value = inputs.get(name)
-        if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
-            raise refuse("invalid_integer", f"{name} must be an integer")
-        return value
-
     values: dict[str, object] = {
         "min_score_bps": (
             None
             if inputs.get("min_score_bps") is None
             else vn.require_int(
-                exact("min_score_bps"),
+                vn.spelling_exact(inputs, "min_score_bps"),
                 "min_score_bps",
                 minimum=vm.MIN_SCORE_BPS,
                 maximum=vm.MAX_SCORE_BPS,
             )
         ),
-        "magnitude_min_milli": _optional_milli(
-            text("magnitude_min"),
-            exact("magnitude_min_milli"),
+        "magnitude_min_milli": vn.optional_milli_bounded(
+            vn.spelling_text(inputs, "magnitude_min"),
+            vn.spelling_exact(inputs, "magnitude_min_milli"),
             "magnitude_min",
             vm.MIN_MAGNITUDE_MILLI,
             vm.MAX_MAGNITUDE_MILLI,
         ),
-        "magnitude_max_milli": _optional_milli(
-            text("magnitude_max"),
-            exact("magnitude_max_milli"),
+        "magnitude_max_milli": vn.optional_milli_bounded(
+            vn.spelling_text(inputs, "magnitude_max"),
+            vn.spelling_exact(inputs, "magnitude_max_milli"),
             "magnitude_max",
             vm.MIN_MAGNITUDE_MILLI,
             vm.MAX_MAGNITUDE_MILLI,
         ),
-        "galactic_latitude_min_milli_deg": _optional_milli(
-            text("galactic_latitude_min_deg"),
-            exact("galactic_latitude_min_milli_deg"),
+        "galactic_latitude_min_milli_deg": vn.optional_milli_bounded(
+            vn.spelling_text(inputs, "galactic_latitude_min_deg"),
+            vn.spelling_exact(inputs, "galactic_latitude_min_milli_deg"),
             "galactic_latitude_min_deg",
             vm.MIN_GALACTIC_LATITUDE_MIN_MILLI_DEG,
             vm.MAX_GALACTIC_LATITUDE_MIN_MILLI_DEG,
         ),
         "dec_min_microarcsec": _optional_dec(
-            text("dec_min_deg"), exact("dec_min_microarcsec"), "dec_min"
+            vn.spelling_text(inputs, "dec_min_deg"),
+            vn.spelling_exact(inputs, "dec_min_microarcsec"),
+            "dec_min",
         ),
         "dec_max_microarcsec": _optional_dec(
-            text("dec_max_deg"), exact("dec_max_microarcsec"), "dec_max"
+            vn.spelling_text(inputs, "dec_max_deg"),
+            vn.spelling_exact(inputs, "dec_max_microarcsec"),
+            "dec_max",
         ),
     }
     _require_window(values, "magnitude_min_milli", "magnitude_max_milli", "magnitude")
@@ -191,18 +184,8 @@ def create_stream(
         name=vt.require_text(name, "name", max_length=200),
         source=vt.require_choice(source, vm.STREAM_SOURCES, "source"),
         format=vt.require_choice(stream_format, vm.STREAM_FORMATS, "format"),
-        dedupe_window_hours=vn.require_int(
-            dedupe_window_hours,
-            "dedupe_window_hours",
-            minimum=vm.MIN_DEDUPE_WINDOW_HOURS,
-            maximum=vm.MAX_DEDUPE_WINDOW_HOURS,
-        ),
-        dedupe_radius_arcsec=vn.require_int(
-            dedupe_radius_arcsec,
-            "dedupe_radius_arcsec",
-            minimum=vm.MIN_DEDUPE_RADIUS_ARCSEC,
-            maximum=vm.MAX_DEDUPE_RADIUS_ARCSEC,
-        ),
+        dedupe_window_hours=_dedupe_value(dedupe_window_hours, "dedupe_window_hours"),
+        dedupe_radius_arcsec=_dedupe_value(dedupe_radius_arcsec, "dedupe_radius_arcsec"),
         auto_promote=flag_value(auto_promote, "auto_promote", default=0),
         notes=vt.optional_text(notes, "notes"),
         **_rule_values(rules),
@@ -234,20 +217,12 @@ def update_stream(
     changes: dict[str, object] = {}
     if name is not None:
         changes["name"] = vt.require_text(name, "name", max_length=200)
-    if dedupe_window_hours is not None:
-        changes["dedupe_window_hours"] = vn.require_int(
-            dedupe_window_hours,
-            "dedupe_window_hours",
-            minimum=vm.MIN_DEDUPE_WINDOW_HOURS,
-            maximum=vm.MAX_DEDUPE_WINDOW_HOURS,
-        )
-    if dedupe_radius_arcsec is not None:
-        changes["dedupe_radius_arcsec"] = vn.require_int(
-            dedupe_radius_arcsec,
-            "dedupe_radius_arcsec",
-            minimum=vm.MIN_DEDUPE_RADIUS_ARCSEC,
-            maximum=vm.MAX_DEDUPE_RADIUS_ARCSEC,
-        )
+    for field, value in (
+        ("dedupe_window_hours", dedupe_window_hours),
+        ("dedupe_radius_arcsec", dedupe_radius_arcsec),
+    ):
+        if value is not None:
+            changes[field] = _dedupe_value(value, field)
     if auto_promote is not None:
         changes["auto_promote"] = flag_value(auto_promote, "auto_promote", default=0)
     stated = {key: value for key, value in rules.items() if value is not None}

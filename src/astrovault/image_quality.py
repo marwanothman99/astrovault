@@ -56,20 +56,6 @@ def enrich_iq(row: Row) -> Row:
     return row
 
 
-def _optional_milli(
-    text: str | int | None,
-    exact: int | None,
-    field: str,
-    minimum: int,
-    maximum: int,
-) -> int | None:
-    if text is None and exact is None:
-        return None
-    return vn.parse_exact_bounded(
-        text, exact, vn.parse_decimal_milli, field, minimum=minimum, maximum=maximum
-    )
-
-
 def record_iq_reading(
     store: Store,
     *,
@@ -107,17 +93,17 @@ def record_iq_reading(
             minimum=vo.IQ_MIN_SEEING_MILLI_ARCSEC,
             maximum=vo.IQ_MAX_SEEING_MILLI_ARCSEC,
         ),
-        "ellipticity_milli": _optional_milli(
+        "ellipticity_milli": vn.optional_milli_bounded(
             ellipticity, ellipticity_milli, "ellipticity", 0, vo.IQ_MAX_ELLIPTICITY_MILLI
         ),
-        "sky_brightness_milli_mag_per_arcsec2": _optional_milli(
+        "sky_brightness_milli_mag_per_arcsec2": vn.optional_milli_bounded(
             sky_brightness,
             sky_brightness_milli_mag_per_arcsec2,
             "sky_brightness",
             vo.IQ_MIN_SKY_BRIGHTNESS_MILLI_MAG,
             vo.IQ_MAX_SKY_BRIGHTNESS_MILLI_MAG,
         ),
-        "extinction_milli_mag_per_airmass": _optional_milli(
+        "extinction_milli_mag_per_airmass": vn.optional_milli_bounded(
             extinction,
             extinction_milli_mag_per_airmass,
             "extinction",

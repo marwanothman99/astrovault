@@ -225,11 +225,11 @@ def test_migration_27_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         sites.create_site(
             old,
             actor="ops",
-            code="cerro",
-            name="Cerro",
-            latitude_deg=-30.2,
-            longitude_deg=-70.7,
-            elevation_m=2200,
+            code="paranal",
+            name="Paranal",
+            latitude_deg=-24.6,
+            longitude_deg=-70.4,
+            elevation_m=2635,
         )
     with store_at_latest(path, monkeypatch) as upgraded:
         assert upgraded.schema_version() == 27
@@ -240,6 +240,6 @@ def test_migration_27_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
             "microlensing_events",
             "microlensing_observations",
         } <= names
-        assert sites.get_site(upgraded, "cerro")["name"] == "Cerro"
+        assert sites.get_site(upgraded, "paranal")["name"] == "Paranal"
         make_stream(upgraded)
         make_event(upgraded)

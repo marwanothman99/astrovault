@@ -65,6 +65,13 @@ _PARAMETER_ARGS = (
 )
 _NOTES_OPT = ca.opt("--notes")
 _INCLUDE_SUSPECT = ca.arg("--include-suspect", action="store_true", dest="include_suspect")
+_TRANSIENT_OPT = ca.opt("--transient", "transient_code")
+_TARGET_OPT = ca.target_arg(required=False)
+_PACKET_FIELDS = {"packet_id": "id"}
+_POSITION_KWARGS: dict[str, object] = {
+    "omit": ca.SKY_POSITION_DESTS,
+    "derived": {"position": ca.sky_position_from_args},
+}
 
 
 def _stream_group(subparsers: Any) -> None:
@@ -89,16 +96,20 @@ def _stream_group(subparsers: Any) -> None:
                 ca.NOTES,
             ),
         ),
-        cmd.show_command("alert stream", alert_streams.get_stream),
-        cmd.list_command(
-            "alert streams",
-            alert_streams.list_streams,
-            extra_args=(
-                ca.choice("--source", vm.STREAM_SOURCES),
-                ca.choice("--format", vm.STREAM_FORMATS),
-            ),
+        *cg.entity_commands(
+            cg.Entity(
+                "alert stream",
+                "alert streams",
+                alert_streams.get_stream,
+                alert_streams.list_streams,
+                vm.STREAM_STATUSES,
+                alert_streams.set_stream_status,
+                list_extra=(
+                    ca.choice("--source", vm.STREAM_SOURCES),
+                    ca.choice("--format", vm.STREAM_FORMATS),
+                ),
+            )
         ),
-        cmd.status_command("alert stream", vm.STREAM_STATUSES, alert_streams.set_stream_status),
         cmd.mutate(
             "update",
             "correct dedupe settings or replace the filter rule set",
@@ -136,8 +147,7 @@ def alert_packet_commands() -> tuple[cmd.Command, ...]:
                 ca.text_arg("--payload"),
                 ca.NOTES,
             ),
-            omit=ca.SKY_POSITION_DESTS,
-            derived={"position": ca.sky_position_from_args},
+            **_POSITION_KWARGS,
             permission="import",
         ),
         cmd.mutate_report(
@@ -148,8 +158,7 @@ def alert_packet_commands() -> tuple[cmd.Command, ...]:
                 ca.req("--stream", "stream_code"),
                 ca.arg("path"),
                 ca.choice("--format", alert_ingest.INGEST_FORMATS, dest="input_format"),
-                ca.arg("--skip-invalid", action="store_true", dest="skip_invalid"),
-                ca.arg("--dry-run", action="store_true", dest="dry_run"),
+                *ca.INGEST_FLAG_ARGS,
             ),
             exit_code=cmd.exit_if("failed"),
             permission="import",
@@ -159,7 +168,7 @@ def alert_packet_commands() -> tuple[cmd.Command, ...]:
             "show one alert packet",
             alert_packets.get_packet,
             (ca.ID,),
-            fields={"packet_id": "id"},
+            fields=_PACKET_FIELDS,
         ),
         cmd.paged_command(
             "packet-list",
@@ -169,7 +178,7 @@ def alert_packet_commands() -> tuple[cmd.Command, ...]:
                 ca.opt("--stream", "stream_code"),
                 ca.choice("--status", vm.PACKET_STATUSES),
                 ca.opt("--classification"),
-                ca.opt("--transient", "transient_code"),
+                _TRANSIENT_OPT,
             ),
         ),
         cmd.mutate_report(
@@ -177,7 +186,7 @@ def alert_packet_commands() -> tuple[cmd.Command, ...]:
             "apply stream filter rules to one new packet (exit 1 if rejected)",
             alert_packets.triage_packet,
             (ca.ID,),
-            fields={"packet_id": "id"},
+            fields=_PACKET_FIELDS,
             exit_code=cmd.exit_unless("ok"),
             permission="scheduling",
         ),
@@ -186,7 +195,7 @@ def alert_packet_commands() -> tuple[cmd.Command, ...]:
             "promote one alert packet to a transient event",
             alert_packets.promote_packet,
             (ca.ID, ca.req("--transient", "transient_code")),
-            fields={"packet_id": "id"},
+            fields=_PACKET_FIELDS,
             permission="scheduling",
         ),
         cmd.mutate(
@@ -194,7 +203,7 @@ def alert_packet_commands() -> tuple[cmd.Command, ...]:
             "reject one alert packet by operator decision",
             alert_packets.reject_packet,
             (ca.ID, ca.text_arg("--reason")),
-            fields={"packet_id": "id"},
+            fields=_PACKET_FIELDS,
             permission="scheduling",
         ),
     )
@@ -213,24 +222,25 @@ def _microlensing_group(subparsers: Any) -> None:
             (
                 ca.CODE,
                 *ca.SKY_POSITION_ARGS,
-                ca.target_arg(required=False),
-                ca.opt("--transient", "transient_code"),
+                _TARGET_OPT,
+                _TRANSIENT_OPT,
                 ca.int_arg("--alert-packet", dest="alert_packet_id"),
                 ca.arg("--status", choices=vm.EVENT_STATUSES, default="ongoing"),
                 *_PARAMETER_ARGS,
                 ca.NOTES,
             ),
-            omit=ca.SKY_POSITION_DESTS,
-            derived={"position": ca.sky_position_from_args},
+            **_POSITION_KWARGS,
         ),
-        cmd.show_command("microlensing event", microlensing_events.get_event),
-        cmd.list_command(
-            "microlensing events",
-            microlensing_events.list_events,
-            extra_args=(ca.target_arg(required=False), ca.opt("--transient", "transient_code")),
-        ),
-        cmd.status_command(
-            "microlensing event", vm.EVENT_STATUSES, microlensing_events.set_event_status
+        *cg.entity_commands(
+            cg.Entity(
+                "microlensing event",
+                "microlensing events",
+                microlensing_events.get_event,
+                microlensing_events.list_events,
+                vm.EVENT_STATUSES,
+                microlensing_events.set_event_status,
+                list_extra=(_TARGET_OPT, _TRANSIENT_OPT),
+            )
         ),
         cmd.mutate(
             "update",
@@ -239,9 +249,9 @@ def _microlensing_group(subparsers: Any) -> None:
             (
                 ca.CODE,
                 *ca.SKY_POSITION_ARGS,
-                ca.target_arg(required=False),
+                _TARGET_OPT,
                 ca.arg("--clear-target", action="store_true", dest="clear_target"),
-                ca.opt("--transient", "transient_code"),
+                _TRANSIENT_OPT,
                 ca.arg("--clear-transient", action="store_true", dest="clear_transient"),
                 *_PARAMETER_ARGS,
                 _NOTES_OPT,
@@ -322,7 +332,7 @@ def _microlensing_group(subparsers: Any) -> None:
                 ca.telescope_arg(),
                 ca.int_arg("--requested-minutes", required=True, dest="requested_minutes"),
                 ca.req("--expires-at", "expires_at"),
-                ca.opt("--transient", "transient_code"),
+                _TRANSIENT_OPT,
                 ca.instrument_arg(required=False),
                 ca.opt("--proposal", "proposal_code"),
                 ca.int_arg("--allocation", dest="allocation_id"),

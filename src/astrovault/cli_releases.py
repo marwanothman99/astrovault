@@ -251,8 +251,7 @@ def register_releases(subparsers: Any) -> None:
             (
                 ca.arg("path"),
                 ca.choice("--format", INGEST_FORMATS, dest="input_format"),
-                ca.arg("--skip-invalid", action="store_true", dest="skip_invalid"),
-                ca.arg("--dry-run", action="store_true", dest="dry_run"),
+                *ca.INGEST_FLAG_ARGS,
             ),
             exit_code=cmd.exit_if("failed"),
             permission="import",

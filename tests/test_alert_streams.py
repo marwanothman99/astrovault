@@ -51,6 +51,17 @@ def make_packet(store: Store, external_id: str = "evt-1", **overrides: Any) -> d
     return alert_packets.record_packet(store, actor=ACTOR, **values)
 
 
+def make_weak_packet(store: Store) -> dict[str, Any]:
+    """One packet below a 5000-bps score floor, at the galactic pole."""
+    return make_packet(
+        store,
+        "evt-weak",
+        score_bps=100,
+        position=GALACTIC_POLE,
+        received_at="2027-03-02T00:00:00Z",
+    )
+
+
 # -- streams ------------------------------------------------------------
 
 
@@ -302,13 +313,7 @@ def test_auto_promote_and_auto_reject(store: Store) -> None:
     transient = transients.get_transient(store, str(row["transient_code"]))
     assert transient["magnitude_milli"] == 15500
     assert transient["classification"] == "other"
-    weak = make_packet(
-        store,
-        "evt-weak",
-        score_bps=100,
-        position=GALACTIC_POLE,
-        received_at="2027-03-02T00:00:00Z",
-    )
+    weak = make_weak_packet(store)
     assert weak["status"] == "rejected"
     assert weak["triage_reason_list"] == ["score_below_min"]
 
@@ -332,13 +337,7 @@ def test_manual_triage_promote_reject(store: Store) -> None:
     with raises_code(StateError, "alert_packet_not_rejectable"):
         alert_packets.reject_packet(store, actor=ACTOR, packet_id=int(good["id"]))
 
-    weak = make_packet(
-        store,
-        "evt-weak",
-        score_bps=100,
-        position=GALACTIC_POLE,
-        received_at="2027-03-02T00:00:00Z",
-    )
+    weak = make_weak_packet(store)
     result = alert_packets.triage_packet(store, actor=ACTOR, packet_id=int(weak["id"]))
     assert result["ok"] is False and result["reasons"] == ["score_below_min"]
     assert result["packet"]["status"] == "rejected"  # type: ignore[index]

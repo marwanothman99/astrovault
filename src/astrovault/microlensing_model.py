@@ -39,7 +39,7 @@ the reported bounds say where it looked.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from astrovault import vocab_microlensing as vm
@@ -197,20 +197,27 @@ def refit(params: MicrolensingParams, points: list[LightPoint]) -> RefitResult:
     best = _clamped(params)
     best_score = score(best)
     chi2_before = best_score
+
+    def consider(candidate: MicrolensingParams) -> bool:
+        nonlocal best, best_score
+        candidate_score = score(candidate)
+        if candidate_score >= best_score:
+            return False
+        best, best_score = _clamped(candidate), candidate_score
+        return True
+
     for t0_offset in _GRID_T0_OFFSETS_TE:
         for u0_multiplier in _GRID_U0_MULTIPLIERS:
             for te_multiplier in _GRID_TE_MULTIPLIERS:
-                candidate = MicrolensingParams(
-                    t0_micro_day=params.t0_micro_day
-                    + round(t0_offset * params.te_milli_days * 1000),
-                    u0_micro=round(params.u0_micro * u0_multiplier),
-                    te_milli_days=round(params.te_milli_days * te_multiplier),
-                    source_magnitude_milli=params.source_magnitude_milli,
-                    blend_bps=params.blend_bps,
+                consider(
+                    replace(
+                        params,
+                        t0_micro_day=params.t0_micro_day
+                        + round(t0_offset * params.te_milli_days * 1000),
+                        u0_micro=round(params.u0_micro * u0_multiplier),
+                        te_milli_days=round(params.te_milli_days * te_multiplier),
+                    )
                 )
-                candidate_score = score(candidate)
-                if candidate_score < best_score:
-                    best, best_score = _clamped(candidate), candidate_score
     steps = [params.te_milli_days * 250, params.u0_micro // 4, params.te_milli_days // 4]
     # Steps are in stored units: t0 micro-days (0.25 tE), u0
     # micro-units, tE milli-days. Halve until every step is one
@@ -221,17 +228,10 @@ def refit(params: MicrolensingParams, points: list[LightPoint]) -> RefitResult:
             for sign in (1, -1):
                 values = [best.t0_micro_day, best.u0_micro, best.te_milli_days]
                 values[axis] += sign * max(steps[axis], 1)
-                candidate = MicrolensingParams(
-                    t0_micro_day=values[0],
-                    u0_micro=values[1],
-                    te_milli_days=values[2],
-                    source_magnitude_milli=params.source_magnitude_milli,
-                    blend_bps=params.blend_bps,
+                candidate = replace(
+                    params, t0_micro_day=values[0], u0_micro=values[1], te_milli_days=values[2]
                 )
-                candidate_score = score(candidate)
-                if candidate_score < best_score:
-                    best, best_score = _clamped(candidate), candidate_score
-                    improved = True
+                improved = consider(candidate) or improved
         if not improved:
             if all(step <= 1 for step in steps):
                 break
