@@ -91,7 +91,10 @@ tie-breaking it), minor planets and stellar occultations
 (Keplerian-element catalogue with position/ephemeris reports
 and opposition/conjunction search, predicted occultation
 events with exact-second station reports and a chord circle
-fit), and opt-in structured JSON logging. Time
+fit), alert streams and microlensing (declared feeds with
+dedupe and deterministic triage rules, packets promoted to
+transients, point-lens model with residuals and refit), and
+opt-in structured JSON logging. Time
 and angle are exact throughout: hours enter as decimal text
 and are stored and compared as integer minutes, calibration
 exposure seconds as integer milliseconds, seeing/airmass as
@@ -1370,6 +1373,48 @@ entity/action/id only, never payloads or audit detail.
   reports by outcome). These records do not travel in
   import/export bundles; backup/restore is the full-fidelity
   path.
+- **Alert streams and microlensing** (migration 27): a stream
+  (`alert-stream create|show|list|status|update`) declares one
+  feed -- source (survey/broker/manual/satellite), format
+  (json-lines/csv), dedupe window hours and radius arcseconds,
+  and filter rules (minimum score basis points, magnitude
+  window, minimum absolute galactic latitude via the J2000
+  frame transform, declination window) -- with an optional
+  auto-promote instruction. Packets (`alert record|ingest|
+  packet-show|packet-list|triage|promote|reject`, joining the
+  telemetry `alert` group) are stored every time, duplicates
+  included: same external id on one stream, or position-plus-
+  time inside the receiving stream's radius/window of a live
+  packet, marks a duplicate pointing at the original. The raw
+  payload is SHA-256 hashed in full and stored truncated.
+  Triage evaluates the declared rules in fixed order and
+  stores reason codes; auto-promote turns a passing packet
+  into a transient event (`alert-<packet id>`) in the ingest
+  transaction and rejects a failing one with its reasons,
+  while manual triage/promote re-evaluate against current
+  rules. Bulk ingest shares the row-error contract and counts
+  duplicates/promoted/rejected instead of failing on them.
+  Microlensing events (`microlensing create|show|list|status|
+  update`) state the point-lens point-source model in exact
+  integers -- t0 micro-days MJD, u0 micro-units, tE milli-days,
+  source milli-magnitude, blend basis points of baseline flux
+  -- with optional target/transient/alert-packet links.
+  `microlensing predict` gives magnification and magnitude at
+  an instant (exit 1 for a false-alarm), `threshold` inverts
+  the model analytically for magnitude crossing times (exit 1
+  when never or always crossed), `observe|observations|unlink`
+  link photometry points into the light curve, `residuals`
+  reports exact-rational chi-square with five-sigma anomaly
+  flags (exit 1 while anomalies stand), and `refit` runs a
+  deterministic bounded grid-plus-refine search over t0/u0/tE,
+  applying only with `--apply`. `microlensing priority` ranks
+  live events by a documented 0..1000 score and `followup`
+  promotes one to an ordinary ToO follow-up request, creating
+  and linking a transient when the event has none. Health and
+  metrics carry a `microlensing` summary (streams, packets,
+  and events by status). These records do not travel in
+  import/export bundles; backup/restore is the full-fidelity
+  path.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -1469,7 +1514,7 @@ entity/action/id only, never payloads or audit detail.
 | `ltp` | `create`, `show`, `list`, `status`, `progress` |
 | `rights` | `set-policy`, `request-extension`, `approve-extension`/`reject-extension` (segregated), `extension`, `extensions`, `releases` |
 | `telemetry` | `create`, `show`, `list`, `status`, `record`, `ingest` (exit 1 on row failures), `readings`, `latest`, `aggregate`, `stale` (exit 1 if any) |
-| `alert` | `show`, `list`, `acknowledge`, `resolve`, `engage-interlock` (crit only, explicit) |
+| `alert` | `show`, `list`, `acknowledge`, `resolve`, `engage-interlock` (crit only, explicit), `record`, `ingest` (exit 1 on row failures), `packet-show`, `packet-list`, `triage` (exit 1 if rejected), `promote`, `reject` |
 | `pointing` | `create`, `show`, `list`, `activate` (supersedes incumbent), `supersede`, `active`, `observe`, `observations`, `report` (exit 1 unless RMS accepted) |
 | `focus` | `record`, `list`, `regression` (exact-rational, outliers, prediction) |
 | `detector` | `create`, `show`, `list`, `evaluate` (exit 1 unless passing), `accept`, `drift`, `snr` |
@@ -1518,6 +1563,8 @@ entity/action/id only, never payloads or audit detail.
 | `crossmatch` | `targets` (exit 1 while ambiguous), `nearest` (exit 1 if none in radius) |
 | `minor-planet` | `create`, `show`, `list`, `status`, `update`, `position` (exit 1 if lost), `ephemeris` (exit 1 if lost/unobservable) |
 | `occultation` | `create`, `show`, `list`, `status`, `update`, `report`, `report-show`, `reports`, `report-update`, `chord-fit` (exit 1 if not ok) |
+| `alert-stream` | `create`, `show`, `list`, `status`, `update` |
+| `microlensing` | `create`, `show`, `list`, `status`, `update`, `predict` (exit 1 if false-alarm), `threshold` (exit 1 if never/always), `observe`, `observations`, `unlink`, `residuals` (exit 1 on anomalies), `refit` (exit 1 if it cannot run), `priority`, `followup` |
 | (top level) | `health`, `metrics` (`--format json|prometheus`, `--output`), `export`, `import` |
 
 List commands accept `--limit`, `--offset`, `--search`, and `--status`
