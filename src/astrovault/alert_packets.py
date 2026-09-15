@@ -129,7 +129,7 @@ def _duplicate_of(store: Store, stream: Row, values: Row) -> tuple[int, str] | N
 
 
 def _packet_row(store: Store, packet_id: int) -> Row:
-    return _packet_row(store, packet_id)
+    return enrich_packet(fetch_by_id(store, "alert_packets", packet_id, "alert_packet"))
 
 
 def _promote_row(store: Store, actor: str, stream: Row, packet: Row, transient_code: str) -> Row:

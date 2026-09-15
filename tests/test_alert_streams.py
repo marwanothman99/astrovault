@@ -77,19 +77,19 @@ def make_weak_packet(store: Store) -> dict[str, Any]:
 
 
 def update_stream(store: Store, **overrides: Any) -> dict[str, Any]:
-    return update_stream(store, **overrides)
+    return alert_streams.update_stream(store, actor=ACTOR, **overrides)
 
 
 def set_stream_status(store: Store, **overrides: Any) -> dict[str, Any]:
-    return set_stream_status(store, **overrides)
+    return alert_streams.set_stream_status(store, actor=ACTOR, **overrides)
 
 
 def ingest(store: Store, **overrides: Any) -> dict[str, Any]:
-    return ingest(store, **overrides)
+    return alert_ingest.ingest_packets(store, actor=ACTOR, **overrides)
 
 
 def triage(store: Store, **overrides: Any) -> dict[str, Any]:
-    return triage(store, **overrides)
+    return alert_packets.triage_packet(store, actor=ACTOR, **overrides)
 
 
 def promote(store: Store, packet_id: int, transient_code: str) -> dict[str, Any]:

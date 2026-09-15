@@ -100,11 +100,11 @@ def residuals(store: Store, **overrides: Any) -> dict[str, Any]:
 
 
 def update_event(store: Store, **overrides: Any) -> dict[str, Any]:
-    return update_event(store, **overrides)
+    return microlensing_events.update_event(store, actor=ACTOR, **overrides)
 
 
 def set_event_status(store: Store, **overrides: Any) -> dict[str, Any]:
-    return set_event_status(store, **overrides)
+    return microlensing_events.set_event_status(store, actor=ACTOR, **overrides)
 
 
 def refit_event(store: Store, **overrides: Any) -> dict[str, Any]:
