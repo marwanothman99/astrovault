@@ -10,6 +10,31 @@ passing by omission. The same evaluation runs at record time
 (preview reasons, or the auto-promote decision), at manual
 triage, and again at promotion, against the stream's current
 declaration each time.
+Determinism is the feature
+--------------------------
+Rules evaluate in one declared order and every failure is
+collected, so the reason list on a rejected packet is stable
+across runs, machines, and rule-set edits that do not change
+the outcome. An operator comparing two rejections can diff
+reason codes rather than reconstruct which check happened to
+fire first. The galactic-latitude rule goes through the shared
+frame transform rather than a local approximation, so triage
+agrees with every other galactic-coordinate answer the system
+gives; the bound is on absolute latitude, because the galactic
+plane hides transients from both sides.
+Missing data is a reason, not a pass. A packet without a
+magnitude against a stream that declares a magnitude window
+fails with its own code, because treating absence as compliance
+would let the least-described packets through the strictest
+streams. Declination bounds compare in exact micro-arcseconds
+against the stored position, so a packet on the boundary is
+judged by integer equality rather than float proximity.
+Score is a gate, not a ranking. Triage never compares packets
+against each other; a stream that wants only its best alerts
+declares a higher floor and accepts that quiet nights produce
+nothing. That keeps every packet's fate explainable from its
+own row and the declaration, with no hidden dependence on
+what else arrived that night.
 """
 
 from __future__ import annotations

@@ -35,6 +35,19 @@ fraction ``b``, so a fully blended event (``b = 1``) is refused
 rather than dividing by zero. Trigonometry and logarithms are
 float at the reporting boundary, honestly, and round to the
 stored integer units there.
+Bounds are declarations, not observations
+-----------------------------------------
+Every numeric bound here is a refusal boundary chosen before
+the data arrives: a score above ten thousand basis points or
+a blend at one hundred percent is not an extreme event, it is
+a malformed statement, and refusing it at the boundary keeps
+the model arithmetic free of defensive branches. The blend
+cap stops one basis point short of total because the flux
+formula divides by the unblended share; a fully blended
+"source" would be a constant star wearing a microlensing
+label. Lifecycle transitions are declared beside the status
+vocabularies so the CLI choices, the schema checks, and the
+domain refusals all read from one statement of the rules.
 """
 
 from __future__ import annotations

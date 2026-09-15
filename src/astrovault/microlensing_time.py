@@ -5,6 +5,21 @@ Stored epochs are integer micro-days of MJD (epoch
 boundary, rounded to the nearest second or micro-day as the
 surface states. One declaration of the epoch, so t0, packet
 promotion, and observation instants cannot drift apart.
+One clock for the model
+----------------------
+Microlensing parameters live on the MJD axis because that is
+the axis surveys publish on; converting through one module
+keeps the epoch definition -- MJD zero at 1858-11-17T00:00Z --
+stated once, beside the rounding rule for instants that fall
+between micro-days. Every report carries the model note so a
+predicted magnitude is never quoted without the approximation
+that produced it.
+Rounding an instant to the nearest micro-day is stated, not
+hidden, because t0 comparisons in the refit search happen in
+stored units and a silent truncation would bias every stated
+peak earlier by up to half a quantum. The conversion back to
+datetime text is exact-second, matching the precision every
+other timestamp in the system carries.
 """
 
 from __future__ import annotations

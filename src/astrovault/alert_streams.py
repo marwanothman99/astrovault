@@ -11,6 +11,38 @@ on update removes every rule at once (the explicit act a
 half-cleared rule set would otherwise hide). A magnitude or
 declination window whose ends cross is refused at declaration
 time, not discovered packet by packet at triage.
+A stream declaration is a policy, stated once
+--------------------------------------------
+Source and format are identity: a survey feed that starts
+sending broker-shaped CSV is a different stream, not an edit,
+because every stored packet's provenance reads through the
+declaration. Dedupe settings and filter rules, by contrast,
+are operating policy and may be corrected -- but a rule change
+replaces the whole set, never patches one bound, so the stored
+declaration is always a set somebody actually declared rather
+than an accretion of partial edits. Clearing is explicit for
+the same reason: an unconstrained stream should say so.
+
+Lifecycle
+---------
+Pausing is the reversible stop: packets are refused while
+paused, so a feed under investigation cannot quietly accumulate
+unjudged arrivals. Retirement is the declared end of a feed,
+and reactivation passes through paused, forcing an operator to
+look at the rules before arrivals resume. Neither transition
+touches stored packets; history stays judged by the rules in
+force when it arrived, with reason codes on the row.
+What a declaration cannot do
+----------------------------
+A stream cannot declare its way around dedupe: the window and
+radius have floors and ceilings, because a zero window would
+re-alert every copy as new science and an unbounded radius
+would swallow distinct events across the sky. Rules likewise
+cannot be inverted -- a magnitude window whose minimum exceeds
+its maximum refuses at declaration, not at the first packet
+that fails it for reasons nobody can reconstruct. These
+refusals happen where the policy is stated, while the operator
+who stated it is still looking at it.
 """
 
 from __future__ import annotations
@@ -92,6 +124,7 @@ get_stream, list_streams, set_stream_status = entity_shapes(
 
 
 def _optional_dec(text: str | int | None, exact: int | None, field: str) -> int | None:
+    """One optional declination bound from either spelling."""
     if text is None and exact is None:
         return None
     if text is not None and exact is not None:
@@ -157,6 +190,7 @@ def _rule_values(inputs: Mapping[str, object]) -> dict[str, object]:
 
 
 def _require_window(values: dict[str, object], low: str, high: str, label: str) -> None:
+    """Refuse a declared window whose minimum exceeds its maximum."""
     low_value, high_value = values[low], values[high]
     if isinstance(low_value, int) and isinstance(high_value, int) and low_value > high_value:
         raise refuse("inverted_window", f"{label} minimum exceeds its maximum")

@@ -21,6 +21,18 @@ microlensing event can be inferred from existing rows; an
 empty alert section on an upgraded database is the truthful
 state, and operators declare streams and events explicitly,
 each act audited.
+Why the checks live in the schema too
+-------------------------------------
+Domain validation refuses bad statements with typed errors,
+but the CHECK constraints repeat the vocabularies and bounds
+in the database itself, so a hand-edited row or a future
+import path cannot store a packet whose status and duplicate
+pointer disagree. The promoted-implies-transient check is the
+load-bearing one: the link is the provenance, and a promoted
+packet without it would be an unexplained transient. There is
+deliberately no unique constraint on stream plus external id,
+because duplicates are stored evidence, not constraint
+violations waiting to abort an ingest file.
 """
 
 from __future__ import annotations

@@ -21,6 +21,34 @@ rejected with their reasons. Without it, packets wait as
 ``promote_packet`` re-evaluates against the current rules.
 Promotion is transactional: the transient, the packet link,
 and both audit entries commit together or not at all.
+Payload custody
+---------------
+The raw payload is evidence, not working data. Its SHA-256
+covers the full text exactly as received, so a later dispute
+about what the feed said can be settled against the provider's
+own archive; storage keeps a truncated excerpt beside the byte
+count and a was-truncated flag, enough to recognise the packet
+without letting an unbounded feed field bloat every backup.
+When a caller supplies no payload, the canonical JSON of the
+core fields is hashed instead, so the hash column is never a
+lie about an empty arrival.
+
+Why duplicates are rows
+-----------------------
+Dropping a duplicate silently would make feed behaviour
+invisible: a provider re-sending every packet doubles ingest
+cost and halves trust in its timestamps, and that is only
+visible if the copies are counted. Storing the duplicate with
+its kind and target also keeps the audit question answerable --
+which packet won, and why -- without replaying the dedupe
+rules against a stream declaration that may since have changed.
+Manual decisions stay manual. Triage and promotion re-evaluate
+against the stream's current rules, because the operator
+acting now is applying today's policy; but the preview reasons
+stored at arrival remain on the row until then, so the packet
+still shows how it looked when it landed. Rejecting by hand
+appends its reason rather than replacing the rule reasons,
+keeping both the machine judgement and the human one legible.
 """
 
 from __future__ import annotations
@@ -48,6 +76,7 @@ _SOURCE_MAP = {"manual": "manual"}
 
 
 def _exact_instant(value: str, field: str) -> str:
+    """One received instant at exact-second precision, or refuse."""
     moment = vd.parse_datetime(value, field)
     if moment.microsecond:
         raise refuse(
@@ -239,6 +268,7 @@ list_packets = child_lister(
 
 
 def _live_packet(store: Store, packet_id: int) -> tuple[Row, Row]:
+    """The packet and its stream, refusing terminal packet states."""
     packet = fetch_by_id(store, "alert_packets", vn.require_id(packet_id, "id"), "alert_packet")
     stream = store.fetch("alert_streams", str(packet["stream_code"]), "alert_stream")
     return packet, stream

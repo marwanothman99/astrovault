@@ -34,6 +34,23 @@ source magnitude and blend held fixed. It is a local search
 around the stated solution, not a global optimiser: a stated
 solution in the wrong basin refits to that basin's best, and
 the reported bounds say where it looked.
+Numerical honesty
+-----------------
+The model works in floats only where the mathematics is
+transcendental -- magnification, logarithms, the threshold
+inversion -- and rounds back to stored integers before any
+comparison that decides state, so two runs cannot disagree
+about a chi-square because of float noise. Residuals compare
+against the rounded predicted milli-magnitude for the same
+reason: the prediction an operator reads is the prediction
+the residuals judge. The refit grid is coarse on purpose; it
+exists to escape a stated solution that is off by a factor,
+while the pattern-search refine does the precise work in
+stored units, halving steps until one stored unit is the
+quantum. A candidate that merely ties the incumbent never
+replaces it, which keeps the search deterministic and biased
+toward the operator's stated solution when the data cannot
+tell them apart.
 """
 
 from __future__ import annotations
@@ -86,6 +103,7 @@ def separation_u(params: MicrolensingParams, mjd: float) -> float:
 
 
 def _blend_ratio(blend_bps: int) -> float:
+    """Blend flux over source flux, from the baseline share."""
     return blend_bps / (10_000 - blend_bps)
 
 
@@ -156,6 +174,7 @@ def chi2_fraction(params: MicrolensingParams, points: list[LightPoint]) -> Fract
 
 
 def _clamped(params: MicrolensingParams) -> MicrolensingParams:
+    """Parameters held inside the declared stored-unit bounds."""
     return MicrolensingParams(
         t0_micro_day=max(vm.MIN_T0_MICRO_DAY, min(vm.MAX_T0_MICRO_DAY, params.t0_micro_day)),
         u0_micro=max(vm.MIN_U0_MICRO, min(vm.MAX_U0_MICRO, params.u0_micro)),

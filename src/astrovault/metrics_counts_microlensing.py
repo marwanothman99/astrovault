@@ -6,6 +6,20 @@ triage backlog and duplicates measure feed behaviour; events
 by status because ongoing events are tonight's follow-up
 candidates. One set-based statement, every count present at
 zero.
+Headline counts, one statement
+-----------------------------
+The counts are a single set-based statement through the shared
+counts helper, with every status present even at zero, so a
+dashboard series never appears or disappears as events move
+through their lifecycle. Packet counts by status are the feed
+health signal: a rising duplicate share is provider behaviour,
+and a growing ``new`` backlog is triage debt.
+Stream counts by status sit beside packet counts so a paused
+feed with a growing backlog reads as one story: the pause is
+visible in the same scrape that shows packets waiting. Event
+counts by status separate live work from closed history, and
+the observation-link count shows whether stated fits are
+actually being judged against photometry or merely declared.
 """
 
 from __future__ import annotations

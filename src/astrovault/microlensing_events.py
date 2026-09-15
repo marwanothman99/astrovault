@@ -18,6 +18,33 @@ the audit trail keeps the previous set visible. Prediction
 and threshold reports state the model approximation in every
 payload. A false-alarm event still predicts (the numbers are
 how the false alarm was judged) but exits partial.
+Stated parameters, not derived ones
+-----------------------------------
+An event row records a fit somebody stated -- usually the
+survey's -- in exact integer units, so the stored solution is
+the solution that was declared, not a float rounding of it.
+Corrections replace individual parameters and the audit trail
+keeps the earlier statement visible; status moves separately
+because a better fit does not change whether the peak has
+passed. The position is always stated explicitly: inheriting
+a target's legacy float coordinates would silently mix
+precisions in a table whose other quantities are exact.
+
+Links carry provenance
+----------------------
+An event may name the alert packet that announced it and the
+transient it was promoted to. When the packet already promoted,
+its transient is adopted rather than duplicated, and stating a
+different one is a conflict -- two transients for one event is
+exactly the bookkeeping error the link exists to prevent.
+Status is a claim about the event, not the fit. Ongoing means
+the peak is still worth chasing, peak-passed means the decline
+is the science now, completed closes the story, and
+false-alarm condemns it while keeping the record -- deleting a
+false alarm would invite the next survey packet to recreate it
+as new. A false alarm may return to ongoing when better data
+revives it; a completed event may not, because completion is
+the statement that the campaign ended.
 """
 
 from __future__ import annotations
@@ -91,6 +118,7 @@ get_event, list_events, set_event_status = entity_shapes(
 
 
 def _t0_value(t0: str | int | None, t0_micro_day: int | None, t0_at: str | None) -> int:
+    """Peak epoch from MJD text, exact micro-days, or an instant."""
     given = [value is not None for value in (t0, t0_micro_day, t0_at)]
     if sum(given) != 1:
         raise refuse(
@@ -113,6 +141,7 @@ def _t0_value(t0: str | int | None, t0_micro_day: int | None, t0_at: str | None)
 
 
 def _blend_value(blend: str | int | None, blend_bps: int | None) -> int:
+    """Blend share from percent text or exact basis points."""
     return vn.parse_exact_bounded(
         blend,
         blend_bps,

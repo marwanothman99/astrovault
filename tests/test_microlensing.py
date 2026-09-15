@@ -5,6 +5,19 @@ Magnification is judged at hand-computed separations
 through the predicted magnitude; the refit must recover
 synthetic parameters it was not started from; chi-square is
 asserted as an exact fraction.
+Event tests treat the stated parameters as the record: decimal
+and exact spellings must agree, ambiguous spellings refuse,
+and a corrected parameter leaves the earlier statement in the
+audit trail. Observation tests link real photometry points and
+judge residuals against hand-computed predictions, including
+the exact chi-square fraction, so a float shortcut in the
+domain would show up as a wrong rational. The anomaly test
+plants a five-sigma point on an otherwise perfect curve and
+asserts it is flagged and kept. Priority is asserted by
+component, not just total, because the components are the
+explanation an operator argues with. Follow-up promotion is
+judged through the ordinary request row and its segregated
+approval state, not through a microlensing-specific shadow.
 """
 
 from __future__ import annotations
@@ -66,6 +79,52 @@ def make_event(store: Store, code: str = "ml-1", **overrides: Any) -> dict[str, 
     }
     values.update(overrides)
     return microlensing_events.create_event(store, actor=ACTOR, code=code, **values)
+
+
+def promote_followup(store: Store, **overrides: Any) -> dict[str, Any]:
+    """One follow-up promotion with the suite's default request shape."""
+    values: dict[str, Any] = {
+        "code": "ml-1",
+        "followup_code": "fu-1",
+        "telescope_code": "tel-1",
+        "requested_minutes": 60,
+        "expires_at": "2027-03-05T00:00:00Z",
+        "at": "2027-03-01T00:00:00Z",
+    }
+    values.update(overrides)
+    return microlensing_priority.promote_to_followup(store, actor=ACTOR, **values)
+
+
+def residuals(store: Store, **overrides: Any) -> dict[str, Any]:
+    return microlensing_observations.residuals_report(store, "ml-1", **overrides)
+
+
+def update_event(store: Store, **overrides: Any) -> dict[str, Any]:
+    return update_event(store, **overrides)
+
+
+def set_event_status(store: Store, **overrides: Any) -> dict[str, Any]:
+    return set_event_status(store, **overrides)
+
+
+def refit_event(store: Store, **overrides: Any) -> dict[str, Any]:
+    return microlensing_observations.refit_event(store, actor=ACTOR, **overrides)
+
+
+def link(store: Store, **overrides: Any) -> dict[str, Any]:
+    return microlensing_observations.link_observation(store, actor=ACTOR, **overrides)
+
+
+def predict(store: Store, **overrides: Any) -> dict[str, Any]:
+    return microlensing_predict.predict_event(store, "ml-1", **overrides)
+
+
+def threshold(store: Store, **overrides: Any) -> dict[str, Any]:
+    return microlensing_predict.threshold_report(store, "ml-1", **overrides)
+
+
+def get_event(store: Store, code: str = "ml-1") -> dict[str, Any]:
+    return microlensing_events.get_event(store, code)
 
 
 def synthetic_points(store: Store, *, anomaly: bool = False) -> list[int]:
@@ -182,15 +241,15 @@ def test_event_create_enrich_list_status(store: Store) -> None:
     assert row["peak_magnitude_milli"] == 16213
     assert row["baseline_magnitude_milli"] == 17886
     assert row["peak_magnification_milli"] == round(magnification(0.2) * 1000)
-    assert microlensing_events.get_event(store, "ml-1")["code"] == "ml-1"
+    assert get_event(store)["code"] == "ml-1"
     rows, total = microlensing_events.list_events(store, target_code="m31")
     assert total == 1 and rows[0]["code"] == "ml-1"
-    microlensing_events.set_event_status(store, actor=ACTOR, code="ml-1", status="peak-passed")
-    microlensing_events.set_event_status(store, actor=ACTOR, code="ml-1", status="completed")
+    set_event_status(store, code="ml-1", status="peak-passed")
+    set_event_status(store, code="ml-1", status="completed")
     with raises_code(StateError, "invalid_transition"):
-        microlensing_events.set_event_status(store, actor=ACTOR, code="ml-1", status="ongoing")
+        set_event_status(store, code="ml-1", status="ongoing")
     make_event(store, "ml-2", status="false-alarm")
-    microlensing_events.set_event_status(store, actor=ACTOR, code="ml-2", status="ongoing")
+    set_event_status(store, code="ml-2", status="ongoing")
 
 
 def test_event_create_spellings_and_refusals(store: Store) -> None:
@@ -265,9 +324,8 @@ def test_event_update(store: Store) -> None:
         store, actor=ACTOR, code="ml-1", u0="0.1", target_code="m31", notes="refit pending"
     )
     assert row["u0"] == "0.1" and row["target_code"] == "m31"
-    row = microlensing_events.update_event(
+    row = update_event(
         store,
-        actor=ACTOR,
         code="ml-1",
         position=SkyPosition(ra_deg="10", dec_deg="-10"),
         clear_target=True,
@@ -278,33 +336,33 @@ def test_event_update(store: Store) -> None:
             store, actor=ACTOR, code="ml-1", target_code="m31", clear_target=True
         )
     with raises_code(ValidationError, "no_changes"):
-        microlensing_events.update_event(store, actor=ACTOR, code="ml-1")
+        update_event(store, code="ml-1")
     with raises_code(ValidationError, "unknown_parameter_field"):
-        microlensing_events.update_event(store, actor=ACTOR, code="ml-1", bogus=1)
+        update_event(store, code="ml-1", bogus=1)
     with raises_code(NotFoundError, "microlensing_event_not_found"):
-        microlensing_events.update_event(store, actor=ACTOR, code="ghost", u0="0.1")
+        update_event(store, code="ghost", u0="0.1")
     with raises_code(NotFoundError, "target_not_found"):
-        microlensing_events.update_event(store, actor=ACTOR, code="ml-1", target_code="ghost")
+        update_event(store, code="ml-1", target_code="ghost")
 
 
 def test_predict_and_threshold_reports(store: Store) -> None:
     make_event(store)
-    payload = microlensing_predict.predict_event(store, "ml-1", mjd="61000")
+    payload = predict(store, mjd="61000")
     assert payload["ok"] is True
     assert payload["predicted_magnitude_milli"] == 16213
     assert payload["days_from_peak_milli"] == 0
     assert payload["u_micro"] == 200_000
-    by_at = microlensing_predict.predict_event(store, "ml-1", at="2025-11-21T00:00:00Z")
+    by_at = predict(store, at="2025-11-21T00:00:00Z")
     assert by_at["predicted_magnitude_milli"] == 16213
-    report = microlensing_predict.threshold_report(store, "ml-1", threshold_magnitude="17.5")
+    report = threshold(store, threshold_magnitude="17.5")
     assert report["ok"] is True and report["duration_milli_days"] > 0
     assert report["rising_at"] < report["falling_at"]  # type: ignore[operator]
-    never = microlensing_predict.threshold_report(store, "ml-1", threshold_magnitude_milli=15000)
+    never = threshold(store, threshold_magnitude_milli=15000)
     assert never["ok"] is False and never["reason"] == "threshold_brighter_than_peak"
-    always = microlensing_predict.threshold_report(store, "ml-1", threshold_magnitude="19")
+    always = threshold(store, threshold_magnitude="19")
     assert always["ok"] is False and always["reason"] == "threshold_at_or_below_baseline"
-    microlensing_events.set_event_status(store, actor=ACTOR, code="ml-1", status="false-alarm")
-    payload = microlensing_predict.predict_event(store, "ml-1", mjd="61000")
+    set_event_status(store, code="ml-1", status="false-alarm")
+    payload = predict(store, mjd="61000")
     assert payload["ok"] is False
 
 
@@ -362,37 +420,37 @@ def test_observation_link_list_unlink(store: Store) -> None:
 
 def test_residuals_clean_and_anomalous(store: Store) -> None:
     synthetic_points(store)
-    report = microlensing_observations.residuals_report(store, "ml-1")
+    report = residuals(store)
     assert report["ok"] is True and report["usable"] == 31
     assert report["chi2_milli"] == 0 and report["chi2_fraction"] == "0/1"
     assert report["degrees_of_freedom"] == 28
     assert report["reduced_chi2_milli"] == 0
     assert report["anomalous_point_ids"] == []
 
-    store2_event = microlensing_events.get_event(store, "ml-1")
+    store2_event = get_event(store)
     assert store2_event["code"] == "ml-1"
 
 
 def test_residuals_anomaly_and_quality_exclusions(store: Store) -> None:
     point_ids = synthetic_points(store, anomaly=True)
-    report = microlensing_observations.residuals_report(store, "ml-1")
+    report = residuals(store)
     assert report["ok"] is False
     assert report["anomalous_point_ids"] == [point_ids[15]]
     assert report["chi2_milli"] == 625_000
     # Condemning the anomalous point removes it from analysis.
     photometry_points.update_point(store, actor=ACTOR, point_id=point_ids[15], quality="rejected")
     photometry_points.update_point(store, actor=ACTOR, point_id=point_ids[0], quality="suspect")
-    report = microlensing_observations.residuals_report(store, "ml-1")
+    report = residuals(store)
     assert report["ok"] is True
     assert report["excluded_rejected"] == 1 and report["excluded_suspect"] == 1
     assert report["usable"] == 29
-    report = microlensing_observations.residuals_report(store, "ml-1", include_suspect=True)
+    report = residuals(store, include_suspect=True)
     assert report["usable"] == 30 and report["excluded_suspect"] == 0
 
 
 def test_residuals_no_points(store: Store) -> None:
     make_event(store)
-    report = microlensing_observations.residuals_report(store, "ml-1")
+    report = residuals(store)
     assert report["ok"] is False and report["usable"] == 0
     assert report["reduced_chi2_milli"] is None
 
@@ -402,20 +460,20 @@ def test_refit_event_report_and_apply(store: Store) -> None:
     microlensing_events.update_event(
         store, actor=ACTOR, code="ml-1", t0="61005", u0="0.35", te_days="15"
     )
-    report = microlensing_observations.refit_event(store, actor=ACTOR, code="ml-1")
+    report = refit_event(store, code="ml-1")
     assert report["ok"] is True and report["applied"] is False
     assert abs(int(report["u0_micro"]) - 200_000) < 5_000  # type: ignore[arg-type]
-    assert microlensing_events.get_event(store, "ml-1")["u0"] == "0.35"
-    applied = microlensing_observations.refit_event(store, actor=ACTOR, code="ml-1", apply=True)
+    assert get_event(store)["u0"] == "0.35"
+    applied = refit_event(store, code="ml-1", apply=True)
     assert applied["applied"] is True
-    event = microlensing_events.get_event(store, "ml-1")
+    event = get_event(store)
     assert abs(int(event["u0_micro"]) - 200_000) < 5_000
     assert int(applied["chi2_after_milli"]) < int(applied["chi2_before_milli"])  # type: ignore[arg-type]
 
 
 def test_refit_insufficient_points(store: Store) -> None:
     make_event(store)
-    report = microlensing_observations.refit_event(store, actor=ACTOR, code="ml-1", apply=True)
+    report = refit_event(store, code="ml-1", apply=True)
     assert report["ok"] is False and report["reason"] == "insufficient_points"
     assert report["applied"] is False
 
@@ -448,9 +506,8 @@ def test_promote_to_followup_creates_transient(store: Store) -> None:
     make_site(store)
     make_telescope(store)
     make_event(store)
-    request = microlensing_priority.promote_to_followup(
+    request = promote_followup(
         store,
-        actor=ACTOR,
         code="ml-1",
         followup_code="fu-1",
         telescope_code="tel-1",
@@ -462,13 +519,12 @@ def test_promote_to_followup_creates_transient(store: Store) -> None:
     assert request["microlensing_event_code"] == "ml-1"
     assert request["transient_code"] == "ml-1-tr"
     assert request["priority_score"] > 0
-    event = microlensing_events.get_event(store, "ml-1")
+    event = get_event(store)
     assert event["transient_code"] == "ml-1-tr"
     assert followups.get_followup(store, "fu-1")["event_code"] == "ml-1-tr"
     # Second promotion reuses the linked transient.
-    again = microlensing_priority.promote_to_followup(
+    again = promote_followup(
         store,
-        actor=ACTOR,
         code="ml-1",
         followup_code="fu-2",
         telescope_code="tel-1",
@@ -478,9 +534,8 @@ def test_promote_to_followup_creates_transient(store: Store) -> None:
     )
     assert again["transient_code"] == "ml-1-tr"
     with raises_code(StateError, "microlensing_transient_mismatch"):
-        microlensing_priority.promote_to_followup(
+        promote_followup(
             store,
-            actor=ACTOR,
             code="ml-1",
             followup_code="fu-3",
             telescope_code="tel-1",
@@ -496,9 +551,8 @@ def test_promote_to_followup_closed_event(store: Store) -> None:
     make_telescope(store)
     make_event(store, status="false-alarm")
     with raises_code(StateError, "microlensing_event_closed"):
-        microlensing_priority.promote_to_followup(
+        promote_followup(
             store,
-            actor=ACTOR,
             code="ml-1",
             followup_code="fu-1",
             telescope_code="tel-1",
@@ -518,9 +572,8 @@ def test_promote_to_followup_closed_event(store: Store) -> None:
         discovered_at="2027-02-01T00:00:00Z",
         position=POSITION,
     )
-    request = microlensing_priority.promote_to_followup(
+    request = promote_followup(
         store,
-        actor=ACTOR,
         code="ml-2",
         followup_code="fu-2",
         telescope_code="tel-1",
@@ -549,7 +602,7 @@ def test_event_update_transient_link_and_t0_at_type(store: Store) -> None:
         store, actor=ACTOR, code="ml-1", transient_code="tr-link"
     )
     assert row["transient_code"] == "tr-link"
-    row = microlensing_events.update_event(store, actor=ACTOR, code="ml-1", clear_transient=True)
+    row = update_event(store, code="ml-1", clear_transient=True)
     assert row["transient_code"] is None
     with raises_code(ValidationError, "invalid_datetime"):
         make_event(store, "ml-bad-t0", t0=None, t0_at=123)
@@ -577,5 +630,5 @@ def test_analysis_point_caps(store: Store, monkeypatch: Any) -> None:
         microlensing_observations.residuals_report(store, "ml-1")
     monkeypatch.setattr(microlensing_observations.vm, "MAX_ANALYSIS_POINTS", 5000)
     monkeypatch.setattr(microlensing_observations, "MAX_REFIT_POINTS", 4)
-    report = microlensing_observations.refit_event(store, actor=ACTOR, code="ml-1")
+    report = refit_event(store, code="ml-1")
     assert report["ok"] is False and report["reason"] == "too_many_points"

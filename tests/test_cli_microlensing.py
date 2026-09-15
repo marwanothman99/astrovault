@@ -1,4 +1,16 @@
-"""CLI end to end: alert-stream/alert/microlensing, migration, metrics."""
+"""CLI end to end: alert-stream/alert/microlensing, migration, metrics.The CLI tests walk the operator path in order: declare a
+stream, record packets against its rules, ingest a feed file,
+triage what waited, then declare an event and take it through
+prediction, threshold, observation, residuals, priority, and
+follow-up. Exit codes are asserted beside payloads because a
+report that exits zero while saying not-ok is a scripting
+hazard. The migration test builds a database at the previous
+schema with real rows, upgrades it, and only then exercises
+the new tables, so the upgrade path is judged with data in
+flight rather than on an empty file. Metrics assertions read
+the rendered Prometheus text, not just the counts dictionary,
+because the exposition format is the contract scrapers see.
+"""
 
 from __future__ import annotations
 
@@ -22,16 +34,22 @@ def cli_ok(db: Path, command: str) -> None:
     assert run_cmd(db, command) == 0, command
 
 
+def json_ok(db: Path, capsys: pytest.CaptureFixture[str], command: str) -> dict:
+    code, payload = json_cmd(db, capsys, command)
+    assert code == 0, command
+    return payload
+
+
 def test_cli_alert_flow(db: Path, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     cli_ok(
         db,
         "alert-stream create ogle-feed --name OGLE --source survey --format json-lines "
         "--min-score-bps 5000 --galactic-latitude-min-deg 5 --auto-promote",
     )
-    code, payload = json_cmd(db, capsys, "alert-stream show ogle-feed")
-    assert code == 0 and payload["min_score_percent"] == "50"
-    code, payload = json_cmd(db, capsys, "alert-stream list --source survey")
-    assert code == 0 and payload["total"] == 1
+    payload = json_ok(db, capsys, "alert-stream show ogle-feed")
+    assert payload["min_score_percent"] == "50"
+    payload = json_ok(db, capsys, "alert-stream list --source survey")
+    assert payload["total"] == 1
     # Galactic-centre packet fails the latitude rule: auto-rejected.
     code, payload = json_cmd(
         db,
@@ -52,10 +70,10 @@ def test_cli_alert_flow(db: Path, capsys: pytest.CaptureFixture[str], tmp_path: 
     )
     assert code == 0 and payload["status"] == "promoted"
     packet_id = payload["id"]
-    code, payload = json_cmd(db, capsys, f"alert packet-show {packet_id}")
-    assert code == 0 and payload["transient_code"] == f"alert-{packet_id}"
-    code, payload = json_cmd(db, capsys, "alert packet-list --stream ogle-feed --status promoted")
-    assert code == 0 and payload["total"] == 1
+    payload = json_ok(db, capsys, f"alert packet-show {packet_id}")
+    assert payload["transient_code"] == f"alert-{packet_id}"
+    payload = json_ok(db, capsys, "alert packet-list --stream ogle-feed --status promoted")
+    assert payload["total"] == 1
     # Ingest a duplicate plus a fresh packet.
     feed = tmp_path / "feed.jsonl"
     feed.write_text(
@@ -80,8 +98,8 @@ def test_cli_alert_flow(db: Path, capsys: pytest.CaptureFixture[str], tmp_path: 
         )
         + "\n"
     )
-    code, payload = json_cmd(db, capsys, f"alert ingest --stream ogle-feed {feed}")
-    assert code == 0 and payload["duplicates"] == 1 and payload["promoted"] == 1
+    payload = json_ok(db, capsys, f"alert ingest --stream ogle-feed {feed}")
+    assert payload["duplicates"] == 1 and payload["promoted"] == 1
     # Stream lifecycle and rule clearing through the CLI.
     cli_ok(db, "alert-stream update ogle-feed --clear-rules --no-auto-promote")
     code, payload = json_cmd(db, capsys, "alert-stream show ogle-feed")
@@ -114,10 +132,10 @@ def test_cli_alert_manual_triage_promote_reject(
     )
     assert code == 0 and payload["status"] == "new"
     packet_id = payload["id"]
-    code, payload = json_cmd(db, capsys, f"alert triage {packet_id}")
-    assert code == 0 and payload["ok"] is True
-    code, payload = json_cmd(db, capsys, f"alert promote {packet_id} --transient tr-cli")
-    assert code == 0 and payload["status"] == "promoted"
+    payload = json_ok(db, capsys, f"alert triage {packet_id}")
+    assert payload["ok"] is True
+    payload = json_ok(db, capsys, f"alert promote {packet_id} --transient tr-cli")
+    assert payload["status"] == "promoted"
     code, payload = json_cmd(
         db,
         capsys,
@@ -133,8 +151,8 @@ def test_cli_alert_manual_triage_promote_reject(
         "alert record --stream manual-feed --external-id m-3 "
         "--received-at 2027-03-03T00:00:00Z --ra-deg 30 --dec-deg 30 --score-bps 9000",
     )
-    code, payload = json_cmd(db, capsys, f"alert reject {payload['id']} --reason artefact")
-    assert code == 0 and payload["status"] == "rejected"
+    payload = json_ok(db, capsys, f"alert reject {payload['id']} --reason artefact")
+    assert payload["status"] == "rejected"
 
 
 def test_cli_microlensing_flow(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -147,14 +165,14 @@ def test_cli_microlensing_flow(db: Path, capsys: pytest.CaptureFixture[str]) -> 
         "microlensing create ml-1 --ra-deg 266.405 --dec-deg -28.936 --target var-1 "
         "--t0 61000 --u0 0.2 --te-days 20 --source-magnitude 18 --blend 10",
     )
-    code, payload = json_cmd(db, capsys, "microlensing show ml-1")
-    assert code == 0 and payload["peak_magnitude_milli"] == 16213
-    code, payload = json_cmd(db, capsys, "microlensing list --status ongoing")
-    assert code == 0 and payload["total"] == 1
-    code, payload = json_cmd(db, capsys, "microlensing predict ml-1 --mjd 61000")
-    assert code == 0 and payload["predicted_magnitude_milli"] == 16213
-    code, payload = json_cmd(db, capsys, "microlensing threshold ml-1 --threshold-magnitude 17.5")
-    assert code == 0 and payload["ok"] is True
+    payload = json_ok(db, capsys, "microlensing show ml-1")
+    assert payload["peak_magnitude_milli"] == 16213
+    payload = json_ok(db, capsys, "microlensing list --status ongoing")
+    assert payload["total"] == 1
+    payload = json_ok(db, capsys, "microlensing predict ml-1 --mjd 61000")
+    assert payload["predicted_magnitude_milli"] == 16213
+    payload = json_ok(db, capsys, "microlensing threshold ml-1 --threshold-magnitude 17.5")
+    assert payload["ok"] is True
     code, payload = json_cmd(db, capsys, "microlensing threshold ml-1 --threshold-magnitude 15")
     assert code == 1 and payload["ok"] is False
     cli_ok(db, "microlensing update ml-1 --u0 0.25 --notes corrected")
@@ -171,17 +189,17 @@ def test_cli_microlensing_flow(db: Path, capsys: pytest.CaptureFixture[str]) -> 
     )
     assert code == 0
     point_id = payload["id"]
-    code, payload = json_cmd(db, capsys, f"microlensing observe ml-1 --point {point_id}")
-    assert code == 0 and payload["photometry_point_id"] == point_id
+    payload = json_ok(db, capsys, f"microlensing observe ml-1 --point {point_id}")
+    assert payload["photometry_point_id"] == point_id
     observation_id = payload["id"]
-    code, payload = json_cmd(db, capsys, "microlensing observations ml-1")
-    assert code == 0 and payload["total"] == 1
-    code, payload = json_cmd(db, capsys, "microlensing residuals ml-1")
-    assert code == 0 and payload["ok"] is True and payload["chi2_milli"] == 0
+    payload = json_ok(db, capsys, "microlensing observations ml-1")
+    assert payload["total"] == 1
+    payload = json_ok(db, capsys, "microlensing residuals ml-1")
+    assert payload["ok"] is True and payload["chi2_milli"] == 0
     code, payload = json_cmd(db, capsys, "microlensing refit ml-1")
     assert code == 1 and payload["reason"] == "insufficient_points"
-    code, payload = json_cmd(db, capsys, "microlensing priority --as-of 2025-11-21T00:00:00Z")
-    assert code == 0 and payload["rows"][0]["priority_score"] == 546
+    payload = json_ok(db, capsys, "microlensing priority --as-of 2025-11-21T00:00:00Z")
+    assert payload["rows"][0]["priority_score"] == 546
     code, payload = json_cmd(
         db,
         capsys,
@@ -192,8 +210,8 @@ def test_cli_microlensing_flow(db: Path, capsys: pytest.CaptureFixture[str]) -> 
     assert payload["transient_code"] == "ml-1-tr"
     cli_ok(db, f"microlensing unlink {observation_id}")
     cli_ok(db, "microlensing status ml-1 peak-passed")
-    code, payload = json_cmd(db, capsys, "health")
-    assert code == 0 and payload["schema_version"] == LATEST_VERSION == 27
+    payload = json_ok(db, capsys, "health")
+    assert payload["schema_version"] == LATEST_VERSION == 27
     assert payload["counts"]["microlensing_events"] == 1
 
 

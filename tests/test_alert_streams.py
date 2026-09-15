@@ -6,6 +6,20 @@ latitude rule is judged against the frame transform itself;
 dedupe radii/windows are crossed by exact arcsecond/hour
 offsets; reason codes are asserted in declared evaluation
 order.
+The stream tests judge the declaration as policy: source and
+format refuse to update, a rule change replaces the whole set,
+and clearing rules is explicit rather than implied by omission.
+Packet tests cross each dedupe boundary by the smallest stated
+amount -- one arcsecond beyond the radius, one hour beyond the
+window -- so an off-by-one in either comparison fails loudly.
+Auto-promote is asserted transactionally: the transient, the
+packet link, and the audit entries either all exist or the
+packet is rejected with its reasons and no transient leaks.
+Ingest tests keep duplicates, promotions, rejections, and row
+failures as four separate counts, because collapsing any two
+would hide exactly the feed behaviour the report exists to
+show. Reason codes are asserted in declared evaluation order
+with several rules failing at once, not one at a time.
 """
 
 from __future__ import annotations
@@ -62,6 +76,32 @@ def make_weak_packet(store: Store) -> dict[str, Any]:
     )
 
 
+def update_stream(store: Store, **overrides: Any) -> dict[str, Any]:
+    return update_stream(store, **overrides)
+
+
+def set_stream_status(store: Store, **overrides: Any) -> dict[str, Any]:
+    return set_stream_status(store, **overrides)
+
+
+def ingest(store: Store, **overrides: Any) -> dict[str, Any]:
+    return ingest(store, **overrides)
+
+
+def triage(store: Store, **overrides: Any) -> dict[str, Any]:
+    return triage(store, **overrides)
+
+
+def promote(store: Store, packet_id: int, transient_code: str) -> dict[str, Any]:
+    return alert_packets.promote_packet(
+        store, actor=ACTOR, packet_id=packet_id, transient_code=transient_code
+    )
+
+
+def reject(store: Store, packet_id: int, **overrides: Any) -> dict[str, Any]:
+    return alert_packets.reject_packet(store, actor=ACTOR, packet_id=packet_id, **overrides)
+
+
 # -- streams ------------------------------------------------------------
 
 
@@ -86,15 +126,15 @@ def test_stream_create_enrich_list_status(store: Store) -> None:
     assert total == 1 and rows[0]["code"] == "ogle-feed"
     rows, total = alert_streams.list_streams(store, source="broker")
     assert total == 0 and rows == []
-    paused = alert_streams.set_stream_status(store, actor=ACTOR, code="ogle-feed", status="paused")
+    paused = set_stream_status(store, code="ogle-feed", status="paused")
     assert paused["status"] == "paused"
     with raises_code(StateError, "already_in_state"):
-        alert_streams.set_stream_status(store, actor=ACTOR, code="ogle-feed", status="paused")
-    alert_streams.set_stream_status(store, actor=ACTOR, code="ogle-feed", status="retired")
+        set_stream_status(store, code="ogle-feed", status="paused")
+    set_stream_status(store, code="ogle-feed", status="retired")
     with raises_code(StateError, "invalid_transition"):
-        alert_streams.set_stream_status(store, actor=ACTOR, code="ogle-feed", status="active")
-    alert_streams.set_stream_status(store, actor=ACTOR, code="ogle-feed", status="paused")
-    alert_streams.set_stream_status(store, actor=ACTOR, code="ogle-feed", status="active")
+        set_stream_status(store, code="ogle-feed", status="active")
+    set_stream_status(store, code="ogle-feed", status="paused")
+    set_stream_status(store, code="ogle-feed", status="active")
 
 
 def test_stream_create_refusals(store: Store) -> None:
@@ -129,9 +169,8 @@ def test_stream_create_refusals(store: Store) -> None:
 
 def test_stream_update_rules_and_clear(store: Store) -> None:
     make_stream(store, min_score_bps=5000, magnitude_max="20")
-    row = alert_streams.update_stream(
+    row = update_stream(
         store,
-        actor=ACTOR,
         code="ogle-feed",
         name="OGLE renamed",
         dedupe_window_hours=48,
@@ -142,22 +181,22 @@ def test_stream_update_rules_and_clear(store: Store) -> None:
     assert row["name"] == "OGLE renamed" and row["min_score_bps"] == 5000
     assert row["auto_promote_enabled"] is True
     # Stating one rule replaces the whole set.
-    row = alert_streams.update_stream(store, actor=ACTOR, code="ogle-feed", min_score_bps=8000)
+    row = update_stream(store, code="ogle-feed", min_score_bps=8000)
     assert row["min_score_bps"] == 8000 and row["magnitude_max_milli"] is None
-    row = alert_streams.update_stream(store, actor=ACTOR, code="ogle-feed", clear_rules=True)
+    row = update_stream(store, code="ogle-feed", clear_rules=True)
     assert row["min_score_bps"] is None
-    row = alert_streams.update_stream(store, actor=ACTOR, code="ogle-feed", auto_promote=False)
+    row = update_stream(store, code="ogle-feed", auto_promote=False)
     assert row["auto_promote_enabled"] is False
     with raises_code(ValidationError, "ambiguous_rules"):
         alert_streams.update_stream(
             store, actor=ACTOR, code="ogle-feed", clear_rules=True, min_score_bps=1
         )
     with raises_code(ValidationError, "no_changes"):
-        alert_streams.update_stream(store, actor=ACTOR, code="ogle-feed")
+        update_stream(store, code="ogle-feed")
     with raises_code(ValidationError, "unknown_rule_field"):
-        alert_streams.update_stream(store, actor=ACTOR, code="ogle-feed", bogus_rule=1)
+        update_stream(store, code="ogle-feed", bogus_rule=1)
     with raises_code(NotFoundError, "alert_stream_not_found"):
-        alert_streams.update_stream(store, actor=ACTOR, code="ghost", name="Ghost")
+        update_stream(store, code="ghost", name="Ghost")
 
 
 # -- triage rules ---------------------------------------------------------
@@ -242,7 +281,7 @@ def test_packet_record_refusals(store: Store) -> None:
         make_packet(store, score_bps=10001)
     with raises_code(ValidationError, "blank_field"):
         make_packet(store, external_id="  ")
-    alert_streams.set_stream_status(store, actor=ACTOR, code="ogle-feed", status="paused")
+    set_stream_status(store, code="ogle-feed", status="paused")
     with raises_code(StateError, "alert_stream_not_active"):
         make_packet(store)
 
@@ -321,24 +360,20 @@ def test_auto_promote_and_auto_reject(store: Store) -> None:
 def test_manual_triage_promote_reject(store: Store) -> None:
     make_stream(store, min_score_bps=5000)
     good = make_packet(store)
-    result = alert_packets.triage_packet(store, actor=ACTOR, packet_id=int(good["id"]))
+    result = triage(store, packet_id=int(good["id"]))
     assert result["ok"] is True
     assert result["packet"]["status"] == "triaged"  # type: ignore[index]
-    promoted = alert_packets.promote_packet(
-        store, actor=ACTOR, packet_id=int(good["id"]), transient_code="tr-1"
-    )
+    promoted = promote(store, int(good["id"]), "tr-1")
     assert promoted["status"] == "promoted" and promoted["transient_code"] == "tr-1"
     with raises_code(StateError, "alert_packet_not_promotable"):
-        alert_packets.promote_packet(
-            store, actor=ACTOR, packet_id=int(good["id"]), transient_code="tr-2"
-        )
+        promote(store, int(good["id"]), "tr-2")
     with raises_code(StateError, "alert_packet_not_new"):
-        alert_packets.triage_packet(store, actor=ACTOR, packet_id=int(good["id"]))
+        triage(store, packet_id=int(good["id"]))
     with raises_code(StateError, "alert_packet_not_rejectable"):
-        alert_packets.reject_packet(store, actor=ACTOR, packet_id=int(good["id"]))
+        reject(store, int(good["id"]))
 
     weak = make_weak_packet(store)
-    result = alert_packets.triage_packet(store, actor=ACTOR, packet_id=int(weak["id"]))
+    result = triage(store, packet_id=int(weak["id"]))
     assert result["ok"] is False and result["reasons"] == ["score_below_min"]
     assert result["packet"]["status"] == "rejected"  # type: ignore[index]
 
@@ -356,19 +391,15 @@ def test_manual_triage_promote_reject(store: Store) -> None:
 def test_promote_refused_by_current_rules(store: Store) -> None:
     make_stream(store)
     packet = make_packet(store, score_bps=100)
-    alert_streams.update_stream(store, actor=ACTOR, code="ogle-feed", min_score_bps=5000)
+    update_stream(store, code="ogle-feed", min_score_bps=5000)
     with raises_code(StateError, "alert_filter_failed"):
-        alert_packets.promote_packet(
-            store, actor=ACTOR, packet_id=int(packet["id"]), transient_code="tr-1"
-        )
+        promote(store, int(packet["id"]), "tr-1")
     assert alert_packets.get_packet(store, int(packet["id"]))["status"] == "new"
     # A duplicate cannot promote either.
     duplicate = make_packet(store)
     assert duplicate["status"] == "duplicate"
     with raises_code(StateError, "alert_packet_not_promotable"):
-        alert_packets.promote_packet(
-            store, actor=ACTOR, packet_id=int(duplicate["id"]), transient_code="tr-1"
-        )
+        promote(store, int(duplicate["id"]), "tr-1")
 
 
 def test_promote_classification_and_source_mapping(store: Store) -> None:
@@ -416,12 +447,12 @@ def test_ingest_jsonl_duplicates_and_counters(store: Store, tmp_path: Path) -> N
         },
     ]
     path = _write(tmp_path / "feed.jsonl", "\n".join(json.dumps(row) for row in rows) + "\n")
-    report = alert_ingest.ingest_packets(store, actor=ACTOR, stream_code="ogle-feed", path=path)
+    report = ingest(store, stream_code="ogle-feed", path=path)
     assert report["applied"] == 3 and report["failed"] == 0
     assert report["duplicates"] == 1 and report["promoted"] == 1 and report["rejected"] == 1
     assert report["stream_code"] == "ogle-feed"
     # Re-ingesting the same file duplicates every row, applies none anew.
-    report = alert_ingest.ingest_packets(store, actor=ACTOR, stream_code="ogle-feed", path=path)
+    report = ingest(store, stream_code="ogle-feed", path=path)
     assert report["applied"] == 3 and report["duplicates"] == 3 and report["promoted"] == 0
 
 
@@ -433,16 +464,16 @@ def test_ingest_csv_and_format_mismatch(store: Store, tmp_path: Path) -> None:
         "c-1,2027-03-01T00:00:00Z,266.405,-28.936,15.5,microlensing,9000,raw-text\n"
         "c-2,2027-03-01T03:00:00Z,192.859508,27.128336,,unknown,,\n",
     )
-    report = alert_ingest.ingest_packets(store, actor=ACTOR, stream_code="csv-feed", path=path)
+    report = ingest(store, stream_code="csv-feed", path=path)
     assert report["applied"] == 2 and report["failed"] == 0
     rows, _total = alert_packets.list_packets(store, stream_code="csv-feed")
     assert rows[0]["payload_truncated"] == "raw-text"
     assert rows[1]["magnitude_milli"] is None and rows[1]["score_bps"] == 0
     make_stream(store)
     with raises_code(ValidationError, "stream_format_mismatch"):
-        alert_ingest.ingest_packets(store, actor=ACTOR, stream_code="ogle-feed", path=path)
+        ingest(store, stream_code="ogle-feed", path=path)
     with raises_code(NotFoundError, "alert_stream_not_found"):
-        alert_ingest.ingest_packets(store, actor=ACTOR, stream_code="ghost", path=path)
+        ingest(store, stream_code="ghost", path=path)
 
 
 def test_ingest_row_errors_rollback_and_skip(store: Store, tmp_path: Path) -> None:
@@ -458,7 +489,7 @@ def test_ingest_row_errors_rollback_and_skip(store: Store, tmp_path: Path) -> No
     unknown = {**good, "external_id": "g-3", "colour": "red"}
     lines = [json.dumps(good), json.dumps(bad), "{not json", json.dumps(unknown)]
     path = _write(tmp_path / "feed.jsonl", "\n".join(lines) + "\n")
-    report = alert_ingest.ingest_packets(store, actor=ACTOR, stream_code="ogle-feed", path=path)
+    report = ingest(store, stream_code="ogle-feed", path=path)
     assert report["applied"] == 0 and report["would_apply"] == 1 and report["failed"] == 3
     _rows, total = alert_packets.list_packets(store)
     assert total == 0
@@ -498,5 +529,5 @@ def test_reject_keeps_rule_reasons(store: Store) -> None:
     make_stream(store, min_score_bps=9500)
     weak = make_packet(store, score_bps=100)
     assert weak["triage_reason_list"] == ["score_below_min"]
-    rejected = alert_packets.reject_packet(store, actor=ACTOR, packet_id=int(weak["id"]))
+    rejected = reject(store, int(weak["id"]))
     assert rejected["triage_reason_list"] == ["score_below_min", "manual_rejection"]

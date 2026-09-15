@@ -13,6 +13,29 @@ Partial answers exit 1 with the full payload: ingest with row
 failures, triage rejecting a packet, prediction for a
 false-alarm, a threshold never crossed, residuals with
 anomalies, and a refit that cannot run.
+Where the commands live
+-----------------------
+Packet commands join the existing ``alert`` group beside
+telemetry alerts: operators already look there for things
+called alerts, and splitting sky packets into a second group
+would guarantee the wrong one gets checked at 3 a.m. The
+permission split still separates the risks -- declaring a
+stream is registry work, recording packets is import, and
+triage or promotion is scheduling, because those decide what
+the telescopes chase. Stream and event groups use the shared
+entity trio for show/list/status so their shape cannot drift
+from every other code-keyed entity.
+Argument shapes are declared once and composed: the rule
+arguments on stream create and update are the same tuple, the
+parameter arguments on event create and update are the same
+tuple, and the sky-position spellings are the shared set every
+position-taking command uses. That is what keeps the generated
+command reference honest -- a flag cannot mean one dest on
+create and another on update, because there is only one
+declaration for it to mean anything in. Reports that can say
+not-ok declare their exit-code rule beside the command, so the
+partial-failure convention is visible in the declaration
+rather than buried in a handler.
 """
 
 from __future__ import annotations

@@ -8,6 +8,30 @@ but its payload is not ``ok``, so the CLI exits partial.
 Threshold reports state why a crossing never happens (always
 brighter than the threshold, or never that bright) instead of
 returning an empty pair a script might read as zero duration.
+Reports, not state
+------------------
+Prediction and threshold reports derive everything from the
+stated parameters at read time and store nothing, so a
+corrected fit is reflected immediately and there is no cached
+peak to disagree with the row. A false-alarm event still
+predicts -- the arithmetic is the arithmetic -- but the report
+says not-ok, because acting on a condemned event's peak is an
+operator decision that should look deliberate. Threshold
+crossings state why a threshold is never crossed instead of
+returning an empty list that could mean either answer.
+The instant may be stated as a datetime or as an MJD, but not
+both: two spellings of one instant that disagree by rounding
+would make the report depend on which the reader believed.
+Peak and baseline figures ride along with every prediction so
+the predicted magnitude can be read against the event's own
+range without a second command.
+Threshold reports answer the scheduling question directly:
+when does the event become bright enough to be worth the
+telescope, and when does it stop being so. Stating both
+crossings with their instants lets an operator book the
+window rather than poll the prediction, and the degenerate
+case where the threshold equals the peak is reported as the
+single instant it is instead of an empty interval.
 """
 
 from __future__ import annotations

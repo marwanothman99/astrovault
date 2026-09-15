@@ -25,6 +25,34 @@ spelling, so re-ingesting the same file produces the same
 payload hashes. Every row goes through
 :func:`alert_packets.record_packet`, so bulk and single writes
 cannot drift.
+Files are rehearsals until applied
+---------------------------------
+Ingest follows the shared bulk contract: the envelope is
+judged before any row (a file whose format disagrees with the
+stream declaration is refused whole, because row-level errors
+against the wrong grammar would be noise), each row is judged
+independently, and ``--skip-invalid`` trades completeness for
+progress explicitly. ``--dry-run`` runs the same judgement
+without writing, so an operator can see the duplicate and
+rejection counts a feed file would produce before committing
+to them.
+
+Duplicates are outcomes, not failures
+-------------------------------------
+A duplicate row was understood, stored, and counted; failing
+the file for it would punish the operator for feed behaviour
+and hide the very count that describes that behaviour. The
+report therefore separates applied, duplicate, promoted, and
+rejected rows, and only genuinely invalid rows drive the
+partial-failure exit code.
+Row grammar is strict on purpose. A CSV header that differs
+from the declared columns is refused before rows are judged,
+and unknown JSON keys fail their row, because a feed that
+renames a field should break loudly at ingest rather than
+arrive as packets with silently defaulted scores. Sexagesimal
+and exact-unit spellings are accepted beside decimal degrees
+so a provider's native format need not be pre-converted by
+hand, with the conversion error that hand work invites.
 """
 
 from __future__ import annotations

@@ -21,6 +21,41 @@ at it, not to clean it away. Refit searches (t0, u0, tE) by
 the deterministic grid-plus-refine in ``microlensing_model``
 and applies the result only when asked, audited with the
 before/after chi-square.
+Links, not copies
+-----------------
+An observation link points at a photometry point; it never
+copies the measurement. Correcting or condemning the point
+therefore corrects every residuals report that uses it, and
+there is no second copy to drift. A point whose target
+disagrees with the event's named target is refused at link
+time, when the mistake is cheap, rather than discovered as a
+wild residual later.
+
+Judging the fit
+---------------
+Residuals are exact integer differences against the predicted
+milli-magnitude, and chi-square is kept as a rational until
+the final milli rounding, so the reported figure is the stored
+parameters' figure. Five-sigma anomalies are flagged, never
+removed: in microlensing an anomaly is often the discovery --
+a planet, a binary source -- and deleting it to improve the
+fit would be destroying the signal. Refit is a bounded local
+search around the stated solution and applies only on request;
+the report alone changes nothing.
+Refit discipline
+----------------
+The refit report and the refit application are separate
+commands in spirit even when they share a function: reporting
+is a read an operator may run freely, applying rewrites the
+stated parameters and is audited with the before-and-after
+chi-square so the improvement that justified the change stays
+attached to it. Too few usable points and too many are both
+reported as not-ok rather than raised, because both are
+answers about the data in hand, not errors in the request.
+Suspect points join the fit only when the operator asks, and
+rejected points never do; the exclusion counts in every
+report keep that choice visible instead of letting a clean
+chi-square imply a clean dataset.
 """
 
 from __future__ import annotations
@@ -60,6 +95,7 @@ MAX_REFIT_POINTS = 1_000
 
 
 def _enrich_link(row: Row) -> Row:
+    """Decimal magnitude spellings beside one linked point."""
     row["magnitude"] = vn.format_milli(int(row["magnitude_milli"]))
     row["uncertainty"] = vn.format_milli(int(row["uncertainty_milli"]))
     return row
@@ -183,6 +219,7 @@ def _usable_points(
 
 
 def _light_points(rows: list[Row]) -> list[LightPoint]:
+    """Linked rows as model light points on the MJD axis."""
     return [
         LightPoint(
             mjd=datetime_to_mjd(vd.parse_datetime(str(row["observed_at"]), "observed_at")),
@@ -194,6 +231,7 @@ def _light_points(rows: list[Row]) -> list[LightPoint]:
 
 
 def _chi2_milli(chi2: Fraction) -> int:
+    """Exact chi-square rounded half-even to milli-units."""
     return round(chi2 * 1000)
 
 

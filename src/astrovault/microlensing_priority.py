@@ -24,6 +24,37 @@ linked transient creates one at its predicted magnitude, then
 the ordinary follow-up request (segregated approval, expiry,
 allocation accounting) carries the rest. There is no parallel
 microlensing scheduling path to drift from the ToO rules.
+A ranking an operator can argue with
+-----------------------------------
+The score is three declared components -- peak brightness,
+urgency around the peak, and current magnification -- each
+clamped to its own band, so no single term can dominate the
+list and every rank can be explained from the printed
+components. It is computed at read time from the stated
+parameters, never stored, because a stored score would go
+stale silently as the peak approaches. Only live events rank;
+completed and false-alarm events are counted as excluded so
+the operator can see the ranking is not hiding them.
+
+Promotion reuses the ordinary machinery
+--------------------------------------
+Asking for follow-up creates the same ToO request any
+transient gets, with the same segregated approval, rather than
+a microlensing-shaped side channel. The event gains a linked
+transient if it had none, so the request, the transient, and
+the event stay one story across three tables.
+Expiry and timing are the operator's, stated explicitly. The
+promotion instant defaults to now at minute precision, matching
+how follow-up requests elsewhere are stamped, but a rehearsal
+or a backfill can state it, and the predicted magnitude on a
+freshly created transient is the model's magnitude at that
+instant rather than the peak -- the transient record should
+describe the event as found, not as it will be at its best.
+A closed event refuses promotion outright: completed and
+false-alarm events asking for telescope time is exactly the
+waste the lifecycle exists to prevent, and reopening one is a
+status decision an operator makes visibly, not a side effect
+of a follow-up request.
 """
 
 from __future__ import annotations
@@ -51,6 +82,7 @@ from astrovault.store import Row, Store
 
 
 def _clamp(value: int, low: int, high: int) -> int:
+    """One score component held inside its declared band."""
     return max(low, min(high, value))
 
 
