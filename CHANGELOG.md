@@ -6,6 +6,64 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-23
+
+### Added
+
+- Alert streams (schema migration 27): declared survey,
+  broker, manual, or satellite feeds in JSON-lines or CSV,
+  each with dedupe window/radius and filter rules (minimum
+  score basis points, magnitude window, minimum absolute
+  galactic latitude through the frame transform, declination
+  window) stated on the row, an active/paused/retired
+  lifecycle, and identity fields that refuse to update. Rule
+  changes replace the whole set; clearing is explicit.
+- Alert packets: every arrival stored with exact position,
+  milli-magnitude, score basis points, payload SHA-256 over
+  the full text plus a truncated excerpt. Dedupe by stream
+  plus external id, then by position-plus-time across streams,
+  marks duplicates pointing at the earliest live packet
+  instead of dropping them. Deterministic triage collects
+  reason codes in declared order; auto-promote applies the
+  decision transactionally (passing packets become transients
+  linked from the packet, failing packets are rejected with
+  reasons), and manual triage/promote/reject re-evaluate
+  against current rules. Bulk ingest reuses the shared
+  row-error contract with duplicate/promoted/rejected
+  counters and refuses a format mismatch before judging rows.
+- Microlensing events: stated point-lens point-source
+  parameters in exact integers (t0 micro-days MJD, u0 micro,
+  tE milli-days, source milli-magnitude, blend basis points),
+  optional target/transient/alert-packet links with packet
+  transient adoption, and an ongoing/peak-passed/completed/
+  false-alarm lifecycle. Magnification `A(u)` with blend flux,
+  predicted and peak magnitude, and analytic threshold
+  crossing times with stated never/always reasons; the model
+  approximation is named in every payload.
+- Microlensing observations and follow-up: photometry points
+  linked without copying, exact integer residuals with
+  rational chi-square and five-sigma anomaly flags that keep
+  the point, a deterministic bounded grid-plus-refine refit
+  of (t0, u0, tE) applied only on request, a three-component
+  priority ranking for live events, and promotion into the
+  ordinary transient follow-up/ToO machinery.
+- CLI groups `alert-stream` and `microlensing`; packet
+  commands join the existing `alert` group beside telemetry
+  alerts with per-command permissions (record/ingest
+  `import`, triage/promote/reject `scheduling`). Metrics and
+  health counts cover streams, packets, events, and
+  observation links through the entity registry.
+
+### Changed
+
+- Shared exact-unit helpers (`optional_milli_bounded`,
+  `parse_percent_bps`, field-spelling accessors) replace
+  per-module copies in image quality, spectral features,
+  occultations, and the new modules; bulk-ingest flag pair
+  and sky-position argument derivation are declared once in
+  `cli_args`; photometry ingest uses the shared row-shape
+  helpers. No behaviour change intended.
+
 ## [0.27.0] - 2026-12-23
 
 ### Added

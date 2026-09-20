@@ -85,6 +85,8 @@ FETCH_BY_CODE_SQL: dict[str, str] = {
     "astrometric_solutions": "SELECT * FROM astrometric_solutions WHERE code = ?",
     "minor_planets": "SELECT * FROM minor_planets WHERE code = ?",
     "occultation_events": "SELECT * FROM occultation_events WHERE code = ?",
+    "alert_streams": "SELECT * FROM alert_streams WHERE code = ?",
+    "microlensing_events": "SELECT * FROM microlensing_events WHERE code = ?",
 }
 
 EXISTS_BY_CODE_SQL: dict[str, str] = {
@@ -150,6 +152,8 @@ EXISTS_BY_CODE_SQL: dict[str, str] = {
     "astrometric_solutions": "SELECT 1 AS ok FROM astrometric_solutions WHERE code = ?",
     "minor_planets": "SELECT 1 AS ok FROM minor_planets WHERE code = ?",
     "occultation_events": "SELECT 1 AS ok FROM occultation_events WHERE code = ?",
+    "alert_streams": "SELECT 1 AS ok FROM alert_streams WHERE code = ?",
+    "microlensing_events": "SELECT 1 AS ok FROM microlensing_events WHERE code = ?",
 }
 
 FETCH_BY_ID_SQL: dict[str, str] = {
@@ -197,6 +201,8 @@ FETCH_BY_ID_SQL: dict[str, str] = {
     "eclipse_events": "SELECT * FROM eclipse_events WHERE id = ?",
     "position_measurements": "SELECT * FROM position_measurements WHERE id = ?",
     "occultation_reports": "SELECT * FROM occultation_reports WHERE id = ?",
+    "alert_packets": "SELECT * FROM alert_packets WHERE id = ?",
+    "microlensing_observations": "SELECT * FROM microlensing_observations WHERE id = ?",
 }
 
 DELETE_BY_ID_SQL: dict[str, str] = {

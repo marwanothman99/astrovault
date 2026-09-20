@@ -98,7 +98,16 @@ from __future__ import annotations
 
 from astrovault import photometry_points
 from astrovault.errors import refuse
-from astrovault.ingest_common import INGEST_FORMATS, IngestSpec, check_row_fields, ingester
+from astrovault.ingest_common import (
+    INGEST_FORMATS,
+    IngestSpec,
+    check_row_fields,
+    ingester,
+    row_decimal,
+    row_exact,
+    row_optional_text,
+    row_text,
+)
 from astrovault.store import Store
 
 CSV_HEADER = (
@@ -133,31 +142,6 @@ _FIELDS = frozenset(
 __all__ = ["CSV_HEADER", "INGEST_FORMATS", "ingest_points"]
 
 
-def _text(row: dict[str, object], field: str) -> str:
-    value = row.get(field)
-    if not isinstance(value, str) or not value.strip():
-        raise refuse("ingest_row_shape", f"{field} must be non-empty text")
-    return value
-
-
-def _decimal(row: dict[str, object], field: str) -> str | int | None:
-    value = row.get(field)
-    if value is None or value == "":
-        return None
-    if not isinstance(value, str | int) or isinstance(value, bool):
-        raise refuse("ingest_row_shape", f"{field} must be decimal text or an integer")
-    return value
-
-
-def _exact(row: dict[str, object], field: str) -> int | None:
-    value = row.get(field)
-    if value is None or value == "":
-        return None
-    if not isinstance(value, int) or isinstance(value, bool):
-        raise refuse("ingest_row_shape", f"{field} must be an integer")
-    return value
-
-
 def _row_kwargs(raw: object) -> dict[str, object]:
     """Validate one parsed row's shape into record_point kwargs."""
     row = check_row_fields(raw, _FIELDS)
@@ -171,22 +155,20 @@ def _row_kwargs(raw: object) -> dict[str, object]:
     quality = row.get("quality") or "good"
     if not isinstance(quality, str):
         raise refuse("ingest_row_shape", "quality must be text")
-    notes = row.get("notes") or ""
-    if not isinstance(notes, str):
-        raise refuse("ingest_row_shape", "notes must be text")
+    notes = row_optional_text(row, "notes")
     return {
-        "target_code": _text(row, "target"),
-        "observed_at": _text(row, "observed_at"),
-        "filter_name": _text(row, "filter"),
-        "magnitude": _decimal(row, "magnitude"),
-        "magnitude_milli": _exact(row, "magnitude_milli"),
-        "uncertainty": _decimal(row, "uncertainty"),
-        "uncertainty_milli": _exact(row, "uncertainty_milli"),
-        "instrument_code": _text(row, "instrument"),
+        "target_code": row_text(row, "target"),
+        "observed_at": row_text(row, "observed_at"),
+        "filter_name": row_text(row, "filter"),
+        "magnitude": row_decimal(row, "magnitude"),
+        "magnitude_milli": row_exact(row, "magnitude_milli"),
+        "uncertainty": row_decimal(row, "uncertainty"),
+        "uncertainty_milli": row_exact(row, "uncertainty_milli"),
+        "instrument_code": row_text(row, "instrument"),
         "exposure_id": exposure,
         "quality": quality,
-        "airmass": _decimal(row, "airmass"),
-        "airmass_milli": _exact(row, "airmass_milli"),
+        "airmass": row_decimal(row, "airmass"),
+        "airmass_milli": row_exact(row, "airmass_milli"),
         "notes": notes,
     }
 

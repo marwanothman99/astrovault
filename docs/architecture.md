@@ -868,6 +868,48 @@ a stated reason, guarded by test -- which both the health
 report and the metrics status counts read. These records
 do not travel in import/export bundles.
 
+## Alert stream and microlensing rules
+
+Migration 27 adds `alert_streams`, `alert_packets`,
+`microlensing_events`, and `microlensing_observations`;
+bounds and lifecycles live in `vocab_microlensing`. A stream
+declares its dedupe window/radius and triage filter rules on
+the row, so triage replays deterministically from stored
+state; source and format are identity and do not update.
+Packets are stored every time: external-id dedupe within a
+stream runs before position-plus-time dedupe across streams,
+a duplicate points at the earliest live packet it duplicates,
+and rejected packets do not block position dedupe. The
+payload hash covers the full raw text while storage keeps a
+truncated excerpt. Auto-promote applies the triage decision
+in the recording transaction (transient creation, packet
+link, and audit entries commit together); manual triage and
+promotion re-evaluate against the current rules. Bulk ingest
+reuses the shared ingest contract, with duplicates counted
+rather than failed, and refuses a file whose format does not
+match the stream declaration before any row is judged.
+Packet commands join the existing `alert` CLI group beside
+telemetry alerts; stream declaration declares
+`registry-write`, packet record/ingest `import`, and
+triage/promote/reject `scheduling`.
+
+The microlensing model is point-lens point-source only:
+`A(u) = (u^2+2)/(u*sqrt(u^2+4))`, blend as a basis-point
+share of baseline flux, parameters in exact integers (t0
+micro-days MJD, u0 micro-units, tE milli-days). Threshold
+crossings invert the model analytically and state why a
+threshold is never or always crossed. Observations link
+existing photometry points without copying them; residuals
+are exact integer differences with rational chi-square and
+five-sigma anomaly flags that point at anomalies without
+removing them. Refit is a deterministic bounded grid-plus-
+refine search over (t0, u0, tE) with source magnitude and
+blend fixed -- a local search around the stated solution,
+documented as such -- and applies only on request. Follow-up
+promotion reuses the transient/ToO machinery rather than a
+parallel scheduling path. These records do not travel in
+import/export bundles.
+
 Module-size discipline is a ratchet, not a hope: the hygiene
 suite caps every src module at 400 lines, with schema migration
 data modules exempt by name (append-only DDL records) and the

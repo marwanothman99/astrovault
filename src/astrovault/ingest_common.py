@@ -138,6 +138,59 @@ def check_row_fields(raw: object, allowed: frozenset[str]) -> dict[str, object]:
     return raw
 
 
+def row_text(row: dict[str, object], field: str) -> str:
+    """One required non-empty text field from an ingest row."""
+    value = row.get(field)
+    if not isinstance(value, str) or not value.strip():
+        raise refuse("ingest_row_shape", f"{field} must be non-empty text")
+    return value
+
+
+def row_optional_text(row: dict[str, object], field: str) -> str:
+    """One optional text field; absent or blank stays empty."""
+    value = row.get(field) or ""
+    if not isinstance(value, str):
+        raise refuse("ingest_row_shape", f"{field} must be text")
+    return value
+
+
+def row_decimal(row: dict[str, object], field: str) -> str | int | None:
+    """One optional decimal-text-or-integer field; blank is absent."""
+    value = row.get(field)
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str | int) or isinstance(value, bool):
+        raise refuse("ingest_row_shape", f"{field} must be decimal text or an integer")
+    return value
+
+
+def row_exact(row: dict[str, object], field: str) -> int | None:
+    """One optional exact-integer field; blank is absent."""
+    value = row.get(field)
+    if value is None or value == "":
+        return None
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise refuse("ingest_row_shape", f"{field} must be an integer")
+    return value
+
+
+def row_int(row: dict[str, object], field: str, *, default: int | None = None) -> int | None:
+    """One integer field, accepting CSV digit text exactly.
+
+    CSV rows carry every field as text, so a digit string converts
+    by integer parsing (never float); anything else is a row-shape
+    refusal. Absent or blank falls back to ``default``.
+    """
+    value = row.get(field)
+    if value is None or value == "":
+        return default
+    if isinstance(value, str) and value.lstrip("-").isdigit():
+        return int(value)
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise refuse("ingest_row_shape", f"{field} must be an integer")
+    return value
+
+
 @dataclass(frozen=True)
 class IngestSpec:
     """One bulk path's declaration: header, row shape, apply, audit."""

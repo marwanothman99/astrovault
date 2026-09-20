@@ -244,8 +244,7 @@ def register_publications(subparsers: Any) -> None:
             (
                 ca.arg("path", help="input file, or - for stdin"),
                 ca.arg("--status", choices=PUBLICATION_STATUSES, default="published"),
-                ca.arg("--skip-invalid", action="store_true", dest="skip_invalid"),
-                ca.arg("--dry-run", action="store_true", dest="dry_run"),
+                *ca.INGEST_FLAG_ARGS,
             ),
             kind="report",
             permission="import",

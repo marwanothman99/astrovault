@@ -120,6 +120,7 @@ _SEARCH_COLUMNS = frozenset(
         "element",
         "reference_catalogue",
         "designation",
+        "external_id",
     }
 )
 
@@ -214,5 +215,8 @@ _EQUALITY_COLUMNS = frozenset(
         "exposure_id",
         "minor_planet_code",
         "outcome",
+        "stream_code",
+        "transient_code",
+        "format",
     }
 )

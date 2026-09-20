@@ -1038,3 +1038,55 @@ falls inside the fitted circle; read the residual RMS
 beside the diameter before quoting either. In strict mode
 minor-planet catalogue work needs `registry-write`;
 occultation events and reports need `scheduling`.
+
+## Alert streams and microlensing
+
+```bash
+astrovault alert-stream create ogle-feed --name OGLE --source survey \
+  --format json-lines --min-score-bps 5000 \
+  --galactic-latitude-min-deg 5 --auto-promote
+astrovault alert ingest --stream ogle-feed feed.jsonl
+astrovault alert packet-list --stream ogle-feed --status new
+astrovault alert triage 42
+astrovault alert promote 42 --transient tr-42
+astrovault microlensing create ml-1 --ra-deg 266.405 --dec-deg -28.936 \
+  --t0 61000 --u0 0.2 --te-days 20 --source-magnitude 18 --blend 10
+astrovault microlensing predict ml-1 --mjd 61000
+astrovault microlensing threshold ml-1 --threshold-magnitude 17.5
+astrovault microlensing observe ml-1 --point 123
+astrovault microlensing residuals ml-1
+astrovault microlensing refit ml-1 --apply
+astrovault microlensing priority
+astrovault microlensing followup ml-1 --followup-code fu-1 \
+  --telescope tel-1 --requested-minutes 120 \
+  --expires-at 2027-03-05T00:00:00Z
+```
+
+Declare a stream before ingesting from it: the declaration is
+the filter policy, and packets arriving on a paused or retired
+stream are refused. Duplicates are stored and counted, never
+dropped -- a rising duplicate count is feed behaviour to take
+up with the provider, and `packet-list --status duplicate`
+shows what each copy duplicated. With `--auto-promote` a
+passing packet becomes a transient immediately and a failing
+one is rejected with reason codes on the row; without it,
+packets wait as `new` for `alert triage`. Changing rules does
+not re-judge stored packets: triage and promotion evaluate
+against the current declaration when you run them. Ingest
+exits 1 on row failures (the shared contract); duplicates do
+not fail a file.
+
+Microlensing parameters are a stated fit, not a measurement
+the system derives: record the survey's t0/u0/tE, link your
+photometry points with `observe`, and read `residuals` before
+believing the peak -- five-sigma anomalies exit 1 and are
+often the interesting part (a planet or binary source), so
+investigate before condemning points. `refit` without
+`--apply` only reports; the search is local to the stated
+solution, so a badly wrong starting t0 needs a corrected
+statement, not a wider search. `priority` ranks live events
+for tonight; `followup` creates the ordinary ToO request
+(segregated approval still applies) and links a transient
+when the event has none. In strict mode stream declaration
+needs `registry-write`, packet record/ingest `import`, and
+triage, promotion, and microlensing actions `scheduling`.

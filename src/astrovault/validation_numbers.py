@@ -9,7 +9,7 @@ dates and times.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 
@@ -132,6 +132,45 @@ def parse_exact_bounded(
     """
     value = resolve_exact_unit(text, exact, parser, field, default=default)
     return require_int(value, field, minimum=minimum, maximum=maximum)
+
+
+def optional_milli_bounded(
+    text: str | int | None,
+    exact: int | None,
+    field: str,
+    minimum: int,
+    maximum: int,
+) -> int | None:
+    """One optional milli-unit quantity; neither spelling is absent."""
+    if text is None and exact is None:
+        return None
+    return parse_exact_bounded(
+        text, exact, parse_decimal_milli, field, minimum=minimum, maximum=maximum
+    )
+
+
+def parse_percent_bps(value: str | int | None, field: str) -> int:
+    """Percent decimal text as exact basis points (parser for bounded)."""
+    milli_percent = parse_decimal_milli(value, field)
+    if milli_percent % 10:
+        raise refuse("fractional_bps", f"{field} is not a whole number of basis points: {value!r}")
+    return milli_percent // 10
+
+
+def spelling_text(inputs: Mapping[str, object], name: str) -> str | int | None:
+    """One decimal-text spelling from a declared field set, or refuse."""
+    value = inputs.get(name)
+    if value is not None and not isinstance(value, str | int):
+        raise refuse("invalid_decimal", f"{name} must be decimal text")
+    return value
+
+
+def spelling_exact(inputs: Mapping[str, object], name: str) -> int | None:
+    """One exact-integer spelling from a declared field set, or refuse."""
+    value = inputs.get(name)
+    if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
+        raise refuse("invalid_integer", f"{name} must be an integer")
+    return value
 
 
 def parse_money_cents(value: str | int | None, field: str = "amount") -> int:

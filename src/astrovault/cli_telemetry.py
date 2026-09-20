@@ -2,7 +2,9 @@
 
 Declarations only. Partial answers exit 1 with the full payload: a
 bulk ingest with any failed row, and a stale-channel report while any
-channel is stale.
+channel is stale. The ``alert`` group also carries alert-packet
+commands (``cli_microlensing.alert_packet_commands``): one alert
+surface for telemetry alerts and sky-alert packets alike.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from astrovault import cli_args as ca
 from astrovault import cli_command as cmd
 from astrovault import cli_groups as cg
 from astrovault import vocab_engineering as ve
+from astrovault.cli_microlensing import alert_packet_commands
 from astrovault.cli_safety import SCOPE_ARGS, SCOPE_FILTER_ARGS
 from astrovault.safety_common import AssetScope
 from astrovault.vocab_operations import INTERLOCK_TYPES
@@ -85,8 +88,7 @@ def register_telemetry(subparsers: Any) -> None:
             (
                 ca.arg("path"),
                 ca.choice("--format", telemetry_ingest.INGEST_FORMATS, dest="input_format"),
-                ca.arg("--skip-invalid", action="store_true", dest="skip_invalid"),
-                ca.arg("--dry-run", action="store_true", dest="dry_run"),
+                *ca.INGEST_FLAG_ARGS,
             ),
             exit_code=cmd.exit_if("failed"),
         ),
@@ -130,7 +132,7 @@ def register_telemetry(subparsers: Any) -> None:
     cg.safety_group(
         subparsers,
         "alert",
-        "telemetry alerts",
+        "telemetry alerts and sky-alert packets",
         cmd.show_command("alert", alerts.get_alert),
         cmd.list_command(
             "alerts",
@@ -165,4 +167,5 @@ def register_telemetry(subparsers: Any) -> None:
             derived={"interlock_type": lambda a: a.interlock_type or "manual-hold"},
             omit=("interlock_type",),
         ),
+        *alert_packet_commands(),
     )

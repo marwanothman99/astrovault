@@ -105,21 +105,6 @@ def enrich_feature(row: Row) -> Row:
     return row
 
 
-def _optional_milli(
-    decimal: str | int | None,
-    milli: int | None,
-    field: str,
-    *,
-    minimum: int,
-    maximum: int,
-) -> int | None:
-    if decimal is None and milli is None:
-        return None
-    return vn.parse_exact_bounded(
-        decimal, milli, vn.parse_decimal_milli, field, minimum=minimum, maximum=maximum
-    )
-
-
 def record_feature(
     store: Store,
     *,
@@ -169,21 +154,23 @@ def record_feature(
         "rest_wavelength_milli_angstrom": rest,
         "kind": vt.require_choice(kind, vs.FEATURE_KINDS, "kind"),
         "element": vt.optional_text(element, "element", max_length=100),
-        "equivalent_width_milli_angstrom": _optional_milli(
+        "equivalent_width_milli_angstrom": vn.optional_milli_bounded(
             equivalent_width_angstrom,
             equivalent_width_milli_angstrom,
             "equivalent_width_angstrom",
             minimum=-vs.MAX_EQUIVALENT_WIDTH_MILLI_ANGSTROM,
             maximum=vs.MAX_EQUIVALENT_WIDTH_MILLI_ANGSTROM,
         ),
-        "fwhm_milli_angstrom": _optional_milli(
+        "fwhm_milli_angstrom": vn.optional_milli_bounded(
             fwhm_angstrom,
             fwhm_milli_angstrom,
             "fwhm_angstrom",
             minimum=1,
             maximum=vs.MAX_FWHM_MILLI_ANGSTROM,
         ),
-        "snr_milli": _optional_milli(snr, snr_milli, "snr", minimum=1, maximum=vs.MAX_SNR_MILLI),
+        "snr_milli": vn.optional_milli_bounded(
+            snr, snr_milli, "snr", minimum=1, maximum=vs.MAX_SNR_MILLI
+        ),
         **_derived(observed, rest),
         "notes": vt.optional_text(notes, "notes"),
     }
@@ -326,7 +313,7 @@ def update_feature(
         ("fwhm_milli_angstrom", fwhm_angstrom, fwhm_milli_angstrom, 1, vs.MAX_FWHM_MILLI_ANGSTROM),
         ("snr_milli", snr, snr_milli, 1, vs.MAX_SNR_MILLI),
     ):
-        value = _optional_milli(decimal, milli, field, minimum=minimum, maximum=maximum)
+        value = vn.optional_milli_bounded(decimal, milli, field, minimum=minimum, maximum=maximum)
         if value is not None:
             changes[field] = value
     add_notes_change(changes, notes)
