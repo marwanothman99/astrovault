@@ -136,6 +136,8 @@ _ID_TABLES = frozenset(
         "occultation_reports",
         "alert_packets",
         "microlensing_observations",
+        "array_antennas",
+        "rfi_events",
     }
 )
 
@@ -204,6 +206,8 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "occultation_reports": "id",
     "alert_packets": "id",
     "microlensing_observations": "id",
+    "array_antennas": "id",
+    "rfi_events": "id",
 }
 
 

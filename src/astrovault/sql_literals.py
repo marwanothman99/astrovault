@@ -87,6 +87,9 @@ FETCH_BY_CODE_SQL: dict[str, str] = {
     "occultation_events": "SELECT * FROM occultation_events WHERE code = ?",
     "alert_streams": "SELECT * FROM alert_streams WHERE code = ?",
     "microlensing_events": "SELECT * FROM microlensing_events WHERE code = ?",
+    "antennas": "SELECT * FROM antennas WHERE code = ?",
+    "antenna_arrays": "SELECT * FROM antenna_arrays WHERE code = ?",
+    "radio_observations": "SELECT * FROM radio_observations WHERE code = ?",
 }
 
 EXISTS_BY_CODE_SQL: dict[str, str] = {
@@ -154,6 +157,9 @@ EXISTS_BY_CODE_SQL: dict[str, str] = {
     "occultation_events": "SELECT 1 AS ok FROM occultation_events WHERE code = ?",
     "alert_streams": "SELECT 1 AS ok FROM alert_streams WHERE code = ?",
     "microlensing_events": "SELECT 1 AS ok FROM microlensing_events WHERE code = ?",
+    "antennas": "SELECT 1 AS ok FROM antennas WHERE code = ?",
+    "antenna_arrays": "SELECT 1 AS ok FROM antenna_arrays WHERE code = ?",
+    "radio_observations": "SELECT 1 AS ok FROM radio_observations WHERE code = ?",
 }
 
 FETCH_BY_ID_SQL: dict[str, str] = {
@@ -203,6 +209,8 @@ FETCH_BY_ID_SQL: dict[str, str] = {
     "occultation_reports": "SELECT * FROM occultation_reports WHERE id = ?",
     "alert_packets": "SELECT * FROM alert_packets WHERE id = ?",
     "microlensing_observations": "SELECT * FROM microlensing_observations WHERE id = ?",
+    "array_antennas": "SELECT * FROM array_antennas WHERE id = ?",
+    "rfi_events": "SELECT * FROM rfi_events WHERE id = ?",
 }
 
 DELETE_BY_ID_SQL: dict[str, str] = {
