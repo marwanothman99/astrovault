@@ -1,4 +1,6 @@
-"""CLI end to end: alert-stream/alert/microlensing, migration, metrics.The CLI tests walk the operator path in order: declare a
+"""CLI end to end: alert-stream/alert/microlensing, migration, metrics.
+
+The CLI tests walk the operator path in order: declare a
 stream, record packets against its rules, ingest a feed file,
 triage what waited, then declare an event and take it through
 prediction, threshold, observation, residuals, priority, and
