@@ -8,12 +8,10 @@ through the code under test.
 
 from __future__ import annotations
 
-import pytest
-
 from astrovault import radio_antennas
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
 from astrovault.store import Store
-from tests.conftest import ACTOR, factory, make_site, raises_code
+from tests.conftest import ACTOR, factory, raises_code
 
 make_antenna = factory(
     radio_antennas.create_antenna,
@@ -25,12 +23,6 @@ make_antenna = factory(
         "diameter_m": "25",
     },
 )
-
-
-@pytest.fixture()
-def radio_store(store: Store) -> Store:
-    make_site(store)
-    return store
 
 
 def test_create_antenna_exact_units_and_echoes(radio_store: Store) -> None:
