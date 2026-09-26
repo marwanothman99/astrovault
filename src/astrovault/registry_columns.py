@@ -218,5 +218,8 @@ _EQUALITY_COLUMNS = frozenset(
         "stream_code",
         "transient_code",
         "format",
+        "mount",
+        "array_code",
+        "antenna_code",
     }
 )
