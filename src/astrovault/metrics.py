@@ -85,6 +85,7 @@ from astrovault.metrics_counts_ops import (
     tac_counts,
 )
 from astrovault.metrics_counts_photometry import photometry_counts
+from astrovault.metrics_counts_radio import radio_counts
 from astrovault.metrics_counts_science import (
     exoplanet_counts,
     funding_counts,
@@ -122,6 +123,7 @@ def summary_counts(store: Store) -> dict[str, object]:
         "astrometry": astrometry_counts(store),
         "minor_planets": minor_planet_counts(store),
         "microlensing": microlensing_counts(store),
+        "radio": radio_counts(store),
     }
 
 
