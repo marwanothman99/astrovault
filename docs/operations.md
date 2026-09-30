@@ -1090,3 +1090,50 @@ for tonight; `followup` creates the ordinary ToO request
 when the event has none. In strict mode stream declaration
 needs `registry-write`, packet record/ingest `import`, and
 triage, promotion, and microlensing actions `scheduling`.
+
+## Radio interferometry
+
+```bash
+astrovault antenna create ant-a --site cerro-alto --name A \
+  --mount alt-az --diameter-m 25
+astrovault antenna create ant-b --site cerro-alto --name B \
+  --mount alt-az --diameter-m 25 --east-m 300
+astrovault array create array-1 --name Compact
+astrovault array add-antenna array-1 --antenna ant-a
+astrovault array add-antenna array-1 --antenna ant-b
+astrovault array baselines array-1
+astrovault array uv-coverage array-1 --declination-deg -30.2 \
+  --frequency-mhz 1420.406 --ha-start-hours -2 \
+  --ha-end-hours 2 --ha-step-hours 0.5
+astrovault radio create obs-1 --array array-1 --target m31 \
+  --frequency-mhz 1420.406 --bandwidth-mhz 100 --sefd-jy 100 \
+  --integration-minutes 60 --starts-at 2027-03-01T20:00:00Z \
+  --ends-at 2027-03-01T22:00:00Z
+astrovault radio sensitivity --sefd-jy 100 --bandwidth-mhz 100 \
+  --integration-minutes 60 --target-rms-micro-jy 100
+astrovault radio line --rest-frequency-mhz 1420.406 \
+  --observed-frequency-mhz 1418.984 --channel-width-mhz 0.1
+astrovault radio rfi-record --site cerro-alto \
+  --starts-at 2027-03-01T21:00:00Z \
+  --ends-at 2027-03-01T21:30:00Z --frequency-min-mhz 1400 \
+  --frequency-max-mhz 1450 --strength-db 12.5 --source satellite
+astrovault radio rfi-check
+astrovault radio rfi-mitigate 1
+```
+
+Survey positions before believing baselines: an antenna stated
+at the frame origin contributes zero-length baselines to other
+origin dishes, and the reports show exactly that rather than
+inventing an offset. Keep every member's position in the one
+common frame the array surveyed in, especially when dishes
+stand at different sites, and state `--latitude-deg` for
+multi-site uv coverage. A snapshot (one hour angle) and a
+synthesis (a range) are named in the payload; compare filling
+factors only at the same grid size, and read the beam as the
+longest-baseline diffraction scale, not an imaging guarantee.
+Run `radio rfi-check` before scheduling a block: it exits 1
+while any observation overlaps open interference in time and
+frequency, naming the events, and mitigated events stop
+flagging until reopened. In strict mode antenna and array
+declaration needs `registry-write`; radio observing and RFI
+handling need `scheduling`.

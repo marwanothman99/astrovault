@@ -93,8 +93,11 @@ and opposition/conjunction search, predicted occultation
 events with exact-second station reports and a chord circle
 fit), alert streams and microlensing (declared feeds with
 dedupe and deterministic triage rules, packets promoted to
-transients, point-lens model with residuals and refit), and
-opt-in structured JSON logging. Time
+transients, point-lens model with residuals and refit), radio
+interferometry (antennas with surveyed ENU positions, arrays
+with derived baselines and uv coverage, radio observations
+with radiometer sensitivity, spectral-line arithmetic, and RFI
+overlap flagging), and opt-in structured JSON logging. Time
 and angle are exact throughout: hours enter as decimal text
 and are stored and compared as integer minutes, calibration
 exposure seconds as integer milliseconds, seeing/airmass as
@@ -1415,6 +1418,48 @@ entity/action/id only, never payloads or audit detail.
   and events by status). These records do not travel in
   import/export bundles; backup/restore is the full-fidelity
   path.
+- **Radio interferometry** (migration 28): antennas
+  (`antenna create|show|list|status|update`) declare a site,
+  diameter in milli-metres, mount (alt-az/equatorial/transit/
+  fixed), an operational/maintenance/offline lifecycle, and a
+  surveyed east/north/up position in milli-metres in the common
+  local frame their arrays use. Arrays (`array create|show|
+  list|status|update|add-antenna|remove-antenna|members`)
+  derive member and baseline counts (`n(n-1)/2`) and baseline
+  length extremes from membership and positions; `array
+  baselines` lists every pair's exact ENU difference, squared
+  length, and rounded length. `array uv-coverage` rotates
+  operational baselines into the sky plane at a stated
+  declination, frequency (milli-MHz), and hour-angle
+  range/step -- snapshot for one sample, synthesis for several
+  -- reporting uv points including conjugates, maximum uv
+  radius in wavelengths, the synthesised-beam approximation
+  `206265/max_uv` arcseconds, and a deterministic grid
+  filling factor in basis points (exit 1 without two
+  operational antennas). Latitude comes from the single member
+  site or an explicit statement for multi-site arrays; the
+  approximation (geometric uv, no precession or
+  Earth-orientation correction, beam as diffraction scale not
+  a fitted PSF) is named in every payload. Radio observations
+  (`radio create|show|list|status|update`) declare array,
+  target, centre frequency and bandwidth in milli-MHz,
+  integration minutes inside a UTC window, an optional run
+  link and SEFD, with exact band edges and radiometer rms
+  when an SEFD is stated. `radio sensitivity` is the
+  radiometer calculator (`SEFD / sqrt(n_pol * bandwidth *
+  integration)`, micro-Jy out, required integration for a
+  target rms by exact inversion); `radio line` gives
+  redshift, radio-convention velocity, and channel velocity
+  resolution. RFI events (`radio rfi-record|rfi-show|rfi-list|
+  rfi-mitigate|rfi-reopen`) record site and/or array, window,
+  frequency range, strength in tenths of a decibel, and source;
+  `radio rfi-check` flags observations overlapping open RFI in
+  time (half-open) and frequency (closed, exact doubled
+  milli-MHz), exiting 1 while any flag stands. Health and
+  metrics carry a `radio` summary (antennas, arrays,
+  observations, and RFI by status). These records do not
+  travel in import/export bundles; backup/restore is the
+  full-fidelity path.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -1565,6 +1610,9 @@ entity/action/id only, never payloads or audit detail.
 | `occultation` | `create`, `show`, `list`, `status`, `update`, `report`, `report-show`, `reports`, `report-update`, `chord-fit` (exit 1 if not ok) |
 | `alert-stream` | `create`, `show`, `list`, `status`, `update` |
 | `microlensing` | `create`, `show`, `list`, `status`, `update`, `predict` (exit 1 if false-alarm), `threshold` (exit 1 if never/always), `observe`, `observations`, `unlink`, `residuals` (exit 1 on anomalies), `refit` (exit 1 if it cannot run), `priority`, `followup` |
+| `antenna` | `create`, `show`, `list`, `status`, `update` |
+| `array` | `create`, `show`, `list`, `status`, `update`, `add-antenna`, `remove-antenna`, `members`, `baselines`, `uv-coverage` (exit 1 without two operational antennas) |
+| `radio` | `create`, `show`, `list`, `status`, `update`, `sensitivity`, `line`, `rfi-record`, `rfi-show`, `rfi-list`, `rfi-mitigate`, `rfi-reopen`, `rfi-check` (exit 1 while any observation overlaps RFI) |
 | (top level) | `health`, `metrics` (`--format json|prometheus`, `--output`), `export`, `import` |
 
 List commands accept `--limit`, `--offset`, `--search`, and `--status`
