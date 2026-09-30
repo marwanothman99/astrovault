@@ -40,6 +40,7 @@ from astrovault import vocab_radio as vr
 from astrovault.errors import refuse
 from astrovault.radio_baselines import SPEED_OF_LIGHT_M_S
 from astrovault.radio_common import milli_quantity, optional_milli_quantity, reject_unknown_fields
+from astrovault.store import Store
 
 # Speed of light in milli-km/s is the same integer as m/s.
 _C_MILLI_KM_S = SPEED_OF_LIGHT_M_S
@@ -91,6 +92,7 @@ SENSITIVITY_FIELDS = (
 
 
 def sensitivity_report(
+    store: Store | None = None,
     *,
     integration_minutes: int | None = None,
     polarisations: int = 2,
@@ -180,7 +182,7 @@ LINE_FIELDS = (
 )
 
 
-def line_report(**quantities: object) -> dict[str, object]:
+def line_report(store: Store | None = None, **quantities: object) -> dict[str, object]:
     """Redshift and radio-convention velocity of a spectral line.
 
     Rest and observed frequencies in milli-megahertz; the

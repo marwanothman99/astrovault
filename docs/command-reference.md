@@ -1113,3 +1113,43 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault microlensing refit` | `code` — required; `--include-suspect`; `--apply` | Refit t0/u0/tE against linked points (exit 1 if it cannot run). Partial answer: exits 1 when the refit cannot run. |
 | `astrovault microlensing priority` | `--as-of` AS_OF; `--limit` LIMIT — default `100`; `--offset` OFFSET | Rank live events for follow-up by documented priority score. |
 | `astrovault microlensing followup` | `code` — required; `--followup-code` FOLLOWUP_CODE — required; `--telescope` TELESCOPE_CODE — required; `--requested-minutes` REQUESTED_MINUTES — required; `--expires-at` EXPIRES_AT — required; `--transient` TRANSIENT_CODE; `--instrument` INSTRUMENT_CODE; `--proposal` PROPOSAL_CODE; `--allocation` ALLOCATION_ID; `--at` AT; `--notes` NOTES | Promote a live event to a ToO follow-up request. |
+## antenna
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault antenna create` | `code` — required; `--site` SITE_CODE — required; `--name` NAME — required; `--mount` MOUNT — required; one of: `alt-az`, `equatorial`, `transit`, `fixed`; `--diameter-m` DIAMETER_M; `--diameter-milli-m` DIAMETER_MILLI_M; `--east-m` EAST_M; `--east-milli-m` EAST_MILLI_M; `--north-m` NORTH_M; `--north-milli-m` NORTH_MILLI_M; `--up-m` UP_M; `--up-milli-m` UP_MILLI_M; `--status` STATUS — one of: `operational`, `maintenance`, `offline`; default `operational`; `--notes` NOTES | Declare an antenna at a site with its ENU position. |
+| `astrovault antenna show` | `code` — required | Show one antenna. |
+| `astrovault antenna list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--site` SITE_CODE; `--mount` MOUNT — one of: `alt-az`, `equatorial`, `transit`, `fixed` | List antennas. |
+| `astrovault antenna status` | `code` — required; `status` — required; one of: `operational`, `maintenance`, `offline` | Change a antenna status. |
+| `astrovault antenna update` | `code` — required; `--name` NAME; `--mount` MOUNT — one of: `alt-az`, `equatorial`, `transit`, `fixed`; `--diameter-m` DIAMETER_M; `--diameter-milli-m` DIAMETER_MILLI_M; `--east-m` EAST_M; `--east-milli-m` EAST_MILLI_M; `--north-m` NORTH_M; `--north-milli-m` NORTH_MILLI_M; `--up-m` UP_M; `--up-milli-m` UP_MILLI_M; `--notes` NOTES | Correct name, mount, diameter, or surveyed position. |
+## array
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault array create` | `code` — required; `--name` NAME — required; `--status` STATUS — one of: `operational`, `maintenance`, `offline`; default `operational`; `--notes` NOTES | Declare an antenna array. |
+| `astrovault array show` | `code` — required | Show one antenna array. |
+| `astrovault array list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS | List antenna arrays. |
+| `astrovault array status` | `code` — required; `status` — required; one of: `operational`, `maintenance`, `offline` | Change a antenna array status. |
+| `astrovault array update` | `code` — required; `--name` NAME; `--notes` NOTES | Correct the array name or notes. |
+| `astrovault array add-antenna` | `code` — required; `--antenna` ANTENNA_CODE — required; `--notes` NOTES | Add an antenna to the array membership. |
+| `astrovault array remove-antenna` | `code` — required; `--antenna` ANTENNA_CODE — required | Remove an antenna from the array membership. |
+| `astrovault array members` | `code` — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | List array membership rows. |
+| `astrovault array baselines` | `code` — required; `--limit` LIMIT — default `100`; `--offset` OFFSET | Every pair baseline with exact ENU differences and lengths. |
+| `astrovault array uv-coverage` | `code` — required; `--declination-deg` DECLINATION_DEG; `--declination-milli-deg` DECLINATION_MILLI_DEG; `--frequency-mhz` FREQUENCY_MHZ; `--frequency-milli-mhz` FREQUENCY_MILLI_MHZ; `--latitude-deg` LATITUDE_DEG; `--latitude-milli-deg` LATITUDE_MILLI_DEG; `--ha-start-hours` HA_START_HOURS; `--ha-start-milli-hours` HA_START_MILLI_HOURS; `--ha-end-hours` HA_END_HOURS; `--ha-end-milli-hours` HA_END_MILLI_HOURS; `--ha-step-hours` HA_STEP_HOURS; `--ha-step-milli-hours` HA_STEP_MILLI_HOURS; `--grid-size` GRID_SIZE — default `64` | Uv coverage metrics (exit 1 without two operational antennas). Partial answer: exits 1 without two operational antennas or a nonzero uv radius. |
+## radio
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault radio create` | `code` — required; `--array` ARRAY_CODE — required; `--target` TARGET_CODE — required; `--run` RUN_CODE; `--frequency-mhz` FREQUENCY_MHZ; `--frequency-milli-mhz` FREQUENCY_MILLI_MHZ; `--bandwidth-mhz` BANDWIDTH_MHZ; `--bandwidth-milli-mhz` BANDWIDTH_MILLI_MHZ; `--sefd-jy` SEFD_JY; `--sefd-milli-jy` SEFD_MILLI_JY; `--integration-minutes` INTEGRATION_MINUTES — required; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--polarisations` POLARISATIONS — default `2`; `--status` STATUS — one of: `scheduled`, `observing`, `completed`, `failed`, `cancelled`; default `scheduled`; `--notes` NOTES | Declare a radio observation on an array. |
+| `astrovault radio show` | `code` — required | Show one radio observation. |
+| `astrovault radio list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--array` ARRAY_CODE; `--target` TARGET_CODE; `--run` RUN_CODE | List radio observations. |
+| `astrovault radio status` | `code` — required; `status` — required; one of: `scheduled`, `observing`, `completed`, `failed`, `cancelled` | Change a radio observation status. |
+| `astrovault radio update` | `code` — required; `--frequency-mhz` FREQUENCY_MHZ; `--frequency-milli-mhz` FREQUENCY_MILLI_MHZ; `--bandwidth-mhz` BANDWIDTH_MHZ; `--bandwidth-milli-mhz` BANDWIDTH_MILLI_MHZ; `--sefd-jy` SEFD_JY; `--sefd-milli-jy` SEFD_MILLI_JY; `--clear-sefd`; `--integration-minutes` INTEGRATION_MINUTES; `--starts-at` STARTS_AT; `--ends-at` ENDS_AT; `--run` RUN_CODE; `--clear-run`; `--polarisations` POLARISATIONS; `--notes` NOTES | Correct band, window, integration, or links. |
+| `astrovault radio sensitivity` | `--sefd-jy` SEFD_JY; `--sefd-milli-jy` SEFD_MILLI_JY; `--bandwidth-mhz` BANDWIDTH_MHZ; `--bandwidth-milli-mhz` BANDWIDTH_MILLI_MHZ; `--integration-minutes` INTEGRATION_MINUTES; `--polarisations` POLARISATIONS — default `2`; `--target-rms-micro-jy` TARGET_RMS_MICRO_JY | Radiometer rms and required integration for a target rms. |
+| `astrovault radio line` | `--rest-frequency-mhz` REST_FREQUENCY_MHZ; `--rest-frequency-milli-mhz` REST_FREQUENCY_MILLI_MHZ; `--observed-frequency-mhz` OBSERVED_FREQUENCY_MHZ; `--observed-frequency-milli-mhz` OBSERVED_FREQUENCY_MILLI_MHZ; `--channel-width-mhz` CHANNEL_WIDTH_MHZ; `--channel-width-milli-mhz` CHANNEL_WIDTH_MILLI_MHZ | Spectral-line redshift, radio velocity, and resolution. |
+| `astrovault radio rfi-record` | `--site` SITE_CODE; `--array` ARRAY_CODE; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--frequency-min-mhz` FREQUENCY_MIN_MHZ; `--frequency-min-milli-mhz` FREQUENCY_MIN_MILLI_MHZ; `--frequency-max-mhz` FREQUENCY_MAX_MHZ; `--frequency-max-milli-mhz` FREQUENCY_MAX_MILLI_MHZ; `--strength-db` STRENGTH_DB; `--strength-db-tenths` STRENGTH_DB_TENTHS; `--source` SOURCE — one of: `satellite`, `radar`, `mobile`, `power-line`, `vehicle`, `local-equipment`, `unknown`; default `unknown`; `--notes` NOTES | Record an RFI event against a site and/or array. |
+| `astrovault radio rfi-show` | `id` — required | Show one RFI event. |
+| `astrovault radio rfi-list` | `--site` SITE_CODE; `--array` ARRAY_CODE; `--status` STATUS — one of: `open`, `mitigated`; `--source` SOURCE — one of: `satellite`, `radar`, `mobile`, `power-line`, `vehicle`, `local-equipment`, `unknown`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List RFI events, oldest first. |
+| `astrovault radio rfi-mitigate` | `id` — required | Mark an RFI event mitigated. |
+| `astrovault radio rfi-reopen` | `id` — required | Reopen a mitigated RFI event. |
+| `astrovault radio rfi-check` | `--observation` OBSERVATION_CODE; `--array` ARRAY_CODE; `--include-mitigated`; `--limit` LIMIT — default `100`; `--offset` OFFSET | Flag observations overlapping RFI (exit 1 while any flagged). Partial answer: exits 1 while any observation overlaps RFI. |

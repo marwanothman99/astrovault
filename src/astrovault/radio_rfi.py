@@ -269,3 +269,13 @@ def rfi_overlap_report(
         "limit": limit,
         "offset": offset,
     }
+
+
+def mitigate_rfi_event(store: Store, *, actor: str, event_id: int) -> Row:
+    """Mark one RFI event mitigated, audited."""
+    return set_rfi_status(store, actor=actor, event_id=event_id, status="mitigated")
+
+
+def reopen_rfi_event(store: Store, *, actor: str, event_id: int) -> Row:
+    """Reopen one mitigated RFI event, audited."""
+    return set_rfi_status(store, actor=actor, event_id=event_id, status="open")
