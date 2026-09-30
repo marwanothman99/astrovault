@@ -47,6 +47,23 @@ at the boundary keeps the baseline, uv, and sensitivity
 arithmetic free of defensive branches, and the schema CHECK
 constraints repeat the same bounds so a hand-edited row cannot
 store what the domain would refuse.
+
+Vocabulary choices
+------------------
+Mount words describe how a dish tracks, not who built it:
+alt-az for the common two-axis mount, equatorial for a polar
+axis, transit for a dish that drifts through the meridian,
+and fixed for an aperture that does not move at all. RFI
+sources are the categories an operator can act on -- a
+satellite pass is scheduled around, a radar is negotiated
+with, mobile and power-line interference are hunted with a
+direction finder, vehicles and local equipment are switched
+off or shielded -- and unknown is an honest category, not a
+failure, because recording an unattributed event promptly
+beats waiting for attribution while the evidence cools. The
+status words reuse the network's existing lifecycle language
+where the meaning matches, so an operator who knows what
+offline means for a telescope already knows it for a dish.
 """
 
 from __future__ import annotations

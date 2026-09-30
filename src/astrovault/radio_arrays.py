@@ -19,6 +19,22 @@ baseline extremes; the list carries member and baseline counts
 per array from one grouped query. The full pair list is the
 ``baselines`` report, paged, with exact ENU differences and
 squared lengths beside the rounded length.
+
+Why membership is rows, not a list column
+----------------------------------------
+Membership could have been a comma-separated column on the
+array, and every derived count would still compute. Rows won
+because membership is audited individually -- who added this
+dish, when, with what note -- and because the uniqueness
+constraint makes double-counting a database refusal rather
+than a domain hope. The grouped count behind the list view
+and the pair enumeration behind baselines read the same rows,
+so the count an operator sees in a list and the pairs in a
+baseline report cannot disagree about who belongs. Removing
+a member deletes only the membership row; the dish, its
+survey, and its history in other arrays are untouched, which
+is what makes reconfiguring an array for a new observing
+season a safe, reversible act rather than a destructive one.
 """
 
 from __future__ import annotations
@@ -178,6 +194,21 @@ def update_array(
     return get_array(store, code)
 
 
+def _membership_pair(
+    store: Store, actor: str, code: str, antenna_code: str
+) -> tuple[str, str, str]:
+    """Validated actor/array/antenna with both records fetched.
+
+    Callers run this inside their transaction, so the existence
+    checks and the membership write commit or roll back together.
+    """
+    actor, code = vt.require_actor_code(actor, code)
+    antenna_code = vt.require_code(antenna_code, "antenna_code")
+    store.fetch("antenna_arrays", code, "antenna_array")
+    store.fetch("antennas", antenna_code, "antenna")
+    return actor, code, antenna_code
+
+
 def add_antenna(store: Store, *, actor: str, code: str, antenna_code: str, notes: str = "") -> Row:
     """Add one dish to an array's membership, audited.
 
@@ -185,11 +216,8 @@ def add_antenna(store: Store, *, actor: str, code: str, antenna_code: str, notes
     name; the array summary after the add rides in the payload
     so the new baseline count is visible in the same answer.
     """
-    actor, code = vt.require_actor_code(actor, code)
-    antenna_code = vt.require_code(antenna_code, "antenna_code")
     with store.transaction():
-        store.fetch("antenna_arrays", code, "antenna_array")
-        store.fetch("antennas", antenna_code, "antenna")
+        actor, code, antenna_code = _membership_pair(store, actor, code, antenna_code)
         existing = store.query_one(
             "SELECT id FROM array_antennas WHERE array_code = ? AND antenna_code = ?",
             (code, antenna_code),
@@ -231,11 +259,8 @@ def remove_antenna(store: Store, *, actor: str, code: str, antenna_code: str) ->
     goes. Removing a non-member is a typed not-found naming
     both codes, never a silent success.
     """
-    actor, code = vt.require_actor_code(actor, code)
-    antenna_code = vt.require_code(antenna_code, "antenna_code")
     with store.transaction():
-        store.fetch("antenna_arrays", code, "antenna_array")
-        store.fetch("antennas", antenna_code, "antenna")
+        actor, code, antenna_code = _membership_pair(store, actor, code, antenna_code)
         existing = store.query_one(
             "SELECT * FROM array_antennas WHERE array_code = ? AND antenna_code = ?",
             (code, antenna_code),

@@ -20,27 +20,26 @@ from astrovault.metrics import summary_counts
 from astrovault.metrics_prometheus import render_prometheus
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
-from tests.conftest import json_cmd, run_cmd, store_at_latest, store_at_schema, table_names
+from tests.conftest import json_cmd, store_at_latest, store_at_schema, table_names
+from tests.test_cli_microlensing import cli_ok, json_ok
 from tests.test_radio_observations import seed_observation
 
 
-def cli_ok(db: Path, command: str) -> None:
-    assert run_cmd(db, command) == 0, command
-
-
-def json_ok(db: Path, capsys: pytest.CaptureFixture[str], command: str) -> dict:
-    code, payload = json_cmd(db, capsys, command)
-    assert code == 0, command
-    return payload
-
-
-def test_cli_radio_flow(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def seed_pair(db: Path) -> None:
+    """Two alt-az dishes 300 m apart, arrayed as array-1."""
     cli_ok(db, "antenna create ant-a --site cerro-alto --name A --mount alt-az --diameter-m 25")
     cli_ok(
         db,
         "antenna create ant-b --site cerro-alto --name B --mount alt-az "
         "--diameter-m 25 --east-m 300",
     )
+    cli_ok(db, "array create array-1 --name Compact")
+    cli_ok(db, "array add-antenna array-1 --antenna ant-a")
+    cli_ok(db, "array add-antenna array-1 --antenna ant-b")
+
+
+def test_cli_radio_flow(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    seed_pair(db)
     cli_ok(
         db,
         "antenna create ant-c --site cerro-alto --name C --mount equatorial "
@@ -48,9 +47,7 @@ def test_cli_radio_flow(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
     )
     payload = json_ok(db, capsys, "antenna list --site cerro-alto --mount alt-az")
     assert payload["total"] == 2
-    cli_ok(db, "array create array-1 --name Compact")
-    for code in ("ant-a", "ant-b", "ant-c"):
-        cli_ok(db, f"array add-antenna array-1 --antenna {code}")
+    cli_ok(db, "array add-antenna array-1 --antenna ant-c")
     payload = json_ok(db, capsys, "array show array-1")
     assert payload["baseline_count"] == 3 and payload["max_baseline_m"] == "500"
     payload = json_ok(db, capsys, "array baselines array-1")
@@ -88,15 +85,7 @@ def test_cli_radio_flow(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_cli_radio_observation_and_rfi(db: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    cli_ok(db, "antenna create ant-a --site cerro-alto --name A --mount alt-az --diameter-m 25")
-    cli_ok(
-        db,
-        "antenna create ant-b --site cerro-alto --name B --mount alt-az "
-        "--diameter-m 25 --east-m 300",
-    )
-    cli_ok(db, "array create array-1 --name Compact")
-    cli_ok(db, "array add-antenna array-1 --antenna ant-a")
-    cli_ok(db, "array add-antenna array-1 --antenna ant-b")
+    seed_pair(db)
     cli_ok(
         db,
         "radio create obs-1 --array array-1 --target m31 --frequency-mhz 1420.406 "

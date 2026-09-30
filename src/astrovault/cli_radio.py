@@ -12,6 +12,20 @@ cannot mean one dest on create and another on update. The
 uv-coverage report declares its partial exit beside the
 command: fewer than two operational antennas answers in full
 and exits 1.
+
+Group boundaries
+----------------
+Antenna and array are separate groups rather than one radio
+hardware group because their lifecycles differ in cadence:
+dishes are declared once and corrected rarely, while array
+membership changes with observing seasons. Keeping the verbs
+beside their noun also keeps help text honest -- ``array
+uv-coverage`` reads as a question about an array, and the
+partial exit belongs to that question. Nothing in either
+group observes; the moment a command books time or judges
+interference it belongs to the radio group and its scheduling
+permission, so a registry operator can declare hardware
+without holding the keys to tonight's programme.
 """
 
 from __future__ import annotations

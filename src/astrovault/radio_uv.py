@@ -34,6 +34,25 @@ the stated grid size rather than a sensitivity-weighted
 measure. Fewer than two operational antennas, or a zero
 maximum radius, answers ``ok: false`` with the reason and
 exits partial: the array exists, the coverage does not.
+
+Reading a coverage report
+------------------------
+The filling factor rewards many baselines spread over the uv
+plane and punishes a single long baseline, however fine its
+beam: one pair of dishes occupies two grid cells at any grid
+size, and the basis points say so plainly. Comparing two
+arrays therefore wants the same grid size, the same
+declination, and the same hour-angle span, or the comparison
+measures the report parameters instead of the hardware. The
+minimum uv radius matters beside the maximum: a coverage hole
+at the centre means no sensitivity to the largest angular
+scales, and a synthesis that fills the outer plane while
+leaving the centre empty will still miss extended emission.
+Snapshot mode exists for scheduling questions -- what does
+the array see in the next ten minutes -- while synthesis
+answers design questions about a full track; naming the mode
+in the payload keeps a snapshot's sparse plane from being
+quoted as the array's capability.
 """
 
 from __future__ import annotations
@@ -92,16 +111,14 @@ def _hour_angles(inputs: Mapping[str, object]) -> list[int]:
         inputs,
         "ha_start_hours",
         "ha_start_milli_hours",
-        minimum=vr.MIN_HOUR_ANGLE_MILLI_HOURS,
-        maximum=vr.MAX_HOUR_ANGLE_MILLI_HOURS,
+        bounds=(vr.MIN_HOUR_ANGLE_MILLI_HOURS, vr.MAX_HOUR_ANGLE_MILLI_HOURS),
         default=0,
     )
     end = milli_quantity(
         inputs,
         "ha_end_hours",
         "ha_end_milli_hours",
-        minimum=vr.MIN_HOUR_ANGLE_MILLI_HOURS,
-        maximum=vr.MAX_HOUR_ANGLE_MILLI_HOURS,
+        bounds=(vr.MIN_HOUR_ANGLE_MILLI_HOURS, vr.MAX_HOUR_ANGLE_MILLI_HOURS),
         default=start,
     )
     if end < start:
@@ -115,8 +132,7 @@ def _hour_angles(inputs: Mapping[str, object]) -> list[int]:
         inputs,
         "ha_step_hours",
         "ha_step_milli_hours",
-        minimum=vr.MIN_HOUR_ANGLE_STEP_MILLI_HOURS,
-        maximum=vr.MAX_HOUR_ANGLE_STEP_MILLI_HOURS,
+        bounds=(vr.MIN_HOUR_ANGLE_STEP_MILLI_HOURS, vr.MAX_HOUR_ANGLE_STEP_MILLI_HOURS),
     )
     samples = (end - start) // step + 1
     if samples > vr.MAX_UV_SAMPLES:
@@ -140,22 +156,19 @@ def uv_coverage(
         quantities,
         "declination_deg",
         "declination_milli_deg",
-        minimum=vr.MIN_DECLINATION_MILLI_DEG,
-        maximum=vr.MAX_DECLINATION_MILLI_DEG,
+        bounds=(vr.MIN_DECLINATION_MILLI_DEG, vr.MAX_DECLINATION_MILLI_DEG),
     )
     frequency = milli_quantity(
         quantities,
         "frequency_mhz",
         "frequency_milli_mhz",
-        minimum=vr.MIN_FREQUENCY_MILLI_MHZ,
-        maximum=vr.MAX_FREQUENCY_MILLI_MHZ,
+        bounds=(vr.MIN_FREQUENCY_MILLI_MHZ, vr.MAX_FREQUENCY_MILLI_MHZ),
     )
     stated_latitude = optional_milli_quantity(
         quantities,
         "latitude_deg",
         "latitude_milli_deg",
-        minimum=vr.MIN_LATITUDE_MILLI_DEG,
-        maximum=vr.MAX_LATITUDE_MILLI_DEG,
+        bounds=(vr.MIN_LATITUDE_MILLI_DEG, vr.MAX_LATITUDE_MILLI_DEG),
     )
     hour_angles = _hour_angles(quantities)
     store.fetch("antenna_arrays", code, "antenna_array")

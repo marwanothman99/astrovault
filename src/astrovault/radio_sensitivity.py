@@ -28,6 +28,24 @@ boundary. These are kinematic statements about stated
 frequencies; no barycentric or LSR correction is applied,
 because the correction belongs to the observatory's ephemeris,
 not to a frequency subtraction.
+
+What the calculator does not claim
+---------------------------------
+The radiometer equation is thermal noise only. It knows
+nothing about confusion, calibration transfer, flagging
+losses, or the difference between the stated SEFD and the
+system temperature on a humid afternoon, and the payload
+names the formula so nobody mistakes the output for a
+guaranteed image noise. Required integration ceilings at
+every spelling for the same reason: a plan built on a
+rounded-down integration is a plan to miss the target rms.
+Spectral-line velocity is likewise a convention, stated in
+the payload, not a measurement of the source: the radio
+convention compresses large redshifts toward c, the optical
+redshift does not, and showing both keeps a catalogue
+cross-match from comparing unlike quantities. Channel
+resolution divides by the observed frequency because the
+channel is fixed in the receiver, not in the source frame.
 """
 
 from __future__ import annotations
@@ -109,15 +127,13 @@ def sensitivity_report(
         quantities,
         "sefd_jy",
         "sefd_milli_jy",
-        minimum=vr.MIN_SEFD_MILLI_JY,
-        maximum=vr.MAX_SEFD_MILLI_JY,
+        bounds=(vr.MIN_SEFD_MILLI_JY, vr.MAX_SEFD_MILLI_JY),
     )
     bandwidth = milli_quantity(
         quantities,
         "bandwidth_mhz",
         "bandwidth_milli_mhz",
-        minimum=vr.MIN_BANDWIDTH_MILLI_MHZ,
-        maximum=vr.MAX_BANDWIDTH_MILLI_MHZ,
+        bounds=(vr.MIN_BANDWIDTH_MILLI_MHZ, vr.MAX_BANDWIDTH_MILLI_MHZ),
     )
     target = quantities.get("target_rms_micro_jy")
     if target is not None:
@@ -194,22 +210,19 @@ def line_report(store: Store | None = None, **quantities: object) -> dict[str, o
         quantities,
         "rest_frequency_mhz",
         "rest_frequency_milli_mhz",
-        minimum=vr.MIN_FREQUENCY_MILLI_MHZ,
-        maximum=vr.MAX_FREQUENCY_MILLI_MHZ,
+        bounds=(vr.MIN_FREQUENCY_MILLI_MHZ, vr.MAX_FREQUENCY_MILLI_MHZ),
     )
     observed = milli_quantity(
         quantities,
         "observed_frequency_mhz",
         "observed_frequency_milli_mhz",
-        minimum=vr.MIN_FREQUENCY_MILLI_MHZ,
-        maximum=vr.MAX_FREQUENCY_MILLI_MHZ,
+        bounds=(vr.MIN_FREQUENCY_MILLI_MHZ, vr.MAX_FREQUENCY_MILLI_MHZ),
     )
     channel = optional_milli_quantity(
         quantities,
         "channel_width_mhz",
         "channel_width_milli_mhz",
-        minimum=vr.MIN_CHANNEL_MILLI_MHZ,
-        maximum=vr.MAX_CHANNEL_MILLI_MHZ,
+        bounds=(vr.MIN_CHANNEL_MILLI_MHZ, vr.MAX_CHANNEL_MILLI_MHZ),
     )
     redshift_micro = vn.round_half_even_fraction(Fraction((rest - observed) * 1_000_000, observed))
     velocity_milli = vn.round_half_even_fraction(Fraction(_C_MILLI_KM_S * (rest - observed), rest))

@@ -10,6 +10,21 @@ the member total is what baseline counts derive from. One
 set-based statement, every count present at zero, so a
 dashboard series never appears or disappears as hardware moves
 through its lifecycle.
+
+Reading the radio section
+-------------------------
+The counts answer three glanceable questions. Is the hardware
+whole: operational antennas against maintenance and offline,
+arrays likewise. Is tonight's programme moving: scheduled and
+observing blocks against completed, failed, and cancelled.
+Is the spectrum clean: open RFI events against mitigated.
+Membership rows ride along because a falling member count
+with steady antenna counts means reconfiguration, not loss,
+and the distinction matters before anyone orders a dish.
+Like every headline section, these are counts and only
+counts; ratios, filling factors, and overlap judgements
+belong to the reports that state their definitions, not to
+a scrape an alert rule might silently depend on.
 """
 
 from __future__ import annotations

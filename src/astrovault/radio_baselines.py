@@ -36,6 +36,24 @@ names that approximation instead of implying an astrometric
 solution. Hour angle and declination enter as exact
 milli-hours and milli-degrees; trigonometry is float inside
 the rotation and rounds to milli-wavelengths on the way out.
+
+Sign conventions worth pinning down
+-----------------------------------
+A baseline points from the alphabetically first antenna to
+the second, so swapping membership order never flips a sign;
+the conjugate uv point carries the opposite sign explicitly
+in coverage counts. East is positive toward increasing hour
+angle at transit, which is why the u axis at hour angle zero
+is the east component itself and a purely east baseline
+traces the familiar ellipse as the source crosses the sky.
+Declination foreshortening appears through the rotation, not
+through a correction factor applied afterwards, so an
+equatorial array watching a polar source and a polar array
+watching an equatorial source are the same code path with
+different stated angles. The w component is computed even
+though coverage metrics use only u and v, because a caller
+checking coplanarity or delay needs the third coordinate and
+recomputing it elsewhere would invite a second convention.
 """
 
 from __future__ import annotations

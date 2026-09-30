@@ -25,6 +25,24 @@ caller asks to include them. The report exits partial while
 any observation stands flagged, with every flagged pair named,
 so a scheduler script can hold the block and an operator can
 see exactly which event condemned it.
+
+Why mitigated events stay on the record
+--------------------------------------
+Deleting a mitigated event would make the next occurrence
+look like the first, and RFI work is pattern work: the
+satellite pass that returns every evening at the same
+frequency is recognised from its history, not from one
+report. Status carries the operational meaning -- open flags,
+mitigated does not -- while the row keeps the evidence.
+Reopening rather than recording anew preserves the count of
+times a mitigation failed, which is the number that justifies
+hardware work over scheduling around the problem. Strength is
+recorded in tenths of a decibel as reported, without a
+reference level conversion, because the reporting receiver's
+scale is the operator's declaration; the overlap report
+deliberately ignores strength, since a weak event inside the
+band still belongs in front of the operator who decides
+whether it matters for this target.
 """
 
 from __future__ import annotations
@@ -105,15 +123,13 @@ def record_rfi_event(
         quantities,
         "frequency_min_mhz",
         "frequency_min_milli_mhz",
-        minimum=vr.MIN_FREQUENCY_MILLI_MHZ,
-        maximum=vr.MAX_FREQUENCY_MILLI_MHZ,
+        bounds=(vr.MIN_FREQUENCY_MILLI_MHZ, vr.MAX_FREQUENCY_MILLI_MHZ),
     )
     frequency_max = milli_quantity(
         quantities,
         "frequency_max_mhz",
         "frequency_max_milli_mhz",
-        minimum=vr.MIN_FREQUENCY_MILLI_MHZ,
-        maximum=vr.MAX_FREQUENCY_MILLI_MHZ,
+        bounds=(vr.MIN_FREQUENCY_MILLI_MHZ, vr.MAX_FREQUENCY_MILLI_MHZ),
     )
     if frequency_min > frequency_max:
         raise refuse(
@@ -125,8 +141,7 @@ def record_rfi_event(
         quantities,
         "strength_db",
         "strength_db_tenths",
-        minimum=vr.MIN_STRENGTH_DB_TENTHS,
-        maximum=vr.MAX_STRENGTH_DB_TENTHS,
+        bounds=(vr.MIN_STRENGTH_DB_TENTHS, vr.MAX_STRENGTH_DB_TENTHS),
         parser=vn.parse_decimal_tenths,
     )
     values: dict[str, object] = {

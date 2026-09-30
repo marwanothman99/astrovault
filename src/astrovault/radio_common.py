@@ -11,6 +11,20 @@ dialects of the same contract. Conversion is domain arithmetic
 with domain bounds; nothing here rounds, clamps, or defaults a
 quantity the caller did not state, beyond an explicitly passed
 ``default`` the caller owns.
+
+Why two spellings, kept forever
+-------------------------------
+Scripts that generate observing blocks compute in integer
+milli-units and should never be forced through decimal text,
+where a formatting choice could round a frequency. Humans
+reading a command line think in megahertz and metres and
+should never count zeros in a milli-unit integer. Offering
+both, refusing both together, and echoing the decimal beside
+the stored integer serves each audience without a conversion
+layer that could drift. The bounds travel with the quantity
+as one tuple so a call site states the refusal boundary in
+the same breath as the field names, and a reviewer checking
+a bound against the vocabulary module reads one line.
 """
 
 from __future__ import annotations
@@ -40,9 +54,8 @@ def milli_quantity(
     inputs: Mapping[str, object],
     text_name: str,
     exact_name: str,
+    bounds: tuple[int, int],
     *,
-    minimum: int,
-    maximum: int,
     default: int | None = None,
     parser: Parser = vn.parse_decimal_milli,
 ) -> int:
@@ -52,8 +65,8 @@ def milli_quantity(
         vn.spelling_exact(inputs, exact_name),
         parser,
         text_name,
-        minimum=minimum,
-        maximum=maximum,
+        minimum=bounds[0],
+        maximum=bounds[1],
         default=default,
     )
 
@@ -62,14 +75,12 @@ def optional_milli_quantity(
     inputs: Mapping[str, object],
     text_name: str,
     exact_name: str,
-    *,
-    minimum: int,
-    maximum: int,
+    bounds: tuple[int, int],
 ) -> int | None:
     """The optional twin: neither spelling stated means absent."""
     if not stated(inputs, text_name, exact_name):
         return None
-    return milli_quantity(inputs, text_name, exact_name, minimum=minimum, maximum=maximum)
+    return milli_quantity(inputs, text_name, exact_name, bounds)
 
 
 def echo_milli(row: Row, fields: Mapping[str, str]) -> Row:

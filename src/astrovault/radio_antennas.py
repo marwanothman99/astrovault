@@ -17,6 +17,26 @@ dishes join uv coverage; maintenance and offline dishes stay in
 membership and in baseline geometry (the steel is still there)
 but are excluded from coverage, with the exclusion counted in
 the report so a thin uv plane is never a silent surprise.
+
+Survey discipline
+-----------------
+A position correction is a new survey statement, not an edit
+of history: the audit trail records that the east offset
+changed and when, and baseline reports after the correction
+use the new geometry while earlier reports remain reproducible
+only from the audit trail and the stated values of their day.
+That is deliberate. Storing position history as versioned rows
+would let a coverage report ask for last month's geometry,
+but it would also invite quietly rewriting the past when a
+survey improves; the network's other registries chose audit
+over versioning, and antennas follow them. Diameter and mount
+correct the same way, because a re-surfaced dish or a replaced
+mount is a hardware fact an operator states, not a derivation.
+The one thing update refuses is the site: moving a dish
+between sites changes which latitude a single-site array
+rotates at and which site-scoped RFI events apply, so it is a
+new declaration whose provenance is visible, never a field
+edit that silently re-homes the hardware.
 """
 
 from __future__ import annotations
@@ -85,8 +105,7 @@ def _quantity_values(inputs: Mapping[str, object], *, required: bool) -> dict[st
             inputs,
             "diameter_m",
             "diameter_milli_m",
-            minimum=vr.MIN_DIAMETER_MILLI_M,
-            maximum=vr.MAX_DIAMETER_MILLI_M,
+            bounds=(vr.MIN_DIAMETER_MILLI_M, vr.MAX_DIAMETER_MILLI_M),
         )
     for axis, (minimum, maximum) in _POSITION_BOUNDS.items():
         if required or stated(inputs, f"{axis}_m", f"{axis}_milli_m"):
@@ -94,8 +113,7 @@ def _quantity_values(inputs: Mapping[str, object], *, required: bool) -> dict[st
                 inputs,
                 f"{axis}_m",
                 f"{axis}_milli_m",
-                minimum=minimum,
-                maximum=maximum,
+                bounds=(minimum, maximum),
                 default=0 if required else None,
             )
     return values
@@ -106,9 +124,9 @@ def create_antenna(
     *,
     actor: str,
     code: str,
-    site_code: str,
-    name: str,
     mount: str,
+    name: str,
+    site_code: str,
     status: str = "operational",
     notes: str = "",
     **quantities: object,

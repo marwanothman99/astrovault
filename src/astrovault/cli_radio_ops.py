@@ -9,6 +9,19 @@ state arithmetic over stated inputs and store nothing. The
 RFI overlap check declares its partial exit beside the
 command, exiting 1 while any observation stands flagged, with
 the full report printed either way.
+
+Why calculators share the observing group
+----------------------------------------
+Sensitivity and line arithmetic sit beside the observation
+verbs because they are asked in the same breath -- how long
+for this rms, where does the line land -- even though they
+store nothing and declare read permission. Splitting them
+into a calculator group would scatter the radio surface
+across three help listings for a purity no operator asked
+for. The permission split still protects the mutations:
+recording RFI or moving an observation through its lifecycle
+needs scheduling, while anyone who can read can check the
+arithmetic before proposing a block.
 """
 
 from __future__ import annotations

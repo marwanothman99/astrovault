@@ -16,6 +16,25 @@ failed and cancelled reschedule), not the data's quality. With
 a stated SEFD the row carries its radiometer rms; without one
 the rms is null rather than guessed. Array and target are
 identity and do not update.
+
+Windows, integration, and honesty about time
+-------------------------------------------
+The window is when the array is committed; the integration
+is how much of that commitment becomes data. Keeping both,
+and refusing an integration longer than its window, lets a
+scheduler see the overhead a programme carries without the
+system inventing an efficiency factor. A block that integrates
+sixty minutes inside a two-hour window is stating calibration
+and slewing time explicitly, and the RFI overlap check uses
+the window, not the integration, because interference during
+calibration still corrupts the calibration. Frequency and
+bandwidth corrections after completion are allowed and
+audited: a mis-stated centre frequency discovered in
+processing is a correction to the record, and refusing it
+would leave the archive describing a band nobody observed.
+What update cannot do is move the block to another array or
+target; that would be a different observation wearing this
+one's code and history.
 """
 
 from __future__ import annotations
@@ -119,8 +138,7 @@ def _band_values(inputs: Mapping[str, object], current: Row | None) -> dict[str,
             inputs,
             "frequency_mhz",
             "frequency_milli_mhz",
-            minimum=vr.MIN_FREQUENCY_MILLI_MHZ,
-            maximum=vr.MAX_FREQUENCY_MILLI_MHZ,
+            bounds=(vr.MIN_FREQUENCY_MILLI_MHZ, vr.MAX_FREQUENCY_MILLI_MHZ),
         )
         if current is None or stated(inputs, "frequency_mhz", "frequency_milli_mhz")
         else int(current["frequency_milli_mhz"])
@@ -130,8 +148,7 @@ def _band_values(inputs: Mapping[str, object], current: Row | None) -> dict[str,
             inputs,
             "bandwidth_mhz",
             "bandwidth_milli_mhz",
-            minimum=vr.MIN_BANDWIDTH_MILLI_MHZ,
-            maximum=vr.MAX_BANDWIDTH_MILLI_MHZ,
+            bounds=(vr.MIN_BANDWIDTH_MILLI_MHZ, vr.MAX_BANDWIDTH_MILLI_MHZ),
         )
         if current is None or stated(inputs, "bandwidth_mhz", "bandwidth_milli_mhz")
         else int(current["bandwidth_milli_mhz"])
@@ -151,8 +168,7 @@ def _band_values(inputs: Mapping[str, object], current: Row | None) -> dict[str,
             inputs,
             "sefd_jy",
             "sefd_milli_jy",
-            minimum=vr.MIN_SEFD_MILLI_JY,
-            maximum=vr.MAX_SEFD_MILLI_JY,
+            bounds=(vr.MIN_SEFD_MILLI_JY, vr.MAX_SEFD_MILLI_JY),
         )
     elif current is None:
         values["sefd_milli_jy"] = None
