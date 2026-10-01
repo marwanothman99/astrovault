@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "astrovault"
-version = "0.28.0"
+version = "0.29.0"
 description = "Operations CLI for research observatory networks"
 readme = "README.md"
 license = { text = "MIT" }

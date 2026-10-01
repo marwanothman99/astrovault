@@ -6,6 +6,62 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-23
+
+### Added
+
+- Antennas and arrays (schema migration 28): dishes declared
+  at a site with diameter in milli-metres, mount vocabulary
+  (alt-az/equatorial/transit/fixed), an
+  operational/maintenance/offline lifecycle, and a surveyed
+  east/north/up position in milli-metres in the common local
+  frame their arrays use. Arrays hold membership rows;
+  member and baseline counts (`n(n-1)/2`), baseline length
+  extremes, and the full pair list with exact ENU differences
+  and squared lengths are derived at read time, never stored.
+- Uv coverage: operational baselines rotated into the sky
+  plane at a stated declination, frequency in milli-MHz, and
+  hour-angle range/step -- snapshot for one sample, synthesis
+  for several -- reporting uv points including conjugates,
+  maximum/minimum uv radius in wavelengths, the synthesised
+  beam approximation `206265/max_uv` arcseconds, and a
+  deterministic grid filling factor in basis points. Latitude
+  comes from the single member site or an explicit statement
+  for multi-site arrays; approximations (geometric uv, no
+  precession or Earth-orientation correction, beam as
+  diffraction scale) are named in every payload, and fewer
+  than two operational antennas exits partial.
+- Radio observations: array, target, centre frequency and
+  bandwidth in milli-MHz (bandwidth narrower than twice the
+  centre), integration minutes inside a minute-aligned UTC
+  window, optional observing-run link and SEFD, exact band
+  edges, and radiometer rms when an SEFD is stated. The
+  sensitivity calculator inverts the radiometer equation for
+  a target rms by exact rational arithmetic with ceilinged
+  required integration; the spectral-line calculator gives
+  redshift, radio-convention velocity, and channel velocity
+  resolution from exact milli-MHz frequencies.
+- RFI events against a site and/or array with window,
+  frequency range, strength in tenths of a decibel, source
+  vocabulary, and open/mitigated lifecycle. The overlap
+  report flags observations intersecting open RFI in time
+  (half-open) and frequency (closed, exact doubled
+  milli-MHz), exiting partial while any flag stands;
+  mitigated events flag only on request.
+- CLI groups `antenna`, `array`, and `radio` (hardware
+  declaration `registry-write`, observing and RFI handling
+  `scheduling`, calculators read-only). Metrics and health
+  counts cover antennas, arrays, membership, observations,
+  and RFI through the entity registry and a `radio` summary
+  section in JSON and Prometheus exposition.
+
+### Changed
+
+- Radio quantities share one exact-unit plumbing module
+  (decimal-or-milli spellings with stated bounds, decimal
+  echoes beside stored integers) instead of per-entity
+  copies. No behaviour change intended for existing commands.
+
 ## [0.28.0] - 2026-12-23
 
 ### Added
