@@ -64,6 +64,21 @@ beats waiting for attribution while the evidence cools. The
 status words reuse the network's existing lifecycle language
 where the meaning matches, so an operator who knows what
 offline means for a telescope already knows it for a dish.
+
+Caps as operational statements
+------------------------------
+The array membership cap and the uv sample cap are not
+performance guesses; they are statements about what one
+command may ask. An array beyond five hundred dishes is a
+different instrument class whose coverage arithmetic belongs
+in a batch pipeline, and an hour-angle grid finer than the
+sample cap is imaging, not reporting. Refusing beyond the
+caps, with the numbers named, keeps every radio command
+interactive and every refusal explainable to the operator
+who hit it. Grid size is bounded for the same reason: the
+filling factor is a comparison metric, and an unbounded grid
+would let two reports of the same array disagree by
+parameter choice alone.
 """
 
 from __future__ import annotations
