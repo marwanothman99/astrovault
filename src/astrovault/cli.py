@@ -50,6 +50,8 @@ from astrovault.cli_portability import register_portability
 from astrovault.cli_preservation import register_preservation
 from astrovault.cli_proposals import register_proposals
 from astrovault.cli_publications import register_publications
+from astrovault.cli_radio import register_radio_hardware
+from astrovault.cli_radio_ops import register_radio
 from astrovault.cli_registry import register_registry
 from astrovault.cli_releases import register_releases
 from astrovault.cli_reports import register_reports
@@ -170,6 +172,8 @@ def build_parser() -> argparse.ArgumentParser:
     register_astrometry(subparsers)
     register_minor_planets(subparsers)
     register_microlensing(subparsers)
+    register_radio_hardware(subparsers)
+    register_radio(subparsers)
     return parser
 
 

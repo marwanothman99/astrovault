@@ -400,7 +400,7 @@ def test_migration_21_upgrade_preserves_data(tmp_path: Path, monkeypatch) -> Non
         assert "saved_queries" not in table_names(old)
         make_target(old)
     with store_at_latest(path, monkeypatch) as upgraded:
-        assert upgraded.schema_version() == LATEST_VERSION == 27
+        assert upgraded.schema_version() == LATEST_VERSION == 28
         assert "saved_queries" in table_names(upgraded)
         assert query_codes(upgraded, "SELECT code FROM targets", as_of=AS_OF) == ["m31"]
         save(upgraded)

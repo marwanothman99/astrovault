@@ -45,7 +45,7 @@ def test_metrics_health_prometheus_carry_photometry(photometry_store: Store) -> 
     by_status = payload["by_status"]
     assert isinstance(by_status, dict) and by_status["standard_star"] == {"active": 1}
     report = health(photometry_store)
-    assert report["status"] == "ok" and report["schema_version"] == 27
+    assert report["status"] == "ok" and report["schema_version"] == 28
     counts = report["counts"]
     assert isinstance(counts, dict)
     assert counts["photometry_points"] == 3 and counts["standard_stars"] == 1
@@ -62,7 +62,7 @@ def test_migration_24_upgrade_preserves_data(tmp_path: Path, monkeypatch) -> Non
         assert "photometry_points" not in table_names(old)
         seed_photometry(old)
     with store_at_latest(path, monkeypatch) as upgraded:
-        assert upgraded.schema_version() == LATEST_VERSION == 27
+        assert upgraded.schema_version() == LATEST_VERSION == 28
         names = table_names(upgraded)
         assert {
             "photometry_points",

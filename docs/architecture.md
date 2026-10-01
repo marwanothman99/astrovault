@@ -910,6 +910,46 @@ promotion reuses the transient/ToO machinery rather than a
 parallel scheduling path. These records do not travel in
 import/export bundles.
 
+## Radio interferometry rules
+
+Migration 28 adds `antennas`, `antenna_arrays`,
+`array_antennas`, `radio_observations`, and `rfi_events`;
+bounds and lifecycles live in `vocab_radio`. Antenna positions
+are east/north/up milli-metres in one common local frame per
+array -- the operator's surveyed declaration, not derived from
+the site -- because a baseline is a difference and a difference
+needs a shared origin; multi-site arrays state every position
+in that frame and state a latitude explicitly for the uv
+rotation, while single-site arrays rotate at the site's
+declared latitude. Baseline counts and lengths are derived
+from membership at read time, never stored. The uv rotation is
+the documented ENU-to-sky-plane transform in
+`radio_baselines` (u east, v north, w toward the source,
+divided by `c/frequency`); it is geometric only, with no
+precession, nutation, aberration, or Earth-orientation
+correction, and the coverage payload names that approximation
+plus the beam's status as a diffraction scale rather than a
+fitted point-spread function. Filling factor is unweighted
+occupancy of a stated square grid over `[-max_uv, max_uv]`,
+floored to basis points. Only operational antennas join
+coverage, with exclusions counted; membership and baseline
+geometry include every member regardless of status.
+
+Radio observations state frequency and bandwidth in
+milli-megahertz with bandwidth narrower than twice the centre
+frequency, integration minutes inside their UTC window, and an
+optional SEFD; the radiometer rms appears only when an SEFD
+was stated. Sensitivity inversion and spectral-line redshift/
+velocity are exact rationals rounding at the boundary, with
+required integration ceilinged so it never promises noise the
+telescope will not reach. RFI overlap is half-open in time and
+closed in frequency, compared in doubled milli-megahertz; an
+event applies by array name or by any member antenna's site,
+and mitigated events flag only on request. Antenna and array
+declaration declares `registry-write`; radio observing and RFI
+handling declare `scheduling`; the calculators are reads.
+These records do not travel in import/export bundles.
+
 Module-size discipline is a ratchet, not a hope: the hygiene
 suite caps every src module at 400 lines, with schema migration
 data modules exempt by name (append-only DDL records) and the

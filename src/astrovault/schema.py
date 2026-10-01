@@ -4,8 +4,8 @@ Each migration is a version number and the statements that
 move the schema from the previous version to this one, in a
 per-era ``schema_migrations_*`` data module so no file grows
 without bound. Migrations are never edited after release;
-new structure arrives as a new entry (version 27 adds alert
-streams and microlensing). The store checks contiguity and
+new structure arrives as a new entry (version 28 adds radio
+interferometry). The store checks contiguity and
 applies all pending migrations in one transaction, so an
 upgrade is all-or-nothing and a database upgraded from any
 earlier version reaches the same shape as a fresh one.
@@ -33,6 +33,7 @@ from astrovault.schema_migrations_pipeline import PIPELINE_MIGRATIONS
 from astrovault.schema_migrations_portability import PORTABILITY_MIGRATIONS
 from astrovault.schema_migrations_preservation import PRESERVATION_MIGRATIONS
 from astrovault.schema_migrations_publications import PUBLICATION_MIGRATIONS
+from astrovault.schema_migrations_radio import RADIO_MIGRATIONS
 from astrovault.schema_migrations_releases import RELEASE_MIGRATIONS
 from astrovault.schema_migrations_safety import SAFETY_MIGRATIONS
 from astrovault.schema_migrations_spectroscopy import SPECTROSCOPY_MIGRATIONS
@@ -69,6 +70,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     *ASTROMETRY_MIGRATIONS,
     *MINOR_PLANET_MIGRATIONS,
     *MICROLENSING_MIGRATIONS,
+    *RADIO_MIGRATIONS,
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]
@@ -141,5 +143,8 @@ CODE_TABLES = frozenset(
         "occultation_events",
         "alert_streams",
         "microlensing_events",
+        "antennas",
+        "antenna_arrays",
+        "radio_observations",
     }
 )

@@ -688,3 +688,10 @@ def astrometry_store(store: Store, _db_templates: dict[str, tuple[Path, Any]]) -
 
     _reseed(store, _db_templates, "astrometry", seed_astrometry)
     return store
+
+
+@pytest.fixture()
+def radio_store(store: Store) -> Store:
+    """A store with site cerro-alto seeded for radio tests."""
+    make_site(store)
+    return store

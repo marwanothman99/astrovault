@@ -60,7 +60,7 @@ def test_publications_metrics_and_health(network_store: Store) -> None:
     assert isinstance(by_status, dict)
     assert by_status["publication"] == {"draft": 1, "published": 1}
     report = health(network_store)
-    assert report["status"] == "ok" and report["schema_version"] == 27
+    assert report["status"] == "ok" and report["schema_version"] == 28
     counts = report["counts"]
     assert isinstance(counts, dict)
     assert counts["publications"] == 2
@@ -78,7 +78,7 @@ def test_migration_19_upgrades_v018_database(
         cf.make_site(store)
         cf.make_telescope(store)
     with cf.store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == 27
+        assert store.schema_version() == 28
         assert {
             "publications",
             "citation_snapshots",

@@ -626,7 +626,7 @@ def test_migration_26_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         assert "minor_planets" not in table_names(old)
         make_cerro(old)
     with store_at_latest(path, monkeypatch) as upgraded:
-        assert upgraded.schema_version() == 27
+        assert upgraded.schema_version() == 28
         names = table_names(upgraded)
         assert {"minor_planets", "occultation_events", "occultation_reports"} <= names
         assert sites.get_site(upgraded, "cerro")["name"] == "Cerro"

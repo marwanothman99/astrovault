@@ -126,6 +126,8 @@ PARTIAL_EXIT = {
     "microlensing threshold": "exits 1 when the threshold is never or always crossed",
     "microlensing residuals": "exits 1 while anomalous points stand or none are usable",
     "microlensing refit": "exits 1 when the refit cannot run",
+    "array uv-coverage": "exits 1 without two operational antennas or a nonzero uv radius",
+    "radio rfi-check": "exits 1 while any observation overlaps RFI",
 }
 
 

@@ -143,6 +143,11 @@ COUNT_SQL: dict[str, str] = {
     "alert_packets": "SELECT COUNT(*) AS n FROM alert_packets",
     "microlensing_events": "SELECT COUNT(*) AS n FROM microlensing_events",
     "microlensing_observations": "SELECT COUNT(*) AS n FROM microlensing_observations",
+    "antennas": "SELECT COUNT(*) AS n FROM antennas",
+    "antenna_arrays": "SELECT COUNT(*) AS n FROM antenna_arrays",
+    "array_antennas": "SELECT COUNT(*) AS n FROM array_antennas",
+    "radio_observations": "SELECT COUNT(*) AS n FROM radio_observations",
+    "rfi_events": "SELECT COUNT(*) AS n FROM rfi_events",
 }
 
 # Metrics label -> literal by-status query, status-bearing entities only.
@@ -232,6 +237,10 @@ STATUS_SQL: dict[str, str] = {
     "alert_stream": "SELECT status, COUNT(*) AS n FROM alert_streams GROUP BY status",
     "alert_packet": "SELECT status, COUNT(*) AS n FROM alert_packets GROUP BY status",
     "microlensing_event": ("SELECT status, COUNT(*) AS n FROM microlensing_events GROUP BY status"),
+    "antenna": "SELECT status, COUNT(*) AS n FROM antennas GROUP BY status",
+    "antenna_array": "SELECT status, COUNT(*) AS n FROM antenna_arrays GROUP BY status",
+    "radio_observation": ("SELECT status, COUNT(*) AS n FROM radio_observations GROUP BY status"),
+    "rfi_event": "SELECT status, COUNT(*) AS n FROM rfi_events GROUP BY status",
 }
 
 # Tables deliberately not health-counted, each with its reason. A
