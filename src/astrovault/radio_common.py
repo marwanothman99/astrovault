@@ -25,6 +25,21 @@ layer that could drift. The bounds travel with the quantity
 as one tuple so a call site states the refusal boundary in
 the same breath as the field names, and a reviewer checking
 a bound against the vocabulary module reads one line.
+
+Echo fields and the authority of integers
+-----------------------------------------
+Decimal echoes exist for reading, never for computing: a
+payload carries ``frequency_mhz`` as text beside
+``frequency_milli_mhz`` as the integer every later
+calculation uses, so a script that parses the echo and a
+script that reads the integer agree exactly, while a human
+scanning output sees the familiar unit. Trimming trailing
+zeros in the echo is presentation only; the stored value
+keeps its full milli-unit precision whether it spells as
+``1420.406`` or ``1400``. That split -- integers decide,
+decimals describe -- is the same one the rest of the network
+keeps for magnitudes, positions, and money, and radio
+quantities join it without exception.
 """
 
 from __future__ import annotations

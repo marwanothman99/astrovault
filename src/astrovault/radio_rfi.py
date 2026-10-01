@@ -182,11 +182,6 @@ def set_rfi_status(store: Store, *, actor: str, event_id: int, status: str) -> R
         current = fetch_by_id(store, "rfi_events", event_id, "rfi_event")
         if current["status"] == status:
             raise state("already_in_state", f"rfi_event is already {status}")
-        if status not in vr.RFI_TRANSITIONS[str(current["status"])]:
-            raise state(
-                "invalid_transition",
-                f"rfi_event cannot move from {current['status']} to {status}",
-            )
         update_row(store, "rfi_events", event_id, status=status)
         store.audit_action(actor, "rfi_event.status", str(event_id), status=status)
         return enrich_rfi(fetch_by_id(store, "rfi_events", event_id, "rfi_event"))

@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import math
 
+import pytest
+
 from astrovault import radio_arrays, radio_observations, radio_rfi, radio_sensitivity, radio_uv
 from astrovault.errors import ValidationError
 from astrovault.store import Store
@@ -147,3 +149,57 @@ def test_observation_status_filter_via_page(radio_store: Store) -> None:
     assert total == 1 and rows[0]["code"] == "obs-2"
     rows, total = radio_observations.list_observations(radio_store, page=Page(status="scheduled"))
     assert total == 1 and rows[0]["code"] == "obs-1"
+
+
+def test_observation_update_window_and_band_edges(radio_store: Store) -> None:
+    seed_observation(radio_store)
+    row = radio_observations.update_observation(
+        radio_store,
+        actor=ACTOR,
+        code="obs-1",
+        frequency_mhz="1400",
+        integration_minutes=90,
+        starts_at="2027-03-01T19:30:00Z",
+        ends_at="2027-03-01T22:30:00Z",
+        polarisations=1,
+    )
+    assert row["band_low_mhz"] == "1350" and row["band_high_mhz"] == "1450"
+    assert row["integration_minutes"] == 90 and row["polarisations"] == 1
+    starts, ends = radio_observations.observation_window(row)
+    assert starts.hour == 19 and ends.hour == 22
+    with raises_code(ValidationError, "ambiguous_quantity", 2):
+        radio_observations.update_observation(
+            radio_store, actor=ACTOR, code="obs-1", clear_sefd=True, sefd_jy="50"
+        )
+
+
+def test_array_full_cap(radio_store: Store, monkeypatch: pytest.MonkeyPatch) -> None:
+    import astrovault.vocab_radio as vr
+    from astrovault.errors import ConflictError
+
+    seed_triangle(radio_store)
+    make_antenna(radio_store, "ant-d", name="D", east_m="10")
+    monkeypatch.setattr(vr, "MAX_ARRAY_ANTENNAS", 3)
+    with raises_code(ConflictError, "array_full", 1):
+        radio_arrays.add_antenna(radio_store, actor=ACTOR, code="array-1", antenna_code="ant-d")
+
+
+def test_rfi_event_at_other_site_does_not_apply(radio_store: Store) -> None:
+    from tests.conftest import make_site
+
+    seed_observation(radio_store)
+    make_observation(radio_store, "obs-2")
+    make_site(radio_store, "far-site", name="Far", latitude_deg=0.0)
+    make_rfi(radio_store, site_code="far-site")
+    report = radio_rfi.rfi_overlap_report(radio_store)
+    assert report["ok"] is True and report["observations_checked"] == 2
+
+
+def test_uv_empty_array_unresolved_latitude(radio_store: Store) -> None:
+    make_array(radio_store)
+    report = radio_uv.uv_coverage(
+        radio_store, "array-1", declination_deg="0", frequency_mhz="1420.406"
+    )
+    assert report["ok"] is False
+    assert report["latitude_milli_deg"] is None
+    assert report["latitude_source"] == "unresolved"
