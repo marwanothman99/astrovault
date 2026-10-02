@@ -203,3 +203,15 @@ def test_uv_empty_array_unresolved_latitude(radio_store: Store) -> None:
     assert report["ok"] is False
     assert report["latitude_milli_deg"] is None
     assert report["latitude_source"] == "unresolved"
+
+
+def test_observation_blank_window_and_ghost_run(radio_store: Store) -> None:
+    from astrovault.errors import NotFoundError
+
+    seed_observation(radio_store)
+    with raises_code(ValidationError, "blank_field", 2):
+        make_observation(radio_store, "obs-9", starts_at=None)
+    with raises_code(NotFoundError, "observing_run_not_found", 1):
+        radio_observations.update_observation(
+            radio_store, actor=ACTOR, code="obs-1", run_code="ghost-run"
+        )

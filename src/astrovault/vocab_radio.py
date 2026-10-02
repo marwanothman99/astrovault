@@ -79,6 +79,20 @@ who hit it. Grid size is bounded for the same reason: the
 filling factor is a comparison metric, and an unbounded grid
 would let two reports of the same array disagree by
 parameter choice alone.
+
+Reading bounds as physics
+-------------------------
+The frequency ceiling sits at a terahertz because beyond it
+the instrument is a submillimetre telescope wearing radio
+vocabulary, and its operations belong with the optical and
+infrared registries. The diameter ceiling admits the largest
+fixed apertures ever built with margin, while the position
+bound admits any terrestrial baseline; both refuse the extra
+zero that turns a survey into a different planet. Strength
+bounds span the range a receiver reports without saturating
+its own scale. None of these numbers is a measurement; each
+is a prior statement about what the network will believe,
+reviewed here rather than discovered in a failed report.
 """
 
 from __future__ import annotations
