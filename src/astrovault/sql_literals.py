@@ -90,6 +90,10 @@ FETCH_BY_CODE_SQL: dict[str, str] = {
     "antennas": "SELECT * FROM antennas WHERE code = ?",
     "antenna_arrays": "SELECT * FROM antenna_arrays WHERE code = ?",
     "radio_observations": "SELECT * FROM radio_observations WHERE code = ?",
+    "ao_systems": "SELECT * FROM ao_systems WHERE code = ?",
+    "guide_stars": "SELECT * FROM guide_stars WHERE code = ?",
+    "ao_sessions": "SELECT * FROM ao_sessions WHERE code = ?",
+    "ao_error_budgets": "SELECT * FROM ao_error_budgets WHERE code = ?",
 }
 
 EXISTS_BY_CODE_SQL: dict[str, str] = {
@@ -160,6 +164,10 @@ EXISTS_BY_CODE_SQL: dict[str, str] = {
     "antennas": "SELECT 1 AS ok FROM antennas WHERE code = ?",
     "antenna_arrays": "SELECT 1 AS ok FROM antenna_arrays WHERE code = ?",
     "radio_observations": "SELECT 1 AS ok FROM radio_observations WHERE code = ?",
+    "ao_systems": "SELECT 1 AS ok FROM ao_systems WHERE code = ?",
+    "guide_stars": "SELECT 1 AS ok FROM guide_stars WHERE code = ?",
+    "ao_sessions": "SELECT 1 AS ok FROM ao_sessions WHERE code = ?",
+    "ao_error_budgets": "SELECT 1 AS ok FROM ao_error_budgets WHERE code = ?",
 }
 
 FETCH_BY_ID_SQL: dict[str, str] = {
@@ -211,6 +219,10 @@ FETCH_BY_ID_SQL: dict[str, str] = {
     "microlensing_observations": "SELECT * FROM microlensing_observations WHERE id = ?",
     "array_antennas": "SELECT * FROM array_antennas WHERE id = ?",
     "rfi_events": "SELECT * FROM rfi_events WHERE id = ?",
+    "ao_performance": "SELECT * FROM ao_performance WHERE id = ?",
+    "laser_shutters": "SELECT * FROM laser_shutters WHERE id = ?",
+    "aircraft_avoidance_windows": "SELECT * FROM aircraft_avoidance_windows WHERE id = ?",
+    "laser_propagations": "SELECT * FROM laser_propagations WHERE id = ?",
 }
 
 DELETE_BY_ID_SQL: dict[str, str] = {

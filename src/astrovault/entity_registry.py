@@ -148,6 +148,14 @@ COUNT_SQL: dict[str, str] = {
     "array_antennas": "SELECT COUNT(*) AS n FROM array_antennas",
     "radio_observations": "SELECT COUNT(*) AS n FROM radio_observations",
     "rfi_events": "SELECT COUNT(*) AS n FROM rfi_events",
+    "ao_systems": "SELECT COUNT(*) AS n FROM ao_systems",
+    "ao_performance": "SELECT COUNT(*) AS n FROM ao_performance",
+    "guide_stars": "SELECT COUNT(*) AS n FROM guide_stars",
+    "laser_shutters": "SELECT COUNT(*) AS n FROM laser_shutters",
+    "aircraft_avoidance_windows": "SELECT COUNT(*) AS n FROM aircraft_avoidance_windows",
+    "laser_propagations": "SELECT COUNT(*) AS n FROM laser_propagations",
+    "ao_sessions": "SELECT COUNT(*) AS n FROM ao_sessions",
+    "ao_error_budgets": "SELECT COUNT(*) AS n FROM ao_error_budgets",
 }
 
 # Metrics label -> literal by-status query, status-bearing entities only.
@@ -241,6 +249,14 @@ STATUS_SQL: dict[str, str] = {
     "antenna_array": "SELECT status, COUNT(*) AS n FROM antenna_arrays GROUP BY status",
     "radio_observation": ("SELECT status, COUNT(*) AS n FROM radio_observations GROUP BY status"),
     "rfi_event": "SELECT status, COUNT(*) AS n FROM rfi_events GROUP BY status",
+    "ao_system": "SELECT status, COUNT(*) AS n FROM ao_systems GROUP BY status",
+    "guide_star": "SELECT status, COUNT(*) AS n FROM guide_stars GROUP BY status",
+    "aircraft_avoidance_window": (
+        "SELECT status, COUNT(*) AS n FROM aircraft_avoidance_windows GROUP BY status"
+    ),
+    "laser_propagation": "SELECT status, COUNT(*) AS n FROM laser_propagations GROUP BY status",
+    "ao_session": "SELECT status, COUNT(*) AS n FROM ao_sessions GROUP BY status",
+    "ao_error_budget": "SELECT status, COUNT(*) AS n FROM ao_error_budgets GROUP BY status",
 }
 
 # Tables deliberately not health-counted, each with its reason. A

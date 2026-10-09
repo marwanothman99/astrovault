@@ -138,6 +138,10 @@ _ID_TABLES = frozenset(
         "microlensing_observations",
         "array_antennas",
         "rfi_events",
+        "ao_performance",
+        "laser_shutters",
+        "aircraft_avoidance_windows",
+        "laser_propagations",
     }
 )
 
@@ -208,6 +212,10 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "microlensing_observations": "id",
     "array_antennas": "id",
     "rfi_events": "id",
+    "ao_performance": "id",
+    "laser_shutters": "id",
+    "aircraft_avoidance_windows": "id",
+    "laser_propagations": "id",
 }
 
 

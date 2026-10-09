@@ -221,5 +221,10 @@ _EQUALITY_COLUMNS = frozenset(
         "mount",
         "array_code",
         "antenna_code",
+        "ao_system_code",
+        "guide_star_code",
+        "wfs_kind",
+        "guide_star_kind",
+        "event",
     }
 )

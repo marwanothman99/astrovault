@@ -131,6 +131,7 @@ MIGRATION_DATA_MODULES = frozenset(
         "schema_migrations_minor_planets.py",
         "schema_migrations_microlensing.py",
         "schema_migrations_radio.py",
+        "schema_migrations_ao.py",
     }
 )
 # Empty since v0.27: every legacy module shrank under the ceiling.
