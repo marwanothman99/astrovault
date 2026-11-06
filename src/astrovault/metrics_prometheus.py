@@ -61,6 +61,7 @@ _SUMMARY_SECTIONS = (
     "minor_planets",
     "microlensing",
     "radio",
+    "ao",
 )
 
 
