@@ -3,6 +3,15 @@
 Name-only updates exercise the branches where every quantity is
 absent: the update must still apply, audit, and leave the exact
 integers untouched.
+
+Edge tests exist for coverage of single-field updates and name-only
+changes: paths that are behaviourally dull but must not rot. Each
+asserts the changed field and the untouched neighbours, because an
+update that silently resets a sibling field is the classic failure
+of partial-update code.
+
+Single-field update tests guard the partial-update branches where
+every quantity is absent and only a name or note changes.
 """
 
 from __future__ import annotations

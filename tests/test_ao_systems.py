@@ -5,6 +5,18 @@ cam-1 mounted, and AO system ao-1 (1000 actuators, Shack-Hartmann,
 500 Hz). Aggregate expectations are hand-computed: Strehl rows of
 6000, 7001, and 5000 bps mean 6000.33, rounding to 6000; two closed
 loops of three floor to 6666 bps, never 6667.
+
+The seed mounts its instrument before declaring the AO system,
+because the domain refuses an instrument link that is not a current
+mount; tests that want the refusal build their own unmounted
+instrument rather than weakening the seed. Expected aggregates are
+computed from the stated rows by hand in each test, including the
+half-open window boundary, so a change to window semantics fails
+here rather than passing by construction.
+
+Aggregate rounding tests choose half-way cases deliberately, so
+the half-even rule is pinned by evidence rather than assumed from
+the implementation's current behaviour.
 """
 
 from __future__ import annotations
@@ -190,3 +202,50 @@ def test_performance_aggregate_exact(store: Store) -> None:
     assert total == 3 and rows[0]["recorded_at"] == "2027-03-01T23:00:00Z"
     with raises_code(NotFoundError, "ao_system_not_found", 1):
         ao_performance.list_performance(store, ao_system_code="ghost")
+
+
+def test_performance_aggregate_rounding_and_empty_window(store: Store) -> None:
+    """Means round half-even; empty windows report nulls, not zeroes.
+
+    Strehl rows of 6001 and 6002 bps mean 6001.5, which half-even
+    rounds to 6002; rows of 6000 and 6001 mean 6000.5, rounding to
+    6000. Residual means follow the same rule. A window containing
+    no rows has no mean at all, and says so with nulls.
+    """
+    seed_ao(store)
+    make_performance(store, strehl_percent=None, strehl_bps=6001, residual_rms_nm=101)
+    make_performance(
+        store,
+        recorded_at="2027-03-01T22:00:00Z",
+        strehl_percent=None,
+        strehl_bps=6002,
+        residual_rms_nm=102,
+    )
+    aggregate = ao_performance.performance_aggregate(store, "ao-1")
+    assert aggregate["mean_strehl_bps"] == 6002
+    assert aggregate["mean_residual_rms_nm"] == 102
+    assert aggregate["loop_closure_bps"] == 10000
+    empty = ao_performance.performance_aggregate(
+        store, "ao-1", starts_at="2027-03-02T00:00:00Z", ends_at="2027-03-02T06:00:00Z"
+    )
+    assert empty["performance_rows"] == 0
+    assert empty["mean_strehl_bps"] is None and empty["mean_residual_rms_nm"] is None
+    assert empty["loop_closure_bps"] is None
+    assert empty["best_strehl_bps"] is None and empty["worst_strehl_bps"] is None
+
+
+def test_second_system_summary_is_independent(store: Store) -> None:
+    """Summaries derive per system; a sibling system changes nothing."""
+    seed_ao(store)
+    make_ao_system(store, "ao-2", name="Ground Layer", wfs_kind="pyramid", actuators=241)
+    make_performance(store)
+    first = ao_systems.ao_system_summary(store, "ao-1")
+    second = ao_systems.ao_system_summary(store, "ao-2")
+    assert first["performance"]["performance_rows"] == 1
+    assert second["performance"]["performance_rows"] == 0
+    system = second["ao_system"]
+    assert isinstance(system, dict)
+    assert system["wfs_kind"] == "pyramid" and system["actuators"] == 241
+    assert system["instrument_code"] is None
+    assert second["laser_guide_stars"] == 0 and second["active_budgets"] == 0
+    assert second["open_sessions"] == 0 and second["sessions"] == 0

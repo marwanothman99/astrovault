@@ -62,6 +62,97 @@ would average away the very conditions a session record exists to
 separate. An avoidance window longer than a week is a standing
 restriction that should be re-declared with fresh reason, not a
 single operator statement quietly covering a season.
+
+Reading the bounds as physics
+-----------------------------
+The actuator ceiling admits the largest deformable mirrors ever
+proposed for extremely large telescopes with an order of magnitude
+to spare, while the loop-rate ceiling sits above the fastest
+real-time controllers in service; both refuse the extra zero that
+turns a vendor sheet into a different instrument. The residual
+ceiling of a hundred microns is deliberately absurd as a corrected
+wavefront -- it exists so a badly misaligned bench can still record
+what it measured during commissioning, because a bound that refuses
+honest bad news teaches operators to stop recording it. Magnitude
+bounds span Sirius to the faintest star a wavefront sensor could
+plausibly centroid on, and the laser power ceiling admits
+kilowatt-class systems that do not exist yet, for the same reason:
+bounds refuse malformed statements, not ambitious hardware.
+
+Status words are shared on purpose
+----------------------------------
+Operational, maintenance, and offline mean the same thing for an AO
+system, a guide star, a telescope, and a dish, so an operator who
+learned the lifecycle anywhere in the network already knows it
+here. The one place the vocabulary deliberately diverges is the
+session lifecycle -- open, completed, cancelled -- because a session
+is an interval, not hardware, and forcing it into hardware words
+would make "offline session" a phrase somebody has to interpret at
+3 a.m. Propagation likewise keeps its own planned / approved /
+completed words, because approval is a safety act with its own
+segregation rule and deserves vocabulary that says so.
+
+Session and propagation duration caps
+-------------------------------------
+A session cap of one day refuses the end date typed a month late,
+which would otherwise swallow a month of performance rows into one
+aggregate. The avoidance cap of a week refuses the window declared
+for an overflight but typed to cover a season. Both caps sit far
+above any legitimate single declaration -- nobody propagates for a
+day, and a longer restriction is declared as a sequence of windows
+each with its own reason -- so hitting one always means a typing
+error worth surfacing rather than a policy worth debating.
+
+Why wavelength defaults only for sodium
+---------------------------------------
+The 589 nm default exists because sodium laser guide stars are the
+overwhelmingly common case and the wavelength is a property of the
+sodium D2 line, not a choice the operator makes nightly. Rayleigh
+systems at 532 nm must state their wavelength, which is correct:
+the less common declaration should be the explicit one, and a
+Rayleigh star silently recorded at 589 would corrupt every
+return-flux estimate built on the registry.
+
+Error-budget terms follow the standard decomposition
+-----------------------------------------------------
+Fitting, temporal, measurement, aliasing, and anisoplanatism are
+the terms every AO error budget in the literature carries, in the
+order budgets are conventionally written. Declaring them in that
+order means a budget transcribed from a design document maps line
+for line, and the dominant-term tie-break -- earliest declared
+term wins -- is deterministic rather than dictionary-order luck.
+
+Wavefront-sensor kinds are a closed vocabulary
+----------------------------------------------
+Shack-Hartmann, pyramid, and curvature sensors cover the deployed
+designs; a new kind arrives by extending the vocabulary in a
+migration round, with its bounds and documentation, rather than as
+free text that fragments every filter and report.
+
+Bounds are inclusive at both ends
+---------------------------------
+A quantity exactly at its bound is accepted; the bound is the
+largest or smallest legitimate statement, not the first illegitimate
+one. Tests pin the boundary values so the convention cannot drift.
+
+Propagation statuses name the safety workflow
+--------------------------------------------
+Planned, approved, completed, cancelled: each word is a stage a
+safety officer recognises, and no stage can be skipped because the
+domain checks the current status at every transition.
+
+Session kinds include none explicitly
+-------------------------------------
+Engineering sessions state kind none rather than leaving the
+question unanswered.
+
+Loop-rate bounds refuse unit errors
+-----------------------------------
+Kilohertz typed as hertz is caught at declaration.
+
+Statuses are shared words
+-------------------------
+Operational, maintenance, offline mean the same everywhere.
 """
 
 from __future__ import annotations

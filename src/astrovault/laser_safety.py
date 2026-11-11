@@ -26,6 +26,88 @@ from the gate means a shutter event or an avoidance declaration can
 always be recorded -- safety information is never refused because
 the sky is currently unsafe -- while propagation, the act that
 exposes the beam, checks everything at propagate time.
+
+Events, windows, and the asymmetry of refusal
+---------------------------------------------
+Shutter events and avoidance windows are both time records, but they
+fail differently. A shutter event that does not alternate is a
+statement about the physical world that cannot be true -- a closed
+shutter cannot close again -- so it is refused as a state error. An
+avoidance window that overlaps another is merely redundant: two
+authorities may protect the same overflight, and cancelling one must
+not silently unprotect the sky. Hence windows may overlap freely and
+the gate refuses while any active window covers the session, while
+shutter events must alternate strictly. The asymmetry is deliberate
+and mirrors the underlying hazards.
+
+Reasons are required, not encouraged
+------------------------------------
+An avoidance window without a reason cannot be reviewed, extended,
+or cancelled with confidence, because nobody can tell a stale
+placeholder from a live restriction. Requiring the reason at
+creation costs the operator one phrase and saves the safety officer
+from treating every window as permanent. The same reasoning applies
+to shutter events carrying their actor: when a beam was opened, who
+opened it is part of the safety record, not metadata.
+
+Avoidance windows belong to sites
+--------------------------------
+Aircraft avoidance is a property of the airspace above a site, not
+of one laser: two lasers at one site share the same sky and the
+same overflights. Declaring windows per site means one declaration
+protects every laser there, and cancelling it is one decision with
+one reason, instead of a per-laser hunt for copies that may have
+drifted apart. The gate resolves the site through the laser's AO
+system and telescope, so the operator never restates geography the
+registry already knows.
+
+Shutter reasons distinguish practice from operations
+----------------------------------------------------
+A shutter opened for a daytime alignment and one opened for
+on-sky propagation look identical in the event log unless the
+reason says which. Requiring the reason on every event keeps the
+log interpretable by an auditor who was not present, and makes
+unexplained openings visible as exactly that. The field is free
+text because the vocabulary of legitimate reasons is operational,
+not enumerable in advance.
+
+Event times are minute-aligned like everything else
+---------------------------------------------------
+Shutter events, windows, and propagations share the registry-wide
+minute alignment, so overlap arithmetic is exact integer minutes
+with no sub-minute edge cases. A shutter opened at 20:55 and a
+session starting at 21:00 order unambiguously, and durations are
+whole minutes by construction.
+
+Windows list newest first, like other event records
+---------------------------------------------------
+The avoidance list reads backwards from the most recent
+declaration, matching shutter events and performance rows, so the
+operator's eye lands on the latest statement about the sky first.
+
+Shutter state defaults closed with no events
+--------------------------------------------
+A laser with no shutter history is closed, the safe assumption,
+and its first event must be an opening. The default is stated in
+the detail view rather than left for consumers to infer.
+
+Cancelling a window is audited
+------------------------------
+Who stood the restriction down, and when, is part of the safety
+record beside who declared it.
+
+Window reasons are required text
+--------------------------------
+An unexplained restriction cannot be reviewed or stood down.
+
+Events must alternate and order
+-------------------------------
+A closed shutter cannot close again.
+
+Windows belong to sites
+-----------------------
+Airspace is shared by every laser at a site, so one declaration
+protects them all and one cancellation stands them all down.
 """
 
 from __future__ import annotations

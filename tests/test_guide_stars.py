@@ -3,12 +3,26 @@
 Natural star ngs-1 links target m31 at magnitude 8.25; laser lgs-1
 serves ao-1 at 22.5 W on the default sodium wavelength. Kind-field
 refusals assert the two shapes cannot bleed into each other.
+
+Kind-shape refusals are asserted by error code, not message text,
+because the code is the contract scripts branch on. The natural
+star's target is a catalogue entry seeded through the public domain
+functions, so these tests also exercise the target registry's
+continued good behaviour under the new foreign key.
+
+Detail tests assert nulls for the natural star's laser fields, not
+missing keys, pinning the single-shape payload contract that
+consumers rely on.
+
+Search and status-filter tests cover the everyday console
+question: which guide stars are available tonight.
 """
 
 from __future__ import annotations
 
 from astrovault import guide_stars
 from astrovault.errors import ConflictError, NotFoundError, StateError, ValidationError
+from astrovault.registry_list import Page
 from astrovault.store import Store
 from tests.conftest import ACTOR, factory, make_target, raises_code
 from tests.test_ao_systems import seed_ao
@@ -115,3 +129,20 @@ def test_guide_star_detail_derived_fields(store: Store) -> None:
     assert laser["propagation_minutes"] == 0 and laser["propagation_sessions"] == 0
     natural = guide_stars.guide_star_detail(store, "ngs-1")
     assert natural["shutter_state"] is None and natural["propagation_minutes"] is None
+
+
+def test_guide_star_search_and_status_filter(store: Store) -> None:
+    seed_guide_stars(store)
+    make_laser(store, code="lgs-2", name="Rayleigh Laser", wavelength_nm=532)
+    rows, total = guide_stars.list_guide_stars(store, page=Page(search="rayleigh"))
+    assert total == 1 and rows[0]["wavelength_nm"] == 532
+    rows, total = guide_stars.list_guide_stars(
+        store, kind="natural", page=Page(status="operational")
+    )
+    assert total == 1 and rows[0]["target_code"] == "m31"
+    guide_stars.set_guide_star_status(store, actor=ACTOR, code="lgs-2", status="maintenance")
+    rows, total = guide_stars.list_guide_stars(store, page=Page(status="maintenance"))
+    assert total == 1 and rows[0]["code"] == "lgs-2"
+    detail = guide_stars.guide_star_detail(store, "lgs-2")
+    assert detail["laser_power_tenths_w"] == 225
+    assert detail["laser_power_w"] == "22.5"

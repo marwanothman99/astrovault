@@ -23,6 +23,122 @@ performance rows in the half-open window ``[starts_at, ends_at)``
 boundary minute belongs to the later session, never both. Mean
 Strehl and loop-closure fraction are the exact aggregates the
 performance module defines; the session stores none of them.
+
+Overlap is refused per system, not per telescope
+-------------------------------------------------
+Two AO systems on one telescope -- a ground-layer system and a
+multi-conjugate system, say -- may legitimately run interleaved
+sessions as the instrument configuration changes, and the registry
+has no basis to forbid it. One system, however, has one deformable
+mirror and one loop; two overlapping sessions on it would split the
+same performance rows between two aggregates and make both means
+meaningless. The refusal is therefore scoped to the system, and
+adjacency is allowed because back-to-back sessions with different
+guide stars are the normal shape of an AO night: the half-open
+window convention makes the boundary row belong to exactly one
+session.
+
+Open sessions block the future on purpose
+-----------------------------------------
+An open session has no end, so any later session on the same system
+would overlap it for all the code knows. Refusing forces the
+operator to close or cancel the forgotten session first, which is
+the moment its aggregate gets computed and looked at. The alternative
+-- silently ending the previous session when a new one starts --
+would fabricate an end time, and fabricated times in a performance
+record are worse than an inconvenient refusal.
+
+Kind is stated even when there is no star
+-----------------------------------------
+A session with no guide star -- open-loop engineering, daytime
+calibration -- states kind "none" explicitly rather than leaving the
+field empty. An empty field cannot distinguish "no star was used"
+from "nobody recorded which star was used", and that distinction is
+the difference between an engineering session and a data-quality
+problem. Explicit none keeps aggregates over guide-star kinds
+honest: every session is counted exactly once.
+
+Aggregates are computed, never stored
+-------------------------------------
+A session row stores its window and links; its mean Strehl, residual
+mean, extremes, and loop-closure share derive from performance rows
+inside the window on every read. Storing them would freeze an
+aggregate that a late-arriving performance row -- imported from the
+real-time computer after the night -- should legitimately change.
+Deriving means the session view, the system summary, and a manual
+recomputation from the rows always agree, and disagreement between
+reports becomes impossible rather than merely unlikely.
+
+Empty windows report nulls, not zeroes
+--------------------------------------
+A session with no performance rows has no mean Strehl, and printing
+zero would claim a measurement of total failure. Null means say the
+honest thing -- nothing was recorded -- and force consumers to
+handle the empty case explicitly instead of averaging a fabricated
+zero into a season summary. The row count is always present, so the
+distinction between "no rows" and "rows averaging to nothing" is
+never ambiguous.
+
+Run linkage is optional, telescope agreement is not
+---------------------------------------------------
+A session may run without an observing run -- engineering time,
+daytime calibration, a commissioning afternoon -- so the run link
+is optional. When a run is named, its telescope must be the AO
+system's telescope, because a session correcting one telescope's
+beam cannot belong to another telescope's run, and allowing the
+link would attribute correction quality across instruments that
+never shared light. The check happens at creation, the only moment
+the link is stated.
+
+Cancellation keeps the session visible
+-------------------------------------
+A cancelled session remains listed with its window and guide-star
+kind, because it explains a gap in the night and frees its window
+for a replacement session without erasing the plan that was stood
+down. Overlap checks ignore cancelled sessions, so standing one
+down and declaring its successor is a clean two-step sequence.
+
+Guide-star kind is copied onto the session
+------------------------------------------
+The session states its guide-star kind beside the optional star
+code, so kind-filtered lists and aggregates never join back to the
+registry to learn what a historical session used. The copy cannot
+drift, because a guide star's kind never changes after creation.
+
+Ending a session computes its aggregate immediately
+---------------------------------------------------
+The end command returns the finished aggregate, so the operator
+closing the session sees the night's numbers at the moment of
+closing, while the context to question them is still present.
+
+Open sessions aggregate to the present window end
+-------------------------------------------------
+An open session's aggregate covers rows from its start with no end
+bound, so the running mean is visible during the night, not only
+after closing.
+
+Session codes are operator-chosen
+---------------------------------
+Codes like the night and target make logs readable; uniqueness is
+the registry's only demand on the choice.
+
+Kind mismatch names both kinds
+------------------------------
+The refusal states the declared kind and the star's actual kind,
+so the correction is obvious.
+
+Adjacency is legal, overlap is not
+-----------------------------------
+Back-to-back sessions are the normal AO night.
+
+Explicit none beats an empty field
+----------------------------------
+No star used is a fact; unrecorded is a problem.
+
+Sessions on sibling systems may overlap freely, because each
+system has its own mirror and loop; only same-system overlap is
+refused, since only there would two aggregates split one set of
+performance rows between them.
 """
 
 from __future__ import annotations
@@ -154,16 +270,22 @@ def get_ao_session(store: Store, code: str) -> Row:
     return _with_aggregate(store, _get_session(store, code))
 
 
+def _open_session(store: Store, code: str, verb: str) -> Row:
+    """One session, refused unless open, naming the attempted verb."""
+    session = store.fetch("ao_sessions", code, "ao_session")
+    if session["status"] != "open":
+        raise state(
+            "ao_session_not_open",
+            f"ao session {code} is {session['status']}; only an open session can {verb}",
+        )
+    return session
+
+
 def end_ao_session(store: Store, *, actor: str, code: str, ends_at: str) -> Row:
     """Complete an open session at a stated minute, audited."""
     actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
-        session = store.fetch("ao_sessions", code, "ao_session")
-        if session["status"] != "open":
-            raise state(
-                "ao_session_not_open",
-                f"ao session {code} is {session['status']}; only an open session can end",
-            )
+        session = _open_session(store, code, "end")
         _starts, ends_text, minutes = parse_window(
             str(session["starts_at"]),
             ends_at,
@@ -179,12 +301,7 @@ def cancel_ao_session(store: Store, *, actor: str, code: str) -> Row:
     """Withdraw an open session without an end, audited."""
     actor, code = vt.require_actor_code(actor, code)
     with store.transaction():
-        session = store.fetch("ao_sessions", code, "ao_session")
-        if session["status"] != "open":
-            raise state(
-                "ao_session_not_open",
-                f"ao session {code} is {session['status']}; only an open session can cancel",
-            )
+        _open_session(store, code, "cancel")
         update_row(store, "ao_sessions", code, status="cancelled")
         store.audit_action(actor, "ao_session.cancel", code)
         return get_ao_session(store, code)

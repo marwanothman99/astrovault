@@ -56,8 +56,8 @@ from fractions import Fraction
 from astrovault import validation_numbers as vn
 from astrovault import vocab_radio as vr
 from astrovault.errors import refuse
+from astrovault.exact_quantities import milli_quantity, optional_milli_quantity, reject_unknown_fields
 from astrovault.radio_baselines import SPEED_OF_LIGHT_M_S
-from astrovault.radio_common import milli_quantity, optional_milli_quantity, reject_unknown_fields
 from astrovault.store import Store
 
 # Speed of light in milli-km/s is the same integer as m/s.

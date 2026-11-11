@@ -1,128 +1,75 @@
-"""Shared exact-quantity plumbing for the adaptive-optics modules.
+"""Adaptive-optics-specific quantity helpers.
 
-Every AO quantity that has a human spelling arrives in two forms --
-decimal text for humans (``--magnitude 12.345``, ``--power-w 22.5``,
-``--strehl-percent 67.38``) and integer units for scripts
-(``--magnitude-milli 12345``, ``--power-tenths-w 225``,
-``--strehl-bps 6738``) -- and the pair must resolve to one exact
-integer or refuse. That resolution, the unknown-field refusal for
-declared field sets, minute-aligned window parsing, and the decimal
-echo fields beside stored integers live here once, so systems,
-performance rows, guide stars, and budgets cannot drift into
-several dialects of the same contract. Conversion is domain
-arithmetic with domain bounds; nothing here rounds, clamps, or
-defaults a quantity the caller did not state, beyond an explicitly
-passed ``default`` the caller owns.
+The scaled-quantity contract itself -- decimal-or-exact spellings,
+unknown-field refusal, decimal echoes -- lives in
+``exact_quantities``, shared with radio. What remains here is what
+only adaptive optics states: Strehl basis points echoed as percent
+text, minute-aligned session/propagation/avoidance windows with
+their caps, and the stated-boolean refusal for loop-closed, where
+coercing a truthy string would silently invent a loop state the
+operator never declared.
 
-Echo fields and the authority of integers
-----------------------------------------
-Decimal echoes exist for reading, never for computing: a payload
-carries ``magnitude`` as text beside ``magnitude_milli`` as the
-integer every later calculation uses, so a script that parses the
-echo and a script that reads the integer agree exactly, while a
-human scanning output sees the familiar unit. Integers decide,
-decimals describe -- the same split the rest of the network keeps
-for magnitudes, positions, and money.
+What stayed domain-specific, and why
+-----------------------------------
+Percent formatting from basis points, session window parsing, and
+the loop-closed flag check are adaptive-optics concerns: no other
+domain states Strehl, and no other domain's windows carry a session
+duration cap. Keeping them here rather than in the shared exact-
+quantities module keeps the shared contract small enough to audit
+in one reading. The split rule is simple: if a second domain would
+state the quantity the same way, it belongs in the shared module;
+if the spelling is this domain's own, it stays.
+
+The flag is a boolean at the boundary, an integer in storage
+------------------------------------------------------------
+Loop-closed is stated as a boolean, stored as 0 or 1, and reported
+as a boolean again. The storage form is SQLite's; the boundary form
+is the operator's. Converting in exactly one helper keeps a stray
+integer 2 -- truthy, storable, meaningless -- from entering through
+any path, and keeps every report's JSON honest about the type.
+
+Window parsing states its noun
+-----------------------------
+The shared window parser takes the noun of the thing being declared
+-- session, propagation, avoidance window -- so a refusal reads in
+the operator's vocabulary instead of generic window language. Error
+messages that name the record being created are the difference
+between a correction and a support question.
+
+Percent echoes trim trailing zeroes
+-----------------------------------
+A Strehl of 6000 basis points echoes as "60", not "60.00", matching
+how operators write it, while 6050 echoes as "60.5" and 6055 as
+"60.55". The echo is exact at every resolution; trimming only
+removes zeroes that carry no information.
+
+Flag validation refuses truthy non-booleans
+------------------------------------------
+An integer 1 or the string "yes" for loop-closed is refused rather
+than coerced, because coercion hides which interface produced the
+value and whether it meant what it said.
+
+Session windows cap at one day
+-----------------------------
+The cap refuses the end date typed a month late before it can
+swallow a month of rows into one aggregate.
+
+Basis-point formatting is exact
+-------------------------------
+Two decimal places of percent are one basis point, so the echo
+never rounds.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-
 from astrovault import validation_numbers as vn
 from astrovault.errors import refuse
-from astrovault.store import Row
 from astrovault.validation_dates import format_datetime, parse_time_window
-
-Parser = Callable[[str | int | None, str], int]
-
-
-def reject_unknown_fields(inputs: Mapping[str, object], allowed: tuple[str, ...]) -> None:
-    """Refuse quantity fields outside the declared set, naming them."""
-    unknown = sorted(set(inputs) - set(allowed))
-    if unknown:
-        raise refuse("unknown_quantity_field", f"unknown quantity fields: {', '.join(unknown)}")
-
-
-def stated(inputs: Mapping[str, object], *names: str) -> bool:
-    """Whether any spelling of one quantity was given."""
-    return any(inputs.get(name) is not None for name in names)
-
-
-def scaled_quantity(
-    inputs: Mapping[str, object],
-    text_name: str,
-    exact_name: str,
-    bounds: tuple[int, int],
-    parser: Parser,
-    *,
-    default: int | None = None,
-) -> int:
-    """One scaled quantity from its decimal-or-exact spellings."""
-    return vn.parse_exact_bounded(
-        vn.spelling_text(inputs, text_name),
-        vn.spelling_exact(inputs, exact_name),
-        parser,
-        text_name,
-        minimum=bounds[0],
-        maximum=bounds[1],
-        default=default,
-    )
-
-
-def optional_scaled_quantity(
-    inputs: Mapping[str, object],
-    text_name: str,
-    exact_name: str,
-    bounds: tuple[int, int],
-    parser: Parser,
-) -> int | None:
-    """The optional twin: neither spelling stated means absent."""
-    if not stated(inputs, text_name, exact_name):
-        return None
-    return scaled_quantity(inputs, text_name, exact_name, bounds, parser)
-
-
-def milli_quantity(
-    inputs: Mapping[str, object],
-    text_name: str,
-    exact_name: str,
-    bounds: tuple[int, int],
-    *,
-    default: int | None = None,
-) -> int:
-    """One milli-unit quantity (magnitude, seeing) from either spelling."""
-    return scaled_quantity(
-        inputs, text_name, exact_name, bounds, vn.parse_decimal_milli, default=default
-    )
-
-
-def optional_milli_quantity(
-    inputs: Mapping[str, object],
-    text_name: str,
-    exact_name: str,
-    bounds: tuple[int, int],
-) -> int | None:
-    """Optional milli-unit quantity; unstated means absent."""
-    return optional_scaled_quantity(inputs, text_name, exact_name, bounds, vn.parse_decimal_milli)
 
 
 def format_bps_percent(bps: int) -> str:
     """Basis points as trimmed percent text (6738 -> '67.38')."""
     return vn.format_milli(bps * 10)
-
-
-def echo_scaled(row: Row, fields: Mapping[str, tuple[str, Callable[[int], str]]]) -> Row:
-    """Decimal spellings beside stored scaled integers, in place.
-
-    ``fields`` maps the stored column to its echo label and formatter,
-    so ``magnitude_milli`` gains ``magnitude`` as trimmed decimal text
-    while the exact integer stays the authority.
-    """
-    for column, (label, formatter) in fields.items():
-        value = row.get(column)
-        row[label] = formatter(int(value)) if value is not None else None
-    return row
 
 
 def parse_window(

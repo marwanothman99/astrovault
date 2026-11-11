@@ -64,9 +64,9 @@ from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_radio as vr
 from astrovault.errors import refuse
+from astrovault.exact_quantities import milli_quantity, optional_milli_quantity, reject_unknown_fields
 from astrovault.radio_arrays import member_positions
 from astrovault.radio_baselines import baselines_of, beam_milli_arcsec, uvw_wavelengths
-from astrovault.radio_common import milli_quantity, optional_milli_quantity, reject_unknown_fields
 from astrovault.store import Store
 
 QUANTITY_FIELDS = (

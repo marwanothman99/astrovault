@@ -32,6 +32,90 @@ Completed minutes accumulate per laser in the propagation log --
 the exposure total a safety review asks for -- derived from
 completed sessions, never stored, so a cancelled or merely approved
 session contributes nothing.
+
+Planning is free, propagation is gated
+--------------------------------------
+A propagation session may be planned days ahead, overlapped with
+nothing, and approved by a second person, all without touching the
+safety gate -- because none of those acts puts light in the sky.
+The gate is consulted exactly once, at propagation, against the
+state of the world at that moment. Gating earlier would refuse
+plans for transient reasons (a shutter closed this morning says
+nothing about tonight) and would train operators to plan around the
+system. Gating later is impossible. The single checkpoint is also
+what makes the audit trail legible: a completed row means the gate
+passed, at its start time, with its conditions status recorded.
+
+Segregation of duties is structural
+-----------------------------------
+The requester cannot approve their own propagation, and the refusal
+is a permission error rather than a state error because the session
+is fine -- the actor is wrong. This mirrors two-person rules around
+laser facilities generally: the person who wants beam time is not
+the person who certifies the sky is clear for it. The check compares
+actor names as recorded, which is only as strong as the actor
+discipline of the deployment, and the module says so rather than
+pretending a string comparison is an identity system.
+
+Minutes accumulate from completed rows only
+------------------------------------------
+Planned and approved sessions contribute nothing to the propagation
+total, because the total answers "how long has this laser actually
+been on sky" for maintenance intervals, sodium-layer studies, and
+regulatory reporting. Counting approved-but-cancelled time would
+inflate all three. The total is derived from completed rows on
+every read, so a correction to history corrects the total.
+
+Cancellation preserves the plan
+------------------------------
+A cancelled propagation keeps its window, its requester, and its
+approver, because the fact that beam time was planned, approved,
+and then stood down is operational history -- it explains a gap in
+the night log and a safety officer's decision. Deleting the row
+would make the night look unplanned. The lifecycle therefore has
+no delete path at all, matching the registry-wide rule that history
+is corrected by new statements, not erased.
+
+Approval records who and when, propagation records who and when
+---------------------------------------------------------------
+The approver and the propagator are usually different people on
+different shifts, and both facts matter after an incident: who
+certified the plan, and who actually opened the beam. Storing both
+pairs of actor and instant keeps the chain of custody complete
+without consulting the audit log, which remains the record of
+every statement rather than the summary of this one.
+
+Overlap is per laser, not per site
+----------------------------------
+Two lasers at one site may propagate in overlapping windows when
+their safety cases allow it; the registry refuses only a laser
+overlapping itself, which is physically impossible for one beam.
+Site-level coordination belongs in avoidance windows and
+interlocks, where it is declared explicitly.
+
+Planned sessions may overlap avoidance windows
+---------------------------------------------
+Planning into a window that may be cancelled is legitimate; only
+propagation is gated. Refusing the plan would force replanning
+after every cancellation for no safety gain.
+
+Minutes are derived from the window, never stated
+-------------------------------------------------
+Propagation duration comes from its start and end, so the log
+total cannot disagree with the windows it sums.
+
+Approval cannot follow cancellation
+-----------------------------------
+A cancelled session is closed history; reviving it would rewrite
+the safety decision that stood it down.
+
+Requester and approver must differ
+---------------------------------
+The schema repeats the rule the domain enforces.
+
+Planning is free, propagation is gated
+--------------------------------------
+The gate speaks once, when light would enter the sky.
 """
 
 from __future__ import annotations

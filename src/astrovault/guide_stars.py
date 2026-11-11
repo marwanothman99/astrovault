@@ -30,6 +30,114 @@ deriving them means the guide-star record can never claim a shutter
 state or a propagation total the logs do not support. Natural stars
 report null for both -- a star has no shutter, and saying so is
 more honest than a zero that looks like a measurement.
+
+One registry, two kinds, and why not two tables
+----------------------------------------------
+Natural and laser guide stars could have been separate tables, and
+the kind-shape constraint would have vanished. They share one
+registry because operations treats them as one question -- what is
+the wavefront reference tonight -- and because sessions point at
+either kind through one foreign key. Two tables would force every
+session, report, and metric to union two sources and would let a
+natural and a laser star share a code, which is exactly the ambiguity
+a night log cannot afford when somebody writes "guide star closed"
+meaning the shutter. The constraint cost is paid once, in the schema,
+and the kind-field refusals in this module translate it into errors
+an operator can act on.
+
+Magnitude for one kind, power for the other
+-------------------------------------------
+A natural star's brightness is a property of the sky; a laser star's
+brightness is a property of the projector, stated as power and
+wavelength because those are what the safety case and the return-flux
+estimate consume. Storing a pseudo-magnitude for a laser star would
+invite comparisons the physics does not support, since return flux
+depends on sodium column density and range gating as much as on
+launched power. The registry therefore records what each kind
+actually is, and reports that want a common brightness axis must say
+what model they used to build it.
+
+Shutter state is derived from events
+------------------------------------
+The current shutter position is the latest event, never a column.
+A column could disagree with the event history after a crash between
+the two writes, and in a disagreement the safety gate would have to
+guess which record describes the beam. Deriving from events makes
+the history the only truth: the gate, the detail view, and an
+auditor replaying the night all read the same rows. The cost is one
+indexed lookup per laser, paid gladly.
+
+Updates cannot change kind, and why that matters
+------------------------------------------------
+A guide star's kind is its identity: sessions, shutter events, and
+propagation history all interpret the row through it. Allowing a
+natural star to become a laser star by update would rewrite the
+meaning of every historical reference in one statement. The honest
+sequence is to retire the old declaration and create the new one,
+leaving both rows for the auditor. The same rule keeps the target
+and system links fixed; a laser moved to another AO system is a new
+declaration, because its safety case was approved against the old
+system's interlocks.
+
+One natural star per target, for now
+------------------------------------
+A target may in principle be guided on by different natural stars
+in different instrument rotations, but the registry keeps one
+declaration per target so "the guide star for this target" is never
+ambiguous in a night log. A second declaration is refused as a
+conflict naming the existing star, forcing the operator to update
+or retire the first. If multi-star asterisms arrive, they will
+arrive as their own declaration kind rather than by quietly
+relaxing this index.
+
+Detail view joins what the operator asks together
+-------------------------------------------------
+Showing a laser guide star answers the three questions asked at
+the console -- is the shutter open, how long has it propagated,
+how many sessions -- in one payload, derived from the event and
+propagation tables at read time. A natural star reports those
+fields as null rather than omitting them, so consumers handle one
+shape and the absence is explicit rather than a missing key to
+guess about.
+
+Magnitude updates track the catalogue, not the night
+----------------------------------------------------
+A natural star's magnitude is corrected when the catalogue value
+is revised, not nightly; nightly brightness variation belongs in
+performance rows as guide-star magnitude at measurement time. The
+registry value is the declared reference, the row value is the
+observed context, and keeping both prevents a catalogue correction
+from rewriting history.
+
+Laser power is tenths of a watt
+-------------------------------
+Projectors are specified like 22.5 W, and tenths state that
+exactly in an integer. Whole watts would round a real distinction
+away; hundredths would pretend a precision the power meter does
+not have. The unit matches how the hardware is actually specified
+and measured.
+
+Retiring a star is a status, not a deletion
+-------------------------------------------
+Sessions and propagations reference guide stars historically, so
+retirement is the offline status. The row remains for every report
+that names it, and recommissioning passes through maintenance like
+every other lifecycle in the registry.
+
+Notes are free text on every declaration
+---------------------------------------
+Guide-star notes carry the operational context -- a nearby bright
+star, a sodium-layer quirk -- that no vocabulary anticipates, and
+search covers them so the context is findable later.
+
+Wavelength updates track hardware swaps
+---------------------------------------
+A projector replaced at another wavelength updates the declaration;
+history keeps the sessions it served.
+
+Natural magnitude bounds span the usable sky
+--------------------------------------------
+From Sirius to the faintest centroidable star, and no further.
 """
 
 from __future__ import annotations
@@ -37,7 +145,8 @@ from __future__ import annotations
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_ao as va
-from astrovault.ao_common import (
+from astrovault.errors import conflict, refuse
+from astrovault.exact_quantities import (
     echo_scaled,
     milli_quantity,
     optional_milli_quantity,
@@ -45,7 +154,6 @@ from astrovault.ao_common import (
     scaled_quantity,
     stated,
 )
-from astrovault.errors import conflict, refuse
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.registry_write import add_notes_change, apply_update, coded_values, require_changes
 from astrovault.store import Row, Store
@@ -242,17 +350,18 @@ def update_guide_star(
                 )
         add_notes_change(changes, notes)
         require_changes(changes)
-        row = apply_update(
+        detail = {"fields": sorted(changes), "kind": star["kind"]}
+        updated = apply_update(
             store,
             actor,
             code,
             changes,
             "guide_star.update",
-            {"fields": sorted(changes)},
+            detail,
             table="guide_stars",
             label="guide_star",
         )
-        return enrich_guide_star(row)
+        return enrich_guide_star(updated)
 
 
 def guide_star_detail(store: Store, code: str) -> Row:

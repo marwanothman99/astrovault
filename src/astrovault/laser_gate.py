@@ -7,6 +7,98 @@ report over stored state: the check command prints it, and the
 propagate act refuses on its first blocker. Unknown conditions
 warn through ``conditions_status`` without blocking, matching run
 starts and enclosure opening.
+
+All blockers, stated at once
+---------------------------
+The gate returns every blocker rather than the first, because the
+fixes belong to different people. The laser operator can open the
+shutter, the safety officer owns the interlock, nobody can move an
+aircraft, and the weather will do what it does. Reporting one
+blocker at a time would serialise those conversations across
+repeated failed attempts, each attempt looking like progress. A
+complete list lets the team work in parallel and lets the check
+command serve as the pre-flight brief: everything standing between
+this session and the sky, on one screen.
+
+Unknown conditions warn, unsafe conditions block
+------------------------------------------------
+Environmental evaluation can return unknown when sensors are stale
+or a site has no thresholds declared. Blocking on unknown would
+ground the laser whenever a weather station hiccups, teaching
+operators to route around the gate; ignoring unknown entirely would
+hide a genuine blind spot. The compromise matches run starts and
+enclosure opening elsewhere in the network: unknown is reported in
+the payload where the approver must see it, and unsafe -- a measured
+breach of a declared threshold -- blocks outright. Consistency
+matters here, because an operator who learns that unknown blocks
+lasers but not enclosures will eventually guess wrong under time
+pressure.
+
+Interlocks are read through the run-asset lens
+----------------------------------------------
+The gate asks which interlocks cover the laser's site, telescope,
+and instrument, reusing the same asset resolution that run starts
+use. A laser-specific interlock query would eventually disagree
+with the run query about what an interlock covers, and the
+disagreement would surface as a propagation allowed during a
+lockout that blocked observing -- or the reverse, a laser grounded
+by an interlock nobody else honoured. One resolution path means
+one meaning for "engaged", everywhere.
+
+The gate evaluates at session start
+-----------------------------------
+Conditions and avoidance are evaluated against the propagation
+window, not the moment of the check, because a window declared for
+tonight must block tonight's session even when checked this
+morning, and a window that ended an hour ago must not block a
+session starting now. Evaluating at the session's own start makes
+check and propagate agree whenever the world has not changed in
+between, which is the property that makes check worth running.
+
+Blockers name their subject
+---------------------------
+Each blocker carries the code of the thing that blocks -- the
+window, the interlock, the system -- so the operator fixes the
+right record instead of hunting. A bare "blocked" verdict would
+send three people to check three systems; named blockers send each
+fix to its owner directly.
+
+A clear gate still reports conditions status
+-------------------------------------------
+Even when nothing blocks, the check payload states the conditions
+status, so an approver sees "unknown" and decides with eyes open
+rather than assuming silence means measured safety. The absence of
+blockers and the quality of the evidence are separate facts, and
+both are reported.
+
+The check command and propagate share one evaluation
+---------------------------------------------------
+Both call the same blocker computation, so a clear check followed
+by an unchanged world cannot produce a refused propagation. Two
+implementations of the gate would eventually disagree, and the
+disagreement would be discovered at the worst moment.
+
+Maintenance status blocks like offline
+-------------------------------------
+A laser or system in maintenance is not operational and blocks
+propagation with the same code; the payload names the status so
+the operator knows whether to wait or to recommission.
+
+Interlock blockers name the interlock
+-------------------------------------
+The operator is sent to the specific lockout, not to a search.
+
+Every blocker is reported together
+----------------------------------
+Fixes belong to different people and proceed in parallel.
+
+Unknown conditions warn, unsafe block
+-------------------------------------
+Matching run starts and enclosure opening.
+
+The gate reads interlocks through the same asset resolution run
+starts use, so an engaged interlock means one thing across the
+whole registry and never two things on the same night.
 """
 
 from __future__ import annotations

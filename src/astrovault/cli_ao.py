@@ -11,6 +11,93 @@ residual is over budget or no measurement exists. Exact quantities
 declare both spellings -- decimal text and integer units -- as one
 shared tuple per quantity, so a flag cannot mean one dest on create
 and another on update.
+
+Grouping follows the operator's questions
+----------------------------------------
+The ao group answers "how is correction performing": systems,
+performance rows, sessions, budgets, and the calculators. The
+guide-star group answers "what are we correcting on", and the laser
+group answers "may we propagate, and did we". Splitting laser safety
+into its own group with its own permission is the important boundary:
+registry writers may declare hardware all day, but shutter and
+propagation commands require the safety permission, and a group-level
+default makes that boundary impossible to forget when adding a
+command later.
+
+Calculators live beside the records they interpret
+-------------------------------------------------
+Predict, required-residual, and fitting are pure arithmetic with no
+store access, yet they sit in the ao group rather than a generic
+calc group because their inputs are AO quantities with AO bounds and
+their outputs are read against AO records. Keeping them here means
+the help text, the bounds, and the approximation warnings travel
+with the domain they belong to.
+
+Thin commands, thick domain
+---------------------------
+Each command parses its arguments, calls one domain function, and
+prints the result. Bounds, vocabularies, overlap rules, and gate
+logic live in the domain modules where tests reach them without a
+parser, and the command layer adds nothing but spelling: flag names,
+help text, and permission defaults. A behaviour that can only be
+reached through the CLI is a behaviour the next interface -- an
+importer, a scheduler -- would have to reimplement, so there are
+none.
+
+Help text states units at the flag
+----------------------------------
+Every quantity flag names its unit or its exact-integer spelling,
+because the moment of typing is the moment a unit mistake is
+cheapest to prevent. An operator who reads "--seeing-arcsec" beside
+"--seeing-milli-arcsec" is reminded that both spellings exist and
+that stating both is refused, without consulting documentation
+mid-shift.
+
+Session commands sit with performance commands
+---------------------------------------------
+Recording performance and declaring the session it belongs to are
+adjacent acts in the night workflow, so their commands are adjacent
+in the group listing. The aggregate a session reports is computed
+from the same rows the performance commands record, and keeping the
+two command families together makes that relationship discoverable
+from the help alone.
+
+Budget comparison is a read that can exit partial
+-------------------------------------------------
+Comparing a budget mutates nothing, yet exits as a partial answer
+when over budget or unmeasured. Exit codes describe the answer's
+favourability for scripting, not whether the command wrote; the
+command reference declares this so nobody mistakes exit 1 for a
+failure to run.
+
+Calculator commands need no database
+-----------------------------------
+Predict, required-residual, and fitting answer from their arguments
+alone, so they work on a laptop with no registry copy -- the
+proposal-writing case. They still validate against the domain
+bounds, because an out-of-range input is a typo wherever it is typed.
+
+List commands page like the rest of the registry
+-------------------------------------------------
+AO lists accept the shared limit, offset, status, and search
+options, so scripts page every domain with one idiom.
+
+Guide-star commands are their own group
+---------------------------------------
+The reference question -- what are we correcting on -- is asked
+independently of system performance, so it lists independently.
+
+Performance recording is a scheduling act
+----------------------------------------
+It belongs to the night workflow, and its permission says so.
+
+Thin commands, thick domain
+---------------------------
+Bounds and rules live where tests reach them directly.
+
+Session and performance commands are adjacent in the listing
+because recording rows and declaring their session are adjacent
+acts in the night workflow.
 """
 
 from __future__ import annotations

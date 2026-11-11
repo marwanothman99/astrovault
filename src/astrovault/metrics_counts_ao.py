@@ -21,6 +21,76 @@ accumulated. Is the record growing: performance rows, sessions,
 and active budgets. Like every headline section these are counts
 and only counts; Strehl means, closure fractions, and budget
 comparisons belong to the reports that state their definitions.
+
+What the headline counts are for
+-------------------------------
+Metrics answer the glanceable questions: how many systems are
+operational, how many sessions are open right now, how many
+propagation minutes have accumulated, whether any avoidance window
+is active. They deliberately do not answer performance questions --
+mean Strehl belongs to sessions and summaries, where its window is
+stated -- because a headline mean without a window invites
+comparisons between unlike nights. Counts by status use the same
+vocabulary as the registry, so a dashboard label and a list filter
+never need translation.
+
+Active avoidance is a headline, not a detail
+-------------------------------------------
+The count of currently active avoidance windows sits in the
+headline metrics because it changes what operators may do next:
+a nonzero count means propagation attempts will be refused, and
+seeing it in the summary explains refusals before they happen.
+Likewise open sessions and completed propagation minutes are
+operational state, while performance quality stays in the session
+and summary views where its window is explicit.
+
+Counts join the summary under one key
+------------------------------------
+All adaptive-optics counts live under a single "ao" section of the
+metrics summary and a matching Prometheus family, so a dashboard
+panel and an alert rule reference the same names the CLI prints.
+Scattering the counts among general sections would force every
+consumer to know which section each count landed in, for no gain.
+
+Prometheus names mirror the summary keys
+---------------------------------------
+The Prometheus exposition uses the same section and count names as
+the JSON summary, prefixed by the registry namespace, so a graph
+built from either source is recognisable in the other. One naming
+scheme, two renderings, no translation table to maintain.
+
+Session counts distinguish open from total
+------------------------------------------
+Total sessions measure history; open sessions measure tonight.
+Both are reported, because a growing total with a stuck open count
+is exactly the signature of sessions nobody remembered to close.
+
+Performance rows are counted, not averaged, in metrics
+------------------------------------------------------
+The row count shows recording is happening; the quality of what
+was recorded belongs to aggregates with stated windows.
+
+Budget counts distinguish active from superseded
+-------------------------------------------------
+Only active budgets are headline state; superseded ones are
+history and stay in list views.
+
+Shutter events are counted as history volume
+-------------------------------------------
+The count shows the log is being kept; current state lives on the
+guide-star detail view.
+
+Avoidance activity is headline state
+-----------------------------------
+A nonzero count explains propagation refusals in advance.
+
+Counts, not quality, in metrics
+-------------------------------
+Quality aggregates state their windows elsewhere.
+
+One section, one naming scheme
+------------------------------
+JSON summary and Prometheus exposition share their names.
 """
 
 from __future__ import annotations

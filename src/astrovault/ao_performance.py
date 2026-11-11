@@ -27,6 +27,97 @@ and mean residual round half-even to the stated unit, and the loop
 closure fraction floors to basis points so it never rounds up into
 a threshold it has not reached. An empty window reports null means,
 not zeros: no measurement is not a measurement of zero.
+
+Why measured and predicted ride together
+---------------------------------------
+A performance row that states its wavelength can be checked against
+its own residual arithmetic, and the delta is often the most
+interesting number on the row. A system consistently beating the
+Maréchal prediction may have a residual estimator that overstates
+error, or a Strehl measurement flattered by a narrowband filter; a
+system consistently missing it may carry non-common-path aberration
+the wavefront sensor never sees. Neither diagnosis is available if
+the prediction lives only in a calculator the operator must remember
+to run. Storing neither the prediction nor the delta keeps the row
+honest if the model is ever revised: the measurement is history, the
+comparison is interpretation, and only the first is persisted.
+
+Seeing and guide magnitude are context, not decoration
+------------------------------------------------------
+Strehl without seeing cannot be compared between nights, and Strehl
+without guide-star magnitude cannot be compared between targets,
+because measurement noise grows as the guide star fades. Recording
+both beside every row is what makes the aggregate means meaningful
+rather than merely computable. The fields are required for that
+reason: an optional context field is absent exactly on the rushed
+nights whose rows most need explaining later.
+
+Duplicate instants are refused, not merged
+------------------------------------------
+Two rows for one system at one instant cannot both describe the
+loop, and merging them would invent a third measurement nobody
+took. Refusing forces the operator to decide which row is the
+correction and state it as such through the audit trail. The unique
+constraint repeats the rule in the schema so an import path that
+bypasses the domain still cannot create the ambiguity.
+
+List order is newest first
+--------------------------
+Performance lists read backwards from the latest row, because the
+operator's question is almost always "what is it doing now, and
+what did it just do". Aggregates, by contrast, are order-blind by
+construction. The list cap follows the registry-wide paging
+contract, so a season of rows is walked in pages rather than
+dumped in one payload.
+
+Seeing is recorded, not judged
+------------------------------
+The registry stores seeing beside every performance row without
+grading it against thresholds; conditions evaluation belongs to
+the site-threshold machinery that already governs run starts.
+Duplicating a seeing judgement here would create a second opinion
+about the same sky, and second opinions about weather help nobody
+at the console.
+
+Residual is nanometres, never microns
+-------------------------------------
+Wavefront residuals live in the tens to hundreds of nanometres, so
+nanometre integers state them without decimals and without the
+micron conversions that invite factor-of-a-thousand errors.
+Budgets, model inputs, and measured rows share the unit, making
+every comparison in the domain a direct integer comparison.
+
+Guide magnitude context travels with the row
+-------------------------------------------
+The magnitude recorded is the one at measurement time, which for a
+laser star reflects return flux conditions that night. Later
+registry corrections do not rewrite it, preserving the context the
+measurement was actually taken under.
+
+Wavelength is optional because not every row has one
+----------------------------------------------------
+Broadband performance rows may have no single science wavelength;
+the prediction fields then report null rather than assuming a band.
+Assuming H band silently would manufacture deltas from nothing.
+
+Rows are immutable once recorded
+--------------------------------
+A wrong row is corrected through the audit-visible path the
+registry provides for measurements, never by silent edit.
+
+Seeing bounds span superb to hopeless
+-------------------------------------
+Rows outside them are unit errors, and are refused as such.
+
+Delta sign is measured minus predicted
+--------------------------------------
+Positive beats the model; negative misses it.
+
+Context fields are required
+---------------------------
+Seeing and guide magnitude make rows comparable between nights
+and between targets; optional context is absent exactly when it is
+needed most, so both are required on every row.
 """
 
 from __future__ import annotations
@@ -34,16 +125,15 @@ from __future__ import annotations
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_ao as va
-from astrovault.ao_common import (
-    echo_scaled,
-    format_bps_percent,
-    milli_quantity,
-    reject_unknown_fields,
-    require_flag,
-    scaled_quantity,
-)
+from astrovault.ao_common import format_bps_percent, require_flag
 from astrovault.ao_model import marechal_reliable, predicted_strehl_bps
 from astrovault.errors import conflict
+from astrovault.exact_quantities import (
+    echo_scaled,
+    milli_quantity,
+    reject_unknown_fields,
+    scaled_quantity,
+)
 from astrovault.registry_shapes import child_lister
 from astrovault.registry_write import fetch_by_id, insert_audited_row
 from astrovault.store import Row, Store

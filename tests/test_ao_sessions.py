@@ -4,6 +4,18 @@ Performance rows at 21:00 (6000 bps, closed), 22:00 (7000, closed),
 and 23:00 (5000, open) inside a 20:30-23:30 session mean exactly
 6000 bps with closure floored at 6666 bps. A row at the session end
 minute belongs to the next session, never both.
+
+Session aggregates are checked against rows placed deliberately on
+window boundaries: a row at the start instant belongs to the
+session, a row at the end instant belongs to the next one. Mean
+Strehl expectations use round-half-even cases chosen so the two
+rounding rules disagree, pinning the documented rule rather than
+whichever rule the implementation happens to use today.
+
+Overlap tests place sessions adjacently as well as overlapping,
+because the boundary case -- one session ending at the minute the
+next begins -- is the normal shape of an AO night and must stay
+legal while true overlaps are refused.
 """
 
 from __future__ import annotations

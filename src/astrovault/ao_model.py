@@ -40,6 +40,105 @@ power evaluations and round to the stated integer unit at the
 boundary. Nothing here reads or writes the database: the reports
 take the store argument the CLI shape requires and ignore it, so
 the same arithmetic serves stored budgets and stated what-ifs alike.
+
+Why the approximation is labelled, not hidden
+---------------------------------------------
+Every Strehl number this module prints could be mistaken for a
+measurement by a reader who skips the field names, so the payload
+carries the approximation statement and a reliability flag beside
+the number itself. The flag boundary at a fifth of the wavelength
+is a planning convention, not a cliff: the Maréchal estimate
+degrades smoothly as the residual grows, and two systems on either
+side of the boundary are not suddenly incomparable. What the flag
+prevents is the quieter failure -- a residual comparable to the
+wavelength producing a precise-looking Strehl that the underlying
+formula cannot support, then entering a proposal as if measured.
+
+Rounding directions are safety directions
+----------------------------------------
+Predicted Strehl rounds to nearest because it is an estimate read
+for comparison. Required residual floors because it is a budget a
+design must meet, and rounding it up would promise a target the
+arithmetic does not deliver. Fitting error rounds to nearest
+because it scales a stated reference, and either neighbour is an
+honest statement of the same uncertainty. The root-sum-square total
+rounds to nearest with exact integer comparison, so a budget total
+never depends on binary floating-point representation. Each
+direction is chosen by what the number will be used for, and stated
+here so a future change has to argue with the reason, not just the
+code.
+
+What the model does not claim
+-----------------------------
+The Maréchal approximation treats the residual as a single rms
+number, blind to its spatial spectrum. Two systems with equal rms
+but different spectra -- one dominated by tip-tilt jitter, one by
+high-order fitting error -- produce different point-spread functions
+and different science outcomes at the same predicted Strehl. The
+model is therefore a budgeting and comparison tool, not a
+substitute for measured Strehl, and the performance registry stores
+measurements precisely so the approximation never has to pretend to
+be one. Fitting-error scaling likewise assumes the pupil, the
+Fried parameter, and the influence-function geometry stay fixed
+while actuator count changes; a redesign that changes all four must
+restate its reference rather than scale the old one.
+
+Basis points are the Strehl unit everywhere
+------------------------------------------
+Strehl is stated, stored, predicted, and averaged in basis points
+of unity, so a measured 7216 and a predicted 7216 are the same
+kind of number and their delta needs no conversion. Percent
+spellings exist at the boundary for humans, with two decimal places
+matching the basis-point resolution exactly: any percent an
+operator can type is a whole number of basis points, and any basis
+point count echoes as an exact percent. No rounding hides in the
+conversion in either direction.
+
+Reliability is a flag, not a refusal
+------------------------------------
+A residual beyond the reliable Maréchal range still produces a
+predicted Strehl, flagged unreliable, rather than refusing to
+answer. During commissioning, large residuals are the reality being
+measured, and a calculator that refuses exactly when the system is
+performing badly would be abandoned for a spreadsheet. The flag
+carries the warning; the number carries the planning value.
+
+Fitting scaling states its reference
+------------------------------------
+The fitting report echoes the reference error and both actuator
+counts beside the scaled result, so a reader can see the
+assumption the number rests on. A bare scaled value, detached from
+its reference, would look like a measurement of the new system
+rather than a projection from the old one.
+
+The inverse floors, the forward rounds
+--------------------------------------
+Required residual floors because it is a budget to meet; predicted
+Strehl rounds to nearest because it is an estimate to compare. The
+asymmetry is intentional and documented at both functions.
+
+Zero residual predicts perfect Strehl
+------------------------------------
+A residual of zero predicts 10000 basis points exactly, and a
+target of 10000 requires zero residual; the endpoints are exact,
+not asymptotic, in the integer arithmetic.
+
+Target Strehl of zero is refused
+--------------------------------
+No residual achieves it and no budget should aim at it; the
+refusal names the bound instead of dividing by zero.
+
+Reliability boundary is a fifth of the wavelength
+-------------------------------------------------
+A planning convention, stated wherever the flag appears.
+
+Approximations are labelled
+---------------------------
+Every predicted Strehl carries its reliability flag.
+
+Rounding directions are safety directions
+-----------------------------------------
+Budgets floor, estimates round, totals use exact integer roots.
 """
 
 from __future__ import annotations
@@ -49,8 +148,9 @@ from collections.abc import Mapping
 
 from astrovault import validation_numbers as vn
 from astrovault import vocab_ao as va
-from astrovault.ao_common import format_bps_percent, reject_unknown_fields, scaled_quantity, stated
+from astrovault.ao_common import format_bps_percent
 from astrovault.errors import refuse
+from astrovault.exact_quantities import reject_unknown_fields, scaled_quantity, stated
 from astrovault.store import Store
 
 _APPROXIMATION = (
@@ -215,14 +315,12 @@ def fitting_report(
     wavelength_nm: int | None = None,
 ) -> dict[str, object]:
     """Fitting error at a proposed actuator count, with Strehl context."""
-    reference = _bounded(
-        reference_fitting_nm, "reference_fitting_nm", (va.MIN_TERM_NM, va.MAX_TERM_NM)
+    scaled = fitting_error_nm(
+        reference_fitting_nm,  # type: ignore[arg-type]
+        reference_actuators,  # type: ignore[arg-type]
+        actuators,  # type: ignore[arg-type]
     )
-    before = _bounded(
-        reference_actuators, "reference_actuators", (va.MIN_ACTUATORS, va.MAX_ACTUATORS)
-    )
-    after = _bounded(actuators, "actuators", (va.MIN_ACTUATORS, va.MAX_ACTUATORS))
-    scaled = fitting_error_nm(reference, before, after)
+    reference, before, after = reference_fitting_nm, reference_actuators, actuators
     report: dict[str, object] = {
         "reference_fitting_nm": reference,
         "reference_actuators": before,

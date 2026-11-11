@@ -18,6 +18,98 @@ where it sits, how it has performed over every recorded row, how
 many sessions and budgets and guide stars it carries, and how many
 laser propagation minutes its lasers have completed. Every figure
 derives from the child tables at read time; nothing is stored twice.
+
+Why the instrument link is checked against the mount
+---------------------------------------------------
+An AO system feeds one instrument through one optical train. If the
+named instrument is mounted on another telescope, every performance
+row recorded against the system would attribute correction quality
+to a camera that never saw the corrected beam. Checking the mount at
+declaration and at update time costs one fetch and prevents a class
+of silently wrong history that no later report could detect, because
+the rows themselves would look perfectly reasonable. An unmounted
+instrument is refused for the same reason: the link claims a feed
+relationship that does not currently exist, and the honest sequence
+is mount first, declare second.
+
+Summary figures derive, never accumulate
+----------------------------------------
+The summary counts sessions, budgets, lasers, and propagation
+minutes from the child tables on every read. A stored counter would
+be faster and wrong in exactly the cases that matter: a cancelled
+session, a superseded budget, a propagation completed after a gate
+refusal. Deriving keeps one source of truth per fact, at a cost of
+a handful of indexed counts that no operator will ever notice. The
+performance aggregate rides along for the same reason -- the summary
+is the glanceable answer, and a glance that disagrees with the
+session aggregates would send operators hunting for a discrepancy
+that is really two definitions.
+
+Actuator count and loop rate are declarations, not telemetry
+-------------------------------------------------------------
+The registry records what the system is, not what it is doing this
+second. Actuator count changes when hardware changes; loop rate
+changes when the controller configuration changes; both are stated
+by an operator who can be asked about them later. Live telemetry
+belongs in performance rows, where each value carries its instant.
+Keeping declaration and measurement apart is what lets a performance
+row from last season be interpreted against the configuration that
+produced it, provided configuration changes are declared when they
+happen -- a discipline the audit trail makes visible when skipped.
+
+Status changes are guarded by the shared lifecycle
+--------------------------------------------------
+Operational to maintenance to operational is the working loop;
+offline recommissions through maintenance, never directly to
+operational, because a system returning from storage needs its
+alignment verified before it is trusted on sky. The transition
+table is shared with guide stars and hardware generally, so the
+rule is learned once and holds everywhere it applies.
+
+Loop rate is stated in whole hertz
+----------------------------------
+Controllers run at rates like 500 or 1000 Hz, and whole-hertz
+integers state those exactly. A fractional rate would be a
+configuration nobody sets, and admitting it would force every
+consumer to handle a decimal for no operational gain.
+
+The summary is one payload for the console glance
+-------------------------------------------------
+Site, aggregate, and child counts arrive together so a status
+display needs one call and cannot assemble a picture from reads
+taken at different moments. Consistency of the glance matters more
+than saving the counts nobody asked for.
+
+Instrument clearing is explicit
+-------------------------------
+Removing an AO system's instrument link requires stating the clear
+flag, not omitting the instrument, because omission means "leave
+unchanged" in every partial update. Stating both a new instrument
+and the clear flag is refused as ambiguous.
+
+Telescope identity never updates
+--------------------------------
+An AO system moved to another telescope is a new declaration, so
+historical sessions keep pointing at the system as it was.
+
+Actuator bounds refuse the extra zero
+-------------------------------------
+A vendor sheet transcribed with a stray zero is refused at
+declaration, not discovered in a fitting projection.
+
+Summary counts derive on every read
+-----------------------------------
+No stored counter can disagree with the child tables.
+
+Declaration and measurement stay apart
+--------------------------------------
+Configuration is declared; performance is measured with its instant.
+
+A second system on the same telescope, such as a ground-layer
+system beside a multi-conjugate one, declares independently and
+summarises independently; nothing in this module assumes one
+system per telescope, and the summary derivation is scoped by
+system code throughout.
 """
 
 from __future__ import annotations

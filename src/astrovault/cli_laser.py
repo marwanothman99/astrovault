@@ -11,6 +11,86 @@ since the approver must hold safety permission and differ from the
 requester. The gate check and propagation log are reads; the check
 declares its partial exit beside the command, exiting 1 while any
 blocker stands with the full report printed either way.
+
+Check before propagate, in that order in the help
+-------------------------------------------------
+The laser group's commands are ordered so the help listing reads as
+the operating procedure: shutters, avoidance windows, propagation
+lifecycle, then check and log. An operator meeting the group for the
+first time learns the workflow from the listing itself. The check
+command exists because propagate's refusal, however complete its
+blocker list, arrives at the moment of disappointment; check lets
+the same evaluation happen during planning, when fixing a blocker
+is still cheap.
+
+Safety permission is the group default
+--------------------------------------
+Every laser command, including reads of the propagation log, sits
+under the safety permission by default. Beam history is safety
+record, and a deployment that wants it widely readable can grant
+the permission widely -- but the default errs toward the smaller
+audience, which is the correct direction for a record of when a
+laser was on the sky.
+
+Exit codes carry the safety answer
+----------------------------------
+A blocked check exits as a partial answer, distinct from both
+success and refusal, so a scripted pre-flight sequence can branch
+on "not yet" without parsing the blocker list, while a human still
+sees every blocker printed. Propagate refusing with the first
+blocker's code follows the same principle: the code names the
+cause a script can test for, and the message counts the remaining
+blockers so nobody fixes one and assumes the sky is clear.
+
+Propagation identifiers are integers, stated plainly
+----------------------------------------------------
+Sessions are addressed by the integer id the create command
+returned, not by an invented code. Beam sessions are events, not
+named assets, and forcing operators to coin a code for each would
+add a naming chore with no retrieval benefit: the log lists them
+by laser and window, which is how they are actually found.
+
+Reads and writes share the safety group
+--------------------------------------
+Listing avoidance windows and reading the propagation log sit in
+the same permission group as opening a shutter. A deployment that
+separates beam-history readers from beam operators can grant the
+permission accordingly; the default keeps the whole safety record
+behind one door rather than scattering it across groups.
+
+Shutter commands are verbs, not state setters
+---------------------------------------------
+Open and close are separate commands rather than one command with
+a state argument, because each is an event with its own refusal --
+already open, already closed -- and separate verbs make the
+intended event unambiguous in shell history and audit alike.
+
+The log command filters like the domain does
+--------------------------------------------
+Guide-star, system, and site filters on the log mirror the domain
+function exactly, including its refusals for a natural star or an
+unknown system, so the CLI adds spelling and nothing else.
+
+Avoidance creation states its reason at the flag
+------------------------------------------------
+The reason flag is required by the parser, so a window cannot be
+declared unexplained even by a script that forgets the field.
+
+Check exits partial while blocked
+---------------------------------
+Scripts branch on the code; humans read the blocker list.
+
+Propagation approval is a safety act
+-----------------------------------
+Its permission group keeps it with the shutter commands.
+
+Help order is the procedure
+---------------------------
+Shutters, windows, propagation, check, log.
+
+Exit codes carry the answer
+---------------------------
+Blocked is partial, refused is an error, clear is success.
 """
 
 from __future__ import annotations

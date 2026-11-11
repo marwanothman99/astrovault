@@ -53,6 +53,45 @@ laser power, a completed session with no end, or a self-approved
 propagation. The propagation segregation check is the load-bearing
 one: laser safety approval is exactly the record a later audit must
 be able to trust without trusting the code that wrote it.
+
+Index choices
+-------------
+Performance rows are indexed by system and instant because every
+aggregate reads one system's rows inside one window; the unique
+constraint on the same pair doubles as that index. Sessions carry
+indexes on system, run, and guide star because list filters and the
+overlap check all enter through one of those three doors.
+Propagation sessions index their guide star for the overlap check
+and the accumulated-minutes total. Shutter events index guide star
+and time together because current state is the latest event for one
+laser. Avoidance windows index site and window because the gate asks
+one question -- does any active window at this site cover this
+session -- and asks it on every propagation attempt.
+
+What the schema refuses on its own
+----------------------------------
+Domain code validates first and speaks in typed errors, but the
+schema repeats the invariants that must survive a hand-edited row:
+the guide-star kind shape, one natural star per target, approved-by
+differing from requested-by, completed sessions carrying an end, and
+kind-none sessions carrying no star. A database that can represent
+an impossible state eventually will, usually during a manual repair
+at the worst possible hour; these constraints make the repair fail
+loudly instead of corrupting quietly.
+
+Foreign keys point at codes, not row ids
+---------------------------------------
+Code-keyed tables reference each other by code throughout the
+registry, and migration 29 follows suit: a session names its system
+and guide star by the codes operators type. Event and session rows
+that operators address by id -- shutter events, propagations,
+avoidance windows -- carry integer keys, matching how the CLI
+addresses them.
+
+Migration 29 is additive only
+-----------------------------
+No existing table changes shape; a version-28 database upgrades by
+gaining tables, indexes, and nothing else.
 """
 
 from __future__ import annotations

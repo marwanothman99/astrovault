@@ -6,6 +6,25 @@ the budget comparison exit partial while over, walks the laser
 safety gate from blocked to propagated, and reads health/metrics.
 The migration test upgrades a schema-28 database with real rows
 before exercising the AO tables.
+
+End-to-end tests drive the real argument parser and JSON output,
+including exit codes: partial answers exit 1, refusals exit 2, and
+success exits 0. The migration test builds a version-28 database
+with a live site row before upgrading, because an upgrade that only
+works on an empty database is not an upgrade path.
+
+Command-reference regeneration is part of the round, and the docs
+tests fail if the generated file drifts from the parser, so a new
+command cannot ship undocumented by forgetting the regeneration
+step. Partial-exit commands are declared in the generator, keeping
+the reference honest about which commands exit 1 on a successful
+but unfavourable answer.
+
+Exit-code assertions accompany the payload assertions, because a
+script driving the CLI branches on the code first and reads the
+payload second; both are contract.
+
+Migration tests upgrade a populated database, not an empty one.
 """
 
 from __future__ import annotations
@@ -23,6 +42,7 @@ from astrovault.store import Store
 from tests.conftest import (
     json_cmd,
     make_instrument,
+    make_site,
     make_target,
     make_telescope,
     run_cmd,
@@ -222,15 +242,7 @@ def test_migration_29_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     path = tmp_path / "legacy.db"
     with store_at_schema(path, monkeypatch, 28) as old:
         assert "ao_systems" not in table_names(old)
-        sites.create_site(
-            old,
-            actor="ops",
-            code="cerro-alto",
-            name="Cerro Alto",
-            latitude_deg=-30.2,
-            longitude_deg=-70.7,
-            elevation_m=2200,
-        )
+        make_site(old)
     with store_at_latest(path, monkeypatch) as upgraded:
         assert upgraded.schema_version() == 29
         names = table_names(upgraded)

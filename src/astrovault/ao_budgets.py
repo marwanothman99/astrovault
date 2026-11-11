@@ -22,6 +22,107 @@ Strehl the budget total and the measurement each predict, so the
 budget reads in the unit observers feel. The comparison never
 rewrites the budget to fit the measurement; that decision is an
 audited update with new terms, made by a person.
+
+Why budgets are versioned by supersession
+-----------------------------------------
+An error budget is a claim about a system at a point in its life.
+When the claim changes -- a faster camera cuts measurement error, a
+new reconstructor cuts aliasing -- the old budget is superseded, not
+edited into the new one, so a comparison run last season still
+refers to the budget that was active then. Updates exist for
+correcting mistakes in a budget that has not yet been relied on;
+status changes mark the boundary between draft thinking and the
+record. The distinction is social as much as technical, and the
+vocabulary makes it visible in every list view.
+
+Variance share, not amplitude share
+-----------------------------------
+The dominant term is reported with its share of total variance, not
+its share of the root-sum-square amplitude, because variance is what
+adds. A term at seventy percent of the amplitude carries half the
+variance, and improvement effort allocated by amplitude share would
+systematically underfund the dominant term. Reporting the variance
+share makes the engineering priority legible: halving the dominant
+term's variance contribution is the only move that matters until it
+stops dominating.
+
+Over budget is a partial answer, not an error
+---------------------------------------------
+A comparison that finds the system over budget has succeeded as a
+measurement and failed as a hope. It exits as a partial answer so
+scripts can branch on it without parsing text, while still printing
+the full comparison -- margin, dominant term, predicted Strehl --
+that the operator needs to decide what to do next. Refusing to print
+would hide exactly the numbers that explain the failure.
+
+Terms are named, never positional
+---------------------------------
+The five terms are stated by name in every interface, never as a
+list in declared order. A positional list would make a transposed
+pair -- temporal and measurement swapped in a spreadsheet export --
+undetectable, and the dominant-term report would then send engineers
+to improve the wrong subsystem with complete confidence. Named
+terms cost a few characters per statement and buy immunity to the
+most plausible data-entry error in the whole budget workflow.
+
+Comparison source is always named
+---------------------------------
+A budget comparison states whether its measured residual was
+supplied by the caller or taken from the latest performance row,
+and if the latter, at what instant. Without the source, an over-
+budget verdict from a stale row looks identical to one from this
+morning's measurement, and the response -- investigate the system
+versus record a fresh row -- is opposite. Naming the source makes
+the verdict actionable without a second query.
+
+Superseded budgets remain comparable
+-----------------------------------
+A superseded budget can still be compared against a stated
+measured residual, because the historical question -- did the
+system meet the budget it was built to -- outlives the budget's
+active life. Status governs which budget is current, not which
+budgets may be read.
+
+Budget names carry the phase, codes carry identity
+--------------------------------------------------
+Names like "design budget" and "commissioning budget" are for
+humans scanning a list; the code is the identity comparisons and
+audits reference. Renaming a budget therefore never breaks a
+reference, and two budgets may share a name across systems without
+ambiguity.
+
+Creating a budget requires a nonzero term
+-----------------------------------------
+An all-zero budget claims a perfect system and would make every
+comparison a failure with no dominant term to improve. Refusing it
+at creation keeps the comparison report meaningful by construction.
+
+Term updates merge before judging emptiness
+-------------------------------------------
+Zeroing one term is judged against the merged budget, so a budget
+can shed a term that no longer applies while remaining a real
+budget through its other terms.
+
+Dominant ties break by declared order
+-------------------------------------
+Equal largest terms report the earliest in the standard
+decomposition, deterministically, every time.
+
+Variance share floors, never rounds up
+--------------------------------------
+A share must not claim more of the variance than the term carries.
+
+Comparison names its measured source
+-----------------------------------
+Stated, or latest performance with its instant.
+
+Variance share sets the priority
+--------------------------------
+Amplitude share would underfund the dominant term.
+
+A budget comparison against the latest performance row names that
+row's instant, so a stale measurement cannot masquerade as this
+morning's verdict about the system.
 """
 
 from __future__ import annotations
@@ -67,7 +168,24 @@ get_ao_budget, list_ao_budgets, set_ao_budget_status = entity_shapes(
 )
 
 
-def _term_values(values: dict[str, object]) -> dict[str, int]:
+def _stated_terms(
+    fitting_nm: int | None,
+    temporal_nm: int | None,
+    measurement_nm: int | None,
+    aliasing_nm: int | None,
+    anisoplanatism_nm: int | None,
+) -> dict[str, int | None]:
+    """The five term fields as one mapping, in declared order."""
+    values = (fitting_nm, temporal_nm, measurement_nm, aliasing_nm, anisoplanatism_nm)
+    return {f"{term}_nm": value for term, value in zip(va.BUDGET_TERMS, values, strict=True)}
+
+
+def term_changes_to_fields(term_changes: dict[str, int]) -> dict[str, object]:
+    """Term-keyed changes as column-keyed update fields."""
+    return {f"{term}_nm": value for term, value in term_changes.items()}
+
+
+def _term_values(values: dict[str, int | None]) -> dict[str, int]:
     terms = budget_terms(values)
     if not any(terms.values()):
         raise refuse("empty_error_budget", "an error budget with every term zero claims perfection")
@@ -93,13 +211,7 @@ def create_ao_budget(
     actor, code = vt.require_actor_code(actor, code)
     ao_system_code = vt.require_code(ao_system_code, "ao_system_code")
     terms = _term_values(
-        {
-            "fitting_nm": fitting_nm,
-            "temporal_nm": temporal_nm,
-            "measurement_nm": measurement_nm,
-            "aliasing_nm": aliasing_nm,
-            "anisoplanatism_nm": anisoplanatism_nm,
-        }
+        _stated_terms(fitting_nm, temporal_nm, measurement_nm, aliasing_nm, anisoplanatism_nm)
     )
     values = coded_values(
         code,
@@ -129,38 +241,38 @@ def update_ao_budget(
 ) -> Row:
     """Correct a budget's name or terms; the merged budget must stand."""
     actor, code = vt.require_actor_code(actor, code)
-    stated = {
-        "fitting_nm": fitting_nm,
-        "temporal_nm": temporal_nm,
-        "measurement_nm": measurement_nm,
-        "aliasing_nm": aliasing_nm,
-        "anisoplanatism_nm": anisoplanatism_nm,
-    }
+    stated = _stated_terms(fitting_nm, temporal_nm, measurement_nm, aliasing_nm, anisoplanatism_nm)
     changes: dict[str, object] = {}
     if name is not None:
         changes["name"] = vt.require_text(name, "name")
+    term_changes: dict[str, int] = {}
     for field, value in stated.items():
         if value is not None:
-            changes[field] = vn.require_int(
+            term_changes[field.removesuffix("_nm")] = vn.require_int(
                 value, field, minimum=va.MIN_TERM_NM, maximum=va.MAX_TERM_NM
             )
+    changes.update(term_changes_to_fields(term_changes))
     add_notes_change(changes, notes)
     require_changes(changes)
     with store.transaction():
         budget = store.fetch("ao_error_budgets", code, "ao_error_budget")
-        merged = {field: changes.get(field, budget[field]) for field in stated}
-        _term_values(merged)
-        row = apply_update(
+        merged = {**budget_terms(budget), **term_changes}
+        if not any(merged.values()):
+            raise refuse(
+                "empty_error_budget", "an error budget with every term zero claims perfection"
+            )
+        detail = {"fields": sorted(changes)}
+        updated = apply_update(
             store,
             actor,
             code,
             changes,
             "ao_error_budget.update",
-            {"fields": sorted(changes)},
+            detail,
             table="ao_error_budgets",
             label="ao_error_budget",
         )
-        return enrich_budget(row)
+        return enrich_budget(updated)
 
 
 def compare_ao_budget(

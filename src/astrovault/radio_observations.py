@@ -47,7 +47,7 @@ from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_radio as vr
 from astrovault.errors import refuse
-from astrovault.radio_common import (
+from astrovault.exact_quantities import (
     echo_milli,
     milli_quantity,
     optional_milli_quantity,
