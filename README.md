@@ -97,7 +97,11 @@ transients, point-lens model with residuals and refit), radio
 interferometry (antennas with surveyed ENU positions, arrays
 with derived baselines and uv coverage, radio observations
 with radiometer sensitivity, spectral-line arithmetic, and RFI
-overlap flagging), and opt-in structured JSON logging. Time
+overlap flagging), adaptive optics and laser guide stars (AO
+systems with measured performance rows, Maréchal Strehl model,
+error budgets, natural and laser guide stars, and laser
+propagation gated on shutters, aircraft avoidance, interlocks,
+and conditions), and opt-in structured JSON logging. Time
 and angle are exact throughout: hours enter as decimal text
 and are stored and compared as integer minutes, calibration
 exposure seconds as integer milliseconds, seeing/airmass as
@@ -1460,6 +1464,75 @@ entity/action/id only, never payloads or audit detail.
   observations, and RFI by status). These records do not
   travel in import/export bundles; backup/restore is the
   full-fidelity path.
+- **Adaptive optics and laser guide stars** (migration 29):
+  AO systems (`ao create|show|list|status|update|summary`)
+  declare a telescope, an optional instrument that must
+  currently be mounted on that telescope, deformable-mirror
+  actuator count, wavefront-sensor kind
+  (shack-hartmann/pyramid/curvature), loop rate in whole
+  hertz, and the operational/maintenance/offline lifecycle.
+  Performance rows (`ao performance-record|performance-show|
+  performance-list`) record Strehl in basis points, residual
+  rms in nanometres, seeing in milli-arcseconds, guide-star
+  magnitude in milli-magnitudes, loop-closed, and the science
+  wavelength when stated; a stated wavelength adds the
+  Maréchal prediction `exp(-(2*pi*sigma/lambda)^2)`, the
+  measured-minus-predicted delta, and a reliability flag
+  (reliable while residual is at most a fifth of the
+  wavelength -- an approximation boundary, named in every
+  payload, not a cliff). Calculators `ao predict`, `ao
+  required-residual` (analytic inverse, floored so it never
+  promises a target the arithmetic does not deliver), and
+  `ao fitting` (fitting error scaling as actuators to the
+  -5/12 power at fixed pupil and Fried parameter) are reads
+  with the same bounds. Sessions (`ao session-create|
+  session-show|session-list|session-end|session-cancel`)
+  link a system, an optional run on the same telescope, and a
+  guide star whose kind is stated explicitly (natural, laser,
+  or none); same-system sessions cannot overlap, adjacency is
+  legal, and aggregates derive from performance rows in the
+  half-open window: exact counts and totals, half-even mean
+  Strehl and residual, floored loop-closure basis points, and
+  null means for empty windows. Error budgets (`ao
+  budget-create|budget-show|budget-list|budget-status|
+  budget-update|budget-compare`) declare fitting, temporal,
+  measurement, aliasing, and anisoplanatism terms in
+  nanometres; the total is the root-sum-square rounded to the
+  nearest nanometre by exact integer comparison (terms
+  assumed independent), the dominant term carries its share
+  of total variance in floored basis points, and comparison
+  against a stated or latest measured residual exits 1 while
+  over budget or unmeasured. Guide stars (`guide-star
+  create|show|list|status|update`) are one registry with two
+  kinds: natural stars link a catalogue target (one per
+  target) and state magnitude; laser stars link an AO system
+  and state power in tenths of a watt and wavelength in
+  nanometres (589 nm sodium default); kind-specific fields
+  for the other kind are refused, and kind and links never
+  update. Laser safety (`laser shutter-open|shutter-close|
+  shutter-events`, `laser avoidance-create|avoidance-show|
+  avoidance-list|avoidance-cancel`, `laser
+  propagation-create|propagation-show|propagation-list|
+  propagation-approve|propagate|propagation-cancel|check|
+  log`) records alternating shutter events (state derives
+  from the latest event, default closed), site aircraft
+  avoidance windows with required reasons, and propagation
+  sessions whose requester cannot approve them. Planning is
+  ungated; propagation is gated once, against the session
+  window, and refused with every blocker stated: laser or AO
+  system not operational, shutter closed, each overlapping
+  active avoidance window, each engaged safety interlock
+  covering site, telescope, or instrument, and unsafe
+  environmental conditions at session start. Unknown
+  conditions warn in the payload but do not block, matching
+  run starts and enclosure opening. `laser check` reports
+  the same gate without propagating (exit 1 while blocked);
+  completed propagations accumulate exact minutes in the log
+  and on the guide-star detail view. Health and metrics
+  carry an `ao` summary (systems, guide stars, sessions,
+  budgets, propagations, and minutes by status). These
+  records do not travel in import/export bundles;
+  backup/restore is the full-fidelity path.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -1613,6 +1686,9 @@ entity/action/id only, never payloads or audit detail.
 | `antenna` | `create`, `show`, `list`, `status`, `update` |
 | `array` | `create`, `show`, `list`, `status`, `update`, `add-antenna`, `remove-antenna`, `members`, `baselines`, `uv-coverage` (exit 1 without two operational antennas) |
 | `radio` | `create`, `show`, `list`, `status`, `update`, `sensitivity`, `line`, `rfi-record`, `rfi-show`, `rfi-list`, `rfi-mitigate`, `rfi-reopen`, `rfi-check` (exit 1 while any observation overlaps RFI) |
+| `ao` | `create`, `show`, `list`, `status`, `update`, `summary`, `performance-record`, `performance-show`, `performance-list`, `session-create`, `session-show`, `session-list`, `session-end`, `session-cancel`, `budget-create`, `budget-show`, `budget-list`, `budget-status`, `budget-update`, `budget-compare` (exit 1 while over budget or unmeasured), `predict`, `required-residual`, `fitting` |
+| `guide-star` | `create`, `show`, `list`, `status`, `update` |
+| `laser` | `shutter-open`, `shutter-close`, `shutter-events`, `avoidance-create`, `avoidance-show`, `avoidance-list`, `avoidance-cancel`, `propagation-create`, `propagation-show`, `propagation-list`, `propagation-approve`, `propagate`, `propagation-cancel`, `check` (exit 1 while blocked), `log` |
 | (top level) | `health`, `metrics` (`--format json|prometheus`, `--output`), `export`, `import` |
 
 List commands accept `--limit`, `--offset`, `--search`, and `--status`
