@@ -6,6 +6,78 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-23
+
+### Added
+
+- Adaptive-optics systems (schema migration 29): declared on
+  a telescope with an optional instrument that must currently
+  be mounted on that telescope, deformable-mirror actuator
+  count, wavefront-sensor kind (shack-hartmann/pyramid/
+  curvature), loop rate in whole hertz, and the
+  operational/maintenance/offline lifecycle. The summary
+  derives site, performance aggregate, session and budget
+  counts, laser guide stars, and completed propagation
+  minutes at read time.
+- AO performance rows: Strehl in basis points, residual rms
+  in nanometres, seeing in milli-arcseconds, guide-star
+  magnitude in milli-magnitudes, loop-closed, and science
+  wavelength when stated, unique per system and instant. A
+  stated wavelength adds the Maréchal prediction
+  `exp(-(2*pi*sigma/lambda)^2)`, measured-minus-predicted
+  delta, and a reliability flag (residual at most a fifth of
+  the wavelength), named as an approximation in the payload.
+  Calculators predict Strehl from residual and wavelength,
+  invert it for the largest residual reaching a target
+  Strehl (floored), and scale fitting error between actuator
+  counts as actuators to the -5/12 power.
+- AO sessions linking a system, an optional run on the same
+  telescope, and a guide star with explicitly stated kind
+  (natural/laser/none); same-system overlap refused,
+  adjacency legal, open sessions block later windows.
+  Aggregates derive from performance rows in the half-open
+  window: exact totals, half-even mean Strehl and residual,
+  floored loop-closure basis points, null means when empty.
+- AO error budgets: fitting, temporal, measurement, aliasing,
+  and anisoplanatism terms in nanometres, root-sum-square
+  total rounded by exact integer comparison, dominant term
+  with floored variance share, active/superseded lifecycle,
+  and comparison against a stated or latest measured residual
+  exiting partial while over budget or unmeasured.
+- Guide stars in one registry with two kinds: natural stars
+  link a catalogue target (one per target) and state
+  magnitude; laser stars link an AO system and state power
+  in tenths of a watt and wavelength in nanometres (589 nm
+  sodium default). Kind-shape constraints repeat in the
+  schema; kind and links never update.
+- Laser safety: alternating shutter events with derived
+  state (default closed), site aircraft avoidance windows
+  with required reasons, and propagation sessions with
+  segregated approval (requester cannot approve, repeated as
+  a schema CHECK). Planning is ungated; propagation is gated
+  once against its window and refused with every blocker
+  stated -- laser or AO system not operational, shutter
+  closed, overlapping active avoidance, engaged safety
+  interlocks, unsafe conditions at session start -- while
+  unknown conditions warn without blocking. The check report
+  exits partial while blocked; completed propagations
+  accumulate exact minutes in the log.
+- CLI groups `ao` and `guide-star` (declaration
+  `registry-write`, performance and sessions `scheduling`,
+  calculators read-only) and `laser` (`safety`). Metrics and
+  health counts cover AO systems, performance, guide stars,
+  shutters, avoidance, propagations, sessions, and budgets
+  through the entity registry and an `ao` summary section in
+  JSON and Prometheus exposition.
+
+### Changed
+
+- Exact-quantity plumbing (decimal-or-exact spellings,
+  unknown-field refusal, decimal echoes) is shared between
+  radio and adaptive optics in one `exact_quantities`
+  module, replacing the radio-only copy. No behaviour change
+  intended for existing commands.
+
 ## [0.29.0] - 2026-12-23
 
 ### Added

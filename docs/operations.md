@@ -1137,3 +1137,69 @@ frequency, naming the events, and mitigated events stop
 flagging until reopened. In strict mode antenna and array
 declaration needs `registry-write`; radio observing and RFI
 handling need `scheduling`.
+
+## Adaptive optics and laser guide stars
+
+```bash
+astrovault ao create ao-1 --telescope tel-1 --instrument cam-1 \
+  --name "AO One" --actuators 1000 --wfs-kind shack-hartmann \
+  --loop-rate-hz 500
+astrovault guide-star create lgs-1 --kind laser --name "Sodium Laser" \
+  --system ao-1 --power-w 22.5
+astrovault guide-star create ngs-1 --kind natural --name "Guide One" \
+  --target m31 --magnitude 8.25
+astrovault ao performance-record --system ao-1 \
+  --recorded-at 2027-03-01T21:00:00Z --strehl-percent 60 \
+  --residual-rms-nm 150 --seeing-arcsec 0.8 \
+  --guide-star-magnitude 12.5 --loop-closed --wavelength-nm 1650
+astrovault ao predict --residual-rms-nm 150 --wavelength-nm 1650
+astrovault ao required-residual --target-strehl-percent 50 \
+  --wavelength-nm 1650
+astrovault ao fitting --reference-fitting-nm 200 \
+  --reference-actuators 100 --actuators 400 --wavelength-nm 1650
+astrovault ao budget-create budget-1 --system ao-1 \
+  --name "Design budget" --fitting-nm 30 --temporal-nm 40 \
+  --measurement-nm 0 --aliasing-nm 0 --anisoplanatism-nm 0
+astrovault ao budget-compare budget-1 --wavelength-nm 1650
+# exit 1 while the latest measured residual is over budget
+astrovault ao session-create sess-1 --system ao-1 \
+  --starts-at 2027-03-01T20:30:00Z \
+  --ends-at 2027-03-01T23:30:00Z \
+  --guide-star lgs-1 --guide-star-kind laser
+astrovault laser shutter-open --guide-star lgs-1 \
+  --at 2027-03-01T20:55:00Z --reason "night start"
+astrovault laser avoidance-create --site cerro-alto \
+  --starts-at 2027-03-01T21:30:00Z \
+  --ends-at 2027-03-01T22:00:00Z --reason "scheduled overflight"
+astrovault laser propagation-create --guide-star lgs-1 \
+  --starts-at 2027-03-01T21:00:00Z \
+  --ends-at 2027-03-01T22:30:00Z
+astrovault laser check --guide-star lgs-1 \
+  --starts-at 2027-03-01T21:00:00Z \
+  --ends-at 2027-03-01T22:30:00Z
+# exit 1 listing every blocker; here the avoidance window blocks
+astrovault laser propagation-approve 1
+# approver must differ from the requester
+astrovault laser propagate 1
+# refused until every blocker clears; then minutes accumulate
+astrovault laser log --guide-star lgs-1
+astrovault ao summary ao-1
+```
+
+Declare the instrument link only while the instrument is
+mounted on the system's telescope; mount first, declare
+second. Record seeing and guide-star magnitude on every
+performance row -- they are the context that makes Strehl
+comparable between nights and targets -- and state the
+wavelength when the row has one, so the Maréchal prediction
+and delta ride beside the measurement. Read the reliability
+flag before quoting a predicted Strehl: beyond a fifth of the
+wavelength the approximation is a planning figure, not a
+measurement. Run `laser check` during planning, not at the
+moment of propagation: it reports every blocker together --
+shutter, avoidance, interlocks, conditions, statuses -- so
+fixes proceed in parallel. Unknown conditions warn without
+blocking; unsafe conditions block. In strict mode AO and
+guide-star declaration needs `registry-write`, performance
+and sessions need `scheduling`, and every laser command needs
+`safety`.

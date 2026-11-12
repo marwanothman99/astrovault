@@ -134,7 +134,7 @@ def test_cli_radio_observation_and_rfi(db: Path, capsys: pytest.CaptureFixture[s
     code, _payload = json_cmd(db, capsys, "radio rfi-check --observation obs-1")
     assert code == 1
     payload = json_ok(db, capsys, "health")
-    assert payload["schema_version"] == LATEST_VERSION == 28
+    assert payload["schema_version"] == LATEST_VERSION == 29
     assert payload["counts"]["antennas"] == 2
     assert payload["counts"]["rfi_events"] == 1
 
@@ -171,7 +171,7 @@ def test_migration_28_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
             elevation_m=2200,
         )
     with store_at_latest(path, monkeypatch) as upgraded:
-        assert upgraded.schema_version() == 28
+        assert upgraded.schema_version() == 29
         names = table_names(upgraded)
         assert {
             "antennas",

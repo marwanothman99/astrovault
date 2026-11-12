@@ -4,8 +4,8 @@ Each migration is a version number and the statements that
 move the schema from the previous version to this one, in a
 per-era ``schema_migrations_*`` data module so no file grows
 without bound. Migrations are never edited after release;
-new structure arrives as a new entry (version 28 adds radio
-interferometry). The store checks contiguity and
+new structure arrives as a new entry (version 29 adds adaptive
+optics and laser guide stars). The store checks contiguity and
 applies all pending migrations in one transaction, so an
 upgrade is all-or-nothing and a database upgraded from any
 earlier version reaches the same shape as a fresh one.
@@ -15,6 +15,7 @@ audited operator act, not a silent schema side effect.
 
 from __future__ import annotations
 
+from astrovault.schema_migrations_ao import AO_MIGRATIONS
 from astrovault.schema_migrations_astrometry import ASTROMETRY_MIGRATIONS
 from astrovault.schema_migrations_astronomy import ASTRONOMY_MIGRATIONS
 from astrovault.schema_migrations_commerce import COMMERCE_MIGRATIONS
@@ -71,6 +72,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     *MINOR_PLANET_MIGRATIONS,
     *MICROLENSING_MIGRATIONS,
     *RADIO_MIGRATIONS,
+    *AO_MIGRATIONS,
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]
@@ -146,5 +148,9 @@ CODE_TABLES = frozenset(
         "antennas",
         "antenna_arrays",
         "radio_observations",
+        "ao_systems",
+        "guide_stars",
+        "ao_sessions",
+        "ao_error_budgets",
     }
 )

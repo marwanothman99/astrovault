@@ -128,6 +128,8 @@ PARTIAL_EXIT = {
     "microlensing refit": "exits 1 when the refit cannot run",
     "array uv-coverage": "exits 1 without two operational antennas or a nonzero uv radius",
     "radio rfi-check": "exits 1 while any observation overlaps RFI",
+    "ao budget-compare": "exits 1 while measured residual is over budget or unmeasured",
+    "laser check": "exits 1 while any propagation safety blocker stands",
 }
 
 

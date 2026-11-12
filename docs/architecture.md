@@ -950,6 +950,53 @@ declaration declares `registry-write`; radio observing and RFI
 handling declare `scheduling`; the calculators are reads.
 These records do not travel in import/export bundles.
 
+## Adaptive optics and laser guide star rules
+
+Migration 29 adds `ao_systems`, `ao_performance`,
+`guide_stars`, `laser_shutters`,
+`aircraft_avoidance_windows`, `laser_propagations`,
+`ao_sessions`, and `ao_error_budgets`; bounds and lifecycles
+live in `vocab_ao`. Exact units throughout: Strehl in basis
+points, residual and budget terms in nanometres, seeing in
+milli-arcseconds, magnitude in milli-magnitudes, laser power
+in tenths of a watt, wavelengths in nanometres, loop rate in
+whole hertz. Decimal spellings parse exactly and are refused
+when stated beside their exact spelling, through the shared
+`exact_quantities` plumbing radio also uses. An AO system's
+instrument link must be a current mount on its telescope at
+declaration and at update; telescope and guide-star kind and
+links are identity and never update. The Maréchal model in
+`ao_model` predicts Strehl as `exp(-(2*pi*sigma/lambda)^2)`,
+flagged reliable while residual is at most a fifth of the
+wavelength; required residual inverts it analytically and
+floors; fitting error scales as actuators to the -5/12 power
+at fixed pupil, Fried parameter, and influence geometry.
+Every payload carrying a prediction names the approximation.
+Error-budget totals root-sum-square the five declared terms
+(assumed independent) with exact integer rounding; the
+dominant term reports its variance share, floored. Sessions
+aggregate performance rows in their half-open window at read
+time -- nothing derived is stored -- with half-even means,
+floored loop closure, and null means when empty. Guide stars
+share one registry; the kind-shape CHECK and the partial
+unique index (one natural star per target) repeat the domain
+rules in the schema. Shutter state derives from the latest
+event; events alternate and order in time. Propagation
+planning is ungated and approval is segregated from the
+requester (repeated as a schema CHECK); the gate in
+`laser_gate` is consulted once, at propagation, against the
+session window, and reports every blocker together: laser or
+system not operational, shutter closed, overlapping active
+avoidance windows at the site, engaged interlocks covering
+site, telescope, or instrument through the same asset
+resolution run starts use, and unsafe conditions at session
+start. Unknown conditions are reported but do not block,
+matching run starts and enclosure opening. AO and guide-star
+declaration declare `registry-write`; performance recording
+and sessions declare `scheduling`; the laser group declares
+`safety`; calculators are reads. These records do not travel
+in import/export bundles.
+
 Module-size discipline is a ratchet, not a hope: the hygiene
 suite caps every src module at 400 lines, with schema migration
 data modules exempt by name (append-only DDL records) and the

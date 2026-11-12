@@ -25,6 +25,7 @@ from typing import Any
 from astrovault import __version__, actors
 from astrovault.cli_agreements import register_agreements
 from astrovault.cli_allocation import register_allocation
+from astrovault.cli_ao import register_ao
 from astrovault.cli_astro import register_astro
 from astrovault.cli_astrometry import register_astrometry
 from astrovault.cli_billing import register_billing
@@ -36,6 +37,7 @@ from astrovault.cli_facilities import register_facilities
 from astrovault.cli_facility_ops import register_facility_ops
 from astrovault.cli_grants import register_grants
 from astrovault.cli_handover import register_handover
+from astrovault.cli_laser import register_laser
 from astrovault.cli_microlensing import register_microlensing
 from astrovault.cli_minor_planets import register_minor_planets
 from astrovault.cli_mirrors import register_mirrors
@@ -174,6 +176,8 @@ def build_parser() -> argparse.ArgumentParser:
     register_microlensing(subparsers)
     register_radio_hardware(subparsers)
     register_radio(subparsers)
+    register_ao(subparsers)
+    register_laser(subparsers)
     return parser
 
 

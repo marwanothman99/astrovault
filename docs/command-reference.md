@@ -1153,3 +1153,58 @@ Mutations require an actor (`--actor` or `ASTROVAULT_ACTOR`); reads do not.
 | `astrovault radio rfi-mitigate` | `id` — required | Mark an RFI event mitigated. |
 | `astrovault radio rfi-reopen` | `id` — required | Reopen a mitigated RFI event. |
 | `astrovault radio rfi-check` | `--observation` OBSERVATION_CODE; `--array` ARRAY_CODE; `--include-mitigated`; `--limit` LIMIT — default `100`; `--offset` OFFSET | Flag observations overlapping RFI (exit 1 while any flagged). Partial answer: exits 1 while any observation overlaps RFI. |
+## ao
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault ao create` | `code` — required; `--telescope` TELESCOPE_CODE — required; `--instrument` INSTRUMENT_CODE; `--name` NAME — required; `--actuators` ACTUATORS — required; `--wfs-kind` WFS_KIND — required; one of: `shack-hartmann`, `pyramid`, `curvature`; `--loop-rate-hz` LOOP_RATE_HZ — required; `--status` STATUS — one of: `operational`, `maintenance`, `offline`; default `operational`; `--notes` NOTES | Declare an adaptive-optics system on a telescope. |
+| `astrovault ao show` | `code` — required | Show one ao system. |
+| `astrovault ao list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--telescope` TELESCOPE_CODE; `--instrument` INSTRUMENT_CODE; `--wfs-kind` WFS_KIND — one of: `shack-hartmann`, `pyramid`, `curvature` | List ao systems. |
+| `astrovault ao status` | `code` — required; `status` — required; one of: `operational`, `maintenance`, `offline` | Change a ao system status. |
+| `astrovault ao update` | `code` — required; `--name` NAME; `--actuators` ACTUATORS; `--wfs-kind` WFS_KIND — one of: `shack-hartmann`, `pyramid`, `curvature`; `--loop-rate-hz` LOOP_RATE_HZ; `--instrument` INSTRUMENT_CODE; `--clear-instrument`; `--notes` NOTES | Correct name, hardware figures, or instrument link. |
+| `astrovault ao summary` | `code` — required | One AO system's site, performance aggregate, and child counts. |
+| `astrovault ao performance-record` | `--system` AO_SYSTEM_CODE — required; `--recorded-at` RECORDED_AT — required; `--strehl-percent` STREHL_PERCENT; `--strehl-bps` STREHL_BPS; `--residual-rms-nm` RESIDUAL_RMS_NM — required; `--seeing-arcsec` SEEING_ARCSEC; `--seeing-milli-arcsec` SEEING_MILLI_ARCSEC; `--guide-star-magnitude` GUIDE_STAR_MAGNITUDE; `--guide-star-magnitude-milli` GUIDE_STAR_MAGNITUDE_MILLI; `--loop-closed`; `--wavelength-nm` WAVELENGTH_NM; `--notes` NOTES | Record one measured AO performance row. |
+| `astrovault ao performance-show` | `id` — required | Show one AO performance row. |
+| `astrovault ao performance-list` | `--system` AO_SYSTEM_CODE; `--limit` LIMIT — default `100`; `--offset` OFFSET | List AO performance rows, newest first. |
+| `astrovault ao session-create` | `code` — required; `--system` AO_SYSTEM_CODE — required; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT; `--run` RUN_CODE; `--guide-star` GUIDE_STAR_CODE; `--guide-star-kind` GUIDE_STAR_KIND — one of: `natural`, `laser`, `none`; default `none`; `--notes` NOTES | Open an AO session or declare a completed one. |
+| `astrovault ao session-show` | `code` — required | Show one AO session with its performance aggregate. |
+| `astrovault ao session-list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--system` AO_SYSTEM_CODE; `--run` RUN_CODE; `--guide-star` GUIDE_STAR_CODE; `--guide-star-kind` GUIDE_STAR_KIND — one of: `natural`, `laser`, `none` | List ao sessions. |
+| `astrovault ao session-end` | `code` — required; `--ends-at` ENDS_AT — required | Complete an open AO session at a stated minute. |
+| `astrovault ao session-cancel` | `code` — required | Withdraw an open AO session. |
+| `astrovault ao budget-create` | `code` — required; `--system` AO_SYSTEM_CODE — required; `--name` NAME — required; `--fitting-nm` FITTING_NM — required; `--temporal-nm` TEMPORAL_NM — required; `--measurement-nm` MEASUREMENT_NM — required; `--aliasing-nm` ALIASING_NM — required; `--anisoplanatism-nm` ANISOPLANATISM_NM — required; `--notes` NOTES | Declare an AO error budget in nanometres. |
+| `astrovault ao budget-show` | `code` — required | Show one AO error budget. |
+| `astrovault ao budget-list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--system` AO_SYSTEM_CODE | List ao error budgets. |
+| `astrovault ao budget-status` | `code` — required; `status` — required; one of: `active`, `superseded` | Change an AO error budget status. |
+| `astrovault ao budget-update` | `code` — required; `--name` NAME; `--fitting-nm` FITTING_NM; `--temporal-nm` TEMPORAL_NM; `--measurement-nm` MEASUREMENT_NM; `--aliasing-nm` ALIASING_NM; `--anisoplanatism-nm` ANISOPLANATISM_NM; `--notes` NOTES | Correct an AO error budget name or terms. |
+| `astrovault ao budget-compare` | `code` — required; `--measured-nm` MEASURED_NM; `--wavelength-nm` WAVELENGTH_NM | Compare a budget total to measured residual (exit 1 while over). Partial answer: exits 1 while measured residual is over budget or unmeasured. |
+| `astrovault ao predict` | `--residual-rms-nm` RESIDUAL_RMS_NM; `--wavelength-nm` WAVELENGTH_NM | Predicted Strehl for a residual rms and wavelength. |
+| `astrovault ao required-residual` | `--wavelength-nm` WAVELENGTH_NM; `--target-strehl-percent` TARGET_STREHL_PERCENT; `--target-strehl-bps` TARGET_STREHL_BPS | Largest residual rms reaching a target Strehl. |
+| `astrovault ao fitting` | `--reference-fitting-nm` REFERENCE_FITTING_NM; `--reference-actuators` REFERENCE_ACTUATORS; `--actuators` ACTUATORS; `--wavelength-nm` WAVELENGTH_NM | Fitting error scaled between actuator counts. |
+## guide-star
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault guide-star create` | `code` — required; `--kind` KIND — required; one of: `natural`, `laser`; `--name` NAME — required; `--target` TARGET_CODE; `--system` AO_SYSTEM_CODE; `--magnitude` MAGNITUDE; `--magnitude-milli` MAGNITUDE_MILLI; `--power-w` POWER_W; `--power-tenths-w` POWER_TENTHS_W; `--wavelength-nm` WAVELENGTH_NM; `--status` STATUS — one of: `operational`, `maintenance`, `offline`; default `operational`; `--notes` NOTES | Declare a natural or laser guide star. |
+| `astrovault guide-star show` | `code` — required | Show one guide star with derived shutter and propagation log. |
+| `astrovault guide-star list` | `--limit` LIMIT — default `100`; `--offset` OFFSET; `--search` SEARCH; `--status` STATUS; `--kind` KIND — one of: `natural`, `laser`; `--target` TARGET_CODE; `--system` AO_SYSTEM_CODE | List guide stars. |
+| `astrovault guide-star status` | `code` — required; `status` — required; one of: `operational`, `maintenance`, `offline` | Change a guide star status. |
+| `astrovault guide-star update` | `code` — required; `--name` NAME; `--magnitude` MAGNITUDE; `--magnitude-milli` MAGNITUDE_MILLI; `--power-w` POWER_W; `--power-tenths-w` POWER_TENTHS_W; `--wavelength-nm` WAVELENGTH_NM; `--notes` NOTES | Correct name, magnitude, laser power or wavelength. |
+## laser
+
+| Command | Arguments | Description |
+| --- | --- | --- |
+| `astrovault laser shutter-open` | `--guide-star` GUIDE_STAR_CODE — required; `--at` AT; `--reason` REASON; `--notes` NOTES | Record a laser shutter opening. |
+| `astrovault laser shutter-close` | `--guide-star` GUIDE_STAR_CODE — required; `--at` AT; `--reason` REASON; `--notes` NOTES | Record a laser shutter closing. |
+| `astrovault laser shutter-events` | `--guide-star` GUIDE_STAR_CODE; `--event` EVENT — one of: `opened`, `closed`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List laser shutter events, newest first. |
+| `astrovault laser avoidance-create` | `--site` SITE_CODE — required; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--reason` REASON — required; `--notes` NOTES | Declare an aircraft avoidance window at a site. |
+| `astrovault laser avoidance-show` | `id` — required | Show one aircraft avoidance window. |
+| `astrovault laser avoidance-list` | `--site` SITE_CODE; `--status` STATUS — one of: `active`, `cancelled`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List aircraft avoidance windows, oldest first. |
+| `astrovault laser avoidance-cancel` | `id` — required | Cancel an active aircraft avoidance window. |
+| `astrovault laser propagation-create` | `--guide-star` GUIDE_STAR_CODE — required; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required; `--notes` NOTES | Request a laser propagation session. |
+| `astrovault laser propagation-show` | `id` — required | Show one laser propagation session. |
+| `astrovault laser propagation-list` | `--guide-star` GUIDE_STAR_CODE; `--status` STATUS — one of: `planned`, `approved`, `completed`, `cancelled`; `--limit` LIMIT — default `100`; `--offset` OFFSET | List laser propagation sessions, oldest first. |
+| `astrovault laser propagation-approve` | `id` — required | Approve a planned propagation session (segregated). |
+| `astrovault laser propagate` | `id` — required | Complete an approved propagation if every safety gate passes. |
+| `astrovault laser propagation-cancel` | `id` — required | Cancel a planned or approved propagation session. |
+| `astrovault laser check` | `--guide-star` GUIDE_STAR_CODE — required; `--starts-at` STARTS_AT — required; `--ends-at` ENDS_AT — required | Laser propagation safety gate report (exit 1 while blocked). Partial answer: exits 1 while any propagation safety blocker stands. |
+| `astrovault laser log` | `--guide-star` GUIDE_STAR_CODE; `--system` AO_SYSTEM_CODE; `--site` SITE_CODE | Completed laser propagation minutes per laser. |
