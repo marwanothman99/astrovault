@@ -121,6 +121,7 @@ _SEARCH_COLUMNS = frozenset(
         "reference_catalogue",
         "designation",
         "external_id",
+        "host_galaxy",
     }
 )
 
@@ -226,5 +227,9 @@ _EQUALITY_COLUMNS = frozenset(
         "wfs_kind",
         "guide_star_kind",
         "event",
+        "gw_event_code",
+        "campaign_code",
+        "tile_code",
+        "followup_code",
     }
 )

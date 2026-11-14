@@ -212,7 +212,7 @@ def test_cli_guide_star_and_laser(db: Path, capsys: pytest.CaptureFixture[str]) 
     )
     cli_ok(db, f"laser propagation-cancel {payload['id']}")
     payload = json_ok(db, capsys, "health")
-    assert payload["schema_version"] == LATEST_VERSION == 29
+    assert payload["schema_version"] == LATEST_VERSION == 30
     assert payload["counts"]["ao_systems"] == 1
     assert payload["counts"]["laser_propagations"] == 2
 
@@ -244,7 +244,7 @@ def test_migration_29_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         assert "ao_systems" not in table_names(old)
         make_site(old)
     with store_at_latest(path, monkeypatch) as upgraded:
-        assert upgraded.schema_version() == 29
+        assert upgraded.schema_version() == 30
         names = table_names(upgraded)
         assert {
             "ao_systems",

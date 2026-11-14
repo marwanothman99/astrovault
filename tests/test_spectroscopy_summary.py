@@ -81,7 +81,7 @@ def test_spectroscopy_counts(spectroscopy_store: Store) -> None:
     assert by_status["arc_lamp"] == {"installed": 1, "spare": 1}
     assert by_status["wavelength_solution"] == {"active": 1, "draft": 1}
     report = health(store)
-    assert report["status"] == "ok" and report["schema_version"] == 29
+    assert report["status"] == "ok" and report["schema_version"] == 30
     health_counts = report["counts"]
     assert isinstance(health_counts, dict)
     assert health_counts["arc_lamps"] == 2
@@ -105,7 +105,7 @@ def test_migration_23_upgrade_preserves_data(
             store, actor=ACTOR, code="spec-1", name="Spectrograph", kind="spectrograph"
         )
     with store_at_latest(path, monkeypatch) as store:
-        assert store.schema_version() == LATEST_VERSION == 29
+        assert store.schema_version() == LATEST_VERSION == 30
         tables = table_names(store)
         assert {
             "arc_lamps",

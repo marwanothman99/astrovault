@@ -36,8 +36,8 @@ def record(store: Store, code: str = "site_not_found", exit_code: int = 1, **kw:
 
 
 def test_migration_20_and_record_list_show(store: Store) -> None:
-    assert LATEST_VERSION == 29
-    assert store.schema_version() == 29
+    assert LATEST_VERSION == 30
+    assert store.schema_version() == 30
     first = record(store)
     record(store, code="validation_error", exit_code=2, actor="ops-lead")
     rows, total = list_error_events(store)
