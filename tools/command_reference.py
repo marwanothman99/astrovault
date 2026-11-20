@@ -130,6 +130,10 @@ PARTIAL_EXIT = {
     "radio rfi-check": "exits 1 while any observation overlaps RFI",
     "ao budget-compare": "exits 1 while measured residual is over budget or unmeasured",
     "laser check": "exits 1 while any propagation safety blocker stands",
+    "gw campaign-coverage": "exits 1 while covered probability is below the campaign target",
+    "skymap coverage": "exits 1 while the 90 percent credible region cannot be stated",
+    "skymap plan": "exits 1 while covered probability is below the plan target",
+    "counterpart vet": "exits 1 while the candidate is rejected or scores below 500",
 }
 
 
