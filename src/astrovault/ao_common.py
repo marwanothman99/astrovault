@@ -2,18 +2,18 @@
 
 The scaled-quantity contract itself -- decimal-or-exact spellings,
 unknown-field refusal, decimal echoes -- lives in
-``exact_quantities``, shared with radio. What remains here is what
-only adaptive optics states: Strehl basis points echoed as percent
-text, minute-aligned session/propagation/avoidance windows with
+``exact_quantities``, shared with radio and gravitational-wave
+follow-up, basis-point percent echoes included. What remains here
+is what only adaptive optics states: minute-aligned
+session/propagation/avoidance windows with
 their caps, and the stated-boolean refusal for loop-closed, where
 coercing a truthy string would silently invent a loop state the
 operator never declared.
 
 What stayed domain-specific, and why
 -----------------------------------
-Percent formatting from basis points, session window parsing, and
-the loop-closed flag check are adaptive-optics concerns: no other
-domain states Strehl, and no other domain's windows carry a session
+Session window parsing and the loop-closed flag check are
+adaptive-optics concerns: no other domain's windows carry a session
 duration cap. Keeping them here rather than in the shared exact-
 quantities module keeps the shared contract small enough to audit
 in one reading. The split rule is simple: if a second domain would
@@ -62,14 +62,8 @@ never rounds.
 
 from __future__ import annotations
 
-from astrovault import validation_numbers as vn
 from astrovault.errors import refuse
 from astrovault.validation_dates import format_datetime, parse_time_window
-
-
-def format_bps_percent(bps: int) -> str:
-    """Basis points as trimmed percent text (6738 -> '67.38')."""
-    return vn.format_milli(bps * 10)
 
 
 def parse_window(

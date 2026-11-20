@@ -58,7 +58,7 @@ from astrovault import validation_numbers as vn
 from astrovault import vocab_gw as vg
 from astrovault.coordinates import enrich_sky_position
 from astrovault.errors import refuse
-from astrovault.exact_quantities import echo_scaled, scaled_quantity, stated
+from astrovault.exact_quantities import echo_scaled, format_bps_percent, scaled_quantity, stated
 from astrovault.store import Row
 
 EVENT_QUANTITY_FIELDS = (
@@ -83,11 +83,6 @@ EVENT_QUANTITY_FIELDS = (
     "localisation_area_sq_deg",
     "localisation_area_sq_deg_tenths",
 )
-
-
-def percent_text(bps: int) -> str:
-    """Basis points as trimmed percent text (6738 -> '67.38')."""
-    return vn.format_milli(bps * 10)
 
 
 def probability_quantity(
@@ -183,7 +178,7 @@ _EVENT_ECHOES = {
     "distance_mpc_milli": ("distance_mpc", vn.format_milli),
     "distance_uncertainty_mpc_milli": ("distance_uncertainty_mpc", vn.format_milli),
     "localisation_area_sq_deg_tenths": ("localisation_area_sq_deg", vn.format_tenths),
-    "has_remnant_bps": ("has_remnant_percent", percent_text),
+    "has_remnant_bps": ("has_remnant_percent", format_bps_percent),
 }
 
 
@@ -191,7 +186,7 @@ def enrich_gw_event(row: Row) -> Row:
     """Decimal echoes and derived classification figures, in place."""
     echo_scaled(row, _EVENT_ECHOES)
     for name, column in zip(vg.GW_CLASSES, vg.GW_CLASS_COLUMNS, strict=True):
-        row[f"prob_{name}_percent"] = percent_text(int(row[column]))
+        row[f"prob_{name}_percent"] = format_bps_percent(int(row[column]))
     total = sum(int(row[column]) for column in vg.GW_CLASS_COLUMNS)
     dominant, dominant_bps = dominant_classification(row)
     row["classification_probability_bps"] = total
@@ -225,7 +220,7 @@ def enrich_tile(row: Row) -> Row:
     probability = int(row["probability_bps"])
     area_tenths = tile_area_sq_deg_tenths(radius)
     row["radius_deg"] = vn.format_tenths(radius)
-    row["probability_percent"] = percent_text(probability)
+    row["probability_percent"] = format_bps_percent(probability)
     row["area_sq_deg_tenths"] = area_tenths
     row["area_approximation"] = "flat-sky circle pi*radius^2"
     # Milli basis points per square degree, floored.

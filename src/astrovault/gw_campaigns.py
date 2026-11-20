@@ -42,8 +42,8 @@ from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_gw as vg
 from astrovault.errors import conflict, refuse, state
-from astrovault.exact_quantities import reject_unknown_fields, stated
-from astrovault.gw_common import percent_text, probability_quantity
+from astrovault.exact_quantities import format_bps_percent, reject_unknown_fields, stated
+from astrovault.gw_common import probability_quantity
 from astrovault.registry_shapes import child_lister, entity_shapes, inserter
 from astrovault.registry_write import (
     add_notes_change,
@@ -61,7 +61,7 @@ CAMPAIGN_QUANTITY_FIELDS = ("target_probability_percent", "target_probability_bp
 
 
 def enrich_campaign(row: Row) -> Row:
-    row["target_probability_percent"] = percent_text(int(row["target_probability_bps"]))
+    row["target_probability_percent"] = format_bps_percent(int(row["target_probability_bps"]))
     return row
 
 

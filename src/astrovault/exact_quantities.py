@@ -232,3 +232,8 @@ def echo_scaled(row: Row, fields: Mapping[str, tuple[str, Callable[[int], str]]]
 def echo_milli(row: Row, fields: Mapping[str, str]) -> Row:
     """Decimal spellings beside stored milli-integers, in place."""
     return echo_scaled(row, {column: (label, vn.format_milli) for column, label in fields.items()})
+
+
+def format_bps_percent(bps: int) -> str:
+    """Basis points as trimmed percent text (6738 -> '67.38')."""
+    return vn.format_milli(bps * 10)
