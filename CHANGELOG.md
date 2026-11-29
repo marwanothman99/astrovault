@@ -6,6 +6,31 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Multi-messenger gravitational-wave follow-up (schema
+  migration 30): events with unique external identifier,
+  false-alarm rate in micro-events per year, network SNR in
+  milli-units, distance and uncertainty in milli-megaparsecs,
+  classification and has-remnant probabilities in basis points
+  (sum at most 10000, residual stated as unclassified), and
+  localisation area in tenths of a square degree.
+- Sky-map tiles with exact centres, radius and probability,
+  active-probability sum enforcement, exact 50/90 percent
+  credible regions, and a greedy probability-density tiling
+  plan for a telescope field of view filtered by darkness and
+  altitude, exiting partial below target.
+- Counterpart candidates linking targets and/or transients,
+  with a derived vetting checklist (coincident time, host
+  distance consistency within a basis-point tolerance plus
+  distance uncertainty, fading) and a deterministic 0..1000
+  score.
+- Follow-up campaigns assigning telescopes and linking
+  observing runs (optionally naming tile and follow-up
+  request), with covered-probability and
+  detection-to-first-observation latency reports.
+- Health, metrics, and Prometheus carry a `gw` summary.
+
 ## [0.30.0] - 2026-12-23
 
 ### Added

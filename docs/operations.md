@@ -1203,3 +1203,45 @@ blocking; unsafe conditions block. In strict mode AO and
 guide-star declaration needs `registry-write`, performance
 and sessions need `scheduling`, and every laser command needs
 `safety`.
+
+## Multi-messenger gravitational-wave follow-up
+
+```bash
+astrovault gw create gw-1 --external-id S270301a \
+  --detected-at 2027-03-01T19:00:00Z \
+  --false-alarm-rate-per-year 0.01 --network-snr 12.5 \
+  --distance-mpc 40 --distance-uncertainty-mpc 8 \
+  --prob-bns-percent 90 --prob-terrestrial-percent 5 \
+  --has-remnant-percent 80 --localisation-area-sq-deg 120.5
+astrovault skymap create tile-a --event gw-1 --ra-deg 180 \
+  --dec-deg=-20 --radius-deg 1 --probability-percent 30
+astrovault skymap coverage --event gw-1
+# exit 1 while the 90 percent credible region cannot be stated
+astrovault skymap plan --event gw-1 --telescope tel-1 \
+  --at 2027-03-02T05:00:00Z --fov-radius-deg 3
+# exit 1 while covered probability is below the plan target
+astrovault counterpart create cp-1 --event gw-1 --transient tr-1 \
+  --detected-at 2027-03-01T21:00:00Z --offset-arcmin 20 \
+  --host-galaxy NGC4993 --host-distance-mpc 42 \
+  --fading-mag-per-day 0.6
+astrovault counterpart vet cp-1
+# exit 1 while the candidate is rejected or scores below 500
+astrovault gw campaign-create camp-1 --event gw-1 --name Response
+astrovault gw campaign-assign camp-1 --telescope tel-1
+astrovault gw campaign-link-run camp-1 --run run-1 --tile tile-a
+astrovault gw campaign-coverage camp-1
+# exit 1 while covered probability is below the campaign target
+astrovault gw summary gw-1
+```
+
+Declare tiles as the tiling program states them; supersede the
+old map's tiles when a revised localisation arrives instead of
+editing history. Read the unmapped residual beside every
+credible region -- a map claiming 60 percent is a different
+follow-up problem than one claiming 99. Re-plan as the sky
+turns: observability is judged at the plan instant. Name the
+tile on linked runs whenever the pointing is known; the
+run-target inference is the fallback, not the record. In
+strict mode event, tile, candidate, and campaign declaration
+needs `registry-write`; assignment and run linking need
+`scheduling`.

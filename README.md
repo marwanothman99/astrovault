@@ -101,7 +101,13 @@ overlap flagging), adaptive optics and laser guide stars (AO
 systems with measured performance rows, Maréchal Strehl model,
 error budgets, natural and laser guide stars, and laser
 propagation gated on shutters, aircraft avoidance, interlocks,
-and conditions), and opt-in structured JSON logging. Time
+and conditions), multi-messenger gravitational-wave follow-up
+(events with exact classification probabilities, sky-map tiles
+with credible regions, greedy density-ordered tiling plans
+filtered by darkness and altitude, counterpart candidates with a
+deterministic vetting score, and follow-up campaigns measuring
+covered probability and detection-to-observation latency), and
+opt-in structured JSON logging. Time
 and angle are exact throughout: hours enter as decimal text
 and are stored and compared as integer minutes, calibration
 exposure seconds as integer milliseconds, seeing/airmass as
@@ -1533,6 +1539,48 @@ entity/action/id only, never payloads or audit detail.
   budgets, propagations, and minutes by status). These
   records do not travel in import/export bundles;
   backup/restore is the full-fidelity path.
+- **Multi-messenger gravitational-wave follow-up** (migration 30):
+  Events (`gw create|show|list|status|update|summary`) declare an
+  external alert identifier (unique), detection instant,
+  false-alarm rate in micro-events per year, network SNR in
+  milli-units, luminosity distance and uncertainty in
+  milli-megaparsecs, classification probabilities
+  (bbh/bns/nsbh/terrestrial) and has-remnant probability in basis
+  points -- the classification sum may fall short of 10000, and
+  the residual is reported as unclassified rather than spread --
+  and localisation area in tenths of a square degree. Sky-map
+  tiles (`skymap create|show|list|status|update`) state a centre
+  in exact micro-arcseconds, radius in tenths of a degree, and
+  probability in basis points; active tiles for one event may not
+  claim more than 10000 between them, and superseded tiles claim
+  nothing. `skymap coverage` ranks active tiles by probability
+  and states the exact 50/90 percent credible regions (exit 1
+  while the 90 percent region cannot be stated); `skymap plan`
+  greedily points a telescope field of view at observable tiles
+  in probability-density order -- darkness and minimum-altitude
+  filtered at the stated instant -- reporting plan blocks,
+  covered probability, and the uncovered remainder (exit 1 below
+  target). Counterpart candidates (`counterpart
+  create|show|list|status|update|vet`) link a target and/or a
+  transient, with offset, magnitude, host galaxy and distance,
+  distance tolerance, and fading rate; the vetting checklist
+  (coincident time, host-distance consistency, fading) and the
+  0..1000 score derive at read time from documented tiers (exit
+  1 while rejected or below 500). Campaigns (`gw
+  campaign-create|campaign-show|campaign-list|campaign-status|
+  campaign-update|campaign-assign|campaign-unassign|
+  campaign-telescopes|campaign-link-run|campaign-runs|
+  campaign-coverage`) assign telescopes and link observing runs,
+  optionally naming the tile pointed at and the follow-up request
+  that produced the run; coverage sums distinct tiles covered by
+  completed runs (named tile, or tiles centred within their own
+  radius of a planned run target -- the documented
+  approximation) and latency measures detection to first
+  started/completed run (exit 1 below the campaign target).
+  Health and metrics carry a `gw` summary (events, tiles,
+  candidates, and campaigns by status). These records do not
+  travel in import/export bundles; backup/restore is the
+  full-fidelity path.
 - **Audit trail**: every mutation records actor, action, entity, and detail
   in the same transaction as the change itself. Read it with
   `astrovault audit list` (`--actor-filter`, `--entity`, `--entity-id`,
@@ -1689,6 +1737,9 @@ entity/action/id only, never payloads or audit detail.
 | `ao` | `create`, `show`, `list`, `status`, `update`, `summary`, `performance-record`, `performance-show`, `performance-list`, `session-create`, `session-show`, `session-list`, `session-end`, `session-cancel`, `budget-create`, `budget-show`, `budget-list`, `budget-status`, `budget-update`, `budget-compare` (exit 1 while over budget or unmeasured), `predict`, `required-residual`, `fitting` |
 | `guide-star` | `create`, `show`, `list`, `status`, `update` |
 | `laser` | `shutter-open`, `shutter-close`, `shutter-events`, `avoidance-create`, `avoidance-show`, `avoidance-list`, `avoidance-cancel`, `propagation-create`, `propagation-show`, `propagation-list`, `propagation-approve`, `propagate`, `propagation-cancel`, `check` (exit 1 while blocked), `log` |
+| `gw` | `create`, `show`, `list`, `status`, `update`, `summary`, `campaign-create`, `campaign-show`, `campaign-list`, `campaign-status`, `campaign-update`, `campaign-assign`, `campaign-unassign`, `campaign-telescopes`, `campaign-link-run`, `campaign-runs`, `campaign-coverage` (exit 1 below target) |
+| `skymap` | `create`, `show`, `list`, `status`, `update`, `coverage` (exit 1 below 90 percent), `plan` (exit 1 below target) |
+| `counterpart` | `create`, `show`, `list`, `status`, `update`, `vet` (exit 1 while weak or rejected) |
 | (top level) | `health`, `metrics` (`--format json|prometheus`, `--output`), `export`, `import` |
 
 List commands accept `--limit`, `--offset`, `--search`, and `--status`
