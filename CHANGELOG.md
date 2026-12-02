@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-23
+
 ### Added
 
 - Multi-messenger gravitational-wave follow-up (schema
