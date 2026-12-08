@@ -4,8 +4,8 @@ Each migration is a version number and the statements that
 move the schema from the previous version to this one, in a
 per-era ``schema_migrations_*`` data module so no file grows
 without bound. Migrations are never edited after release;
-new structure arrives as a new entry (version 29 adds adaptive
-optics and laser guide stars). The store checks contiguity and
+new structure arrives as a new entry (version 30 adds
+multi-messenger gravitational-wave follow-up). The store checks contiguity and
 applies all pending migrations in one transaction, so an
 upgrade is all-or-nothing and a database upgraded from any
 earlier version reaches the same shape as a fresh one.
@@ -24,6 +24,7 @@ from astrovault.schema_migrations_engineering import ENGINEERING_MIGRATIONS
 from astrovault.schema_migrations_exoplanets import EXOPLANET_MIGRATIONS
 from astrovault.schema_migrations_facilities import FACILITY_MIGRATIONS
 from astrovault.schema_migrations_grants import GRANT_MIGRATIONS
+from astrovault.schema_migrations_gw import GW_MIGRATIONS
 from astrovault.schema_migrations_microlensing import MICROLENSING_MIGRATIONS
 from astrovault.schema_migrations_minor_planets import MINOR_PLANET_MIGRATIONS
 from astrovault.schema_migrations_observability import OBSERVABILITY_MIGRATIONS
@@ -73,6 +74,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     *MICROLENSING_MIGRATIONS,
     *RADIO_MIGRATIONS,
     *AO_MIGRATIONS,
+    *GW_MIGRATIONS,
 )
 
 LATEST_VERSION = MIGRATIONS[-1][0]
@@ -152,5 +154,9 @@ CODE_TABLES = frozenset(
         "guide_stars",
         "ao_sessions",
         "ao_error_budgets",
+        "gw_events",
+        "skymap_tiles",
+        "counterpart_candidates",
+        "gw_campaigns",
     }
 )

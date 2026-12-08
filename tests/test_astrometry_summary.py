@@ -45,7 +45,7 @@ def test_metrics_health_prometheus_carry_astrometry(astrometry_store: Store) -> 
     assert isinstance(by_status, dict)
     assert by_status["astrometric_solution"] == {"active": 1, "draft": 1}
     report = health(astrometry_store)
-    assert report["status"] == "ok" and report["schema_version"] == 29
+    assert report["status"] == "ok" and report["schema_version"] == 30
     counts = report["counts"]
     assert isinstance(counts, dict)
     assert counts["astrometric_solutions"] == 2
@@ -53,7 +53,7 @@ def test_metrics_health_prometheus_carry_astrometry(astrometry_store: Store) -> 
     exposition = render_prometheus(astrometry_store)
     assert "astrovault_astrometry_position_measurements" in exposition
     assert 'entity="astrometric_solution"' in exposition
-    assert "astrovault_schema_version 29" in exposition
+    assert "astrovault_schema_version 30" in exposition
 
 
 def test_migration_25_upgrade_preserves_data(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -63,7 +63,7 @@ def test_migration_25_upgrade_preserves_data(tmp_path: Path, monkeypatch) -> Non
         assert "astrometric_solutions" not in table_names(old)
         seed_astrometry(old)
     with store_at_latest(path, monkeypatch) as upgraded:
-        assert upgraded.schema_version() == LATEST_VERSION == 29
+        assert upgraded.schema_version() == LATEST_VERSION == 30
         names = table_names(upgraded)
         assert {"astrometric_solutions", "position_measurements"} <= names
         assert upgraded.exists("targets", "pm-1")

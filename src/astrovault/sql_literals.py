@@ -94,6 +94,10 @@ FETCH_BY_CODE_SQL: dict[str, str] = {
     "guide_stars": "SELECT * FROM guide_stars WHERE code = ?",
     "ao_sessions": "SELECT * FROM ao_sessions WHERE code = ?",
     "ao_error_budgets": "SELECT * FROM ao_error_budgets WHERE code = ?",
+    "gw_events": "SELECT * FROM gw_events WHERE code = ?",
+    "skymap_tiles": "SELECT * FROM skymap_tiles WHERE code = ?",
+    "counterpart_candidates": "SELECT * FROM counterpart_candidates WHERE code = ?",
+    "gw_campaigns": "SELECT * FROM gw_campaigns WHERE code = ?",
 }
 
 EXISTS_BY_CODE_SQL: dict[str, str] = {
@@ -168,6 +172,10 @@ EXISTS_BY_CODE_SQL: dict[str, str] = {
     "guide_stars": "SELECT 1 AS ok FROM guide_stars WHERE code = ?",
     "ao_sessions": "SELECT 1 AS ok FROM ao_sessions WHERE code = ?",
     "ao_error_budgets": "SELECT 1 AS ok FROM ao_error_budgets WHERE code = ?",
+    "gw_events": "SELECT 1 AS ok FROM gw_events WHERE code = ?",
+    "skymap_tiles": "SELECT 1 AS ok FROM skymap_tiles WHERE code = ?",
+    "counterpart_candidates": "SELECT 1 AS ok FROM counterpart_candidates WHERE code = ?",
+    "gw_campaigns": "SELECT 1 AS ok FROM gw_campaigns WHERE code = ?",
 }
 
 FETCH_BY_ID_SQL: dict[str, str] = {
@@ -223,6 +231,7 @@ FETCH_BY_ID_SQL: dict[str, str] = {
     "laser_shutters": "SELECT * FROM laser_shutters WHERE id = ?",
     "aircraft_avoidance_windows": "SELECT * FROM aircraft_avoidance_windows WHERE id = ?",
     "laser_propagations": "SELECT * FROM laser_propagations WHERE id = ?",
+    "gw_campaign_observations": "SELECT * FROM gw_campaign_observations WHERE id = ?",
 }
 
 DELETE_BY_ID_SQL: dict[str, str] = {

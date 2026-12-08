@@ -75,6 +75,7 @@ from astrovault.entity_registry import status_counts
 from astrovault.facility import facility_counts
 from astrovault.metrics_counts_ao import ao_counts
 from astrovault.metrics_counts_astrometry import astrometry_counts
+from astrovault.metrics_counts_gw import gw_counts
 from astrovault.metrics_counts_microlensing import microlensing_counts
 from astrovault.metrics_counts_minor_planets import minor_planet_counts
 from astrovault.metrics_counts_ops import (
@@ -126,6 +127,7 @@ def summary_counts(store: Store) -> dict[str, object]:
         "microlensing": microlensing_counts(store),
         "radio": radio_counts(store),
         "ao": ao_counts(store),
+        "gw": gw_counts(store),
     }
 
 

@@ -213,7 +213,7 @@ def test_cli_microlensing_flow(db: Path, capsys: pytest.CaptureFixture[str]) -> 
     cli_ok(db, f"microlensing unlink {observation_id}")
     cli_ok(db, "microlensing status ml-1 peak-passed")
     payload = json_ok(db, capsys, "health")
-    assert payload["schema_version"] == LATEST_VERSION == 29
+    assert payload["schema_version"] == LATEST_VERSION == 30
     assert payload["counts"]["microlensing_events"] == 1
 
 
@@ -252,7 +252,7 @@ def test_migration_27_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
             elevation_m=2635,
         )
     with store_at_latest(path, monkeypatch) as upgraded:
-        assert upgraded.schema_version() == 29
+        assert upgraded.schema_version() == 30
         names = table_names(upgraded)
         assert {
             "alert_streams",

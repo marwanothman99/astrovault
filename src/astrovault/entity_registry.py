@@ -156,6 +156,12 @@ COUNT_SQL: dict[str, str] = {
     "laser_propagations": "SELECT COUNT(*) AS n FROM laser_propagations",
     "ao_sessions": "SELECT COUNT(*) AS n FROM ao_sessions",
     "ao_error_budgets": "SELECT COUNT(*) AS n FROM ao_error_budgets",
+    "gw_events": "SELECT COUNT(*) AS n FROM gw_events",
+    "skymap_tiles": "SELECT COUNT(*) AS n FROM skymap_tiles",
+    "counterpart_candidates": "SELECT COUNT(*) AS n FROM counterpart_candidates",
+    "gw_campaigns": "SELECT COUNT(*) AS n FROM gw_campaigns",
+    "gw_campaign_telescopes": "SELECT COUNT(*) AS n FROM gw_campaign_telescopes",
+    "gw_campaign_observations": "SELECT COUNT(*) AS n FROM gw_campaign_observations",
 }
 
 # Metrics label -> literal by-status query, status-bearing entities only.
@@ -257,6 +263,12 @@ STATUS_SQL: dict[str, str] = {
     "laser_propagation": "SELECT status, COUNT(*) AS n FROM laser_propagations GROUP BY status",
     "ao_session": "SELECT status, COUNT(*) AS n FROM ao_sessions GROUP BY status",
     "ao_error_budget": "SELECT status, COUNT(*) AS n FROM ao_error_budgets GROUP BY status",
+    "gw_event": "SELECT status, COUNT(*) AS n FROM gw_events GROUP BY status",
+    "skymap_tile": "SELECT status, COUNT(*) AS n FROM skymap_tiles GROUP BY status",
+    "counterpart_candidate": (
+        "SELECT status, COUNT(*) AS n FROM counterpart_candidates GROUP BY status"
+    ),
+    "gw_campaign": "SELECT status, COUNT(*) AS n FROM gw_campaigns GROUP BY status",
 }
 
 # Tables deliberately not health-counted, each with its reason. A

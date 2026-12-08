@@ -62,6 +62,7 @@ _SUMMARY_SECTIONS = (
     "microlensing",
     "radio",
     "ao",
+    "gw",
 )
 
 

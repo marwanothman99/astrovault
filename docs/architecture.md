@@ -997,6 +997,37 @@ and sessions declare `scheduling`; the laser group declares
 `safety`; calculators are reads. These records do not travel
 in import/export bundles.
 
+## Multi-messenger gravitational-wave rules
+
+Migration 30 adds `gw_events`, `skymap_tiles`,
+`counterpart_candidates`, `gw_campaigns`,
+`gw_campaign_telescopes`, and `gw_campaign_observations`;
+bounds and lifecycles live in `vocab_gw`. Exact units
+throughout: false-alarm rate in micro-events per year, SNR in
+milli-units, distance in milli-megaparsecs, probabilities in
+basis points, area and radius in tenths of a degree, offset in
+tenths of an arcminute, magnitude and fading in milli-units.
+Decimal spellings parse exactly through the shared
+`exact_quantities` plumbing. The classification-sum rule is a
+domain check repeated as a schema CHECK; the active-tile
+probability sum spans rows, so it is domain-only, checked on
+creation, correction, and reactivation. Credible regions rank
+by mass with code tie-break and include the crossing tile
+whole; tiling plans rank by exact probability-density fraction
+and filter by darkness and altitude through the same astro
+geometry visibility uses, judged once at the plan instant.
+Vetting tiers live in `gw_vetting` and derive at read time;
+nothing scored is stored. Campaign coverage counts distinct
+tiles covered by completed runs -- named tile, or the
+documented run-target approximation -- and latency measures
+from detection to the first started or completed linked run.
+Retraction refuses new tiles, candidates, campaigns, and
+candidate confirmation while keeping history. Event, tile,
+candidate, and campaign declaration declare `registry-write`;
+assignment and run linking declare `scheduling`; coverage,
+plan, and vetting reports are reads exiting partial. These
+records do not travel in import/export bundles.
+
 Module-size discipline is a ratchet, not a hope: the hygiene
 suite caps every src module at 400 lines, with schema migration
 data modules exempt by name (append-only DDL records) and the

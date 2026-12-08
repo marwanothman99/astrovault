@@ -142,6 +142,7 @@ _ID_TABLES = frozenset(
         "laser_shutters",
         "aircraft_avoidance_windows",
         "laser_propagations",
+        "gw_campaign_observations",
     }
 )
 
@@ -175,6 +176,7 @@ _INSERT_TABLES = (
         "publication_products",
         "publication_releases",
         "publication_grants",
+        "gw_campaign_telescopes",
     }
 )
 
@@ -216,6 +218,7 @@ _UPDATE_KEYS = {table: "code" for table in CODE_TABLES} | {
     "laser_shutters": "id",
     "aircraft_avoidance_windows": "id",
     "laser_propagations": "id",
+    "gw_campaign_observations": "id",
 }
 
 

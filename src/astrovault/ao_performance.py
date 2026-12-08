@@ -125,11 +125,12 @@ from __future__ import annotations
 from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_ao as va
-from astrovault.ao_common import format_bps_percent, require_flag
+from astrovault.ao_common import require_flag
 from astrovault.ao_model import marechal_reliable, predicted_strehl_bps
 from astrovault.errors import conflict
 from astrovault.exact_quantities import (
     echo_scaled,
+    format_bps_percent,
     milli_quantity,
     reject_unknown_fields,
     scaled_quantity,

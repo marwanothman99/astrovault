@@ -148,9 +148,13 @@ from collections.abc import Mapping
 
 from astrovault import validation_numbers as vn
 from astrovault import vocab_ao as va
-from astrovault.ao_common import format_bps_percent
 from astrovault.errors import refuse
-from astrovault.exact_quantities import reject_unknown_fields, scaled_quantity, stated
+from astrovault.exact_quantities import (
+    format_bps_percent,
+    reject_unknown_fields,
+    scaled_quantity,
+    stated,
+)
 from astrovault.store import Store
 
 _APPROXIMATION = (

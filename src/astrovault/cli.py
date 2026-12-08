@@ -36,6 +36,7 @@ from astrovault.cli_exoplanets import register_exoplanets
 from astrovault.cli_facilities import register_facilities
 from astrovault.cli_facility_ops import register_facility_ops
 from astrovault.cli_grants import register_grants
+from astrovault.cli_gw import register_gw
 from astrovault.cli_handover import register_handover
 from astrovault.cli_laser import register_laser
 from astrovault.cli_microlensing import register_microlensing
@@ -58,6 +59,7 @@ from astrovault.cli_registry import register_registry
 from astrovault.cli_releases import register_releases
 from astrovault.cli_reports import register_reports
 from astrovault.cli_safety import register_safety
+from astrovault.cli_skymap import register_skymap
 from astrovault.cli_spectroscopy import register_spectroscopy
 from astrovault.cli_staff import register_staff
 from astrovault.cli_surveys import register_surveys
@@ -178,6 +180,8 @@ def build_parser() -> argparse.ArgumentParser:
     register_radio(subparsers)
     register_ao(subparsers)
     register_laser(subparsers)
+    register_gw(subparsers)
+    register_skymap(subparsers)
     return parser
 
 
