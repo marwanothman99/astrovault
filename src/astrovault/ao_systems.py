@@ -119,11 +119,12 @@ from astrovault import validation_text as vt
 from astrovault import vocab_ao as va
 from astrovault.errors import refuse
 from astrovault.instruments import require_mounted_instrument
-from astrovault.registry_shapes import entity_shapes, inserter
-from astrovault.registry_write import add_notes_change, apply_update, coded_values, require_changes
+from astrovault.registry_shapes import entity_shapes, field_updater, inserter
+from astrovault.registry_write import add_notes_change, coded_values, require_changes
 from astrovault.store import Row, Store
 
 _insert = inserter("ao_systems", "ao_system")
+_update = field_updater("ao_systems", "ao_system")
 get_ao_system, list_ao_systems, set_ao_system_status = entity_shapes(
     "ao_systems",
     "ao_system",
@@ -231,16 +232,7 @@ def update_ao_system(
             require_mounted_instrument(
                 store, str(system["telescope_code"]), str(changes["instrument_code"])
             )
-        return apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "ao_system.update",
-            {"fields": sorted(changes)},
-            table="ao_systems",
-            label="ao_system",
-        )
+        return _update(store, actor, code, changes)
 
 
 def ao_system_summary(store: Store, code: str) -> dict[str, object]:

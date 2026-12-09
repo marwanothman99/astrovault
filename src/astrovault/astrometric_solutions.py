@@ -40,10 +40,9 @@ from astrovault import validation_text as vt
 from astrovault import vocab_astrometry as va
 from astrovault.errors import missing, state
 from astrovault.registry_list import Page
-from astrovault.registry_shapes import inserter, read_shapes
+from astrovault.registry_shapes import field_updater, inserter, read_shapes
 from astrovault.registry_write import (
     add_notes_change,
-    apply_update,
     coded_values,
     fetch_by_id,
     require_changes,
@@ -68,6 +67,7 @@ def enrich_solution(row: Row) -> Row:
 
 
 _insert = inserter("astrometric_solutions", "astrometric_solution", enrich=enrich_solution)
+_update = field_updater("astrometric_solutions", "astrometric_solution")
 _get, _list = read_shapes(
     "astrometric_solutions",
     "astrometric_solution",
@@ -283,18 +283,7 @@ def update_solution(
                 f"solution {code} is {row['status']}; its evidence fields are frozen "
                 "(record a new solution instead)",
             )
-        return enrich_solution(
-            apply_update(
-                store,
-                actor,
-                code,
-                changes,
-                "astrometric_solution.update",
-                {"fields": sorted(changes)},
-                table="astrometric_solutions",
-                label="astrometric_solution",
-            )
-        )
+        return enrich_solution(_update(store, actor, code, changes))
 
 
 def activate_solution(store: Store, *, actor: str, code: str) -> Row:

@@ -43,11 +43,10 @@ from astrovault import validation_text as vt
 from astrovault import vocab_gw as vg
 from astrovault.errors import conflict, refuse, state
 from astrovault.exact_quantities import format_bps_percent, reject_unknown_fields, stated
-from astrovault.gw_common import probability_quantity
-from astrovault.registry_shapes import child_lister, entity_shapes, inserter
+from astrovault.gw_common import probability_quantity, require_event_accepting
+from astrovault.registry_shapes import child_lister, entity_shapes, field_updater, inserter
 from astrovault.registry_write import (
     add_notes_change,
-    apply_update,
     coded_values,
     insert_row,
     now_text,
@@ -66,6 +65,7 @@ def enrich_campaign(row: Row) -> Row:
 
 
 _insert = inserter("gw_campaigns", "gw_campaign", enrich=enrich_campaign)
+_update = field_updater("gw_campaigns", "gw_campaign")
 get_campaign, list_campaigns, set_campaign_status = entity_shapes(
     "gw_campaigns",
     "gw_campaign",
@@ -132,12 +132,7 @@ def create_campaign(
         notes=vt.optional_text(notes, "notes"),
     )
     with store.transaction():
-        event = store.fetch("gw_events", gw_event_code, "gw_event")
-        if event["status"] == "retracted":
-            raise state(
-                "gw_event_retracted",
-                f"gw event {gw_event_code} is retracted; it takes no new campaigns",
-            )
+        require_event_accepting(store, gw_event_code, "campaigns")
         return _insert(store, values, actor, gw_event=gw_event_code)
 
 
@@ -175,16 +170,7 @@ def update_campaign(
     require_changes(changes)
     with store.transaction():
         store.fetch("gw_campaigns", code, "gw_campaign")
-        row = apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "gw_campaign.update",
-            {"fields": sorted(changes)},
-            table="gw_campaigns",
-            label="gw_campaign",
-        )
+        row = _update(store, actor, code, changes)
         return enrich_campaign(row)
 
 

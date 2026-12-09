@@ -32,30 +32,15 @@ from astrovault.vocab_operations import TWILIGHT_LEVELS
 
 _EVENT_REQ = ca.req("--event", "gw_event_code")
 _EVENT_OPT = ca.opt("--event", "gw_event_code")
-_RADIUS_ARGS = (
-    ca.opt("--radius-deg", "radius_deg"),
-    ca.int_arg("--radius-deg-tenths", dest="radius_deg_tenths"),
-)
-_PROBABILITY_ARGS = (
-    ca.opt("--probability-percent", "probability_percent"),
-    ca.int_arg("--probability-bps", dest="probability_bps"),
-)
-_OFFSET_ARGS = (
-    ca.opt("--offset-arcmin", "offset_arcmin"),
-    ca.int_arg("--offset-arcmin-tenths", dest="offset_arcmin_tenths"),
-)
-_MAGNITUDE_ARGS = (
-    ca.opt("--magnitude", "magnitude"),
-    ca.int_arg("--magnitude-milli", dest="magnitude_milli"),
-)
-_HOST_DISTANCE_ARGS = (
-    ca.opt("--host-distance-mpc", "host_distance_mpc"),
-    ca.int_arg("--host-distance-mpc-milli", dest="host_distance_mpc_milli"),
-)
-_FADING_ARGS = (
-    ca.opt("--fading-mag-per-day", "fading_mag_per_day"),
-    ca.int_arg("--fading-milli-per-day", dest="fading_milli_per_day"),
-)
+_RADIUS_ARGS = ca.quantity_pair("--radius-deg", "--radius-deg-tenths")
+_PROBABILITY_ARGS = ca.quantity_pair("--probability-percent", "--probability-bps")
+_OFFSET_ARGS = ca.quantity_pair("--offset-arcmin", "--offset-arcmin-tenths")
+_MAGNITUDE_ARGS = ca.quantity_pair("--magnitude", "--magnitude-milli")
+_HOST_DISTANCE_ARGS = ca.quantity_pair("--host-distance-mpc", "--host-distance-mpc-milli")
+_FADING_ARGS = ca.quantity_pair("--fading-mag-per-day", "--fading-milli-per-day")
+_FOV_ARGS = ca.quantity_pair("--fov-radius-deg", "--fov-radius-deg-tenths")
+_TARGET_ARGS = ca.quantity_pair("--target-probability-percent", "--target-probability-bps")
+_ALTITUDE_ARGS = ca.quantity_pair("--min-altitude-deg", "--min-altitude-deg-tenths")
 
 
 def _tile_commands() -> tuple[cmd.Command, ...]:
@@ -110,16 +95,13 @@ def _tile_commands() -> tuple[cmd.Command, ...]:
                 _EVENT_REQ,
                 ca.telescope_arg(),
                 ca.req("--at", "at"),
-                ca.opt("--fov-radius-deg", "fov_radius_deg"),
-                ca.int_arg("--fov-radius-deg-tenths", dest="fov_radius_deg_tenths"),
+                *_FOV_ARGS,
                 ca.int_arg(
                     "--block-minutes", dest="block_minutes", default=vg.DEFAULT_BLOCK_MINUTES
                 ),
                 ca.int_arg("--max-blocks", dest="max_blocks", default=vg.DEFAULT_PLAN_BLOCKS),
-                ca.opt("--target-probability-percent", "target_probability_percent"),
-                ca.int_arg("--target-probability-bps", dest="target_probability_bps"),
-                ca.opt("--min-altitude-deg", "min_altitude_deg"),
-                ca.int_arg("--min-altitude-deg-tenths", dest="min_altitude_deg_tenths"),
+                *_TARGET_ARGS,
+                *_ALTITUDE_ARGS,
                 ca.arg("--twilight-level", choices=TWILIGHT_LEVELS, default="astronomical"),
             ),
             paged=False,

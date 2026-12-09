@@ -39,38 +39,19 @@ from astrovault import vocab_gw as vg
 
 _EVENT_REQ = ca.req("--event", "gw_event_code")
 _EVENT_OPT = ca.opt("--event", "gw_event_code")
-_FAR_ARGS = (
-    ca.opt("--false-alarm-rate-per-year", "false_alarm_rate_per_year"),
-    ca.int_arg("--false-alarm-rate-micro-per-year", dest="false_alarm_rate_micro_per_year"),
+_FAR_ARGS = ca.quantity_pair("--false-alarm-rate-per-year", "--false-alarm-rate-micro-per-year")
+_SNR_ARGS = ca.quantity_pair("--network-snr", "--network-snr-milli")
+_DISTANCE_ARGS = ca.quantity_pair("--distance-mpc", "--distance-mpc-milli")
+_UNCERTAINTY_ARGS = ca.quantity_pair(
+    "--distance-uncertainty-mpc", "--distance-uncertainty-mpc-milli"
 )
-_SNR_ARGS = (
-    ca.opt("--network-snr", "network_snr"),
-    ca.int_arg("--network-snr-milli", dest="network_snr_milli"),
-)
-_DISTANCE_ARGS = (
-    ca.opt("--distance-mpc", "distance_mpc"),
-    ca.int_arg("--distance-mpc-milli", dest="distance_mpc_milli"),
-)
-_UNCERTAINTY_ARGS = (
-    ca.opt("--distance-uncertainty-mpc", "distance_uncertainty_mpc"),
-    ca.int_arg("--distance-uncertainty-mpc-milli", dest="distance_uncertainty_mpc_milli"),
-)
-_AREA_ARGS = (
-    ca.opt("--localisation-area-sq-deg", "localisation_area_sq_deg"),
-    ca.int_arg("--localisation-area-sq-deg-tenths", dest="localisation_area_sq_deg_tenths"),
-)
-_TARGET_ARGS = (
-    ca.opt("--target-probability-percent", "target_probability_percent"),
-    ca.int_arg("--target-probability-bps", dest="target_probability_bps"),
-)
+_AREA_ARGS = ca.quantity_pair("--localisation-area-sq-deg", "--localisation-area-sq-deg-tenths")
+_TARGET_ARGS = ca.quantity_pair("--target-probability-percent", "--target-probability-bps")
 
 
 def _probability_args(stem: str) -> tuple[ca.Arg, ca.Arg]:
     flag = stem.replace("_", "-")
-    return (
-        ca.opt(f"--{flag}-percent", f"{stem}_percent"),
-        ca.int_arg(f"--{flag}-bps", dest=f"{stem}_bps"),
-    )
+    return ca.quantity_pair(f"--{flag}-percent", f"--{flag}-bps")
 
 
 _CLASS_ARGS = tuple(arg for name in vg.GW_CLASSES for arg in _probability_args(f"prob_{name}"))

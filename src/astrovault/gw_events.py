@@ -67,12 +67,13 @@ from astrovault.gw_common import (
     enrich_gw_event,
     event_quantities,
 )
-from astrovault.registry_shapes import entity_shapes, inserter
-from astrovault.registry_write import add_notes_change, apply_update, coded_values, require_changes
+from astrovault.registry_shapes import entity_shapes, field_updater, inserter
+from astrovault.registry_write import add_notes_change, coded_values, require_changes
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime
 
 _insert = inserter("gw_events", "gw_event", enrich=enrich_gw_event)
+_update = field_updater("gw_events", "gw_event")
 get_gw_event, list_gw_events, set_gw_event_status = entity_shapes(
     "gw_events",
     "gw_event",
@@ -161,16 +162,7 @@ def update_gw_event(
         check_probability_sum(merged)
         if "external_id" in changes:
             _require_external_id_free(store, str(changes["external_id"]), exclude_code=code)
-        row = apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "gw_event.update",
-            {"fields": sorted(changes)},
-            table="gw_events",
-            label="gw_event",
-        )
+        row = _update(store, actor, code, changes)
         return enrich_gw_event(row)
 
 

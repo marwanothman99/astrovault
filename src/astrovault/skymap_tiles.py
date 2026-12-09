@@ -54,11 +54,11 @@ from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_gw as vg
 from astrovault.coordinates import SkyPosition, resolve_sky_position
-from astrovault.errors import conflict, state
+from astrovault.errors import conflict
 from astrovault.exact_quantities import reject_unknown_fields, scaled_quantity, stated
-from astrovault.gw_common import enrich_tile, probability_quantity
-from astrovault.registry_shapes import entity_shapes, inserter
-from astrovault.registry_write import add_notes_change, apply_update, coded_values, require_changes
+from astrovault.gw_common import enrich_tile, probability_quantity, require_event_accepting
+from astrovault.registry_shapes import entity_shapes, field_updater, inserter
+from astrovault.registry_write import add_notes_change, coded_values, require_changes
 from astrovault.store import Row, Store
 
 TILE_QUANTITY_FIELDS = (
@@ -69,6 +69,7 @@ TILE_QUANTITY_FIELDS = (
 )
 
 _insert = inserter("skymap_tiles", "skymap_tile", enrich=enrich_tile)
+_update = field_updater("skymap_tiles", "skymap_tile")
 
 
 def _guard_reactivation(store: Store, row: Row, status: str) -> None:
@@ -191,12 +192,7 @@ def create_tile(
         **resolved,
     )
     with store.transaction():
-        event = store.fetch("gw_events", gw_event_code, "gw_event")
-        if event["status"] == "retracted":
-            raise state(
-                "gw_event_retracted",
-                f"gw event {gw_event_code} is retracted; it takes no new tiles",
-            )
+        require_event_accepting(store, gw_event_code, "tiles")
         if values["status"] == "active":
             _require_probability_room(store, values, resolved["probability_bps"])
             _require_centre_free(store, gw_event_code, centre, exclude_code=code)
@@ -245,14 +241,5 @@ def update_tile(
                 },
                 exclude_code=code,
             )
-        row = apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "skymap_tile.update",
-            {"fields": sorted(changes)},
-            table="skymap_tiles",
-            label="skymap_tile",
-        )
+        row = _update(store, actor, code, changes)
         return enrich_tile(row)

@@ -55,10 +55,9 @@ from astrovault import validation_text as vt
 from astrovault import vocab_exoplanets as vx
 from astrovault.errors import state
 from astrovault.registry_list import Page
-from astrovault.registry_shapes import entity_shapes
+from astrovault.registry_shapes import entity_shapes, field_updater
 from astrovault.registry_write import (
     add_notes_change,
-    apply_update,
     coded_values,
     ensure_absent,
     insert_row,
@@ -271,19 +270,11 @@ def update_candidate(
     require_changes(changes)
     with store.transaction():
         store.fetch("planet_candidates", code, "candidate")
-        row = apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "candidate.update",
-            {"fields": sorted(changes)},
-            table="planet_candidates",
-            label="candidate",
-        )
+        row = _update(store, actor, code, changes)
         return enrich_candidate(row)
 
 
+_update = field_updater("planet_candidates", "candidate")
 _shaped_get, _list_candidates, _set_candidate_status = entity_shapes(
     "planet_candidates",
     "candidate",

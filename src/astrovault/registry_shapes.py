@@ -18,7 +18,7 @@ from astrovault import validation_text as vt
 from astrovault.errors import conflict, refuse
 from astrovault.registry_list import Page, list_entities, paged_rows, paged_table
 from astrovault.registry_status import StatusGuard, set_status
-from astrovault.registry_write import ensure_absent, insert_row
+from astrovault.registry_write import apply_update, ensure_absent, insert_row
 from astrovault.schema import CODE_TABLES
 from astrovault.store import Row, Store
 from astrovault.validation_dates import optional_date
@@ -247,6 +247,31 @@ def insert_audited(
         store.audit_action(actor, f"{label}.create", code, {**(detail or {}), **extra})
         row = store.fetch(table, code, label)
         return enrich(row) if enrich is not None else row
+
+
+def field_updater(table: str, label: str) -> Callable[..., Row]:
+    """Correction tail bound to one entity: update, audit, return fresh.
+
+    The update-side twin of :func:`inserter`: modules declare
+    ``_update = field_updater(table, label)`` beside their other
+    shapes, so a correction states only its changes while the audit
+    action ``<label>.update`` and the sorted field detail are stated
+    once, here, for every entity.
+    """
+
+    def update(store: Store, actor: str, code: str, changes: Mapping[str, object]) -> Row:
+        return apply_update(
+            store,
+            actor,
+            code,
+            changes,
+            f"{label}.update",
+            {"fields": sorted(changes)},
+            table=table,
+            label=label,
+        )
+
+    return update
 
 
 Inserter = Callable[..., Row]

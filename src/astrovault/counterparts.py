@@ -58,10 +58,11 @@ from astrovault.exact_quantities import (
     scaled_quantity,
     stated,
 )
+from astrovault.gw_common import require_event_accepting
 from astrovault.gw_vetting import vetting_components
 from astrovault.registry_list import Page
-from astrovault.registry_shapes import inserter, lister, status_setter
-from astrovault.registry_write import add_notes_change, apply_update, coded_values, require_changes
+from astrovault.registry_shapes import field_updater, inserter, lister, status_setter
+from astrovault.registry_write import add_notes_change, coded_values, require_changes
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime
 
@@ -133,6 +134,7 @@ def _quantities(quantities: dict[str, Any], *, partial: bool) -> dict[str, Any]:
 
 
 _insert = inserter("counterpart_candidates", "counterpart_candidate")
+_update = field_updater("counterpart_candidates", "counterpart_candidate")
 
 
 def create_counterpart(
@@ -181,12 +183,7 @@ def create_counterpart(
         **_quantities(quantities, partial=False),
     )
     with store.transaction():
-        event = store.fetch("gw_events", gw_event_code, "gw_event")
-        if event["status"] == "retracted":
-            raise state(
-                "gw_event_retracted",
-                f"gw event {gw_event_code} is retracted; it takes no new candidates",
-            )
+        event = require_event_accepting(store, gw_event_code, "candidates")
         if target_code is not None:
             store.fetch("targets", target_code, "target")
         if transient_code is not None:
@@ -291,16 +288,7 @@ def update_counterpart(
     require_changes(changes)
     with store.transaction():
         store.fetch("counterpart_candidates", code, "counterpart_candidate")
-        apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "counterpart_candidate.update",
-            {"fields": sorted(changes)},
-            table="counterpart_candidates",
-            label="counterpart_candidate",
-        )
+        _update(store, actor, code, changes)
     return get_counterpart(store, code)
 
 

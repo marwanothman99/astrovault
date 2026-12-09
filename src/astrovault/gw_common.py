@@ -57,9 +57,9 @@ from typing import Any
 from astrovault import validation_numbers as vn
 from astrovault import vocab_gw as vg
 from astrovault.coordinates import enrich_sky_position
-from astrovault.errors import refuse
+from astrovault.errors import refuse, state
 from astrovault.exact_quantities import echo_scaled, format_bps_percent, scaled_quantity, stated
-from astrovault.store import Row
+from astrovault.store import Row, Store
 
 EVENT_QUANTITY_FIELDS = (
     "false_alarm_rate_per_year",
@@ -83,6 +83,17 @@ EVENT_QUANTITY_FIELDS = (
     "localisation_area_sq_deg",
     "localisation_area_sq_deg_tenths",
 )
+
+
+def require_event_accepting(store: Store, gw_event_code: str, noun: str) -> Row:
+    """The event, refused when retracted: history stands, nothing new joins it."""
+    event = store.fetch("gw_events", gw_event_code, "gw_event")
+    if event["status"] == "retracted":
+        raise state(
+            "gw_event_retracted",
+            f"gw event {gw_event_code} is retracted; it takes no new {noun}",
+        )
+    return event
 
 
 def probability_quantity(

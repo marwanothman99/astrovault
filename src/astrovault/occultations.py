@@ -29,7 +29,7 @@ from astrovault import validation_text as vt
 from astrovault import vocab_minor_planets as vm
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_list import Page, paged_table
-from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_shapes import entity_shapes, field_updater, inserter
 from astrovault.store import Row, Store
 
 
@@ -41,6 +41,7 @@ def enrich_event(row: Row) -> Row:
 
 
 _insert = inserter("occultation_events", "occultation", enrich=enrich_event)
+_update = field_updater("occultation_events", "occultation")
 get_occultation_event, _list_events, set_occultation_status = entity_shapes(
     "occultation_events",
     "occultation",
@@ -195,16 +196,7 @@ def update_occultation_event(
                 "event_not_predicted",
                 f"occultation {code} is {event['status']}; its prediction is history",
             )
-        row = rw.apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "occultation.update",
-            {"fields": sorted(changes)},
-            table="occultation_events",
-            label="occultation",
-        )
+        row = rw._update(store, actor, code, changes)
         return enrich_event(row)
 
 

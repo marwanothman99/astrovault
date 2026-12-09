@@ -54,8 +54,8 @@ from astrovault import validation_text as vt
 from astrovault import vocab_microlensing as vm
 from astrovault.coordinates import format_degrees_microarcsec, parse_degrees_microarcsec
 from astrovault.errors import refuse
-from astrovault.registry_shapes import entity_shapes, inserter
-from astrovault.registry_write import add_notes_change, apply_update, coded_values, require_changes
+from astrovault.registry_shapes import entity_shapes, field_updater, inserter
+from astrovault.registry_write import add_notes_change, coded_values, require_changes
 from astrovault.store import Row, Store
 
 RULE_FIELDS = (
@@ -112,6 +112,7 @@ def enrich_stream(row: Row) -> Row:
 
 
 _insert = inserter("alert_streams", "alert_stream", enrich=enrich_stream)
+_update = field_updater("alert_streams", "alert_stream")
 get_stream, list_streams, set_stream_status = entity_shapes(
     "alert_streams",
     "alert_stream",
@@ -270,14 +271,5 @@ def update_stream(
     require_changes(changes)
     with store.transaction():
         store.fetch("alert_streams", code, "alert_stream")
-        row = apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "alert_stream.update",
-            {"fields": sorted(changes)},
-            table="alert_streams",
-            label="alert_stream",
-        )
+        row = _update(store, actor, code, changes)
         return enrich_stream(row)
