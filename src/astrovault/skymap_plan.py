@@ -92,13 +92,7 @@ def _observable(
     rejected: list[dict[str, Any]] = []
     for tile in tiles:
         ra_deg, dec_deg = _centre_degrees(tile)
-        altitude, _azimuth = astro.altaz(
-            moment=moment,
-            latitude_deg=latitude_deg,
-            longitude_deg=longitude_deg,
-            ra_deg=ra_deg,
-            dec_deg=dec_deg,
-        )
+        altitude = astro.altitude_degrees(moment, latitude_deg, longitude_deg, ra_deg, dec_deg)
         tile["altitude_deg"] = astro.rounded(altitude)
         if not dark:
             rejected.append({"code": tile["code"], "reason": "not_dark"})

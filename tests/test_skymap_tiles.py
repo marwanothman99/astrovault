@@ -30,9 +30,9 @@ def make_tile(store: Store, code: str = "tile-1", **overrides: Any) -> Any:
     return skymap_tiles.create_tile(store, **kwargs)
 
 
-def seed_tiles(store: Store) -> None:
+def seed_tiles(store: Store, detected_at: str = "2027-03-01T20:00:00Z") -> None:
     """Event gw-1 with three active tiles claiming 40/35/15 percent."""
-    make_gw_event(store)
+    make_gw_event(store, detected_at=detected_at)
     make_tile(store)
     make_tile(
         store,

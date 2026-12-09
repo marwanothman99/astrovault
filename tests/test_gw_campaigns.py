@@ -16,11 +16,11 @@ from astrovault.errors import ConflictError, StateError
 from astrovault.run_lifecycle import complete_run, start_run
 from astrovault.run_targets import add_run_target
 from astrovault.store import Store
-from tests.conftest import ACTOR, make_target, raises_code
+from tests.conftest import ACTOR, factory, make_target, raises_code
 from tests.test_counterparts import make_transient
 from tests.test_gw_events import make_gw_event
 from tests.test_runs import book
-from tests.test_skymap_tiles import make_tile
+from tests.test_skymap_tiles import make_tile, seed_tiles
 
 
 def make_campaign(store: Store, code: str = "camp-1", **overrides: Any) -> Any:
@@ -34,25 +34,20 @@ def make_campaign(store: Store, code: str = "camp-1", **overrides: Any) -> Any:
     return gw_campaigns.create_campaign(store, **kwargs)
 
 
-def seed_campaign(store: Store, allocation_id: int) -> None:
-    make_gw_event(store, detected_at="2027-03-01T19:00:00Z")
-    make_tile(store)
-    from astrovault.coordinates import SkyPosition
+make_followup = factory(
+    followups.create_followup,
+    {
+        "code": "fu-1",
+        "event_code": "tr-1",
+        "telescope_code": "tel-1",
+        "requested_minutes": 60,
+        "expires_at": "2027-03-02T20:00:00Z",
+    },
+)
 
-    make_tile(
-        store,
-        "tile-2",
-        position=SkyPosition(ra_deg="12", dec_deg="-21"),
-        radius_deg="2",
-        probability_percent="35",
-    )
-    make_tile(
-        store,
-        "tile-3",
-        position=SkyPosition(ra_deg="14", dec_deg="-19"),
-        radius_deg="1",
-        probability_percent="15",
-    )
+
+def seed_campaign(store: Store, allocation_id: int) -> None:
+    seed_tiles(store, detected_at="2027-03-01T19:00:00Z")
     make_campaign(store)
     gw_campaigns.assign_telescope(store, actor=ACTOR, code="camp-1", telescope_code="tel-1")
     book(store, allocation_id)
@@ -118,15 +113,7 @@ def test_inferred_coverage_from_run_target(store: Store, allocation_id: int) -> 
 def test_followup_link_integration(store: Store, allocation_id: int) -> None:
     seed_campaign(store, allocation_id)
     make_transient(store)
-    followups.create_followup(
-        store,
-        actor=ACTOR,
-        code="fu-1",
-        event_code="tr-1",
-        telescope_code="tel-1",
-        requested_minutes=60,
-        expires_at="2027-03-02T20:00:00Z",
-    )
+    make_followup(store)
     row = gw_campaign_links.link_observation(
         store, actor=ACTOR, code="camp-1", run_code="run-1", followup_code="fu-1"
     )

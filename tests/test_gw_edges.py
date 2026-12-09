@@ -14,7 +14,7 @@ from astrovault.errors import ConflictError, StateError, ValidationError
 from astrovault.store import Store
 from tests.conftest import ACTOR, make_telescope, raises_code
 from tests.test_counterparts import make_transient, seed_counterpart
-from tests.test_gw_campaigns import make_campaign, seed_campaign
+from tests.test_gw_campaigns import make_campaign, make_followup, seed_campaign
 from tests.test_gw_events import make_gw_event
 from tests.test_runs import book
 from tests.test_skymap_tiles import make_tile
@@ -89,15 +89,7 @@ def test_followup_mismatch_refusals(store: Store, allocation_id: int) -> None:
         starts_at="2027-03-02T20:00:00Z",
         ends_at="2027-03-02T23:00:00Z",
     )
-    followups.create_followup(
-        store,
-        actor=ACTOR,
-        code="fu-1",
-        event_code="tr-1",
-        telescope_code="tel-1",
-        requested_minutes=60,
-        expires_at="2027-03-03T20:00:00Z",
-    )
+    make_followup(store, expires_at="2027-03-03T20:00:00Z")
     store.conn.execute("UPDATE followup_requests SET run_code = 'run-2' WHERE code = 'fu-1'")
     with raises_code(ConflictError, "campaign_followup_run_mismatch", 1):
         gw_campaign_links.link_observation(
@@ -126,18 +118,10 @@ def test_superseded_tile_updates_freely(store: Store) -> None:
 
 
 def test_plan_skips_covered_tiles_when_target_unreachable(store: Store) -> None:
-    from astrovault import skymap_plan
-    from tests.test_skymap_plan import AT, seed_plan
+    from tests.test_skymap_plan import make_plan, seed_plan
 
     seed_plan(store)
-    plan = skymap_plan.tiling_plan(
-        store,
-        gw_event_code="gw-1",
-        telescope_code="tel-1",
-        at=AT,
-        fov_radius_deg="3",
-        target_probability_percent="95",
-    )
+    plan = make_plan(store, target_probability_percent="95")
     assert plan["block_count"] == 2
     assert plan["covered_probability_bps"] == 9000
     assert plan["ok"] is False

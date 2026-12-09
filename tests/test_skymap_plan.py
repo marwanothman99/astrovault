@@ -10,6 +10,8 @@ covers tile-b, so the plan is tile-a then tile-c, reaching the
 
 from __future__ import annotations
 
+from typing import Any
+
 from astrovault import skymap_plan
 from astrovault.coordinates import SkyPosition
 from astrovault.store import Store
@@ -18,6 +20,18 @@ from tests.test_gw_events import make_gw_event
 from tests.test_skymap_tiles import make_tile
 
 AT = "2027-03-02T05:00:00Z"
+
+
+def make_plan(store: Store, **overrides: Any) -> Any:
+    """The hand-computed scenario's plan, with stated overrides."""
+    kwargs: dict[str, Any] = {
+        "gw_event_code": "gw-1",
+        "telescope_code": "tel-1",
+        "at": AT,
+        "fov_radius_deg": "3",
+    }
+    kwargs.update(overrides)
+    return skymap_plan.tiling_plan(store, **kwargs)
 
 
 def seed_plan(store: Store) -> None:
@@ -49,9 +63,7 @@ def seed_plan(store: Store) -> None:
 
 def test_greedy_density_plan_reaches_target(store: Store) -> None:
     seed_plan(store)
-    plan = skymap_plan.tiling_plan(
-        store, gw_event_code="gw-1", telescope_code="tel-1", at=AT, fov_radius_deg="3"
-    )
+    plan = make_plan(store)
     assert plan["dark"] is True
     assert [block["tile_code"] for block in plan["blocks"]] == ["tile-a", "tile-c"]
     first, second = plan["blocks"]
@@ -69,21 +81,12 @@ def test_greedy_density_plan_reaches_target(store: Store) -> None:
 
 def test_plan_is_deterministic(store: Store) -> None:
     seed_plan(store)
-    kwargs = {"gw_event_code": "gw-1", "telescope_code": "tel-1", "at": AT, "fov_radius_deg": "3"}
-    assert skymap_plan.tiling_plan(store, **kwargs) == skymap_plan.tiling_plan(store, **kwargs)
+    assert make_plan(store) == make_plan(store)
 
 
 def test_block_budget_leaves_partial_plan(store: Store) -> None:
     seed_plan(store)
-    plan = skymap_plan.tiling_plan(
-        store,
-        gw_event_code="gw-1",
-        telescope_code="tel-1",
-        at=AT,
-        fov_radius_deg="3",
-        max_blocks=1,
-        block_minutes=45,
-    )
+    plan = make_plan(store, max_blocks=1, block_minutes=45)
     assert plan["block_count"] == 1
     assert plan["covered_probability_bps"] == 7000
     assert plan["uncovered_remainder_bps"] == 3000
@@ -93,13 +96,7 @@ def test_block_budget_leaves_partial_plan(store: Store) -> None:
 
 def test_daytime_plan_rejects_every_tile(store: Store) -> None:
     seed_plan(store)
-    plan = skymap_plan.tiling_plan(
-        store,
-        gw_event_code="gw-1",
-        telescope_code="tel-1",
-        at="2027-03-02T17:00:00Z",
-        fov_radius_deg="3",
-    )
+    plan = make_plan(store, at="2027-03-02T17:00:00Z")
     assert plan["dark"] is False
     assert plan["blocks"] == []
     assert plan["covered_probability_bps"] == 0
@@ -110,27 +107,13 @@ def test_daytime_plan_rejects_every_tile(store: Store) -> None:
 
 def test_min_altitude_filter(store: Store) -> None:
     seed_plan(store)
-    plan = skymap_plan.tiling_plan(
-        store,
-        gw_event_code="gw-1",
-        telescope_code="tel-1",
-        at=AT,
-        fov_radius_deg="3",
-        min_altitude_deg="85",
-    )
+    plan = make_plan(store, min_altitude_deg="85")
     assert plan["blocks"] == []
     assert {item["reason"] for item in plan["rejected_tiles"]} == {"below_min_altitude"}
 
 
 def test_lower_target_stops_early(store: Store) -> None:
     seed_plan(store)
-    plan = skymap_plan.tiling_plan(
-        store,
-        gw_event_code="gw-1",
-        telescope_code="tel-1",
-        at=AT,
-        fov_radius_deg="3",
-        target_probability_percent="50",
-    )
+    plan = make_plan(store, target_probability_percent="50")
     assert plan["block_count"] == 1
     assert plan["ok"] is True
