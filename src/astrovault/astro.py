@@ -115,14 +115,10 @@ def altitude_degrees(
     moment: datetime, latitude_deg: float, longitude_deg: float, ra_deg: float, dec_deg: float
 ) -> float:
     """Altitude alone, for callers that never read the azimuth."""
-    altitude, _azimuth = altaz(
-        moment=moment,
-        latitude_deg=latitude_deg,
-        longitude_deg=longitude_deg,
-        ra_deg=ra_deg,
-        dec_deg=dec_deg,
-    )
-    return altitude
+    hour_angle = hour_angle_degrees(moment, longitude_deg, ra_deg)
+    return altaz_from_hour_angle(
+        latitude_deg=latitude_deg, dec_deg=dec_deg, hour_angle_deg=hour_angle
+    )[0]
 
 
 def airmass(altitude_deg: float) -> float:
