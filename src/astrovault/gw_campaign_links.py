@@ -68,8 +68,7 @@ def link_observation(
                 f"telescope {run['telescope_code']} is not assigned to campaign {code}",
             )
         already = store.query_one(
-            "SELECT campaign_code FROM gw_campaign_observations WHERE run_code = ?",
-            (run_code,),
+            "SELECT campaign_code FROM gw_campaign_observations WHERE run_code = ?", (run_code,)
         )
         if already is not None:
             raise conflict(

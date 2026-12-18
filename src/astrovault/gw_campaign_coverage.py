@@ -116,8 +116,7 @@ def campaign_coverage(store: Store, code: str) -> dict[str, Any]:
         ("scheduled", "in_progress", "completed", "interrupted")
     )
     telescopes = store.query_one(
-        "SELECT COUNT(*) AS n FROM gw_campaign_telescopes WHERE campaign_code = ?",
-        (code,),
+        "SELECT COUNT(*) AS n FROM gw_campaign_telescopes WHERE campaign_code = ?", (code,)
     )
     assert telescopes is not None  # noqa: S101 - aggregate always returns one row
     return {

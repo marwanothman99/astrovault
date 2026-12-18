@@ -61,12 +61,7 @@ from astrovault.registry_shapes import entity_shapes, field_updater, inserter
 from astrovault.registry_write import add_notes_change, coded_values, require_changes
 from astrovault.store import Row, Store
 
-TILE_QUANTITY_FIELDS = (
-    "radius_deg",
-    "radius_deg_tenths",
-    "probability_percent",
-    "probability_bps",
-)
+TILE_QUANTITY_FIELDS = ("radius_deg", "radius_deg_tenths", "probability_percent", "probability_bps")
 
 _insert = inserter("skymap_tiles", "skymap_tile", enrich=enrich_tile)
 _update = field_updater("skymap_tiles", "skymap_tile")

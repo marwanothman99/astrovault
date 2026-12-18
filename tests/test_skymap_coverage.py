@@ -60,10 +60,7 @@ def test_short_map_states_no_90_region(store: Store) -> None:
 def test_equal_mass_tiles_rank_by_code(store: Store) -> None:
     make_gw_event(store)
     make_tile(
-        store,
-        "tile-b",
-        position=SkyPosition(ra_deg="12", dec_deg="-20"),
-        probability_percent="30",
+        store, "tile-b", position=SkyPosition(ra_deg="12", dec_deg="-20"), probability_percent="30"
     )
     make_tile(store, "tile-a", probability_percent="30")
     report = skymap_coverage.coverage_report(store, "gw-1")

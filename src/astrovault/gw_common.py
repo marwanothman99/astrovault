@@ -90,8 +90,7 @@ def require_event_accepting(store: Store, gw_event_code: str, noun: str) -> Row:
     event = store.fetch("gw_events", gw_event_code, "gw_event")
     if event["status"] == "retracted":
         raise state(
-            "gw_event_retracted",
-            f"gw event {gw_event_code} is retracted; it takes no new {noun}",
+            "gw_event_retracted", f"gw event {gw_event_code} is retracted; it takes no new {noun}"
         )
     return event
 

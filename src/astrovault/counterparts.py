@@ -214,11 +214,7 @@ def list_counterparts(
         "counterpart_candidates",
         vg.COUNTERPART_STATUSES,
         ("code", "host_galaxy", "notes"),
-        filters=(
-            ("gw_event_code", None),
-            ("target_code", None),
-            ("transient_code", None),
-        ),
+        filters=(("gw_event_code", None), ("target_code", None), ("transient_code", None)),
         parent=("gw_event_code", "gw_events", "gw_event"),
     )
     rows, total = lister_fn(store, page, **given)

@@ -9,8 +9,6 @@ tile-2's centre covers tile-2 by the documented approximation.
 
 from __future__ import annotations
 
-from typing import Any
-
 from astrovault import followups, gw_campaign_coverage, gw_campaign_links, gw_campaigns
 from astrovault.errors import ConflictError, StateError
 from astrovault.run_lifecycle import complete_run, start_run
@@ -22,16 +20,10 @@ from tests.test_gw_events import make_gw_event
 from tests.test_runs import book
 from tests.test_skymap_tiles import make_tile, seed_tiles
 
-
-def make_campaign(store: Store, code: str = "camp-1", **overrides: Any) -> Any:
-    kwargs: dict[str, Any] = {
-        "actor": ACTOR,
-        "code": code,
-        "gw_event_code": "gw-1",
-        "name": "First night response",
-    }
-    kwargs.update(overrides)
-    return gw_campaigns.create_campaign(store, **kwargs)
+make_campaign = factory(
+    gw_campaigns.create_campaign,
+    {"code": "camp-1", "gw_event_code": "gw-1", "name": "First night response"},
+)
 
 
 make_followup = factory(

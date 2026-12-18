@@ -136,23 +136,20 @@ def _counterpart_commands() -> tuple[cmd.Command, ...]:
                 ca.NOTES,
             ),
         ),
-        cmd.row_command(
-            "show", "show one counterpart candidate", counterparts.get_counterpart, (ca.CODE,)
-        ),
-        cmd.list_command(
-            "counterpart candidates",
-            counterparts.list_counterparts,
-            extra_args=(
-                _EVENT_OPT,
-                ca.target_arg(required=False),
-                ca.opt("--transient", "transient_code"),
-            ),
-        ),
-        cmd.mutate(
-            "status",
-            "change a counterpart candidate status",
-            counterparts.set_counterpart_status,
-            (ca.CODE, ca.arg("status", choices=vg.COUNTERPART_STATUSES)),
+        *cg.entity_commands(
+            cg.Entity(
+                "counterpart candidate",
+                "counterpart candidates",
+                counterparts.get_counterpart,
+                counterparts.list_counterparts,
+                vg.COUNTERPART_STATUSES,
+                counterparts.set_counterpart_status,
+                list_extra=(
+                    _EVENT_OPT,
+                    ca.target_arg(required=False),
+                    ca.opt("--transient", "transient_code"),
+                ),
+            )
         ),
         cmd.mutate(
             "update",
@@ -183,14 +180,8 @@ def _counterpart_commands() -> tuple[cmd.Command, ...]:
 def register_skymap(subparsers: Any) -> None:
     """Register the skymap and counterpart groups."""
     cg.registry_group(
-        subparsers,
-        "skymap",
-        "sky-map tiles, credible regions, and tiling plans",
-        *_tile_commands(),
+        subparsers, "skymap", "sky-map tiles, credible regions, and tiling plans", *_tile_commands()
     )
     cg.registry_group(
-        subparsers,
-        "counterpart",
-        "counterpart candidates and vetting",
-        *_counterpart_commands(),
+        subparsers, "counterpart", "counterpart candidates and vetting", *_counterpart_commands()
     )

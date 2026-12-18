@@ -264,9 +264,5 @@ def list_campaign_telescopes(
     """Telescopes assigned to one campaign, paged."""
     code = vt.require_code(code)
     store.fetch("gw_campaigns", code, "gw_campaign")
-    lister_fn = child_lister(
-        "gw_campaign_telescopes",
-        "telescope_code",
-        (("campaign_code", None),),
-    )
+    lister_fn = child_lister("gw_campaign_telescopes", "telescope_code", (("campaign_code", None),))
     return lister_fn(store, limit, offset, campaign_code=code)
