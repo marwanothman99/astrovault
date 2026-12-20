@@ -32,6 +32,35 @@ the event-level response across telescopes and nights, measured
 in covered probability. Collapsing them would force either the
 approval machinery to understand sky maps or the campaign to
 understand allocations; linking them keeps each honest.
+Assignment is a promise
+-----------------------
+Assigning a telescope to a campaign promises its night to this
+event ahead of the survey queue, which is why assignment is
+scheduling work rather than registry bookkeeping. A telescope
+may serve several campaigns on paper -- alerts do not queue
+politely -- but a linked run belongs to exactly one campaign,
+because its minutes covered one sky map. Unassignment is
+refused once the telescope has linked runs in the campaign:
+removing the assignment would orphan the coverage those runs
+earned and rewrite who was responsible for the response. The
+honest way to stand a telescope down is to leave the assignment
+standing and link no further runs; the record then shows both
+the promise and the point where it stopped being kept.
+
+Windows and targets
+-------------------
+A campaign window states when the response is planned to run,
+and both ends are required together because a start without an
+end is a hope, not a window. The target probability is the
+campaign's own contract, set when the campaign is declared and
+correctable as the map revises; coverage is judged against it
+exactly, in basis points, so a campaign at eighty-nine percent
+against a ninety target reports partial rather than rounding
+itself complete. Completing a campaign does not require the
+target to be met -- weather and daylight end campaigns the map
+did not -- but the coverage report keeps stating the shortfall
+beside the completed status.
+
 """
 
 from __future__ import annotations
@@ -44,10 +73,11 @@ from astrovault import vocab_gw as vg
 from astrovault.errors import conflict, refuse, state
 from astrovault.exact_quantities import format_bps_percent, reject_unknown_fields, stated
 from astrovault.gw_common import probability_quantity, require_event_accepting
-from astrovault.registry_shapes import child_lister, entity_shapes, field_updater, inserter
+from astrovault.registry_shapes import child_lister, entity_shapes, inserter
 from astrovault.registry_write import (
     add_notes_change,
     coded_values,
+    field_updater,
     insert_row,
     now_text,
     require_changes,

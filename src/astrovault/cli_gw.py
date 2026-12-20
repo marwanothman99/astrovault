@@ -25,6 +25,38 @@ Each command parses its arguments, calls one domain function, and
 prints the result. Bounds, vocabularies, probability sums, and
 coverage derivation live in the domain modules where tests reach
 them without a parser.
+The operator sequence
+---------------------
+On alert night the group is read top to bottom: declare the
+event from the circular, declare its tiles in the skymap
+group, open a campaign, assign the telescopes that can see the
+localisation, link the runs as they are booked, and read
+coverage until the target is met or the sky brightens. Every
+step is a separate command because every step is a separate
+decision, often by a separate person, and the audit trail
+should show who decided what rather than folding the night
+into one transaction nobody can unpick. Exact-unit flags sit
+beside every decimal flag so a script replaying a circular can
+state integer basis points and milli-megaparsecs without
+floating-point transcription, while a human at a terminal
+states the decimal the circular printed.
+
+Partial answers at the terminal
+-------------------------------
+Three gw commands exit partial rather than success when the
+answer is honest but incomplete: campaign coverage below its
+target, and in the sibling groups the credible-region report
+below ninety percent, the tiling plan below its target, and
+the vetting report for a weak or rejected candidate. A script
+driving the night can therefore branch on the exit code alone
+-- keep pointing, declare more tiles, vet the next candidate --
+without parsing the payload to discover that the work is not
+done. Refusals remain exit two and success exit zero, so the
+three states an operator script must distinguish never share a
+code. The payload still states the exact figures beside the
+partial exit, because the human reading the log at dawn needs
+the numbers the script branched on.
+
 """
 
 from __future__ import annotations

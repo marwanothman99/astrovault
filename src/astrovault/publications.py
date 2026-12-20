@@ -28,9 +28,15 @@ from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_publications as vp
 from astrovault.errors import conflict, refuse, state
-from astrovault.registry_shapes import field_updater, inserter, lister
+from astrovault.registry_shapes import inserter, lister
 from astrovault.registry_status import check_transition
-from astrovault.registry_write import add_notes_change, apply_update, coded_values, require_changes
+from astrovault.registry_write import (
+    add_notes_change,
+    apply_update,
+    coded_values,
+    field_updater,
+    require_changes,
+)
 from astrovault.store import Row, Store
 from astrovault.validation_dates import optional_date, parse_date, utc_now
 

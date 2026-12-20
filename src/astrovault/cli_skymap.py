@@ -17,6 +17,33 @@ density order, and vetting tiers live in the domain modules where
 tests reach them without a parser. Exact quantities declare both
 spellings -- decimal text and integer units -- as one shared tuple
 per quantity.
+Two groups, two questions
+-------------------------
+Tiles and candidates are separate groups because they are
+separate questions asked at separate hours. The skymap group
+answers where the source might be and where telescopes should
+point; it is read by whoever is planning the night. The
+counterpart group answers what the source turned out to be; it
+is read by whoever is vetting candidates against host galaxies
+and fading rates. Merging them would put probability-density
+planning and kilonova vetting behind one help listing, and the
+operator at 3 a.m. would scroll past the wrong half. The event
+itself lives in the gw group with its campaigns, because the
+alert and the response to it are one operational story.
+
+Exact spellings on the command line
+----------------------------------
+Every quantity flag in these groups comes in a decimal and an
+exact-integer spelling, declared as one pair so the two can
+never drift apart. The decimal spelling is for the human
+copying a circular at the terminal; the exact spelling is for
+the script replaying that circular later, stating basis points
+and tenths directly so no binary floating point ever touches
+the record. Giving both spellings for one quantity is refused
+by the domain, not silently resolved, because two different
+statements of one quantity mean somebody transcribed wrongly
+and the registry should say so rather than guess which.
+
 """
 
 from __future__ import annotations

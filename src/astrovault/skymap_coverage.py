@@ -33,6 +33,33 @@ confidence", so mass decides membership. Density decides the
 order telescopes visit, which is the tiling planner's question,
 in ``skymap_plan``. Keeping the two rankings in two reports keeps
 each answer honest about the question it answered.
+Choosing between the two regions
+--------------------------------
+The fifty percent region is the quick-look footprint: the
+smallest set of tiles a single telescope can plausibly sweep
+before the counterpart fades, and the region whose area tells
+the duty astronomer whether the alert is a one-field or a
+many-field problem. The ninety percent region is the
+completeness contract: a campaign that covers it can state
+that the source was inside the searched sky with the stated
+confidence, and a non-detection inside it constrains the
+counterpart luminosity honestly. Reporting both, always, stops
+the convenient region from being quoted as the complete one.
+When the ninety percent region cannot be stated at all, the
+report is partial and says so, because the map itself -- not
+the telescopes -- is what fell short.
+
+Records are the audit of the ranking
+-----------------------------------
+The ranked records page beside the regions so an operator can
+see exactly which tile crossed each threshold and what the
+cumulative mass was before it. That matters when a revised map
+moves a tile across the boundary: the difference between two
+nights' regions is one tile's rank, visible in the records,
+rather than a region that silently changed membership. Paging
+never changes the regions themselves, which are computed over
+the whole active set before any page is cut.
+
 """
 
 from __future__ import annotations

@@ -81,13 +81,14 @@ from astrovault.photometry_common import (
     require_filter,
 )
 from astrovault.registry_list import Page
-from astrovault.registry_shapes import child_lister, entity_shapes, field_updater, inserter
+from astrovault.registry_shapes import child_lister, entity_shapes, inserter
 from astrovault.registry_write import (
     add_notes_change,
     apply_notes_update,
     coded_values,
     delete_id_row,
     fetch_by_id,
+    field_updater,
     insert_audited_row,
     require_changes,
 )

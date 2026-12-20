@@ -117,3 +117,37 @@ def test_lower_target_stops_early(store: Store) -> None:
     plan = make_plan(store, target_probability_percent="50")
     assert plan["block_count"] == 1
     assert plan["ok"] is True
+
+
+def test_plan_exact_unit_spellings_match_decimal(store: Store) -> None:
+    seed_plan(store)
+    exact = make_plan(
+        store,
+        fov_radius_deg=None,
+        fov_radius_deg_tenths=30,
+        target_probability_bps=9000,
+        min_altitude_deg_tenths=200,
+    )
+    assert exact["covered_probability_bps"] == make_plan(store)["covered_probability_bps"]
+    assert [block["tile_code"] for block in exact["blocks"]] == ["tile-a", "tile-c"]
+    assert exact["fov_radius_deg_tenths"] == 30
+
+
+def test_plan_block_windows_are_sequential(store: Store) -> None:
+    seed_plan(store)
+    plan = make_plan(store, block_minutes=20)
+    first, second = plan["blocks"]
+    assert first["ends_at"] == second["starts_at"]
+    assert second["ends_at"] == "2027-03-02T05:40:00Z"
+    assert [block["sequence"] for block in plan["blocks"]] == [1, 2]
+    assert plan["total_minutes"] == 40
+
+
+def test_plan_reports_observable_and_rejected_mass(store: Store) -> None:
+    seed_plan(store)
+    plan = make_plan(store, min_altitude_deg="85")
+    assert plan["observable_probability_bps"] == 0
+    assert plan["unobservable_probability_bps"] == 9000
+    assert plan["uncovered_tile_probability_bps"] == 9000
+    assert plan["uncovered_remainder_bps"] == 10000
+    assert len(plan["rejected_tiles"]) == 3

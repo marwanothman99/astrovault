@@ -82,3 +82,40 @@ def test_coverage_report_pages_records(store: Store) -> None:
     report = skymap_coverage.coverage_report(store, "gw-1", limit=2, offset=2)
     assert report["total"] == 3
     assert [record["code"] for record in report["records"]] == ["tile-3"]
+
+
+def test_single_tile_exactly_at_threshold_forms_region(store: Store) -> None:
+    make_gw_event(store)
+    make_tile(store, probability_percent="50")
+    report = skymap_coverage.coverage_report(store, "gw-1")
+    assert report["credible_50"]["tiles_needed"] == 1
+    assert report["credible_50"]["cumulative_probability_bps"] == 5000
+    assert report["credible_50"]["area_sq_deg_tenths"] is not None
+    assert report["credible_90"]["area_sq_deg_tenths"] is None
+    assert report["unmapped_probability_bps"] == 5000
+
+
+def test_empty_map_states_full_residual(store: Store) -> None:
+    make_gw_event(store)
+    report = skymap_coverage.coverage_report(store, "gw-1")
+    assert report["active_tiles"] == 0
+    assert report["total_probability_bps"] == 0
+    assert report["unmapped_probability_bps"] == 10000
+    assert report["records"] == []
+    assert report["credible_50"]["cumulative_probability_bps"] == 0
+    assert report["ok"] is False
+
+
+def test_crossing_tile_is_included_whole(store: Store) -> None:
+    make_gw_event(store)
+    make_tile(store, probability_percent="45")
+    make_tile(
+        store,
+        "tile-2",
+        position=SkyPosition(ra_deg="12", dec_deg="-21"),
+        probability_percent="45",
+    )
+    region = skymap_coverage.coverage_report(store, "gw-1")["credible_50"]
+    assert region["tile_codes"] == ["tile-1", "tile-2"]
+    assert region["cumulative_probability_bps"] == 9000
+    assert region["threshold_bps"] == 5000

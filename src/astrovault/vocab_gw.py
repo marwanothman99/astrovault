@@ -86,6 +86,23 @@ terrestrial: the order alert pipelines conventionally write, and
 the dominant-classification tie-break, so two equal probabilities
 name the earlier class deterministically rather than by dictionary
 luck.
+Defaults are operational choices
+--------------------------------
+Three defaults carry operational meaning and are stated here
+rather than buried in callers. The campaign target defaults to
+ninety percent because that is the credible region a complete
+search claims. The distance tolerance defaults to thirty
+percent of the event distance because host catalogues and alert
+distances disagree at that scale on a good night, and a tighter
+default would reject true hosts for catalogue noise. The plan
+block defaults to thirty minutes because that is the shortest
+visit that vets a candidate to the magnitudes that matter,
+and the plan cap of a thousand blocks stops a tiling request
+from becoming an unreviewed survey. Each default is a starting
+point an operator may override per declaration; none is a
+physical constant, and the record always stores the value
+actually used.
+
 """
 
 from __future__ import annotations

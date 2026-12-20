@@ -55,11 +55,12 @@ from astrovault import validation_text as vt
 from astrovault import vocab_exoplanets as vx
 from astrovault.errors import state
 from astrovault.registry_list import Page
-from astrovault.registry_shapes import entity_shapes, field_updater
+from astrovault.registry_shapes import entity_shapes
 from astrovault.registry_write import (
     add_notes_change,
     coded_values,
     ensure_absent,
+    field_updater,
     insert_row,
     require_changes,
 )

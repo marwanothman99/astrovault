@@ -40,11 +40,12 @@ from astrovault import validation_text as vt
 from astrovault import vocab_astrometry as va
 from astrovault.errors import missing, state
 from astrovault.registry_list import Page
-from astrovault.registry_shapes import field_updater, inserter, read_shapes
+from astrovault.registry_shapes import inserter, read_shapes
 from astrovault.registry_write import (
     add_notes_change,
     coded_values,
     fetch_by_id,
+    field_updater,
     require_changes,
     update_row,
 )

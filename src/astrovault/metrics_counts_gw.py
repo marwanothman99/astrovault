@@ -27,6 +27,30 @@ All multi-messenger counts live under a single "gw" section of
 the metrics summary and a matching Prometheus family, so a
 dashboard panel and an alert rule reference the same names the
 CLI prints.
+Alerts in the headline counts
+-----------------------------
+Gravitational-wave counts belong in the headline summary
+because an unconfirmed candidate event with no campaign is an
+operational debt the whole network should see at a glance, the
+same way an active laser avoidance window is. The counts are
+deliberately shallow -- statuses and totals, no covered
+probability, no latency -- because headline metrics are read by
+dashboards that poll, and the definitions that need care live
+in the campaign coverage report where they are stated once.
+A dashboard that wants response quality reads that report; a
+dashboard that wants to know whether anything is waiting reads
+these counts.
+
+Zero is a stated count
+----------------------
+Every count in the section is present at zero on an empty
+registry, including statuses no event has reached yet. A
+dashboard series that appears only when the first retracted
+alert arrives cannot be alerted on before that day, and a
+missing key reads as a broken exporter rather than a quiet
+sky. Stating the zeroes costs one set-based statement and
+buys a stable schema for every consumer downstream.
+
 """
 
 from __future__ import annotations

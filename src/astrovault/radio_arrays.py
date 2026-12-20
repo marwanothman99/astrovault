@@ -48,7 +48,6 @@ from astrovault.registry_list import Page
 from astrovault.registry_shapes import (
     child_lister,
     entity_shapes,
-    field_updater,
     inserter,
     like_extra,
     query_lister,
@@ -56,6 +55,7 @@ from astrovault.registry_shapes import (
 from astrovault.registry_write import (
     add_notes_change,
     coded_values,
+    field_updater,
     insert_audited_row,
     require_changes,
 )

@@ -55,8 +55,8 @@ from astrovault.exact_quantities import (
     stated,
 )
 from astrovault.radio_sensitivity import rms_micro_jy
-from astrovault.registry_shapes import entity_shapes, field_updater, inserter
-from astrovault.registry_write import add_notes_change, coded_values, require_changes
+from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_write import add_notes_change, coded_values, field_updater, require_changes
 from astrovault.store import Row, Store
 
 _ECHOES = {"frequency_milli_mhz": "frequency_mhz", "bandwidth_milli_mhz": "bandwidth_mhz"}

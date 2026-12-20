@@ -65,11 +65,12 @@ from astrovault.microlensing_model import (
 )
 from astrovault.microlensing_time import datetime_to_mjd, mjd_to_datetime_text
 from astrovault.photometry_common import parse_magnitude
-from astrovault.registry_shapes import entity_shapes, field_updater, inserter
+from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.registry_write import (
     add_notes_change,
     coded_values,
     fetch_by_id,
+    field_updater,
     require_changes,
 )
 from astrovault.store import Row, Store

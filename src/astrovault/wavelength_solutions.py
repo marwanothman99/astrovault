@@ -29,10 +29,11 @@ from astrovault import wave_fit
 from astrovault.config_activation import fetch_config_for_instrument
 from astrovault.errors import conflict, missing, refuse, state
 from astrovault.registry_list import Page
-from astrovault.registry_shapes import field_updater, inserter, read_shapes, status_setter
+from astrovault.registry_shapes import inserter, read_shapes, status_setter
 from astrovault.registry_write import (
     add_notes_change,
     coded_values,
+    field_updater,
     require_changes,
     update_row,
 )

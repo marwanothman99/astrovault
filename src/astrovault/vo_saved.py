@@ -21,11 +21,11 @@ from __future__ import annotations
 
 from astrovault import validation_text as vt
 from astrovault.errors import denied
-from astrovault.registry_shapes import field_updater
 from astrovault.registry_tables import MAX_PAGE_SIZE
 from astrovault.registry_write import (
     add_notes_change,
     ensure_absent,
+    field_updater,
     insert_row,
     now_text,
     require_changes,

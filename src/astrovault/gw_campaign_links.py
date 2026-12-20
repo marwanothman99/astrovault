@@ -15,6 +15,45 @@ scheduling against allocations -- without either registry
 absorbing the other. The transient behind the request, and any
 counterpart candidate naming it, become reachable from the
 campaign through the link.
+What linking proves, and what it does not
+-----------------------------------------
+Linking a run into a campaign states that the run's minutes
+were spent on this event. It does not state that the run
+covered any particular tile unless a tile is named, and it
+does not state that the run succeeded: a linked run that was
+interrupted by cloud still belongs to the campaign's history,
+it simply earns no covered probability. Naming the tile is the
+strong statement, made when the pointing was chosen from the
+plan; leaving it unnamed lets coverage infer from the run's
+planned targets under the documented approximation. Operators
+who want the coverage figure to be exact name the tile.
+
+Order of operations on the night
+--------------------------------
+The intended sequence is assignment first, then the run booked
+against an allocation, then the link, then execution. Linking
+before the run executes is what lets the coverage report show
+scheduled latency while the night is still being planned, and
+lets a second operator see that a tile is already spoken for.
+Linking after completion is accepted -- the record should
+reflect what happened even when the paperwork lagged -- but
+the latency figures then describe a response that was
+coordinated outside the registry, and the audit timestamps say
+so plainly.
+
+Notes on a link
+---------------
+A link may carry notes because the reason a run was chosen for
+a tile is often known only to the person who linked it: the
+field was already centred from an earlier program, the tile
+overlapped a calibration target, the follow-up request named a
+different telescope and this run replaced it. Recording that
+reason beside the link keeps the coverage figure explainable
+when the campaign is reviewed after the event, instead of
+leaving a named tile that looks arbitrary beside the plan the
+planner produced. Notes never affect coverage arithmetic; they
+are the human margin on a machine-checked record.
+
 """
 
 from __future__ import annotations

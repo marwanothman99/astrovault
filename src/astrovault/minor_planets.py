@@ -23,8 +23,8 @@ from astrovault import validation_text as vt
 from astrovault import vocab_minor_planets as vm
 from astrovault.errors import conflict, refuse
 from astrovault.minor_planet_orbits import OrbitalElements
-from astrovault.registry_shapes import entity_shapes, field_updater, inserter
-from astrovault.registry_write import add_notes_change, coded_values, require_changes
+from astrovault.registry_shapes import entity_shapes, inserter
+from astrovault.registry_write import add_notes_change, coded_values, field_updater, require_changes
 from astrovault.store import Row, Store
 
 

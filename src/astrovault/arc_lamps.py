@@ -129,11 +129,12 @@ from astrovault import vocab_spectroscopy as vs
 from astrovault.errors import conflict, state
 from astrovault.facility_common import parse_at
 from astrovault.registry_list import Page, paged_table
-from astrovault.registry_shapes import entity_shapes, field_updater, inserter
+from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.registry_write import (
     add_notes_change,
     coded_values,
     fetch_by_id,
+    field_updater,
     insert_audited_row,
     require_changes,
     update_row,

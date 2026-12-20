@@ -21,6 +21,48 @@ figure is null when no such run exists, never zero.
 ``ok`` is true when covered probability reaches the campaign
 target; the CLI exits partial while it does not, printing the
 full report either way so the shortfall is a number, not a mood.
+Reading latency honestly
+------------------------
+Two latencies are stated because they answer different
+questions. Scheduled latency measures how fast the network
+reacted on paper: detection to the first linked run's planned
+start. Observed latency measures how fast photons actually
+arrived: detection to the first run that started or completed.
+A campaign can look responsive by the first figure and slow by
+the second when weather, daylight, or a competing target of
+opportunity intervened, and quoting only the scheduled figure
+would flatter the response. Both are null, never zero, when no
+linked run qualifies, because zero minutes is a claim about
+speed that an empty campaign has not earned.
+
+Covered, uncovered, and unmapped
+--------------------------------
+Three residuals are easy to confuse and are stated separately.
+Covered probability is mass inside tiles completed runs
+searched. Uncovered tile probability is declared mass no
+completed run searched yet -- the work remaining. Uncovered
+remainder is certainty minus covered, which includes both the
+uncovered tiles and the probability the map never claimed.
+A campaign can therefore finish its tiles and still leave a
+remainder, when the map itself claimed less than certainty;
+that remainder belongs to the alert, not to the telescopes,
+and the report keeps the two apart so a complete search of an
+incomplete map is not read as a failed search.
+
+Reviewing a finished campaign
+-----------------------------
+After the event, the campaign record should let a reviewer
+reconstruct the response without interviewing the operators:
+which telescopes were promised, which runs were linked and in
+what order, which tiles those runs named, and where the
+coverage fell short of the target the campaign set itself.
+That reconstruction is why links, assignments, and statuses
+are separate audited facts rather than fields edited in place.
+A reviewer who finds a shortfall can then ask the precise
+question -- was the map incomplete, was the weather against
+the network, or did the plan spend its blocks badly -- and
+each answer points at a different part of the record.
+
 """
 
 from __future__ import annotations
