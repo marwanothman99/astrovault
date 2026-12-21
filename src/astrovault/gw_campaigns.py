@@ -32,6 +32,35 @@ the event-level response across telescopes and nights, measured
 in covered probability. Collapsing them would force either the
 approval machinery to understand sky maps or the campaign to
 understand allocations; linking them keeps each honest.
+Assignment is a promise
+-----------------------
+Assigning a telescope to a campaign promises its night to this
+event ahead of the survey queue, which is why assignment is
+scheduling work rather than registry bookkeeping. A telescope
+may serve several campaigns on paper -- alerts do not queue
+politely -- but a linked run belongs to exactly one campaign,
+because its minutes covered one sky map. Unassignment is
+refused once the telescope has linked runs in the campaign:
+removing the assignment would orphan the coverage those runs
+earned and rewrite who was responsible for the response. The
+honest way to stand a telescope down is to leave the assignment
+standing and link no further runs; the record then shows both
+the promise and the point where it stopped being kept.
+
+Windows and targets
+-------------------
+A campaign window states when the response is planned to run,
+and both ends are required together because a start without an
+end is a hope, not a window. The target probability is the
+campaign's own contract, set when the campaign is declared and
+correctable as the map revises; coverage is judged against it
+exactly, in basis points, so a campaign at eighty-nine percent
+against a ninety target reports partial rather than rounding
+itself complete. Completing a campaign does not require the
+target to be met -- weather and daylight end campaigns the map
+did not -- but the coverage report keeps stating the shortfall
+beside the completed status.
+
 """
 
 from __future__ import annotations
@@ -43,12 +72,12 @@ from astrovault import validation_text as vt
 from astrovault import vocab_gw as vg
 from astrovault.errors import conflict, refuse, state
 from astrovault.exact_quantities import format_bps_percent, reject_unknown_fields, stated
-from astrovault.gw_common import probability_quantity
+from astrovault.gw_common import probability_quantity, require_event_accepting
 from astrovault.registry_shapes import child_lister, entity_shapes, inserter
 from astrovault.registry_write import (
     add_notes_change,
-    apply_update,
     coded_values,
+    field_updater,
     insert_row,
     now_text,
     require_changes,
@@ -66,6 +95,7 @@ def enrich_campaign(row: Row) -> Row:
 
 
 _insert = inserter("gw_campaigns", "gw_campaign", enrich=enrich_campaign)
+_update = field_updater("gw_campaigns", "gw_campaign")
 get_campaign, list_campaigns, set_campaign_status = entity_shapes(
     "gw_campaigns",
     "gw_campaign",
@@ -132,12 +162,7 @@ def create_campaign(
         notes=vt.optional_text(notes, "notes"),
     )
     with store.transaction():
-        event = store.fetch("gw_events", gw_event_code, "gw_event")
-        if event["status"] == "retracted":
-            raise state(
-                "gw_event_retracted",
-                f"gw event {gw_event_code} is retracted; it takes no new campaigns",
-            )
+        require_event_accepting(store, gw_event_code, "campaigns")
         return _insert(store, values, actor, gw_event=gw_event_code)
 
 
@@ -175,16 +200,7 @@ def update_campaign(
     require_changes(changes)
     with store.transaction():
         store.fetch("gw_campaigns", code, "gw_campaign")
-        row = apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "gw_campaign.update",
-            {"fields": sorted(changes)},
-            table="gw_campaigns",
-            label="gw_campaign",
-        )
+        row = _update(store, actor, code, changes)
         return enrich_campaign(row)
 
 
@@ -278,9 +294,5 @@ def list_campaign_telescopes(
     """Telescopes assigned to one campaign, paged."""
     code = vt.require_code(code)
     store.fetch("gw_campaigns", code, "gw_campaign")
-    lister_fn = child_lister(
-        "gw_campaign_telescopes",
-        "telescope_code",
-        (("campaign_code", None),),
-    )
+    lister_fn = child_lister("gw_campaign_telescopes", "telescope_code", (("campaign_code", None),))
     return lister_fn(store, limit, offset, campaign_code=code)

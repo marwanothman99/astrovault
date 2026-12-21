@@ -43,6 +43,36 @@ degree of field, which is the scarce resource a telescope spends.
 The greedy walk is deterministic: same registry, same instant,
 same plan, so two operators planning the same night do not argue
 from different orders.
+Choosing the twilight level
+---------------------------
+The plan defaults to astronomical twilight because counterpart
+searches are faint-object work and a sky that is merely civilly
+dark washes out the magnitudes that decide vetting. An operator
+chasing a bright, fast-fading candidate may state civil or
+nautical twilight and buy earlier blocks at the price of sky
+brightness; the plan records which level judged darkness, so a
+plan made at civil twilight is never later read as if it had
+promised an astronomical sky. The minimum altitude is the
+operator's other lever: raising it keeps pointings out of the
+worst extinction and the dome's horizon obstructions, at the
+price of tiles rejected until they climb.
+
+Why density, and its limits
+---------------------------
+Ranking by probability density spends the first blocks where
+each pointing buys the most probability, which is the right
+greedy answer while the counterpart is fading by the hour. It
+is not a global optimum: a slightly less dense tile whose
+field also covers two neighbours can beat the densest tile
+alone, and the greedy walk only discovers that when the
+pointing is placed. The plan therefore states covered and
+uncovered probability exactly, so the operator can judge the
+greedy answer against the target rather than trusting the
+ordering. Block length is uniform because slew and readout
+overheads live in the observing run, not in the plan; a plan
+that needs variable depth states it by running two plans at
+two block lengths over the same map.
+
 """
 
 from __future__ import annotations
@@ -92,13 +122,7 @@ def _observable(
     rejected: list[dict[str, Any]] = []
     for tile in tiles:
         ra_deg, dec_deg = _centre_degrees(tile)
-        altitude, _azimuth = astro.altaz(
-            moment=moment,
-            latitude_deg=latitude_deg,
-            longitude_deg=longitude_deg,
-            ra_deg=ra_deg,
-            dec_deg=dec_deg,
-        )
+        altitude = astro.altitude_degrees(moment, latitude_deg, longitude_deg, ra_deg, dec_deg)
         tile["altitude_deg"] = astro.rounded(altitude)
         if not dark:
             rejected.append({"code": tile["code"], "reason": "not_dark"})

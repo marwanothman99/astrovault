@@ -24,8 +24,8 @@ from astrovault.errors import denied
 from astrovault.registry_tables import MAX_PAGE_SIZE
 from astrovault.registry_write import (
     add_notes_change,
-    apply_update,
     ensure_absent,
+    field_updater,
     insert_row,
     now_text,
     require_changes,
@@ -37,6 +37,7 @@ from astrovault.vo_query import execute_query, validate_adql
 from astrovault.vocab_vo import VO_DEFAULT_MAX_ROWS, VO_VISIBILITIES
 
 _LABEL = "saved_query"
+_update = field_updater("saved_queries", _LABEL)
 
 
 def _visible(row: Row, actor: str | None) -> bool:
@@ -157,16 +158,7 @@ def update_saved_query(
     require_changes(changes)
     with store.transaction():
         _fetch_owned(store, code, actor)
-        return apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "saved_query.update",
-            {"fields": sorted(changes)},
-            table="saved_queries",
-            label=_LABEL,
-        )
+        return _update(store, actor, code, changes)
 
 
 def delete_saved_query(store: Store, *, actor: str, code: str) -> Row:

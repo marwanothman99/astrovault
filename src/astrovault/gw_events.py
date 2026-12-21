@@ -51,6 +51,40 @@ Operators type the code; circulars cite the external identifier.
 Keeping both, with the external identifier unique and searchable,
 means an alert pasted from a circular finds its row without the
 network surrendering its own naming to a pipeline's scheme.
+Reading an event summary
+------------------------
+The summary answers the first questions a duty astronomer asks
+when an alert lands: how much of the sky map is declared, how
+much probability the active tiles claim, how many candidates are
+waiting on vetting, and whether a campaign is already chasing
+the event. Tile probability and its unmapped residual sit side
+by side because a map claiming forty percent and a map claiming
+ninety-eight ask for different nights: the first wants more
+tiles declared from a revised localisation, the second wants
+telescopes pointed. Candidate counts split by status because a
+confirmed counterpart closes the search while a pile of
+unvetted candidates is work still owed. Campaign counts split
+the same way: an active campaign means somebody already owns
+the response, and a second campaign declared in ignorance
+splits the same telescopes across two plans.
+
+Corrections and the audit trail
+-------------------------------
+Alert circulars revise themselves: distances shrink, class
+probabilities move, a terrestrial probability that started at
+five percent can end at ninety. Corrections therefore re-state
+quantities on the same record rather than declaring a second
+event, and the merged row is re-validated whole, because a
+correction that is legal alone can still push the classification
+sum past certainty beside the probabilities it did not touch.
+The external identifier may also be corrected when a pipeline
+renames its alert, but uniqueness is re-checked against every
+other event, so two records can never claim one alert by
+editing their way into the collision. Every correction audits
+the sorted field names it changed, which is enough to replay
+what an operator believed at each hour without storing a second
+copy of the alert.
+
 """
 
 from __future__ import annotations
@@ -68,11 +102,12 @@ from astrovault.gw_common import (
     event_quantities,
 )
 from astrovault.registry_shapes import entity_shapes, inserter
-from astrovault.registry_write import add_notes_change, apply_update, coded_values, require_changes
+from astrovault.registry_write import add_notes_change, coded_values, field_updater, require_changes
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime
 
 _insert = inserter("gw_events", "gw_event", enrich=enrich_gw_event)
+_update = field_updater("gw_events", "gw_event")
 get_gw_event, list_gw_events, set_gw_event_status = entity_shapes(
     "gw_events",
     "gw_event",
@@ -161,16 +196,7 @@ def update_gw_event(
         check_probability_sum(merged)
         if "external_id" in changes:
             _require_external_id_free(store, str(changes["external_id"]), exclude_code=code)
-        row = apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "gw_event.update",
-            {"fields": sorted(changes)},
-            table="gw_events",
-            label="gw_event",
-        )
+        row = _update(store, actor, code, changes)
         return enrich_gw_event(row)
 
 

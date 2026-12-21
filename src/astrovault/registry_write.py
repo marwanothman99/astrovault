@@ -41,6 +41,36 @@ audit commit or roll back as one unit. A helper that opened its
 own transaction would make that atomicity impossible to compose,
 which is why the transaction boundary is always visible in the
 domain function and never hidden in this layer.
+Bound correction tails
+----------------------
+Entities that correct declared fields share one tail: update
+the row, audit the sorted field names under the entity's update
+action, and return the row fresh. Binding that tail to a table
+and label once, beside the entity's other declared shapes,
+means a correction function states only its validation and its
+changes. The audit wording cannot drift between entities
+because there is one place that writes it, and a reviewer
+checking that corrections audit honestly reads that one place
+rather than nineteen near-identical call sites.
+
+Why shapes are declared, not inherited
+--------------------------------------
+An entity declares its table, label, vocabulary, and hooks in
+one place and receives its getter, lister, and status setter
+from the factories here. Inheritance would state the same
+facts spread across a class hierarchy, where a reviewer must
+assemble the entity from its ancestors before judging it. A
+declaration can be read in one screen: this table, this label,
+these statuses, this guard. When an entity genuinely does not
+fit a shape -- a getter that scores against a parent record, a
+lister that joins -- it writes that function by hand beside
+the declaration, and the exception is visible exactly where
+the shape would otherwise have been. The factories stay small
+because they refuse to grow options for every exception; an
+option nobody else uses is a hand-written function wearing a
+factory's clothes.
+
+
 """
 
 from __future__ import annotations
@@ -202,6 +232,31 @@ def apply_update(
     update_row(store, table, code, values)
     store.audit_action(actor, action, code, detail)
     return store.fetch(table, code, label)
+
+
+def field_updater(table: str, label: str) -> Callable[..., Row]:
+    """Correction tail bound to one entity: update, audit, return fresh.
+
+    The update-side twin of :func:`inserter`: modules declare
+    ``_update = field_updater(table, label)`` beside their other
+    shapes, so a correction states only its changes while the audit
+    action ``<label>.update`` and the sorted field detail are stated
+    once, here, for every entity.
+    """
+
+    def update(store: Store, actor: str, code: str, changes: Mapping[str, object]) -> Row:
+        return apply_update(
+            store,
+            actor,
+            code,
+            changes,
+            f"{label}.update",
+            {"fields": sorted(changes)},
+            table=table,
+            label=label,
+        )
+
+    return update
 
 
 def require_changes(changes: Mapping[str, object]) -> None:

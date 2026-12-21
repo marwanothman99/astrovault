@@ -56,7 +56,7 @@ from astrovault.exact_quantities import (
 )
 from astrovault.radio_sensitivity import rms_micro_jy
 from astrovault.registry_shapes import entity_shapes, inserter
-from astrovault.registry_write import add_notes_change, apply_update, coded_values, require_changes
+from astrovault.registry_write import add_notes_change, coded_values, field_updater, require_changes
 from astrovault.store import Row, Store
 
 _ECHOES = {"frequency_milli_mhz": "frequency_mhz", "bandwidth_milli_mhz": "bandwidth_mhz"}
@@ -101,6 +101,7 @@ def enrich_observation(row: Row) -> Row:
 
 
 _insert = inserter("radio_observations", "radio_observation", enrich=enrich_observation)
+_update = field_updater("radio_observations", "radio_observation")
 get_observation, list_observations, set_observation_status = entity_shapes(
     "radio_observations",
     "radio_observation",
@@ -306,16 +307,7 @@ def update_observation(
             changes["polarisations"] = _polarisations(polarisations)
         add_notes_change(changes, notes)
         require_changes(changes)
-        row = apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "radio_observation.update",
-            {"fields": sorted(changes)},
-            table="radio_observations",
-            label="radio_observation",
-        )
+        row = _update(store, actor, code, changes)
         return enrich_observation(row)
 
 

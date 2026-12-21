@@ -138,6 +138,16 @@ def int_arg(
     return arg(flag, type=int, default=default, **({"dest": dest} if dest else {}))
 
 
+def quantity_pair(decimal_flag: str, exact_flag: str) -> tuple[Arg, Arg]:
+    """Decimal-text and exact-integer spellings of one quantity.
+
+    Both dests derive from their flags, so the pair cannot drift:
+    ``--distance-mpc`` feeds ``distance_mpc`` and
+    ``--distance-mpc-milli`` feeds ``distance_mpc_milli``.
+    """
+    return opt(decimal_flag), int_arg(exact_flag)
+
+
 def text_arg(flag: str, *, required: bool = False, dest: str | None = None) -> Arg:
     """A text flag; optional text defaults to empty, never None."""
     if required:

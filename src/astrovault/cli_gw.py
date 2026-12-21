@@ -25,6 +25,38 @@ Each command parses its arguments, calls one domain function, and
 prints the result. Bounds, vocabularies, probability sums, and
 coverage derivation live in the domain modules where tests reach
 them without a parser.
+The operator sequence
+---------------------
+On alert night the group is read top to bottom: declare the
+event from the circular, declare its tiles in the skymap
+group, open a campaign, assign the telescopes that can see the
+localisation, link the runs as they are booked, and read
+coverage until the target is met or the sky brightens. Every
+step is a separate command because every step is a separate
+decision, often by a separate person, and the audit trail
+should show who decided what rather than folding the night
+into one transaction nobody can unpick. Exact-unit flags sit
+beside every decimal flag so a script replaying a circular can
+state integer basis points and milli-megaparsecs without
+floating-point transcription, while a human at a terminal
+states the decimal the circular printed.
+
+Partial answers at the terminal
+-------------------------------
+Three gw commands exit partial rather than success when the
+answer is honest but incomplete: campaign coverage below its
+target, and in the sibling groups the credible-region report
+below ninety percent, the tiling plan below its target, and
+the vetting report for a weak or rejected candidate. A script
+driving the night can therefore branch on the exit code alone
+-- keep pointing, declare more tiles, vet the next candidate --
+without parsing the payload to discover that the work is not
+done. Refusals remain exit two and success exit zero, so the
+three states an operator script must distinguish never share a
+code. The payload still states the exact figures beside the
+partial exit, because the human reading the log at dawn needs
+the numbers the script branched on.
+
 """
 
 from __future__ import annotations
@@ -39,38 +71,19 @@ from astrovault import vocab_gw as vg
 
 _EVENT_REQ = ca.req("--event", "gw_event_code")
 _EVENT_OPT = ca.opt("--event", "gw_event_code")
-_FAR_ARGS = (
-    ca.opt("--false-alarm-rate-per-year", "false_alarm_rate_per_year"),
-    ca.int_arg("--false-alarm-rate-micro-per-year", dest="false_alarm_rate_micro_per_year"),
+_FAR_ARGS = ca.quantity_pair("--false-alarm-rate-per-year", "--false-alarm-rate-micro-per-year")
+_SNR_ARGS = ca.quantity_pair("--network-snr", "--network-snr-milli")
+_DISTANCE_ARGS = ca.quantity_pair("--distance-mpc", "--distance-mpc-milli")
+_UNCERTAINTY_ARGS = ca.quantity_pair(
+    "--distance-uncertainty-mpc", "--distance-uncertainty-mpc-milli"
 )
-_SNR_ARGS = (
-    ca.opt("--network-snr", "network_snr"),
-    ca.int_arg("--network-snr-milli", dest="network_snr_milli"),
-)
-_DISTANCE_ARGS = (
-    ca.opt("--distance-mpc", "distance_mpc"),
-    ca.int_arg("--distance-mpc-milli", dest="distance_mpc_milli"),
-)
-_UNCERTAINTY_ARGS = (
-    ca.opt("--distance-uncertainty-mpc", "distance_uncertainty_mpc"),
-    ca.int_arg("--distance-uncertainty-mpc-milli", dest="distance_uncertainty_mpc_milli"),
-)
-_AREA_ARGS = (
-    ca.opt("--localisation-area-sq-deg", "localisation_area_sq_deg"),
-    ca.int_arg("--localisation-area-sq-deg-tenths", dest="localisation_area_sq_deg_tenths"),
-)
-_TARGET_ARGS = (
-    ca.opt("--target-probability-percent", "target_probability_percent"),
-    ca.int_arg("--target-probability-bps", dest="target_probability_bps"),
-)
+_AREA_ARGS = ca.quantity_pair("--localisation-area-sq-deg", "--localisation-area-sq-deg-tenths")
+_TARGET_ARGS = ca.quantity_pair("--target-probability-percent", "--target-probability-bps")
 
 
 def _probability_args(stem: str) -> tuple[ca.Arg, ca.Arg]:
     flag = stem.replace("_", "-")
-    return (
-        ca.opt(f"--{flag}-percent", f"{stem}_percent"),
-        ca.int_arg(f"--{flag}-bps", dest=f"{stem}_bps"),
-    )
+    return ca.quantity_pair(f"--{flag}-percent", f"--{flag}-bps")
 
 
 _CLASS_ARGS = tuple(arg for name in vg.GW_CLASSES for arg in _probability_args(f"prob_{name}"))

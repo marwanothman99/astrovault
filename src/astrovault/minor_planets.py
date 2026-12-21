@@ -24,7 +24,7 @@ from astrovault import vocab_minor_planets as vm
 from astrovault.errors import conflict, refuse
 from astrovault.minor_planet_orbits import OrbitalElements
 from astrovault.registry_shapes import entity_shapes, inserter
-from astrovault.registry_write import add_notes_change, apply_update, coded_values, require_changes
+from astrovault.registry_write import add_notes_change, coded_values, field_updater, require_changes
 from astrovault.store import Row, Store
 
 
@@ -42,6 +42,7 @@ def enrich_minor_planet(row: Row) -> Row:
 
 
 _insert = inserter("minor_planets", "minor_planet", enrich=enrich_minor_planet)
+_update = field_updater("minor_planets", "minor_planet")
 get_minor_planet, list_minor_planets, set_minor_planet_status = entity_shapes(
     "minor_planets",
     "minor_planet",
@@ -228,14 +229,5 @@ def update_minor_planet(
         store.fetch("minor_planets", code, "minor_planet")
         if "designation" in changes:
             _require_designation_free(store, str(changes["designation"]), excluding=code)
-        row = apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "minor_planet.update",
-            {"fields": sorted(changes)},
-            table="minor_planets",
-            label="minor_planet",
-        )
+        row = _update(store, actor, code, changes)
         return enrich_minor_planet(row)

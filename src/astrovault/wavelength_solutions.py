@@ -32,8 +32,8 @@ from astrovault.registry_list import Page
 from astrovault.registry_shapes import inserter, read_shapes, status_setter
 from astrovault.registry_write import (
     add_notes_change,
-    apply_update,
     coded_values,
+    field_updater,
     require_changes,
     update_row,
 )
@@ -77,6 +77,7 @@ def enrich_solution(row: Row) -> Row:
 
 
 _insert = inserter("wavelength_solutions", "wavesol", enrich=enrich_solution)
+_update = field_updater("wavelength_solutions", "wavesol")
 _get_solution, _list_solutions = read_shapes(
     "wavelength_solutions",
     "wavesol",
@@ -313,16 +314,7 @@ def update_solution(store: Store, *, actor: str, code: str, notes: str | None = 
     require_changes(changes)
     with store.transaction():
         store.fetch("wavelength_solutions", code, "wavesol")
-        row = apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "wavesol.update",
-            {"fields": sorted(changes)},
-            table="wavelength_solutions",
-            label="wavesol",
-        )
+        row = _update(store, actor, code, changes)
         return enrich_solution(row)
 
 

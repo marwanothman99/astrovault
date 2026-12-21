@@ -54,14 +54,15 @@ from astrovault.registry_shapes import (
 )
 from astrovault.registry_write import (
     add_notes_change,
-    apply_update,
     coded_values,
+    field_updater,
     insert_audited_row,
     require_changes,
 )
 from astrovault.store import Row, Store
 
 _insert = inserter("antenna_arrays", "antenna_array")
+_update = field_updater("antenna_arrays", "antenna_array")
 _get_plain, _list_plain, set_array_status = entity_shapes(
     "antenna_arrays",
     "antenna_array",
@@ -181,16 +182,7 @@ def update_array(
     require_changes(changes)
     with store.transaction():
         store.fetch("antenna_arrays", code, "antenna_array")
-        apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "antenna_array.update",
-            {"fields": sorted(changes)},
-            table="antenna_arrays",
-            label="antenna_array",
-        )
+        _update(store, actor, code, changes)
     return get_array(store, code)
 
 

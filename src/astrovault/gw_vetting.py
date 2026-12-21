@@ -43,6 +43,21 @@ in -- and make the score stable under small corrections that do
 not cross a band edge. The bands are wide where the science is
 forgiving (a day of coincidence) and narrow where it is not
 (the first arcminutes of offset).
+Why tiers, not a formula
+------------------------
+Each component pays out in tiers rather than a continuous
+formula because the inputs do not support finer resolution: a
+host distance from a catalogue, a fading rate from two epochs,
+an offset from a probability cloud. A formula would manufacture
+distinctions -- a candidate at 612 against one at 608 -- that
+the evidence cannot defend, and operators would chase the
+arithmetic instead of the missing observation. Tiers make the
+next useful action obvious: a candidate losing distance points
+wants a better host redshift, one losing fading points wants a
+second epoch, one losing time points wants its detection
+instant checked against the alert. The score is a triage
+instrument, and its coarseness is the honesty of the design.
+
 """
 
 from __future__ import annotations

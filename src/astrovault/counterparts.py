@@ -41,6 +41,36 @@ not a point: offset from the highest-probability tile, from the
 cloud centroid, and from the nearest tile edge are different
 numbers, and the registry records the one the vetter used rather
 than recomputing a different definition behind their back.
+The confirmation workflow
+-------------------------
+A candidate is confirmed by a person, never by its score. The
+score orders the vetting queue and states which evidence is
+missing; confirmation is the judgement that the evidence, taken
+together, identifies the counterpart. That separation is why a
+candidate scoring nine hundred still sits at candidate status
+until an operator moves it, and why a confirmed candidate whose
+inputs are later corrected keeps its status beside its new,
+lower score: the registry shows both the judgement and the
+evidence as it now stands, and a human decides whether the
+judgement survives. Rejection is likewise a judgement, and a
+rejected candidate may return to candidate when a deeper image
+or a revised host distance changes the picture.
+
+Both links, and what each proves
+--------------------------------
+A target link says the candidate sits at a catalogue position
+the network already knows, with a magnitude history and a host
+that can be re-observed on any clear night. A transient link
+says the candidate is itself a discovered transient, with a
+light curve the transient registry follows. When both stand,
+the transient was discovered at the catalogue target, and the
+pair is the strongest identity statement available: the fading
+measured on the transient and the host distance measured on the
+target describe one object. The vetting inputs do not care
+which link carries them, because coincident time, host
+distance, fading, and offset are properties of the candidate's
+claim, not of the catalogue that recorded it.
+
 """
 
 from __future__ import annotations
@@ -58,10 +88,11 @@ from astrovault.exact_quantities import (
     scaled_quantity,
     stated,
 )
+from astrovault.gw_common import require_event_accepting
 from astrovault.gw_vetting import vetting_components
 from astrovault.registry_list import Page
 from astrovault.registry_shapes import inserter, lister, status_setter
-from astrovault.registry_write import add_notes_change, apply_update, coded_values, require_changes
+from astrovault.registry_write import add_notes_change, coded_values, field_updater, require_changes
 from astrovault.store import Row, Store
 from astrovault.validation_dates import format_datetime, parse_datetime
 
@@ -133,6 +164,7 @@ def _quantities(quantities: dict[str, Any], *, partial: bool) -> dict[str, Any]:
 
 
 _insert = inserter("counterpart_candidates", "counterpart_candidate")
+_update = field_updater("counterpart_candidates", "counterpart_candidate")
 
 
 def create_counterpart(
@@ -181,12 +213,7 @@ def create_counterpart(
         **_quantities(quantities, partial=False),
     )
     with store.transaction():
-        event = store.fetch("gw_events", gw_event_code, "gw_event")
-        if event["status"] == "retracted":
-            raise state(
-                "gw_event_retracted",
-                f"gw event {gw_event_code} is retracted; it takes no new candidates",
-            )
+        event = require_event_accepting(store, gw_event_code, "candidates")
         if target_code is not None:
             store.fetch("targets", target_code, "target")
         if transient_code is not None:
@@ -217,11 +244,7 @@ def list_counterparts(
         "counterpart_candidates",
         vg.COUNTERPART_STATUSES,
         ("code", "host_galaxy", "notes"),
-        filters=(
-            ("gw_event_code", None),
-            ("target_code", None),
-            ("transient_code", None),
-        ),
+        filters=(("gw_event_code", None), ("target_code", None), ("transient_code", None)),
         parent=("gw_event_code", "gw_events", "gw_event"),
     )
     rows, total = lister_fn(store, page, **given)
@@ -291,16 +314,7 @@ def update_counterpart(
     require_changes(changes)
     with store.transaction():
         store.fetch("counterpart_candidates", code, "counterpart_candidate")
-        apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "counterpart_candidate.update",
-            {"fields": sorted(changes)},
-            table="counterpart_candidates",
-            label="counterpart_candidate",
-        )
+        _update(store, actor, code, changes)
     return get_counterpart(store, code)
 
 

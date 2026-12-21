@@ -132,9 +132,9 @@ from astrovault.registry_list import Page, paged_table
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.registry_write import (
     add_notes_change,
-    apply_update,
     coded_values,
     fetch_by_id,
+    field_updater,
     insert_audited_row,
     require_changes,
     update_row,
@@ -161,6 +161,7 @@ def enrich_lamp(row: Row) -> Row:
 
 
 _insert = inserter("arc_lamps", "lamp", enrich=enrich_lamp)
+_update = field_updater("arc_lamps", "lamp")
 
 
 def create_lamp(
@@ -292,16 +293,7 @@ def update_lamp(
                 "lamp_retired",
                 f"lamp {code} is retired; only its notes may still change",
             )
-        row = apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "lamp.update",
-            {"fields": sorted(changes)},
-            table="arc_lamps",
-            label="lamp",
-        )
+        row = _update(store, actor, code, changes)
         return enrich_lamp(row)
 
 

@@ -30,11 +30,18 @@ from astrovault import vocab_publications as vp
 from astrovault.errors import conflict, refuse, state
 from astrovault.registry_shapes import inserter, lister
 from astrovault.registry_status import check_transition
-from astrovault.registry_write import add_notes_change, apply_update, coded_values, require_changes
+from astrovault.registry_write import (
+    add_notes_change,
+    apply_update,
+    coded_values,
+    field_updater,
+    require_changes,
+)
 from astrovault.store import Row, Store
 from astrovault.validation_dates import optional_date, parse_date, utc_now
 
 _insert = inserter("publications", "publication")
+_update = field_updater("publications", "publication")
 
 
 def enrich_publication(row: Row) -> Row:
@@ -192,16 +199,7 @@ def update_publication(
         if "arxiv_id" in changes:
             _check_identifier_free(store, "arxiv_id", changes["arxiv_id"], code, "arxiv_id")  # type: ignore[arg-type]
         try:
-            row = apply_update(
-                store,
-                actor,
-                code,
-                changes,
-                "publication.update",
-                {"fields": sorted(changes)},
-                table="publications",
-                label="publication",
-            )
+            row = _update(store, actor, code, changes)
         except sqlite3.IntegrityError as exc:
             raise conflict(
                 "identifier_taken", f"publication identifier already claimed: {exc}"

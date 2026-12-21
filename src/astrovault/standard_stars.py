@@ -85,10 +85,10 @@ from astrovault.registry_shapes import child_lister, entity_shapes, inserter
 from astrovault.registry_write import (
     add_notes_change,
     apply_notes_update,
-    apply_update,
     coded_values,
     delete_id_row,
     fetch_by_id,
+    field_updater,
     insert_audited_row,
     require_changes,
 )
@@ -109,6 +109,7 @@ def _enrich_magnitude(row: Row) -> Row:
 
 
 _insert = inserter("standard_stars", "standard_star")
+_update = field_updater("standard_stars", "standard_star")
 
 
 def create_standard(
@@ -169,16 +170,7 @@ def update_standard(store: Store, *, actor: str, code: str, notes: str | None = 
     add_notes_change(changes, notes)
     require_changes(changes)
     with store.transaction():
-        return apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "standard_star.update",
-            {"fields": sorted(changes)},
-            table="standard_stars",
-            label="standard_star",
-        )
+        return _update(store, actor, code, changes)
 
 
 def add_magnitude(

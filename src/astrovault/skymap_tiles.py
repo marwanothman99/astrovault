@@ -44,6 +44,36 @@ inside, as the tiling program stated it. Area and density derive
 from it as flat-sky approximations named in the payload; they rank
 tiles and size credible regions, and are never presented as
 surveyed geometry.
+Revised sky maps
+----------------
+A revised localisation arrives as new tiles, not as edits to the
+old ones. The operator supersedes the tiles the revision
+replaces, declares the new set against the same event, and the
+coverage report from before the revision remains explainable:
+the superseded tiles still carry the probability they claimed,
+they simply claim nothing now. Superseding frees probability
+room and centre uniqueness together, because both rules guard
+the active set only; reactivating a tile re-checks both, since
+the room it left may have been claimed by its replacement in
+the meantime. That asymmetry is deliberate. Leaving the active
+set is always safe, rejoining it is a new claim on a finite
+budget and is judged like one.
+
+What a tile is not
+------------------
+A tile is not a pointing, a field of view, or an observation.
+It states probability mass inside a circle, nothing about
+whether any telescope can see that circle tonight, how long a
+visit should last, or whether the mass was already covered.
+Those questions belong to the tiling planner, the campaign, and
+the observing run respectively. Keeping the tile a pure
+statement of the alert's belief is what lets three different
+telescopes plan three different responses over the same map
+without the map itself taking sides. The radius likewise
+states the circle the mass is claimed inside, as the alert
+stated it; it is never widened to a telescope field or shrunk
+to a detector footprint in this registry.
+
 """
 
 from __future__ import annotations
@@ -54,21 +84,17 @@ from astrovault import validation_numbers as vn
 from astrovault import validation_text as vt
 from astrovault import vocab_gw as vg
 from astrovault.coordinates import SkyPosition, resolve_sky_position
-from astrovault.errors import conflict, state
+from astrovault.errors import conflict
 from astrovault.exact_quantities import reject_unknown_fields, scaled_quantity, stated
-from astrovault.gw_common import enrich_tile, probability_quantity
+from astrovault.gw_common import enrich_tile, probability_quantity, require_event_accepting
 from astrovault.registry_shapes import entity_shapes, inserter
-from astrovault.registry_write import add_notes_change, apply_update, coded_values, require_changes
+from astrovault.registry_write import add_notes_change, coded_values, field_updater, require_changes
 from astrovault.store import Row, Store
 
-TILE_QUANTITY_FIELDS = (
-    "radius_deg",
-    "radius_deg_tenths",
-    "probability_percent",
-    "probability_bps",
-)
+TILE_QUANTITY_FIELDS = ("radius_deg", "radius_deg_tenths", "probability_percent", "probability_bps")
 
 _insert = inserter("skymap_tiles", "skymap_tile", enrich=enrich_tile)
+_update = field_updater("skymap_tiles", "skymap_tile")
 
 
 def _guard_reactivation(store: Store, row: Row, status: str) -> None:
@@ -191,12 +217,7 @@ def create_tile(
         **resolved,
     )
     with store.transaction():
-        event = store.fetch("gw_events", gw_event_code, "gw_event")
-        if event["status"] == "retracted":
-            raise state(
-                "gw_event_retracted",
-                f"gw event {gw_event_code} is retracted; it takes no new tiles",
-            )
+        require_event_accepting(store, gw_event_code, "tiles")
         if values["status"] == "active":
             _require_probability_room(store, values, resolved["probability_bps"])
             _require_centre_free(store, gw_event_code, centre, exclude_code=code)
@@ -245,14 +266,5 @@ def update_tile(
                 },
                 exclude_code=code,
             )
-        row = apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "skymap_tile.update",
-            {"fields": sorted(changes)},
-            table="skymap_tiles",
-            label="skymap_tile",
-        )
+        row = _update(store, actor, code, changes)
         return enrich_tile(row)

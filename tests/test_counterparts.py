@@ -7,34 +7,31 @@ The worked vetting example end to end: event at 40 Mpc detected
 
 from __future__ import annotations
 
-from typing import Any
-
 from astrovault import counterparts, gw_events, transients
 from astrovault.coordinates import SkyPosition
 from astrovault.errors import StateError, ValidationError
 from astrovault.store import Store
-from tests.conftest import ACTOR, make_target, raises_code
+from tests.conftest import ACTOR, factory, make_target, raises_code
 from tests.test_gw_events import make_gw_event
 
+make_transient = factory(
+    transients.create_transient,
+    {
+        "code": "tr-1",
+        "source": "gravitational-wave",
+        "discovered_at": "2027-03-01T22:00:00Z",
+        "position": SkyPosition(ra_deg="180", dec_deg="-20"),
+        "magnitude": "18.5",
+        "uncertainty_arcmin": "5",
+        "classification": "kilonova",
+    },
+)
 
-def make_transient(store: Store, code: str = "tr-1") -> Any:
-    return transients.create_transient(
-        store,
-        actor=ACTOR,
-        code=code,
-        source="gravitational-wave",
-        discovered_at="2027-03-01T22:00:00Z",
-        position=SkyPosition(ra_deg="180", dec_deg="-20"),
-        magnitude="18.5",
-        uncertainty_arcmin="5",
-        classification="kilonova",
-    )
 
-
-def make_counterpart(store: Store, code: str = "cp-1", **overrides: Any) -> Any:
-    kwargs: dict[str, Any] = {
-        "actor": ACTOR,
-        "code": code,
+make_counterpart = factory(
+    counterparts.create_counterpart,
+    {
+        "code": "cp-1",
         "gw_event_code": "gw-1",
         "transient_code": "tr-1",
         "detected_at": "2027-03-01T22:00:00Z",
@@ -43,9 +40,8 @@ def make_counterpart(store: Store, code: str = "cp-1", **overrides: Any) -> Any:
         "host_galaxy": "NGC 4993",
         "host_distance_mpc": "42",
         "fading_mag_per_day": "0.6",
-    }
-    kwargs.update(overrides)
-    return counterparts.create_counterpart(store, **kwargs)
+    },
+)
 
 
 def seed_counterpart(store: Store) -> None:

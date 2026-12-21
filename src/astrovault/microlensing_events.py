@@ -68,9 +68,9 @@ from astrovault.photometry_common import parse_magnitude
 from astrovault.registry_shapes import entity_shapes, inserter
 from astrovault.registry_write import (
     add_notes_change,
-    apply_update,
     coded_values,
     fetch_by_id,
+    field_updater,
     require_changes,
 )
 from astrovault.store import Row, Store
@@ -106,6 +106,7 @@ def enrich_event(row: Row) -> Row:
 
 
 _insert = inserter("microlensing_events", "microlensing_event", enrich=enrich_event)
+_update = field_updater("microlensing_events", "microlensing_event")
 get_event, list_events, set_event_status = entity_shapes(
     "microlensing_events",
     "microlensing_event",
@@ -314,14 +315,5 @@ def update_event(
             store.fetch("targets", str(changes["target_code"]), "target")
         if changes.get("transient_code") is not None:
             store.fetch("transient_events", str(changes["transient_code"]), "transient_event")
-        row = apply_update(
-            store,
-            actor,
-            code,
-            changes,
-            "microlensing_event.update",
-            {"fields": sorted(changes)},
-            table="microlensing_events",
-            label="microlensing_event",
-        )
+        row = _update(store, actor, code, changes)
         return enrich_event(row)

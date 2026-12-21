@@ -46,6 +46,24 @@ Quantity fields are declared once
 The event quantity field tuple names every spelling a declaration
 or correction may state, so an unknown field is refused by name
 instead of silently recording a default the operator never chose.
+Worked example: one alert, stated exactly
+-----------------------------------------
+A binary neutron star alert at forty megaparsecs with eight
+megaparsecs of uncertainty, ninety percent binary neutron star,
+five percent terrestrial, eighty percent has-remnant, and a
+localisation of one hundred twenty square degrees is stated as
+distance 40000 milli-megaparsecs, uncertainty 8000, class
+probabilities 9000 and 500 basis points, remnant 8000, and
+area 1200 tenths. The residual five percent is unclassified,
+stated rather than spread. A tile claiming thirty percent in a
+one-degree radius has density thirty percent per square degree
+before the flat-sky area rounding, and outranks a forty percent
+tile spread over a two-degree radius, whose density is ten.
+Those two comparisons -- residual stated, density over mass
+for pointing order -- are the whole quantity discipline in
+miniature, and every report in the subsystem derives from the
+integers above without a float deciding anything.
+
 """
 
 from __future__ import annotations
@@ -57,9 +75,9 @@ from typing import Any
 from astrovault import validation_numbers as vn
 from astrovault import vocab_gw as vg
 from astrovault.coordinates import enrich_sky_position
-from astrovault.errors import refuse
+from astrovault.errors import refuse, state
 from astrovault.exact_quantities import echo_scaled, format_bps_percent, scaled_quantity, stated
-from astrovault.store import Row
+from astrovault.store import Row, Store
 
 EVENT_QUANTITY_FIELDS = (
     "false_alarm_rate_per_year",
@@ -83,6 +101,16 @@ EVENT_QUANTITY_FIELDS = (
     "localisation_area_sq_deg",
     "localisation_area_sq_deg_tenths",
 )
+
+
+def require_event_accepting(store: Store, gw_event_code: str, noun: str) -> Row:
+    """The event, refused when retracted: history stands, nothing new joins it."""
+    event = store.fetch("gw_events", gw_event_code, "gw_event")
+    if event["status"] == "retracted":
+        raise state(
+            "gw_event_retracted", f"gw event {gw_event_code} is retracted; it takes no new {noun}"
+        )
+    return event
 
 
 def probability_quantity(
