@@ -3,6 +3,7 @@
 import json
 import re
 import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -12,6 +13,8 @@ from astrovault.error_events import record_error_event
 from astrovault.metrics_prometheus import escape_label_value, render_prometheus
 from astrovault.store import Store
 from tests.test_proposals import open_cycle, seed_proposal
+
+_UNIX_PERMS = pytest.mark.skipif(sys.platform == "win32", reason="Unix file permissions")
 
 SAMPLE_RE = re.compile(r"^([a-z_][a-z0-9_]*)(\{[^}]*\})? (-?\d+)$")
 
@@ -82,6 +85,7 @@ def test_metrics_cli_formats(blank_db: Path, capsys: pytest.CaptureFixture[str])
     assert 'astrovault_entity_total{entity="site"} 0' in out
 
 
+@_UNIX_PERMS
 def test_metrics_output_file_atomic(
     blank_db: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -1,6 +1,7 @@
 import json
 import shlex
 import shutil
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -180,6 +181,11 @@ def table_names(store: Store) -> set[str]:
     }
 
 
+def _split(command: str) -> list[str]:
+    _cmd = command.replace("\\", "/") if sys.platform == "win32" else command
+    return shlex.split(_cmd)
+
+
 def run_cmd(
     db: Path, command: str, *, actor: str = "ops", capsys: pytest.CaptureFixture[str] | None = None
 ) -> int:
@@ -188,7 +194,7 @@ def run_cmd(
     With ``capsys`` given, captured output is drained afterwards, for
     commands whose output the test does not inspect.
     """
-    code = main(["--db", str(db), "--actor", actor, *shlex.split(command)])
+    code = main(["--db", str(db), "--actor", actor, *_split(command)])
     if capsys is not None:
         capsys.readouterr()
     return code
@@ -196,7 +202,7 @@ def run_cmd(
 
 def run_strict(db: Path, command: str, *, actor: str) -> int:
     """Run one CLI command line in strict-actor mode as ``actor``."""
-    return main(["--db", str(db), "--actor", actor, "--strict-actors", *shlex.split(command)])
+    return main(["--db", str(db), "--actor", actor, "--strict-actors", *_split(command)])
 
 
 def run_parse(
@@ -216,7 +222,7 @@ def run_parse(
 def run_json(db: Path, capsys: pytest.CaptureFixture[str], command: str) -> Any:
     """Run a read command with --json and return the parsed payload."""
     capsys.readouterr()
-    assert main(["--db", str(db), "--json", *shlex.split(command)]) == 0
+    assert main(["--db", str(db), "--json", *_split(command)]) == 0
     return json.loads(capsys.readouterr().out)
 
 
@@ -225,7 +231,7 @@ def json_cmd(
 ) -> tuple[int, Any]:
     """Run one CLI command with --json; return (exit code, parsed payload)."""
     capsys.readouterr()
-    code = main(["--db", str(db), "--actor", actor, "--json", *shlex.split(command)])
+    code = main(["--db", str(db), "--actor", actor, "--json", *_split(command)])
     out = capsys.readouterr().out
     return code, json.loads(out) if out.strip() else {}
 

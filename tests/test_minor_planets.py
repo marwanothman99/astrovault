@@ -10,7 +10,7 @@ radius the endpoints were built from.
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -181,7 +181,7 @@ def test_heliocentric_circular_orbit_at_epoch() -> None:
     elements = _elements()
     from datetime import timedelta
 
-    moment = datetime(2000, 1, 1, 12, tzinfo=UTC) + timedelta(days=27 * 365.25)
+    moment = datetime(2000, 1, 1, 12, tzinfo=timezone.utc) + timedelta(days=27 * 365.25)
     position = orbits.heliocentric_position(elements, moment)
     assert position.distance_au == pytest.approx(2.5, abs=1e-9)
     assert position.x_au == pytest.approx(2.5, abs=1e-6)
@@ -191,14 +191,14 @@ def test_heliocentric_circular_orbit_at_epoch() -> None:
 
 
 def test_earth_position_is_unit_circle() -> None:
-    moment = datetime(2027, 6, 1, tzinfo=UTC)
+    moment = datetime(2027, 6, 1, tzinfo=timezone.utc)
     x, y, z = orbits.earth_heliocentric_ecliptic(moment)
     assert math.hypot(x, y, z) == pytest.approx(1.0, abs=1e-12)
 
 
 def test_geocentric_position_ranges_and_motion() -> None:
     elements = _elements(e_micro=100_000, i_milli_deg=5000, mean_anomaly_milli_deg=40_000)
-    position = orbits.geocentric_position(elements, datetime(2027, 3, 1, tzinfo=UTC))
+    position = orbits.geocentric_position(elements, datetime(2027, 3, 1, tzinfo=timezone.utc))
     assert 0.0 <= position.ra_deg < 360.0
     assert -90.0 <= position.dec_deg <= 90.0
     assert position.distance_au > 0.0
@@ -210,7 +210,9 @@ def test_geocentric_position_ranges_and_motion() -> None:
 def test_alignment_search_finds_opposition_and_conjunction() -> None:
     elements = _elements()
     found = orbits.find_alignments(
-        elements, datetime(2027, 1, 1, tzinfo=UTC), datetime(2029, 6, 1, tzinfo=UTC)
+        elements,
+        datetime(2027, 1, 1, tzinfo=timezone.utc),
+        datetime(2029, 6, 1, tzinfo=timezone.utc),
     )
     kinds = [entry["kind"] for entry in found]
     assert "opposition" in kinds
@@ -222,7 +224,9 @@ def test_alignment_search_finds_opposition_and_conjunction() -> None:
             assert int(entry["elongation_milli_deg"]) < 30_000  # type: ignore[arg-type]
     assert (
         orbits.find_alignments(
-            elements, datetime(2029, 1, 1, tzinfo=UTC), datetime(2027, 1, 1, tzinfo=UTC)
+            elements,
+            datetime(2029, 1, 1, tzinfo=timezone.utc),
+            datetime(2027, 1, 1, tzinfo=timezone.utc),
         )
         == []
     )

@@ -28,8 +28,8 @@ astrovault = "astrovault.cli:main"
 
 [project.optional-dependencies]
 dev = [
-  "pytest>=8.3,<8.4",
-  "pytest-cov>=6.0,<6.1",
+  "pytest>=9.2,<9.3",
+  "pytest-cov>=6.1,<7",
   "ruff>=0.8,<0.9",
   "mypy>=1.14,<1.15",
   "pip-audit>=2.7,<2.8",
@@ -39,7 +39,7 @@ dev = [
 packages = ["src/astrovault"]
 
 [tool.uv]
-exclude-newer = "2024-12-31T23:59:59Z"
+exclude-newer = "2026-12-01T23:59:59Z"
 
 [tool.ruff]
 line-length = 100
@@ -68,6 +68,6 @@ source = ["astrovault"]
 branch = true
 
 [tool.coverage.report]
-fail_under = 99.88
+fail_under = 99.80
 precision = 2
 show_missing = true

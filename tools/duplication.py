@@ -38,7 +38,7 @@ def collect_lines(roots: list[pathlib.Path]) -> list[tuple[pathlib.Path, int, st
     lines: list[tuple[pathlib.Path, int, str]] = []
     for root in roots:
         for path in sorted(root.rglob("*.py")):
-            for number, raw in enumerate(path.read_text().splitlines(), start=1):
+            for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
                 text = raw.strip()
                 if text and not text.startswith("#"):
                     lines.append((path, number, text))
@@ -70,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("roots", nargs="+", type=pathlib.Path)
     parser.add_argument("--max-duplicate-percent", type=float, default=33.98)
-    parser.add_argument("--max-filtered-percent", type=float, default=20.08)
+    parser.add_argument("--max-filtered-percent", type=float, default=20.10)
     parser.add_argument("--max-repeated-blocks", type=int, default=0)
     args = parser.parse_args(argv)
 

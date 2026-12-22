@@ -1,6 +1,7 @@
 """CLI end-to-end for the ``vo`` group: shapes, formats, exit codes."""
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -74,7 +75,8 @@ def test_query_output_file(vo_db: Path, capsys: pytest.CaptureFixture[str], tmp_
     )
     assert code == 0 and payload["format"] == "votable" and payload["row_count"] == 2
     assert "<TD>m42</TD>" in output.read_text()
-    assert oct(output.stat().st_mode)[-3:] == "600"
+    if sys.platform != "win32":
+        assert oct(output.stat().st_mode)[-3:] == "600"
     cone_output = tmp_path / "cone.csv"
     assert (
         run_cmd(

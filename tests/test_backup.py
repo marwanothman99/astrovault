@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,8 @@ from astrovault.errors import ConflictError, ValidationError
 from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
 from tests.conftest import ACTOR, make_site, raises_code
+
+_UNIX_PERMS = pytest.mark.skipif(sys.platform == "win32", reason="Unix file permissions")
 
 
 def make_backup(store: Store, tmp_path: Path, name: str = "b.db") -> Path:
@@ -36,6 +39,7 @@ def mode(path: Path) -> int:
     return stat.S_IMODE(os.stat(path).st_mode)
 
 
+@_UNIX_PERMS
 def test_backup_restore_round_trip(store: Store, rich_store: Store, tmp_path: Path) -> None:
     target = tmp_path / "backups" / "nightly.db"
     result = backup.create_backup(store, actor=ACTOR, output=str(target))

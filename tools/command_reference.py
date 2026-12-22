@@ -226,12 +226,12 @@ def main(argv: list[str] | None = None) -> int:
     target = pathlib.Path(__file__).resolve().parent.parent / "docs" / "command-reference.md"
     rendered = generate()
     if "--check" in args:
-        if target.read_text() != rendered:
+        if target.read_text(encoding="utf-8") != rendered:
             print(f"{target} is stale; regenerate it", file=sys.stderr)
             return 1
         print(f"{target} is current")
         return 0
-    target.write_text(rendered)
+    target.write_text(rendered, encoding="utf-8")
     print(f"wrote {target} ({len(rendered.splitlines())} lines)")
     return 0
 

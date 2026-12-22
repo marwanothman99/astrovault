@@ -20,8 +20,8 @@ jobs:
       - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
         with:
           python-version: ${{ matrix.python }}
-      - name: Install uv (pinned, pre-2025)
-        run: pip install "uv==0.5.14"
+      - name: Install uv
+        run: pip install "uv>=0.5,<1"
       - name: Sync locked dependencies
         run: uv sync --locked --extra dev
       - name: Test with coverage gate
@@ -34,8 +34,8 @@ jobs:
       - uses: actions/setup-python@0b93645e9fea7318ecaed2b359559ac225c90a2b # v5.3.0
         with:
           python-version: "3.12"
-      - name: Install uv (pinned, pre-2025)
-        run: pip install "uv==0.5.14"
+      - name: Install uv
+        run: pip install "uv>=0.5,<1"
       - name: Sync locked dependencies
         run: uv sync --locked --extra dev
       - name: Lint
@@ -47,4 +47,4 @@ jobs:
       - name: Duplication gate
         run: python tools/duplication.py src tests
       - name: Dependency audit
-        run: uv run pip-audit --strict
+        run: uv run pip-audit --strict -r requirements-dev.txt

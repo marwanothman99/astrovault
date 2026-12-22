@@ -146,7 +146,7 @@ def interrupt_run(
                 f"{request['interrupted_run_code']}; one override per follow-up",
             )
         if moment >= parse_datetime(str(request["expires_at"]), "expires_at"):
-            raise state("followup_expired", f'follow-up {code} expired at {request['expires_at']}')
+            raise state("followup_expired", f"follow-up {code} expired at {request['expires_at']}")
         run = fetch_run(store, run_code)
         check_transition(str(run["status"]), "interrupted", RUN_TRANSITIONS, "run")
         if run["telescope_code"] != request["telescope_code"]:

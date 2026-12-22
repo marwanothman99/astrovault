@@ -1,5 +1,6 @@
 import os
 import stat
+import sys
 
 import pytest
 
@@ -8,11 +9,14 @@ from astrovault.schema import LATEST_VERSION
 from astrovault.store import Store
 from tests.conftest import raises_code, store_at_latest, store_at_schema, table_names
 
+_UNIX_PERMS = pytest.mark.skipif(sys.platform == "win32", reason="Unix file permissions")
+
 
 def assert_tables_exist(store: Store, tables: tuple[str, ...]) -> None:
     assert set(tables) <= table_names(store)
 
 
+@_UNIX_PERMS
 def test_migrations_apply_and_reopen(tmp_path) -> None:  # type: ignore[no-untyped-def]
     path = tmp_path / "db.sqlite3"
     with Store(path) as store:
@@ -70,6 +74,7 @@ def test_failed_migration_leaves_no_cached_connection(tmp_path, monkeypatch) -> 
     assert store._conn is None
 
 
+@_UNIX_PERMS
 def test_preexisting_loose_database_is_tightened(tmp_path) -> None:  # type: ignore[no-untyped-def]
     path = tmp_path / "restored.db"
     path.touch()

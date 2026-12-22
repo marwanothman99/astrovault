@@ -13,7 +13,7 @@ drifted period exactly.
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from fractions import Fraction
 
 from astrovault import eclipse_events, lightcurve, lightcurve_period
@@ -22,7 +22,7 @@ from astrovault.store import Store
 from tests.conftest import ACTOR, raises_code
 from tests.photometry_seed import make_point
 
-START = datetime(2027, 3, 1, tzinfo=UTC)
+START = datetime(2027, 3, 1, tzinfo=timezone.utc)
 
 
 def _stamp(moment: datetime) -> str:

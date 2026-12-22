@@ -52,14 +52,14 @@ def _flags(parser: argparse.ArgumentParser) -> set[str]:
 
 def test_command_reference_is_generated_and_current() -> None:
     generator = _load_generator()
-    committed = (ROOT / "docs" / "command-reference.md").read_text()
+    committed = (ROOT / "docs" / "command-reference.md").read_text(encoding="utf-8")
     assert committed == generator.generate()
     for command in generator.PARTIAL_EXIT:
         assert command in _leaves(build_parser())
 
 
 def test_every_leaf_command_documented_with_real_flags() -> None:
-    reference = (ROOT / "docs" / "command-reference.md").read_text()
+    reference = (ROOT / "docs" / "command-reference.md").read_text(encoding="utf-8")
     rows = dict(re.findall(r"^\| `astrovault ([^`]+)` \| (.*) \|", reference, flags=re.MULTILINE))
     leaves = _leaves(build_parser())
     assert set(rows) == set(leaves)

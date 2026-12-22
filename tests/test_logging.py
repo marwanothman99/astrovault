@@ -2,6 +2,7 @@
 
 import json
 import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,8 @@ from astrovault.structured_log import (
     resolve_correlation_id,
     resolve_level,
 )
+
+_UNIX_PERMS = pytest.mark.skipif(sys.platform == "win32", reason="Unix file permissions")
 
 SITE = [
     "site",
@@ -137,6 +140,7 @@ def test_invalid_level_and_correlation_are_typed_refusals(
         resolve_correlation_id("short")
 
 
+@_UNIX_PERMS
 def test_log_file_append_created_0600(
     blank_db: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

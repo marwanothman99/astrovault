@@ -1,5 +1,6 @@
 """Notification outbox: dedupe, suppression, dispatch, failure, requeue."""
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -130,7 +131,8 @@ def test_dispatch_to_handoff_file(store: Store, tmp_path: Path) -> None:
     assert result["rendered"] is None and result["output_path"] == str(target)
     text = target.read_text()
     assert "Subject: Proposal prop-1 accepted" in text
-    assert oct(target.stat().st_mode)[-3:] == "600"
+    if sys.platform != "win32":
+        assert oct(target.stat().st_mode)[-3:] == "600"
     with raises_code(ConflictError, "handoff_file_exists", 1):
         dispatch_notifications(store, actor=ACTOR, output_path=str(target))
 

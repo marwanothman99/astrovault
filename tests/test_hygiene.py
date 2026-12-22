@@ -44,7 +44,7 @@ def test_no_todo_markers_in_source() -> None:
     offenders = [
         str(path.relative_to(root))
         for path in root.rglob("*.py")
-        if "TODO" in path.read_text() or "FIXME" in path.read_text()
+        if "TODO" in path.read_text(encoding="utf-8") or "FIXME" in path.read_text(encoding="utf-8")
     ]
     assert offenders == []
 
@@ -55,7 +55,7 @@ def _s608_sites() -> list[tuple[Path, int, str]]:
     sites = []
     for base in (root / "src", root / "tests"):
         for path in sorted(base.rglob("*.py")):
-            for number, line in enumerate(path.read_text().splitlines(), start=1):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
                 if marker in line:
                     sites.append((path.relative_to(root), number, line.strip()))
     return sites
@@ -141,7 +141,9 @@ LEGACY_MODULE_CAPS: dict[str, int] = {}
 
 def _module_lines() -> dict[str, int]:
     root = Path(__file__).resolve().parent.parent / "src" / "astrovault"
-    return {path.name: len(path.read_text().splitlines()) for path in root.glob("*.py")}
+    return {
+        path.name: len(path.read_text(encoding="utf-8").splitlines()) for path in root.glob("*.py")
+    }
 
 
 def test_no_src_module_over_line_ceiling() -> None:
