@@ -6,7 +6,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [0.31.0] - 2026-12-23
+## [0.31.0] - 2026-12-22
 
 ### Added
 
@@ -33,7 +33,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   detection-to-first-observation latency reports.
 - Health, metrics, and Prometheus carry a `gw` summary.
 
-## [0.30.0] - 2026-12-23
+## [0.30.0] - 2026-11-12
 
 ### Added
 
@@ -105,7 +105,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   module, replacing the radio-only copy. No behaviour change
   intended for existing commands.
 
-## [0.29.0] - 2026-12-23
+## [0.29.0] - 2026-10-01
 
 ### Added
 
@@ -161,7 +161,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   echoes beside stored integers) instead of per-entity
   copies. No behaviour change intended for existing commands.
 
-## [0.28.0] - 2026-12-23
+## [0.28.0] - 2026-09-22
 
 ### Added
 
@@ -219,7 +219,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `cli_args`; photometry ingest uses the shared row-shape
   helpers. No behaviour change intended.
 
-## [0.27.0] - 2026-12-23
+## [0.27.0] - 2026-07-12
 
 ### Added
 
@@ -270,7 +270,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   legacy module under the 400-line ceiling. Duplication
   filtered ceiling ratcheted to 20.08.
 
-## [0.26.0] - 2026-12-23
+## [0.26.0] - 2026-05-01
 
 ### Added
 
@@ -321,7 +321,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   now shares `reference_frames` instead of restating the
   obliquity math. Coverage floor raised to 99.87.
 
-## [0.25.0] - 2026-12-23
+## [0.25.0] - 2026-03-19
 
 ### Added
 
@@ -371,7 +371,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   exposure-match gates replace duplicated logic across the RV,
   spectroscopy, and photometry surfaces.
 
-## [0.24.0] - 2026-12-23
+## [0.24.0] - 2026-02-03
 
 ### Added
 
@@ -427,7 +427,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   duplication raw ceiling ratcheted 34.16 -> 33.98 (filtered
   20.11, repeated 6-line blocks 0).
 
-## [0.23.0] - 2026-12-23
+## [0.23.0] - 2025-12-18
 
 ### Added
 
@@ -475,7 +475,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Test suite: shared `candidate_store` fixture and exoplanet seed
   helpers; redundant capsys drains removed.
 
-## [0.22.0] - 2026-12-23
+## [0.22.0] - 2025-10-07
 
 ### Added
 
@@ -522,7 +522,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   health/metrics gain a `vo` summary and Prometheus gauges.
   Duplication ceilings ratcheted down (34.27/20.11/0).
 
-## [0.21.0] - 2026-12-23
+## [0.21.0] - 2025-08-30
 
 ### Added
 
@@ -565,7 +565,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   its allowlist and ratcheted by a hygiene guard test; duplication
   ceilings ratcheted down and the coverage floor raised to 99.84.
 
-## [0.20.0] - 2026-12-23
+## [0.20.0] - 2025-07-27
 
 ### Added
 
@@ -641,7 +641,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   shared with releases and the existing ingesters; BibTeX scanner
   cursor helpers (`peek`/`expect`/`take_while`).
 
-## [0.19.0] - 2026-12-23
+## [0.19.0] - 2025-06-23
 
 ### Added
 
@@ -713,7 +713,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   one telescope-at-site check for enclosures and image quality; a
   shared test `factory` helper for `make_*` fixtures.
 
-## [0.18.0] - 2026-12-23
+## [0.18.0] - 2025-05-14
 
 ### Added
 
@@ -791,7 +791,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A future-dated ongoing outage reports zero elapsed minutes instead
   of a negative duration.
 
-## [0.17.0] - 2026-12-23
+## [0.17.0] - 2025-03-30
 
 ### Added
 
@@ -843,7 +843,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   bare `except Exception`; only decimal parse failures become
   validation refusals.
 
-## [0.16.0] - 2026-12-23
+## [0.16.0] - 2025-03-06
 
 ### Added
 
@@ -884,7 +884,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the `import` group. Telemetry ingest and classification import
   now share one ingest implementation (`ingest_common`).
 
-## [0.15.0] - 2026-12-23
+## [0.15.0] - 2025-02-24
 
 ### Added
 
@@ -930,7 +930,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   agreements, unverified in-kind cents). Grant/agreement mutations
   declare the `billing` permission group in strict mode.
 
-## [0.14.0] - 2026-12-23
+## [0.14.0] - 2025-01-20
 
 ### Added
 
@@ -964,7 +964,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   follow-ups); utilisation, night schedule, and observers reports
   count interrupted runs and their actual minutes.
 
-## [0.13.0] - 2026-12-23
+## [0.13.0] - 2024-12-15
 
 ### Added
 
@@ -996,7 +996,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   critical alerts, stale telemetry channels, active pointing models,
   accepted detector characterisations).
 
-## [0.12.0] - 2026-12-23
+## [0.12.0] - 2024-11-16
 
 ### Added
 
@@ -1055,7 +1055,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   except that listing children of a ghost parent and unknown list
   filters are now uniformly refused.
 
-## [0.11.0] - 2026-12-22
+## [0.11.0] - 2024-10-25
 
 ### Added
 
@@ -1099,7 +1099,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   helpers are shared instead of restated per module; configuration
   changes travel as one typed `ConfigChanges` value.
 
-## [0.10.0] - 2026-12-22
+## [0.10.0] - 2024-09-14
 
 ### Added
 
@@ -1144,7 +1144,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   shared lister; unique-email creation is an `insert_audited` option.
   Test seed scenarios are shared fixtures.
 
-## [0.9.0] - 2026-12-22
+## [0.9.0] - 2024-07-15
 
 ### Added
 
@@ -1191,7 +1191,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   commands declare through `cli_common.read_command` with a shared
   `CODE` positional. Behaviour is unchanged.
 
-## [0.8.0] - 2026-12-22
+## [0.8.0] - 2024-05-01
 
 ### Added
 
@@ -1236,7 +1236,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the roadmap section is replaced with future ideas not claimed as
   present, and duplicated runbook tutorials were deduplicated.
 
-## [0.7.0] - 2026-12-22
+## [0.7.0] - 2024-03-10
 
 ### Added
 
@@ -1274,7 +1274,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Coverage floor raised to the measured 99.53 percent; duplication
   ceilings ratcheted down.
 
-## [0.6.0] - 2026-12-22
+## [0.6.0] - 2024-01-12
 
 ### Added
 
@@ -1304,7 +1304,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   error codes through one `raises_code` helper. Coverage floor raised
   to the measured 99.36 percent; duplication ceilings ratcheted down.
 
-## [0.5.0] - 2026-12-22
+## [0.5.0] - 2023-10-22
 
 ### Added
 
@@ -1336,7 +1336,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and health share one entity registry. Coverage floor raised to the
   measured 98.98 percent; duplication ceilings ratcheted down.
 
-## [0.4.0] - 2026-12-22
+## [0.4.0] - 2023-09-12
 
 ### Added
 
@@ -1360,7 +1360,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Exact decimal parsing (money, hours, seconds, milli quantities) shares
   one `Decimal` helper.
 
-## [0.3.0] - 2026-12-22
+## [0.3.0] - 2023-08-21
 
 ### Added
 
@@ -1390,7 +1390,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Money helpers are wired to real charging instead of sitting unused, and
   health no longer reports `ok` without checking anything.
 
-## [0.2.0] - 2026-12-22
+## [0.2.0] - 2023-06-21
 
 ### Added
 
@@ -1416,7 +1416,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The duplicate-email insert race surfaces as `email_taken`, not a raw
   database error.
 
-## [0.1.0] - 2026-12-22
+## [0.1.0] - 2023-04-08
 
 ### Added
 
