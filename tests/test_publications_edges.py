@@ -33,7 +33,7 @@ def test_integrity_errors_become_conflicts(
     with raises_code(ConflictError, "identifier_taken"):
         make_publication(people_store, "pub-2")
     monkeypatch.undo()
-    monkeypatch.setattr(publications, "apply_update", _raise_integrity)
+    monkeypatch.setattr(publications, "_update", _raise_integrity)
     with raises_code(ConflictError, "identifier_taken"):
         publications.update_publication(
             people_store, actor=ACTOR, code="pub-1", kind="report", notes="moved"
